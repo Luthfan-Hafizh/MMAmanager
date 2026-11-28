@@ -4,7 +4,7 @@
 // limited patience for counter offers. Rival bids raise the ceiling.
 
 import type { Rng } from "../core/rng";
-import { clamp, money } from "../core/util";
+import { clamp, money, noticeText, plural } from "../core/util";
 import { fmtDate } from "../core/time";
 import { PROMOTIONS, TIER_RANK, promoFor, type PromoId } from "../data/promotions";
 import { countryOf } from "../data/countries";
@@ -42,7 +42,7 @@ export function acceptFight(w: World, offerId: string): string {
     // Saying yes is remembered, stepping in on short notice most of all.
     const them = w.fighters[o.opp];
     const notice = Math.max(0, o.day - w.day);
-    if (o.shortNotice && !o.stay) adjustRapport(w, f, o.promo, 6, `Stepped in against ${them.surname} on ${notice} days' notice`);
+    if (o.shortNotice && !o.stay) adjustRapport(w, f, o.promo, 6, `Stepped in against ${them.surname} on ${noticeText(notice)}`);
     else if (o.stay) adjustRapport(w, f, o.promo, 2, `Took ${them.surname} as the new opponent`);
     else adjustRapport(w, f, o.promo, 1, `Took the fight with ${them.surname}`);
   }
@@ -85,7 +85,7 @@ export function acceptFight(w: World, offerId: string): string {
       ref: b.id,
       from: "Head coach",
       subject: `New opponent: ${fullName(opp)}`,
-      body: `It's on against ${fullName(opp)} instead. We prepared for someone else, so look at the game plan again on the Next fight page: ${days} days to adjust.`,
+      body: `It's on against ${fullName(opp)} instead. We prepared for someone else, so look at the game plan again on the Next fight page: ${plural(days, "day")} to adjust.`,
     });
   } else {
     notify(w, {
@@ -94,7 +94,7 @@ export function acceptFight(w: World, offerId: string): string {
       ref: b.id,
       from: "Head coach",
       subject: `Camp starts: ${fullName(opp)}, ${fmtDate(o.day)}`,
-      body: `It's signed: ${fullName(f)} vs ${fullName(opp)} at ${ev?.name}. ${Math.round(days / 7)} weeks to get ready. Set the camp (sparring partners, the cut, the game plan) on the Next fight page, and switch the training week to a fight camp.`,
+      body: `It's signed: ${fullName(f)} vs ${fullName(opp)} at ${ev?.name}. ${plural(Math.max(1, Math.round(days / 7)), "week")} to get ready. Set the camp (sparring partners, the cut, the game plan) on the Next fight page, and switch the training week to a fight camp.`,
     });
   }
   if (PROMOTIONS[o.promo].tier === "major" || PROMOTIONS[o.promo].tier === "league" || o.kind === "title") {
@@ -349,6 +349,11 @@ export function makeContractOffer(w: World, rng: Rng, f: Fighter, promo: PromoId
     } else limit = Math.max(limit, Math.round(value * 1.45));
   }
   limit = Math.max(limit, Math.round(opening * 1.06));
+  // Another promotion's interest, used as leverage: the next deal from this one comes in a tenth higher.
+  if (fc?.leverage !== undefined && w.day - fc.leverage < 365 && promo === f.promo) {
+    opening = Math.round((opening * 1.1) / 100) * 100;
+    fc.leverage = undefined;
+  }
   const offer: ContractOffer = {
     id: nextId(w, "co"),
     fighter: f.id,

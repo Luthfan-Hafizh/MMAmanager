@@ -17,6 +17,7 @@ import { setOdds } from "../world/odds";
 import { vacate } from "../world/titles";
 import { notify } from "./inbox";
 import { adjustRapport } from "./promoter";
+import { plural } from "../core/util";
 
 /** "Torn ACL" in a sentence: "torn ACL". */
 export function lc(name: string): string {
@@ -84,7 +85,7 @@ export function playerInjured(w: World, rng: Rng, f: Fighter, def: InjuryDef, fr
         fighter: f.id,
         from: "Team doctor",
         subject: `Out of the fight: ${lc(def.name)}`,
-        body: `${fullName(f)} suffered a ${lc(def.name)} ${where}, ${days} days before ${ev?.name}. ${def.treat} There's no fighting on this and no point asking to postpone: the fight is off, and the promotion will find your opponent someone else.`,
+        body: `${fullName(f)} suffered a ${lc(def.name)} ${where}, ${plural(days, "day")} before ${ev?.name}. ${def.treat} There's no fighting on this and no point asking to postpone: the fight is off, and the promotion will find your opponent someone else.`,
         facts: [...facts, { k: "The fight", v: `Off: ${ev?.name}, ${fmtDate(bout.day)}`, tone: "bad" }],
       });
       withdraw(w, rng, bout, f.id, lc(def.name));
@@ -101,10 +102,10 @@ export function playerInjured(w: World, rng: Rng, f: Fighter, def: InjuryDef, fr
         ref: bout.id,
         from: "Team doctor",
         subject: `Hurt in camp: ${lc(def.name)}`,
-        body: `${fullName(f)} suffered a ${lc(def.name)} ${where}, ${days} days before ${ev?.name}. ${def.treat} You'd be ${night}. ${canFight ? "You can fight through it, " : ""}${canPostpone ? `${canFight ? "ask" : "Ask"} the promotion to move the fight to a later date, ` : ""}or pull out.`,
+        body: `${fullName(f)} suffered a ${lc(def.name)} ${where}, ${plural(days, "day")} before ${ev?.name}. ${def.treat} You'd be ${night}. ${canFight ? "You can fight through it, " : ""}${canPostpone ? `${canFight ? "ask" : "Ask"} the promotion to move the fight to a later date, ` : ""}or pull out.`,
         facts: [
           ...facts,
-          { k: "Fight night", v: `${ev?.name}, ${fmtDate(bout.day)} (${days} days)` },
+          { k: "Fight night", v: `${ev?.name}, ${fmtDate(bout.day)} (${plural(days, "day")})` },
           { k: "If you fight", v: canFight ? (hurt > 0 ? `About ${Math.round(hurt * 22)}% down in ${AREA_TEXT[inj.area] ?? "the injured area"}, and it may get worse.` : "Healed by then; only the camp suffers.") : "The doctors won't clear it.", tone: canFight ? (hurt > 0.3 ? "warn" : undefined) : "bad" },
           { k: "If you postpone", v: canPostpone ? "The promotion looks for a later card: it moves most title fights and main events, about half the rest." : "Out too long for a postponement.", tone: canPostpone ? undefined : "bad" },
         ],
@@ -139,9 +140,9 @@ function champDecision(w: World, f: Fighter, inj: Injury): void {
     ref: `belt:${f.promo}:${f.div}`,
     from: `${p.short} matchmaker`,
     subject: "The belt: keep it, or vacate?",
-    body: `${fullName(f)} is out until about ${fmtDate(inj.until)}, ${months} months. ${p.short} needs to know what happens to the ${DIVISIONS[f.div].name.toLowerCase()} title. Keep it, and the promotion makes an interim title fight between the contenders; when you're fit, you face the interim champion to unify the belts. Vacate it, and the belt goes to a fight for the vacant title; you'll be first in line for a title shot when you're back.`,
+    body: `${fullName(f)} is out until about ${fmtDate(inj.until)}, ${plural(months, "month")}. ${p.short} needs to know what happens to the ${DIVISIONS[f.div].name.toLowerCase()} title. Keep it, and the promotion makes an interim title fight between the contenders; when you're fit, you face the interim champion to unify the belts. Vacate it, and the belt goes to a fight for the vacant title; you'll be first in line for a title shot when you're back.`,
     facts: [
-      { k: "Out", v: `${months} months, to ${fmtDate(inj.until)}`, tone: "bad" },
+      { k: "Out", v: `${plural(months, "month")}, to ${fmtDate(inj.until)}`, tone: "bad" },
       { k: "Keep the belt", v: "An interim title is fought meanwhile; your first fight back unifies the belts.", tone: "good" },
       { k: "Vacate", v: "Two contenders fight for the vacant title; you're first in line when you're fit.", tone: "warn" },
       { k: "History", v: "Champions have done both: some held the belt through a year out, others gave it up rather than wait." },
@@ -219,7 +220,7 @@ export function postponeBout(w: World, rng: Rng, b: Bout, f: Fighter): string {
         { k: "Was", v: `${ev.name}, ${fmtDate(from)}` },
         { k: "Now", v: `${target.name}, ${fmtDate(target.day)}`, tone: "good" },
         { k: "Fit by", v: fmtDate(heal) },
-        { k: "Camp after healing", v: `${Math.round((target.day - heal) / 7)} weeks` },
+        { k: "Camp after healing", v: plural(Math.round((target.day - heal) / 7), "week") },
       ],
     });
     return `Postponed to ${target.name}, ${fmtDate(target.day)}.`;

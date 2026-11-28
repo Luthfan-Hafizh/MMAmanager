@@ -10,17 +10,22 @@
 import { isFinish } from "../engine/sim";
 import type { Rng } from "../core/rng";
 import { clamp, money } from "../core/util";
-import { fmtDate } from "../core/time";
+import { ageAt, fmtDate, ymd } from "../core/time";
 import { countryOf } from "../data/countries";
-import { DIVISIONS } from "../data/divisions";
+import { DIVISIONS, neighbourDivisions } from "../data/divisions";
+import { makeName } from "../data/names";
 import { INJURY } from "../data/injuries";
 import { PROMOTIONS } from "../data/promotions";
-import type { Bout, Fact, Fighter, FighterCareer, MMAEvent, Message, World } from "../model/types";
-import { addNews, fullName, gymMembers, rankOf, recordText, touch, withRng } from "../world/core";
+import type { Bout, Fact, Fighter, FighterCareer, Gym, MMAEvent, Message, World } from "../model/types";
+import { addNews, coachOf, fullName, gymMembers, rankOf, recordText, touch, touchRoster, withRng } from "../world/core";
+import { withdraw } from "../world/matchmaking";
 import { notify } from "./inbox";
 import { ledger } from "./money";
-import { playerInjured } from "./injury";
-import { addHeat, addMoment, addPop, followers, compact, stageMul } from "./rivals";
+import { playerInjured, postponeBout } from "./injury";
+import { adjustRapport } from "./promoter";
+import { canMove, moveDivision } from "./moves";
+import { hireStaff } from "./staff";
+import { addHeat, addMoment, addPop, followers, compact, rivalsOf, stageMul } from "./rivals";
 import { callOut } from "./social";
 import { calloutTargets } from "./fightweek";
 import { boutLimit } from "./shortnotice";
@@ -46,8 +51,16 @@ interface Made {
   data?: Record<string, string | number>;
 }
 
+/** Kinds of event, which take turns: two of a kind don't come close together. */
+type LifeFamily = "body" | "team" | "business" | "spotlight" | "life" | "career";
+
 interface LifeDef {
   id: string;
+  family?: LifeFamily;
+  /** Only in fight week (two to six days out); everything else never in fight week. */
+  fightWeek?: boolean;
+  /** Career-defining, and rare. */
+  rare?: boolean;
   cooldown: number;
   /** Said or done in public: it goes in the fighter's media log. */
   pub?: boolean;
@@ -120,10 +133,66 @@ function loudRivals(w: World, f: Fighter): Fighter[] {
   return [...pool, ...extra.slice(0, 30)].filter((x) => x.id !== f.id && !x.ctrl && x.status === "active" && x.gym !== f.gym && x.pers.controversy >= 11 && Math.abs((rankOf(w, x) ?? 17) - r) <= 5 && x.booked !== f.booked);
 }
 
+/** What the events remember between them: a feud, an ignored warning, a surgery waiting, a home card. */
+function flagsOf(c: Ctx): Record<string, string | number> {
+  const life = (c.fc.life = c.fc.life ?? { last: -999, seen: {} });
+  return (life.flags = life.flags ?? {});
+}
+
+function pron(f: Fighter): string {
+  return f.sex === "F" ? "she" : "he";
+}
+
+/** The retired great of the fighter's weight (or the next one over) with the biggest legacy, for a guest camp. */
+function legendFor(w: World, f: Fighter): Fighter | null {
+  const n = neighbourDivisions(f.div);
+  const near = new Set([f.div, n.up, n.down].filter(Boolean));
+  let best: Fighter | null = null;
+  for (const x of Object.values(w.fighters)) {
+    if (x.status !== "retired" || x.sex !== f.sex || !near.has(x.div) || (x.legacy ?? 0) < 55) continue;
+    if (!best || (x.legacy ?? 0) > (best.legacy ?? 0)) best = x;
+  }
+  return best;
+}
+
+/** A teammate holding the belt at the fighter's own weight. */
+function gymChamp(w: World, c: Ctx): Fighter | null {
+  if (!c.f.promo) return null;
+  const id = w.promos[c.f.promo]?.champs[c.f.div];
+  const ch = id ? w.fighters[id] : null;
+  return ch && ch.id !== c.f.id && ch.gym === c.f.gym ? ch : null;
+}
+
+/** The gym of the fighter's hottest rival, for a training partner to defect to. */
+function rivalGym(w: World, c: Ctx): { rival: Fighter; gym: Gym } | null {
+  const top = rivalsOf(w, c.f)
+    .filter((x) => x.f.gym !== c.f.gym && w.gyms[x.f.gym] && !w.gyms[x.f.gym].owner)
+    .sort((a, b) => b.r.heat - a.r.heat)[0];
+  return top ? { rival: top.f, gym: w.gyms[top.f.gym] } : null;
+}
+
+/** A big card three to seven months out that could move to the fighter's country. */
+function homeEvent(w: World, c: Ctx): MMAEvent | null {
+  if (!c.f.promo) return null;
+  for (const id of w.upcoming) {
+    const ev = w.events[id];
+    if (!ev || ev.promo !== c.f.promo || ev.status !== "planned" || ev.kind === "fightnight") continue;
+    const d = ev.day - w.day;
+    if (d >= 90 && d <= 220 && ev.country !== c.f.country) return ev;
+  }
+  return null;
+}
+
+function homeCity(f: Fighter): string {
+  const cities = countryOf(f.country).cities ?? [];
+  return cities.includes(f.hometown) ? f.hometown : cities[0] ?? f.hometown;
+}
+
 const LIFE: LifeDef[] = [
   {
     // The UFC and the PFL test at random (world/testing.ts); the player only risks a positive by choosing to.
     id: "supplement",
+    family: "body",
     cooldown: 300,
     weight: (w, c) => (c.f.promo === "ufc" || c.f.promo === "pfl" ? 0.9 : 0),
     make: (w, rng, c) => ({
@@ -156,6 +225,7 @@ const LIFE: LifeDef[] = [
   },
   {
     id: "fans",
+    family: "spotlight",
     cooldown: 60,
     pub: true,
     weight: (w, c) => (c.f.pop >= 8 ? 2.4 : 0),
@@ -189,6 +259,7 @@ const LIFE: LifeDef[] = [
   },
   {
     id: "hospital",
+    family: "spotlight",
     cooldown: 200,
     pub: true,
     weight: (w, c) => (c.f.pop >= 25 ? 1 : 0),
@@ -221,6 +292,7 @@ const LIFE: LifeDef[] = [
   },
   {
     id: "sparclash",
+    family: "team",
     cooldown: 120,
     weight: (w, c) => (c.mates.length ? 1.6 : 0),
     make: (w, rng, c) => {
@@ -228,7 +300,7 @@ const LIFE: LifeDef[] = [
       const mate = pick(rng, near.length ? near : c.mates);
       return {
         subject: `Sparring got heated with ${mate.surname}`,
-        from: w.gyms[c.f.gym]?.headCoach ?? "Head coach",
+        from: coachOf(w.gyms[c.f.gym]),
         body: `Hard rounds with ${fullName(mate)} turned personal: words after the bell, then more shots than anyone asked for. The whole gym is watching how you handle it.`,
         facts: [{ k: "Teammate", v: `${fullName(mate)} (${recordText(mate)})` }, { k: "Gym", v: w.gyms[c.f.gym]?.name ?? "Your gym" }],
         options: [
@@ -245,6 +317,10 @@ const LIFE: LifeDef[] = [
       if (opt === "talk") {
         morale(c, -1);
         return `You and ${mate?.surname ?? "your teammate"} clear the air over a coffee. The gym moves on.`;
+      }
+      if (opt === "spar" || opt === "leave") {
+        flagsOf(c).feud = String(data.mate);
+        flagsOf(c).feudDay = w.day;
       }
       if (opt === "spar") {
         if (rng.chance(0.12)) {
@@ -266,6 +342,7 @@ const LIFE: LifeDef[] = [
   },
   {
     id: "matediv",
+    family: "team",
     cooldown: 300,
     pub: true,
     weight: (w, c) => (c.mates.some((m) => m.promo === c.f.promo && m.div === c.f.div && (rankOf(w, m) !== null || m.pop >= 20)) ? 0.9 : 0),
@@ -303,6 +380,7 @@ const LIFE: LifeDef[] = [
   },
   {
     id: "cageside",
+    family: "career",
     cooldown: 90,
     pub: true,
     weight: (w, c) => {
@@ -349,6 +427,7 @@ const LIFE: LifeDef[] = [
   },
   {
     id: "champface",
+    family: "career",
     cooldown: 0,
     pub: true,
     weight: () => 0,
@@ -375,6 +454,7 @@ const LIFE: LifeDef[] = [
   },
   {
     id: "viral",
+    family: "spotlight",
     cooldown: 45,
     pub: true,
     weight: (w, c) => {
@@ -418,6 +498,7 @@ const LIFE: LifeDef[] = [
   },
   {
     id: "podcast",
+    family: "spotlight",
     cooldown: 120,
     pub: true,
     weight: (w, c) => (c.f.pop >= 20 ? 1.3 : 0),
@@ -460,6 +541,7 @@ const LIFE: LifeDef[] = [
   },
   {
     id: "shadysponsor",
+    family: "business",
     cooldown: 240,
     weight: (w, c) => (c.f.pop >= 25 && w.career.mode === "fighter" ? 0.8 : 0),
     make: (w, rng, c) => {
@@ -492,6 +574,7 @@ const LIFE: LifeDef[] = [
   },
   {
     id: "sparscare",
+    family: "body",
     cooldown: 120,
     weight: (w, c) => (c.inCamp && c.days !== null && c.days > 10 ? 1.2 : 0),
     make: () => ({
@@ -528,6 +611,7 @@ const LIFE: LifeDef[] = [
   },
   {
     id: "cutwarning",
+    family: "body",
     cooldown: 60,
     weight: (w, c) => {
       if (!c.inCamp || c.days === null || c.days > 28 || c.days < 8) return 0;
@@ -560,11 +644,13 @@ const LIFE: LifeDef[] = [
         return "Smaller plates and more cardio. You're hungry, but the weight moves.";
       }
       if (camp) camp.cut = "late";
+      flagsOf(c).cutIgnored = w.day;
       return "Your call. It'll be a hard last week.";
     },
   },
   {
     id: "family",
+    family: "life",
     cooldown: 400,
     weight: () => 0.35,
     make: () => ({
@@ -589,6 +675,7 @@ const LIFE: LifeDef[] = [
   },
   {
     id: "aicallout",
+    family: "career",
     cooldown: 45,
     pub: true,
     weight: (w, c) => (c.f.pop >= 12 && loudRivals(w, c.f).length ? 1.6 : 0),
@@ -640,6 +727,7 @@ const LIFE: LifeDef[] = [
   },
   {
     id: "robbery",
+    family: "career",
     cooldown: 60,
     pub: true,
     weight: (w, c) => {
@@ -684,6 +772,7 @@ const LIFE: LifeDef[] = [
   },
   {
     id: "hometown",
+    family: "life",
     cooldown: 500,
     pub: true,
     weight: (w, c) => {
@@ -713,6 +802,7 @@ const LIFE: LifeDef[] = [
   },
   {
     id: "film",
+    family: "business",
     cooldown: 300,
     pub: true,
     weight: (w, c) => (c.f.pop >= 55 && (c.days === null || c.days > 45) ? 0.6 : 0),
@@ -735,6 +825,857 @@ const LIFE: LifeDef[] = [
       }
       morale(c, 1);
       return "The gym it is.";
+    },
+  },
+  // ---------- the body ----------
+  {
+    id: "staph",
+    family: "body",
+    cooldown: 400,
+    weight: (w, c) => (c.inCamp && c.days !== null && c.days >= 10 && c.days <= 40 ? 0.6 : 0),
+    make: (w, rng, c) => ({
+      subject: "Staph infection in camp",
+      from: "Team doctor",
+      body: `A hot, red patch on ${c.f.surname}'s forearm after a week of mat work: staph. Antibiotics clear it in about ten days, but it spreads on the mats, and it spreads fast if ${pron(c.f)} keeps rolling.`,
+      facts: [{ k: "Fight in", v: `${c.days} days` }, { k: "With antibiotics", v: "About ten days of light work" }],
+      options: [
+        { id: "rest", label: "Antibiotics and light work ($300)", primary: true },
+        { id: "train", label: "Train through it", danger: true },
+        { id: "out", label: "Pull out of the fight" },
+      ],
+    }),
+    resolve: (w, rng, c, opt) => {
+      const b = c.f.booked ? w.bouts[c.f.booked] : undefined;
+      if (opt === "rest") {
+        pay(w, c.f, -300, "Antibiotics for a staph infection");
+        sharp(c.f, -6);
+        tired(c.f, -10);
+        return "Ten quiet days, then back on the mats. The camp loses a little edge.";
+      }
+      if (opt === "train") {
+        if (b && rng.chance(0.3)) {
+          withdraw(w, rng, b, c.f.id, "a staph infection");
+          return "It spreads up the arm. The doctor won't sign off: the fight is off.";
+        }
+        sharp(c.f, 2);
+        return "It clears up on its own. A gamble that paid.";
+      }
+      if (b) withdraw(w, rng, b, c.f.id, "a staph infection");
+      morale(c, -4);
+      return "Out of the fight. The promotion understands; the fans less so.";
+    },
+  },
+  {
+    id: "cuthospital",
+    family: "body",
+    fightWeek: true,
+    cooldown: 500,
+    weight: (w, c) => {
+      if (c.days === null || c.days < 2 || c.days > 5) return 0;
+      const b = c.f.booked ? w.bouts[c.f.booked] : undefined;
+      if (!b) return 0;
+      const cut = (c.f.walk - boutLimit(b)) / boutLimit(b);
+      if (cut < 0.1) return 0;
+      // Ignoring the nutritionist's warning makes it far likelier.
+      const ignored = typeof flagsOf(c).cutIgnored === "number" && w.day - Number(flagsOf(c).cutIgnored) < 200;
+      return (cut >= 0.13 ? 0.5 : 0.25) * (ignored ? 4 : 1);
+    },
+    make: (w, rng, c) => ({
+      subject: "Rushed to hospital on the cut",
+      from: "Team doctor",
+      body: `${fullName(c.f)} went down in the sauna ${c.days} days out and spent the night on a drip. The commission won't clear the fight. What happens next is the decision.`,
+      facts: [{ k: "The fight", v: "Off: the commission won't clear it", tone: "bad" }, { k: "Walking weight", v: `${Math.round(c.f.walk)} lb` }],
+      options: [
+        { id: "up", label: "Move up a weight for good", primary: true },
+        { id: "nutrition", label: "Hire a nutritionist" },
+        { id: "smarter", label: "Cut smarter next time" },
+      ],
+    }),
+    resolve: (w, rng, c, opt) => {
+      const b = c.f.booked ? w.bouts[c.f.booked] : undefined;
+      if (b) withdraw(w, rng, b, c.f.id, "a weight cut that put them in hospital");
+      flagsOf(c).cutIgnored = -1;
+      morale(c, -6);
+      if (opt === "up") {
+        const up = neighbourDivisions(c.f.div).up;
+        if (up && canMove(w, c.f, up).ok) return `${moveDivision(w, c.f, up)} No more cuts like that one.`;
+        return "There's no division above to move to. The cut will have to be managed.";
+      }
+      if (opt === "nutrition") {
+        if (!c.fc.team?.nutrition) hireStaff(w, c.f, "nutrition", 60);
+        return "A nutritionist runs the next cut. Never again like this.";
+      }
+      return "A lesson learned the hard way. The next camp starts lighter.";
+    },
+  },
+  {
+    id: "flu",
+    family: "body",
+    fightWeek: true,
+    cooldown: 300,
+    weight: (w, c) => (c.days !== null && c.days >= 2 && c.days <= 6 ? 0.45 : 0),
+    make: (w, rng, c) => ({
+      subject: "Flu in fight week",
+      from: "Team doctor",
+      body: `${fullName(c.f)} woke up with a fever ${c.days} days out: aching, no appetite, and a weight cut still to make. Fighters have fought through worse, and lost because of less.`,
+      facts: [{ k: "Fight in", v: `${c.days} days` }],
+      options: [
+        { id: "doctor", label: "A doctor and an IV ($1,500)", primary: true },
+        { id: "fight", label: "Fight through it" },
+        { id: "out", label: "Pull out", danger: true },
+      ],
+    }),
+    resolve: (w, rng, c, opt) => {
+      if (opt === "doctor") {
+        pay(w, c.f, -1500, "A doctor and an IV in fight week");
+        sharp(c.f, -5);
+        return "The fever breaks by the weigh-ins. Not at the best, but close.";
+      }
+      if (opt === "fight") {
+        sharp(c.f, -12);
+        tired(c.f, 12);
+        return "Fighting sick. The tank won't be full on the night.";
+      }
+      const b = c.f.booked ? w.bouts[c.f.booked] : undefined;
+      if (b) withdraw(w, rng, b, c.f.id, "illness");
+      return "Out with the flu. Better a missed date than a bad loss.";
+    },
+  },
+  {
+    id: "concussion",
+    family: "body",
+    cooldown: 360,
+    weight: (w, c) => (c.days === null || c.days > 14 ? (c.inCamp ? 0.5 : 0.25) : 0),
+    make: (w, rng, c) => ({
+      subject: "Rung in sparring",
+      from: "Team doctor",
+      body: `A clean shot in hard sparring, and ${c.f.surname} was slow to answer the questions afterwards: a concussion. The protocol says three weeks without contact; the camp says otherwise.`,
+      options: [
+        { id: "rest", label: "Three weeks without sparring", primary: true },
+        { id: "specialist", label: "A specialist checks it ($2,000)" },
+        { id: "spar", label: "Keep sparring", danger: true },
+      ],
+    }),
+    resolve: (w, rng, c, opt) => {
+      if (opt === "rest") {
+        sharp(c.f, -8);
+        morale(c, -2);
+        return "Three weeks of pads and drilling. The brain heals; the timing waits.";
+      }
+      if (opt === "specialist") {
+        pay(w, c.f, -2000, "A concussion specialist");
+        sharp(c.f, -4);
+        return "The specialist clears contact after ten days. Money well spent.";
+      }
+      c.f.attrs.chin = clamp(c.f.attrs.chin - 0.15, 1, 20);
+      sharp(c.f, 2);
+      return "Back in the ring the next day. It feels fine; the chin may remember it.";
+    },
+  },
+  {
+    id: "oldtear",
+    family: "body",
+    cooldown: 500,
+    weight: (w, c) => (c.days !== null && c.days >= 12 && c.days <= 35 && (c.tier === "major" || c.tier === "league") ? 0.3 : 0),
+    make: (w, rng, c) => ({
+      subject: "The pre-fight scan finds an old tear",
+      from: "Team doctor",
+      body: `The commission's scans show a tear in ${c.f.surname}'s shoulder that has been there a while. It hasn't stopped the training. Surgery would mean about two months out.`,
+      options: [
+        { id: "after", label: "Fight, fix it after", primary: true },
+        { id: "now", label: "Pull out and fix it now" },
+      ],
+    }),
+    resolve: (w, rng, c, opt) => {
+      if (opt === "after") {
+        flagsOf(c).fixAfter = w.day;
+        return "The fight goes ahead. The surgery waits for after.";
+      }
+      const b = c.f.booked ? w.bouts[c.f.booked] : undefined;
+      if (b) withdraw(w, rng, b, c.f.id, "shoulder surgery");
+      playerInjured(w, rng, c.f, INJURY.labrum, "training", "fixed on the surgeon's table");
+      return "Out of the fight and into surgery. Back in about two months.";
+    },
+  },
+  {
+    id: "fixafter",
+    family: "body",
+    cooldown: 60,
+    weight: (w, c) => (typeof flagsOf(c).fixAfter === "number" && c.days === null && c.last && c.last.day > Number(flagsOf(c).fixAfter) ? 3 : 0),
+    make: (w, rng, c) => ({
+      subject: "Time to fix the shoulder",
+      from: "Team doctor",
+      body: `The fight's done. The tear the scans found is still there: about two months out to fix it properly, or keep going on it and hope.`,
+      options: [
+        { id: "fix", label: "Surgery now", primary: true },
+        { id: "wait", label: "Keep going on it", danger: true },
+      ],
+    }),
+    resolve: (w, rng, c, opt) => {
+      delete flagsOf(c).fixAfter;
+      if (opt === "fix") {
+        playerInjured(w, rng, c.f, INJURY.labrum, "training", "fixed on the surgeon's table");
+        return "Into surgery while there's no fight booked. Two months, then good as new.";
+      }
+      c.f.attrs.takedowns = clamp(c.f.attrs.takedowns - 0.2, 1, 20);
+      c.f.attrs.clinchControl = clamp(c.f.attrs.clinchControl - 0.15, 1, 20);
+      return "No surgery. The shoulder holds, mostly; the wrestling loses a little.";
+    },
+  },
+
+  // ---------- the team ----------
+  {
+    id: "coachoffer",
+    family: "team",
+    cooldown: 700,
+    weight: (w, c) => {
+      const g = w.gyms[c.f.gym];
+      return g && !g.owner && g.coaches.head >= 60 && c.f.pop >= 15 ? 0.5 : 0;
+    },
+    make: (w, rng, c) => {
+      const g = w.gyms[c.f.gym];
+      const cost = Math.round((g.coaches.head * 150 + c.f.pop * 100) / 500) * 500;
+      // A real gym's head coach is named only where a source names them.
+      const named = !!g.headCoach;
+      const hc = named ? g.headCoach : "The head coach";
+      return {
+        subject: named ? `${hc} has an offer` : `${g.name}'s head coach has an offer`,
+        from: coachOf(g),
+        body: `Another gym wants ${named ? hc : "the head coach"} to run its room, and the money is good. ${named ? hc : "The coach"} would rather stay, with a reason to: ${money(cost)} toward a new contract would do it.`,
+        facts: [{ k: "Head coach", v: named ? `${hc} (${g.coaches.head})` : `Level ${g.coaches.head}` }, { k: "To keep", v: money(cost) }],
+        options: [
+          { id: "pay", label: `Pay to keep ${named ? hc : "the head coach"} (${money(cost)})`, primary: true },
+          { id: "go", label: "Let them go" },
+        ],
+        data: { cost },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const g = w.gyms[c.f.gym];
+      if (!g) return "";
+      if (opt === "pay") {
+        pay(w, c.f, -Number(data.cost), `Keeping ${coachOf(g, false)} at ${g.name}`);
+        morale(c, 3);
+        return `${coachOf(g)} stays. The room notices who made it happen.`;
+      }
+      const was = coachOf(g);
+      const n = makeName(rng, countryOf(g.country).culture, "M");
+      g.headCoach = `${n.first} ${n.last}`;
+      g.coaches.head = Math.max(35, g.coaches.head - 6);
+      morale(c, -5);
+      return `${was} leaves. ${g.headCoach} takes over the room, and it isn't quite the same.`;
+    },
+  },
+  {
+    id: "legendcamp",
+    family: "team",
+    rare: true,
+    cooldown: 900,
+    weight: (w, c) => (c.f.pop >= 30 && c.rank !== null && (c.days === null || c.days > 20) && legendFor(w, c.f) ? 0.3 : 0),
+    make: (w, rng, c) => {
+      const l = legendFor(w, c.f)!;
+      const cost = c.tier === "major" ? 25000 : 10000;
+      return {
+        subject: `${fullName(l)} offers to help`,
+        from: fullName(l),
+        body: `${fullName(l)}, retired and in the Hall of Fame conversation, has watched ${c.f.surname}'s last fights and wants to spend a camp in the corner: the details only a champion sees. It comes at a price.`,
+        facts: [{ k: "Legacy", v: `${Math.round(l.legacy ?? 0)}` }, { k: "Record", v: recordText(l) }, { k: "Cost", v: money(cost) }],
+        options: [
+          { id: "yes", label: `Bring ${l.surname} in (${money(cost)})`, primary: true },
+          { id: "no", label: "Thanks, but no" },
+        ],
+        data: { legend: l.id, cost },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const l = w.fighters[String(data.legend)];
+      if (opt !== "yes" || !l) return "Maybe another time.";
+      pay(w, c.f, -Number(data.cost), `A camp with ${fullName(l)}`);
+      c.f.attrs.fightIQ = clamp(c.f.attrs.fightIQ + 0.35, 1, 20);
+      c.f.attrs.composure = clamp(c.f.attrs.composure + 0.3, 1, 20);
+      morale(c, 6);
+      addPop(c.f, 1);
+      addMoment(w, c.f, "life", `Spent a camp learning from ${fullName(l)}.`, l.id);
+      return `${l.surname} spends three weeks in the gym. ${c.f.surname} comes out of it seeing the fight differently.`;
+    },
+  },
+  {
+    id: "gymchamp",
+    family: "team",
+    cooldown: 500,
+    weight: (w, c) => (gymChamp(w, c) ? 1.2 : 0),
+    make: (w, rng, c) => {
+      const ch = gymChamp(w, c)!;
+      const up = neighbourDivisions(c.f.div).up;
+      return {
+        subject: `${ch.surname} holds your division's belt`,
+        from: coachOf(w.gyms[c.f.gym]),
+        body: `${fullName(ch)}, a teammate, is the ${DIVISIONS[c.f.div].name.toLowerCase()} champion. Teammates don't fight each other here, so the road to the belt runs through a decision: move weight, move gyms, or wait.`,
+        options: [
+          ...(up && canMove(w, c.f, up).ok ? [{ id: "up", label: `Move up to ${DIVISIONS[up].name.toLowerCase()}`, primary: true }] : []),
+          { id: "gym", label: "Look for another gym" },
+          { id: "wait", label: "Wait it out" },
+        ],
+        data: { champ: ch.id },
+      };
+    },
+    resolve: (w, rng, c, opt) => {
+      if (opt === "up") {
+        const up = neighbourDivisions(c.f.div).up;
+        if (up && canMove(w, c.f, up).ok) return moveDivision(w, c.f, up);
+        return "There's no division up to go to.";
+      }
+      if (opt === "gym") {
+        morale(c, -2);
+        return "Your manager starts asking around. Other gyms are on the Moves page.";
+      }
+      morale(c, -4);
+      return "You wait. Champions don't stay champions for ever.";
+    },
+  },
+  {
+    id: "managercut",
+    family: "team",
+    cooldown: 600,
+    weight: (w, c) => (c.fc.manager && c.f.pop >= 20 && w.career.mode === "fighter" ? 0.45 : 0),
+    make: (w, rng, c) => ({
+      subject: `${c.fc.manager!.person ?? c.fc.manager!.name} wants a bigger cut`,
+      from: c.fc.manager!.person ?? c.fc.manager!.name,
+      body: `Your manager has done well by you, and knows it: ${c.fc.manager!.cut + 2}% from now on, up from ${c.fc.manager!.cut}%, or they start returning other fighters' calls first.`,
+      options: [
+        { id: "yes", label: `Agree to ${c.fc.manager!.cut + 2}%`, primary: true },
+        { id: "no", label: "Refuse" },
+        { id: "fire", label: "Find a new manager", danger: true },
+      ],
+    }),
+    resolve: (w, rng, c, opt) => {
+      const m = c.fc.manager;
+      if (!m) return "";
+      if (opt === "yes") {
+        m.cut += 2;
+        morale(c, 2);
+        return `${m.cut}% it is. Your manager is happy.`;
+      }
+      if (opt === "no") {
+        if (rng.chance(0.4)) {
+          c.fc.manager = null;
+          return "Your manager walks. The Contracts page has others.";
+        }
+        return "Your manager grumbles, and stays.";
+      }
+      c.fc.manager = null;
+      return "You part ways. The Contracts page has other managers.";
+    },
+  },
+  {
+    id: "partnerleaves",
+    family: "team",
+    cooldown: 400,
+    weight: (w, c) => {
+      const fl = flagsOf(c);
+      const mate = typeof fl.feud === "string" ? w.fighters[fl.feud] : undefined;
+      return mate && mate.status === "active" && mate.gym === c.f.gym && w.day - Number(fl.feudDay ?? 0) >= 30 && rivalGym(w, c) ? 1.6 : 0;
+    },
+    make: (w, rng, c) => {
+      const mate = w.fighters[String(flagsOf(c).feud)];
+      const rg = rivalGym(w, c)!;
+      return {
+        subject: `${mate.surname} leaves for ${rg.gym.name}`,
+        from: coachOf(w.gyms[c.f.gym]),
+        body: `The sparring feud never really ended. ${fullName(mate)} has packed up and joined ${rg.gym.name}, where ${fullName(rg.rival)} trains: everything ${c.f.surname} showed in those rounds goes with ${mate.sex === "F" ? "her" : "him"}.`,
+        options: [
+          { id: "well", label: "Wish them well", primary: true },
+          { id: "callout", label: `Call ${mate.surname} out` },
+        ],
+        data: { mate: mate.id, gym: rg.gym.id },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const mate = w.fighters[String(data.mate)];
+      delete flagsOf(c).feud;
+      if (!mate) return "";
+      mate.gym = String(data.gym);
+      touchRoster(w, mate);
+      if (opt === "callout") {
+        addHeat(w, c.f, mate, 18, "Left for a rival's gym");
+        addNews(w, { kind: "other", promo: c.f.promo ?? undefined, fighters: [c.f.id, mate.id], text: `${fullName(c.f)} on former training partner ${fullName(mate)}: "Everything ${mate.sex === "F" ? "she" : "he"} knows, ${mate.sex === "F" ? "she" : "he"} learned from me."` });
+        return `The quote is everywhere. ${mate.surname} and you are rivals now.`;
+      }
+      morale(c, 1);
+      return "Gyms change. You keep working.";
+    },
+  },
+
+  // ---------- business ----------
+  {
+    id: "poach",
+    family: "business",
+    cooldown: 700,
+    weight: (w, c) => ((c.f.promo === "ufc" || c.f.promo === "pfl") && c.rank !== null && c.rank <= 10 && (c.f.contract?.left ?? 0) >= 2 ? 0.45 : 0),
+    make: (w, rng, c) => {
+      const other = c.f.promo === "ufc" ? "pfl" : "ufc";
+      return {
+        subject: `The ${PROMOTIONS[other].short} calls your manager`,
+        from: "Your manager",
+        body: `The ${PROMOTIONS[other].name} has been in touch, quietly: when the ${PROMOTIONS[c.f.promo!].short} deal is done, they'd pay a lot more. It can be used now, or kept in the drawer.`,
+        options: [
+          { id: "leverage", label: "Use it as leverage", primary: true },
+          { id: "loyal", label: `Stay loyal to the ${PROMOTIONS[c.f.promo!].short}` },
+          { id: "press", label: "Tell the press" },
+        ],
+        data: { other },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const other = String(data.other) as keyof typeof PROMOTIONS;
+      if (opt === "leverage") {
+        c.fc.leverage = w.day;
+        adjustRapport(w, c.f, c.f.promo, -3, `Talked to the ${PROMOTIONS[other].short}`);
+        return `The ${PROMOTIONS[c.f.promo!].short} knows there's interest. The next deal it offers will be better for it.`;
+      }
+      if (opt === "loyal") {
+        adjustRapport(w, c.f, c.f.promo, 4, "Turned down a quiet approach from a rival");
+        return "Word gets back to the matchmaker. Loyalty counts.";
+      }
+      addPop(c.f, 1.5);
+      adjustRapport(w, c.f, c.f.promo, -6, `Told the press about the ${PROMOTIONS[other].short}'s interest`);
+      addNews(w, { kind: "other", promo: c.f.promo ?? undefined, fighters: [c.f.id], text: `${fullName(c.f)} says the ${PROMOTIONS[other].short} wants to sign ${c.f.sex === "F" ? "her" : "him"}.` });
+      return "The headlines are everywhere. The promotion is not amused.";
+    },
+  },
+  {
+    id: "sponsorwar",
+    family: "business",
+    cooldown: 400,
+    weight: (w, c) => (c.f.pop >= 30 ? 0.55 : 0),
+    make: (w, rng, c) => {
+      const cash = Math.round((5000 + c.f.pop * c.f.pop * 12) / 1000) * 1000;
+      const [a, b] = [pick(rng, ["Apex Energy", "Iron Fuel", "Northline Sportsbook", "Kinetic Water"]), pick(rng, ["Valor Apparel", "Summit Watches", "Arcadia Motors", "Ridge Outdoor"])];
+      return {
+        subject: "Two sponsors want you",
+        from: "Your manager",
+        body: `${a} and ${b} both want ${c.f.surname} for the same slot. ${a} pays more up front; ${b} is the better name to be seen with.`,
+        facts: [{ k: a, v: `${money(cash)} now` }, { k: b, v: "The better look" }],
+        options: [
+          { id: "money", label: `${a}: the money`, primary: true },
+          { id: "brand", label: `${b}: the name` },
+          { id: "both", label: "Try for both", danger: true },
+        ],
+        data: { cash, a, b },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const cash = Number(data.cash);
+      if (opt === "money") {
+        pay(w, c.f, cash, `Signing bonus, ${data.a}`, "sponsor");
+        return `${data.a} wires ${money(cash)}.`;
+      }
+      if (opt === "brand") {
+        addPop(c.f, 2);
+        morale(c, 2);
+        return `${data.b}'s campaign puts ${c.f.surname} on billboards. The name grows.`;
+      }
+      if (rng.chance(0.45)) {
+        addPop(c.f, -1);
+        return "Both walk when they find out about each other. A lesson in business.";
+      }
+      pay(w, c.f, Math.round(cash * 0.7), `Signing bonus, ${data.a}`, "sponsor");
+      addPop(c.f, 1);
+      return "Both sign, on smaller terms. Your manager earns the commission.";
+    },
+  },
+  {
+    id: "documentary",
+    family: "business",
+    cooldown: 700,
+    pub: true,
+    weight: (w, c) => (c.f.pop >= 35 && (c.days === null || c.days > 20) ? 0.45 : 0),
+    make: (w, rng, c) => {
+      const fee = Math.round((10000 + c.f.pop * 900) / 1000) * 1000;
+      return {
+        subject: "A documentary crew wants your camp",
+        from: "Your manager",
+        body: `A streaming service wants to follow ${c.f.surname} through the next camp: the cuts, the sparring, the kitchen table. ${money(fee)}, and a lot of new eyes. Cameras in the gym change the gym, though.`,
+        options: [
+          { id: "camp", label: `Let them film the camp (${money(fee)})`, primary: true },
+          { id: "away", label: "Film away from the gym" },
+          { id: "no", label: "No cameras" },
+        ],
+        data: { fee },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const fee = Number(data.fee);
+      if (opt === "camp") {
+        pay(w, c.f, fee, "Documentary fee");
+        addPop(c.f, 2.5 * stageMul(c.f));
+        sharp(c.f, -3);
+        return "The crew is everywhere for six weeks. The trailer gets a million views.";
+      }
+      if (opt === "away") {
+        pay(w, c.f, Math.round(fee / 2), "Documentary fee");
+        addPop(c.f, 1 * stageMul(c.f));
+        return "Interviews at home and a day at the old school. A smaller film, a quieter camp.";
+      }
+      return "The gym stays the gym.";
+    },
+  },
+  {
+    id: "holdout",
+    family: "business",
+    cooldown: 800,
+    weight: (w, c) => ((c.f.promo === "ufc" || c.f.promo === "pfl") && c.rank !== null && c.rank <= 5 && c.f.pop >= 45 && (c.f.contract?.left ?? 0) >= 2 && !c.inCamp ? 0.35 : 0),
+    make: (w, rng, c) => ({
+      subject: "Hold out for a raise?",
+      from: "Your manager",
+      body: `${c.f.surname} is worth more than the deal pays: ${money(c.f.contract!.show)} to show. Your manager wants to sit out until the ${PROMOTIONS[c.f.promo!].short} pays it. Promotions have blinked before; they have also let fighters sit.`,
+      facts: [{ k: "Show money now", v: money(c.f.contract!.show) }, { k: "Fights left", v: String(c.f.contract!.left) }],
+      options: [
+        { id: "quiet", label: "Honour the deal", primary: true },
+        { id: "hold", label: "Hold out", danger: true },
+      ],
+    }),
+    resolve: (w, rng, c, opt) => {
+      const k = c.f.contract;
+      if (opt === "quiet" || !k) {
+        adjustRapport(w, c.f, c.f.promo, 2, "Honoured the deal");
+        return "The deal is the deal. The promotion notices.";
+      }
+      if (rng.chance(0.55)) {
+        k.show = Math.round((k.show * 1.15) / 1000) * 1000;
+        k.win = Math.round((k.win * 1.15) / 1000) * 1000;
+        addNews(w, { kind: "other", promo: c.f.promo ?? undefined, fighters: [c.f.id], text: `${fullName(c.f)} gets a new deal from the ${PROMOTIONS[c.f.promo!].short} after a short holdout.` });
+        return `The ${PROMOTIONS[c.f.promo!].short} blinks: 15% more a fight, starting now.`;
+      }
+      adjustRapport(w, c.f, c.f.promo, -10, "Held out for more money");
+      addPop(c.f, -1);
+      return "The promotion doesn't blink, and the matchmaker remembers.";
+    },
+  },
+  {
+    id: "visa",
+    family: "business",
+    fightWeek: true,
+    cooldown: 400,
+    weight: (w, c) => {
+      if (c.days === null || c.days < 3 || c.days > 6) return 0;
+      const b = c.f.booked ? w.bouts[c.f.booked] : undefined;
+      const ev = b ? w.events[b.ev] : undefined;
+      return ev && ev.country !== c.f.country ? 0.35 : 0;
+    },
+    make: (w, rng, c) => {
+      const ev = w.events[w.bouts[c.f.booked!].ev];
+      return {
+        subject: "Visa trouble",
+        from: "Your manager",
+        body: `The visa for ${ev.city} is stuck in an office somewhere, ${c.days} days before ${ev.name}. An expediter can probably get it moving; the promotion could also move the fight to a later card.`,
+        options: [
+          { id: "pay", label: "Pay an expediter ($3,000)", primary: true },
+          { id: "move", label: "Ask to move the fight" },
+          { id: "out", label: "Pull out", danger: true },
+        ],
+      };
+    },
+    resolve: (w, rng, c, opt) => {
+      const b = c.f.booked ? w.bouts[c.f.booked] : undefined;
+      if (!b) return "";
+      if (opt === "pay") {
+        pay(w, c.f, -3000, "A visa expediter");
+        if (rng.chance(0.85)) return "The visa comes through two days later. On the plane.";
+        return postponeBout(w, rng, b, c.f);
+      }
+      if (opt === "move") return postponeBout(w, rng, b, c.f);
+      withdraw(w, rng, b, c.f.id, "visa problems");
+      return "Out of the fight. Paperwork has ended bigger nights than this.";
+    },
+  },
+
+  // ---------- the spotlight ----------
+  {
+    id: "badclip",
+    family: "spotlight",
+    cooldown: 300,
+    pub: true,
+    weight: (w, c) => (c.f.pop >= 20 ? 0.45 * (c.f.pers.controversy >= 13 ? 1.6 : 1) : 0),
+    make: (w, rng, c) => ({
+      subject: "A clip goes viral, for the wrong reasons",
+      from: "Your manager",
+      body: `Twelve seconds of an interview, cut to look worse than it was, and it's everywhere. Sponsors are asking what ${c.f.surname} meant.`,
+      options: [
+        { id: "sorry", label: "Apologise", primary: true },
+        { id: "double", label: "Double down", danger: true },
+        { id: "quiet", label: "Say nothing" },
+      ],
+    }),
+    resolve: (w, rng, c, opt) => {
+      if (opt === "sorry") {
+        addPop(c.f, -0.3);
+        morale(c, -2);
+        return "A short statement, and it blows over in days.";
+      }
+      if (opt === "double") {
+        addPop(c.f, 1.5 * stageMul(c.f));
+        const mine = w.career.sponsors.filter((s) => s.fighter === c.f.id && s.until > w.day);
+        if (mine.length && rng.chance(0.35)) {
+          const gone = pick(rng, mine);
+          gone.until = w.day;
+          return `The fans love it. ${gone.brand} doesn't, and ends the deal.`;
+        }
+        return "The fans love it, the sponsors grumble. The clip gets another million views.";
+      }
+      addPop(c.f, -1);
+      return "Silence. The story fades, slowly.";
+    },
+  },
+  {
+    id: "celebrity",
+    family: "spotlight",
+    cooldown: 500,
+    pub: true,
+    weight: (w, c) => (c.f.pop >= 40 ? 0.45 : 0),
+    make: (w, rng, c) => {
+      const who = pick(rng, ["a Hollywood actor", "a Premier League striker", "a world-famous rapper", "an NBA star", "a Formula 1 driver"]);
+      return {
+        subject: `${who.charAt(0).toUpperCase()}${who.slice(1)} wants to train with you`,
+        from: "Your manager",
+        body: `${who.charAt(0).toUpperCase()}${who.slice(1)} is a fan and wants a session in the gym, cameras and all.${c.inCamp ? " It's the middle of camp." : ""}`,
+        options: [
+          { id: "yes", label: "Bring them in", primary: true },
+          { id: "no", label: c.inCamp ? "After the fight" : "Not interested" },
+        ],
+        data: { who },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      if (opt === "yes") {
+        addPop(c.f, 2 * stageMul(c.f));
+        morale(c, 3);
+        sharp(c.f, c.inCamp ? -3 : -1);
+        return `The session goes everywhere: ${data.who} and ${c.f.surname}, gloves on.`;
+      }
+      return "The gym stays quiet.";
+    },
+  },
+  {
+    id: "crossover",
+    family: "spotlight",
+    rare: true,
+    cooldown: 1500,
+    pub: true,
+    weight: (w, c) => (c.f.pop >= 65 && (c.rank === 0 || c.f.pop >= 75) && !c.f.booked && !c.inCamp ? 0.18 : 0),
+    make: (w, rng, c) => {
+      const purse = Math.round((1500000 + (c.f.pop - 60) * 120000) / 100000) * 100000;
+      return {
+        subject: "A boxing crossover offer",
+        from: "Your manager",
+        body: `A boxing promoter wants ${c.f.surname} in a ring for one night, against a name: ${money(purse)}, more than most MMA careers make. The ${PROMOTIONS[c.f.promo!].short} has to agree, and ten weeks would go to it.`,
+        facts: [{ k: "Purse", v: money(purse), tone: "good" }, { k: "Time out", v: "About ten weeks" }],
+        options: [
+          { id: "ask", label: `Ask the ${PROMOTIONS[c.f.promo!].short}`, primary: true },
+          { id: "no", label: "Stay in MMA" },
+        ],
+        data: { purse },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      if (opt !== "ask") {
+        adjustRapport(w, c.f, c.f.promo, 2, "Stayed in MMA");
+        return "MMA it is. The promotion is pleased.";
+      }
+      const yes = rng.chance(c.f.promo === "ufc" ? 0.25 : c.f.promo === "pfl" ? 0.7 : 0.5);
+      if (!yes) {
+        adjustRapport(w, c.f, c.f.promo, -2, "Asked to box");
+        morale(c, -3);
+        return "The promotion says no. Under contract means under contract.";
+      }
+      const purse = Number(data.purse);
+      pay(w, c.f, purse, "Boxing crossover purse");
+      addPop(c.f, 4);
+      c.f.susp = Math.max(c.f.susp, w.day + 70);
+      c.f.suspWhy = "a boxing match";
+      addMoment(w, c.f, "life", "Crossed over for one night in a boxing ring.");
+      addNews(w, { kind: "other", promo: c.f.promo ?? undefined, fighters: [c.f.id], text: `${fullName(c.f)} signs for a boxing crossover: ${money(purse)} for one night.` });
+      return `It's on: ${money(purse)}, and ten weeks away from MMA.`;
+    },
+  },
+  {
+    id: "gamecover",
+    family: "spotlight",
+    rare: true,
+    cooldown: 3000,
+    pub: true,
+    weight: (w, c) => (c.f.promo === "ufc" && c.rank === 0 && c.f.pop >= 70 ? 0.25 : 0),
+    make: (w, rng, c) => ({
+      subject: "The video game cover",
+      from: "Your manager",
+      body: `The next UFC video game wants its champion on the cover: ${fullName(c.f)}, gloves up, on every shelf in the world.`,
+      options: [
+        { id: "yes", label: "Do it ($250,000)", primary: true },
+        { id: "no", label: "Pass" },
+      ],
+    }),
+    resolve: (w, rng, c, opt) => {
+      if (opt !== "yes") return "Somebody else gets the cover.";
+      pay(w, c.f, 250000, "Video game cover");
+      addPop(c.f, 3);
+      addNews(w, { kind: "other", promo: "ufc", fighters: [c.f.id], text: `${fullName(c.f)} is the cover athlete of the next UFC video game.` });
+      return "The cover shoot takes a day. The game sells millions.";
+    },
+  },
+  {
+    id: "awards",
+    family: "spotlight",
+    cooldown: 300,
+    pub: true,
+    weight: (w, c) => (ymd(w.day).m === 11 && c.f.pop >= 30 && (c.days === null || c.days > 14) ? 1 : 0),
+    make: (w, rng, c) => ({
+      subject: "Invited to the awards night",
+      from: "Your manager",
+      body: `The year-end awards want ${c.f.surname} in the room: a suit, a red carpet, and every camera in the sport.`,
+      options: [
+        { id: "go", label: "Go ($1,000 travel)", primary: true },
+        { id: "skip", label: "Skip it" },
+      ],
+    }),
+    resolve: (w, rng, c, opt) => {
+      if (opt !== "go") return "A night at home.";
+      pay(w, c.f, -1000, "Travel to the awards", "travel");
+      addPop(c.f, 1 * stageMul(c.f));
+      morale(c, 3);
+      return "A good suit and a good night. The photos travel.";
+    },
+  },
+
+  // ---------- life ----------
+  {
+    id: "baby",
+    family: "life",
+    cooldown: 1800,
+    pub: true,
+    weight: (w, c) => (ageAt(c.f.birth, w.day) >= 23 && (c.days === null || c.days > 21) ? 0.22 : 0),
+    make: (w, rng, c) => ({
+      subject: "A child is born",
+      from: "Home",
+      body: `${fullName(c.f)} is a parent: a healthy baby, a tired family, and the gym can wait a little, or not.`,
+      options: [
+        { id: "home", label: "Two weeks at home", primary: true },
+        { id: "gym", label: "Back in the gym" },
+      ],
+    }),
+    resolve: (w, rng, c, opt) => {
+      addMoment(w, c.f, "life", "Became a parent.");
+      if (opt === "home") {
+        morale(c, 15);
+        sharp(c.f, -6);
+        tired(c.f, -20);
+        return "Two weeks of no sleep and the best days of the year.";
+      }
+      morale(c, 6);
+      return "Back in the gym on Monday, with a new reason to win.";
+    },
+  },
+  {
+    id: "wedding",
+    family: "life",
+    cooldown: 99999,
+    pub: true,
+    weight: (w, c) => (ageAt(c.f.birth, w.day) >= 24 && (c.days === null || c.days > 40) ? 0.18 : 0),
+    make: (w, rng, c) => {
+      const cost = c.tier === "major" ? 60000 : c.tier === "league" ? 30000 : 12000;
+      return {
+        subject: "Wedding plans",
+        from: "Home",
+        body: `${c.f.surname} is getting married. The only question left is how big.`,
+        options: [
+          { id: "big", label: `A big wedding (${money(cost)})`, primary: true },
+          { id: "small", label: `A small one (${money(Math.round(cost / 4))})` },
+          { id: "later", label: "After the next fight" },
+        ],
+        data: { cost },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const cost = Number(data.cost);
+      if (opt === "big") {
+        pay(w, c.f, -cost, "The wedding");
+        morale(c, 12);
+        addPop(c.f, 1);
+        addMoment(w, c.f, "life", "Got married.");
+        return "A day nobody forgets. The photos make the news.";
+      }
+      if (opt === "small") {
+        pay(w, c.f, -Math.round(cost / 4), "The wedding");
+        morale(c, 9);
+        addMoment(w, c.f, "life", "Got married.");
+        return "Family, close friends, and the best food in town.";
+      }
+      morale(c, -1);
+      return "After the fight, then. Your partner is understanding, mostly.";
+    },
+  },
+  {
+    id: "emergency",
+    family: "life",
+    fightWeek: true,
+    rare: true,
+    cooldown: 1000,
+    weight: (w, c) => (c.days !== null && c.days >= 3 && c.days <= 6 ? 0.1 : 0),
+    make: (w, rng, c) => ({
+      subject: "A family emergency",
+      from: "Home",
+      body: `A call from home in fight week: a parent is in hospital. ${c.f.surname} can be on a plane tonight, or make weight and fight.`,
+      options: [
+        { id: "home", label: "Go home", primary: true },
+        { id: "fight", label: "Stay and fight" },
+      ],
+    }),
+    resolve: (w, rng, c, opt) => {
+      if (opt === "home") {
+        const b = c.f.booked ? w.bouts[c.f.booked] : undefined;
+        if (b) withdraw(w, rng, b, c.f.id, "a family emergency");
+        morale(c, 4);
+        return "On the first flight home. The promotion understands, and the fans do too.";
+      }
+      morale(c, -10);
+      sharp(c.f, -5);
+      return "Fight week goes on, with a heavy heart and a phone that never leaves the table.";
+    },
+  },
+  {
+    id: "homecard",
+    family: "life",
+    rare: true,
+    cooldown: 2000,
+    pub: true,
+    weight: (w, c) => ((c.f.promo === "ufc" || c.f.promo === "pfl") && c.rank !== null && c.rank <= 3 && c.f.pop >= 55 && !c.f.booked && homeEvent(w, c) ? 0.25 : 0),
+    make: (w, rng, c) => {
+      const ev = homeEvent(w, c)!;
+      const city = homeCity(c.f);
+      return {
+        subject: `${ev.name} in ${city}?`,
+        from: `${PROMOTIONS[c.f.promo!].short} matchmaker`,
+        body: `The ${PROMOTIONS[c.f.promo!].short} wants to take ${ev.name} to a stadium in ${city}, ${countryOf(c.f.country).name}, with ${fullName(c.f)} in the main event: a homecoming nobody in the country will miss.`,
+        facts: [{ k: "Card", v: `${ev.name}, ${fmtDate(ev.day)}` }, { k: "Where", v: `${city}, ${countryOf(c.f.country).name}` }],
+        options: [
+          { id: "yes", label: "Headline at home", primary: true },
+          { id: "no", label: "Not this time" },
+        ],
+        // Not "ev": that key names the life event itself (answerLife reads it).
+        data: { event: ev.id },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const ev = w.events[String(data.event)];
+      if (opt !== "yes" || !ev || ev.status !== "planned") return "Maybe next year.";
+      const city = homeCity(c.f);
+      ev.city = city;
+      ev.country = c.f.country;
+      ev.venue = `${city} National Stadium`;
+      flagsOf(c).homeEv = ev.id;
+      addPop(c.f, 3);
+      morale(c, 10);
+      addNews(w, { kind: "booking", promo: ev.promo, ev: ev.id, fighters: [c.f.id], big: true, text: `${ev.name} goes to ${city}: ${fullName(c.f)} headlines at home.` });
+      return `It's official: ${ev.name}, ${city}. The fight offer for that night comes from the matchmaker.`;
     },
   },
 ];
@@ -766,10 +1707,14 @@ export function lifeWeekly(w: World, rng: Rng): void {
     const life = (fc.life = fc.life ?? { last: -999, seen: {} });
     if (w.day - life.last < 14) continue;
     const c = ctxOf(w, f, fc);
-    if (c.days !== null && c.days <= 6) continue;
-    if (!rng.chance(w.career.mode === "manager" ? 0.08 : 0.24)) continue;
-    const opts = LIFE.filter((d) => (life.seen[d.id] ?? -99999) + d.cooldown <= w.day)
-      .map((d) => ({ d, wt: d.weight(w, c) }))
+    // Fight week (two to six days out) has its own events, and fewer of them; the last day has none.
+    const inWeek = c.days !== null && c.days <= 6;
+    if (inWeek && c.days! < 2) continue;
+    if (!rng.chance(inWeek ? 0.07 : w.career.mode === "manager" ? 0.08 : 0.24)) continue;
+    const fams = (life.fam = life.fam ?? {});
+    const opts = LIFE.filter((d) => (life.seen[d.id] ?? -99999) + d.cooldown <= w.day && !!d.fightWeek === inWeek)
+      // Families take turns: one of the same kind within six weeks is far less likely.
+      .map((d) => ({ d, wt: d.weight(w, c) * (d.family && w.day - (fams[d.family] ?? -9999) < 45 ? 0.35 : 1) }))
       .filter((x) => x.wt > 0);
     if (!opts.length) continue;
     const chosen = rng.weighted(opts, (x) => x.wt).d;
@@ -777,6 +1722,7 @@ export function lifeWeekly(w: World, rng: Rng): void {
     if (!made) continue;
     life.last = w.day;
     life.seen[chosen.id] = w.day;
+    if (chosen.family) fams[chosen.family] = w.day;
     notify(w, {
       kind: "life",
       fighter: f.id,
@@ -786,7 +1732,7 @@ export function lifeWeekly(w: World, rng: Rng): void {
       facts: made.facts,
       needs: true,
       actions: made.options.map((o) => ({ id: `life:${o.id}`, label: o.label, primary: o.primary, danger: o.danger })),
-      data: { ev: chosen.id, ...(made.data ?? {}) },
+      data: { ...(made.data ?? {}), ev: chosen.id },
     });
   }
 }
@@ -855,6 +1801,6 @@ export function forceLife(w: World, f: Fighter, id: string): Message | null {
     facts: made.facts,
     needs: true,
     actions: made.options.map((o) => ({ id: `life:${o.id}`, label: o.label, primary: o.primary, danger: o.danger })),
-    data: { ev: id, ...(made.data ?? {}) },
+    data: { ...(made.data ?? {}), ev: id },
   });
 }

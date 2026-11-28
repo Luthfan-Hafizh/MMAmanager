@@ -7,7 +7,7 @@ import { ageAt, fmtDate } from "../core/time";
 import { clamp, money } from "../core/util";
 import { PROMOTIONS } from "../data/promotions";
 import type { Fighter, World } from "../model/types";
-import { addNews, fullName, touch, touchRoster } from "../world/core";
+import { addNews, coachOf, fullName, touch, touchRoster } from "../world/core";
 import { vacate } from "../world/titles";
 import { goatRank, legacyText } from "../world/legacy";
 import { notify } from "./inbox";
@@ -29,7 +29,7 @@ export function retirementTalk(w: World, rng: Rng): void {
       notify(w, {
         kind: "info",
         fighter: f.id,
-        from: w.gyms[f.gym]?.headCoach ?? "Head coach",
+        from: coachOf(w.gyms[f.gym]),
         subject: "Time to talk about the future",
         body: `${f.first}, ${koLosses >= 2 ? `two knockout losses in your last three fights` : `${Math.floor(age)} and ${-f.streak > 0 ? `${-f.streak} losses in a row` : "slowing down"}`} — the team wants you to think about how this ends. It's your call. You can retire from your profile whenever you're ready.`,
       });

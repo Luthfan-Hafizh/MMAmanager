@@ -5,7 +5,7 @@
 
 import { storyBooked, storyPull } from "./stories";
 import type { Rng } from "../core/rng";
-import { clamp } from "../core/util";
+import { clamp, noticeText } from "../core/util";
 import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, roundsFor, type PromoId } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
@@ -581,8 +581,9 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
     if (champ === f.id) {
       // A champion's defence: against the challenger the champion named in the cage, if the
       // matchmaker agrees, else the top contender; or, called for and agreed, the champion
-      // at the next weight with that belt on the line.
-      const due = daysSinceFight(w, f) + (ev.day - w.day) >= DEFENCE_GAP[p.tier] - 20;
+      // at the next weight with that belt on the line. A card taken home is the defence.
+      const home = w.career.fc[f.id]?.life?.flags?.homeEv === ev.id;
+      const due = home || daysSinceFight(w, f) + (ev.day - w.day) >= DEFENCE_GAP[p.tier] - 20;
       if (!due) return null;
       const sf = superfightOpp(w, rng, f, ev);
       if (sf) {
@@ -779,7 +780,7 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
       from: `${p.short} matchmaker`,
       subject: extra.stay ? `New opponent: ${fullName(o)}, ${days} day${days === 1 ? "" : "s"} out` : `Short notice: ${fullName(o)} ${when}${bout.kind === "title" || bout.kind === "interim" ? " (title)" : ""}`,
       body: extra.stay
-        ? `${out ? `${fullName(out)} is out of the fight. ` : ""}${p.short} has ${fullName(o)} (${rec}) ready to step in on ${days} days' notice: same date, same card, ${weight}. Take the new opponent, or the fight is off${days <= 7 && big ? " (in fight week the promotion still pays your show money)" : ""}.`
+        ? `${out ? `${fullName(out)} is out of the fight. ` : ""}${p.short} has ${fullName(o)} (${rec}) ready to step in on ${noticeText(days)}: same date, same card, ${weight}. Take the new opponent, or the fight is off${days <= 7 && big ? " (in fight week the promotion still pays your show money)" : ""}.`
         : `${out ? `${fullName(out)} has pulled out of ${ev.name}. ` : ""}${p.name} wants ${you} ${extra.debut ? "on its card for the first time, " : ""}against ${fullName(o)} (${rec}) ${when}, ${fmtDate(ev.day)} in ${ev.city}, ${weight}. ${bout.rounds} rounds. ${purse} ${days <= 3 ? "They need an answer today." : `Answer by ${fmtDate(expires)}.`} The camp is ${days} day${days === 1 ? "" : "s"}; the weight, from ${f.walk} lb, is ${CUT_TEXT[cut.risk]}.${extra.debut ? ` Taking it signs the ${p.short} deal.` : ""}`,
       needs: true,
       actions: [
@@ -931,7 +932,7 @@ export function withdraw(w: World, rng: Rng, b: Bout, outId: string, why: string
       offerFight(w, rng, ev, stay, sub, b.kind, true, b, { notice: days, stay: true, replaced: outId });
       return;
     }
-    if (!opts.quiet) addNews(w, { kind: "booking", promo: ev.promo, fighters: [outId, sub.id, stayId], text: `${fullName(out)} is out of ${ev.name} (${why}). ${fullName(sub)} steps in on ${days} days' notice${sub.div !== b.div ? `, up from ${DIVISIONS[sub.div].name.toLowerCase()},` : ""} against ${fullName(stay)}.` });
+    if (!opts.quiet) addNews(w, { kind: "booking", promo: ev.promo, fighters: [outId, sub.id, stayId], text: `${fullName(out)} is out of ${ev.name} (${why}). ${fullName(sub)} steps in on ${noticeText(days)}${sub.div !== b.div ? `, up from ${DIVISIONS[sub.div].name.toLowerCase()},` : ""} against ${fullName(stay)}.` });
     orderCard(w, ev);
     return;
   }

@@ -12,7 +12,7 @@ import type { FighterStyle, StyleId } from "../data/fightstyles";
 export type Stance = "orthodox" | "southpaw" | "switch";
 export type Attrs = Record<AttrKey, number>;
 export type Method = "KO" | "TKO" | "SUB" | "DEC" | "DRAW" | "NC" | "DQ";
-export type AgingType = "early" | "normal" | "late";
+export type AgingType = "early" | "normal" | "late" | "durable";
 
 export interface Hidden {
   /** The best overall rating this fighter can reach. */
@@ -22,6 +22,8 @@ export interface Hidden {
   consistency: number; // 1-20
   injuryProne: number; // 1-20, high is bad
   bigFight: number; // 1-20, how they handle the big stage
+  /** The player's fighters: years the life they lead adds to (or takes from) the prime (world/bodyclock.ts). */
+  lon?: number;
 }
 
 export interface Personality {
@@ -214,6 +216,8 @@ export interface Fighter {
   xw?: CrossWeight[];
   /** How they strike and grapple, and how well they know each style. */
   style?: FighterStyle;
+  /** Traits picked at the start or earned in a career (world/traits.ts); the rest are read from the record and attributes. */
+  traits?: string[];
 }
 
 export type BoutKind = "title" | "interim" | "vacant" | "eliminator" | "regular" | "tryout" | "amateur" | "bmf";
@@ -645,6 +649,13 @@ export type TeamRole = "striking" | "wrestling" | "grappling" | "sc" | "nutritio
 export interface FighterCareer {
   id: string;
   plan: TrainingPlan;
+  /** The day the strength coach last warned of overtraining (cleared once fatigue is back under 70). */
+  tired?: number;
+  /** Weeks trained overtrained (fatigue over 70) in the career: they bring the fade forward. */
+  hardWeeks?: number;
+  /** Wins after being knocked down in the fight, and title fights won: they earn traits (world/traits.ts). */
+  dropWins?: number;
+  titleWins?: number;
   camp: Camp | null;
   goals: string[];
   week?: { growth: Partial<Record<AttrKey, number>>; fatigue: number; injury?: string };
@@ -684,7 +695,9 @@ export interface FighterCareer {
   /** What the fighter said and did in public, newest first. */
   moments?: Moment[];
   /** Unexpected events: the last one, and when each kind last happened. */
-  life?: { last: number; seen: Record<string, number> };
+  life?: { last: number; seen: Record<string, number>; fam?: Record<string, number>; flags?: Record<string, string | number> };
+  /** A rival promotion's interest used at the table (a life event): the next deal from this one comes in higher. */
+  leverage?: number;
   /** A call for the BMF title, alive until this day. */
   bmfCall?: number;
   /** A champion's call for the champion at another weight, and the belt it would be for (career/superfight.ts). */

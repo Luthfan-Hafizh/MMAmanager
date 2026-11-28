@@ -5,6 +5,15 @@ import type { Attrs } from "../model/types";
 import { groupScore, styleOf } from "../model/attributes";
 import { clamp } from "../core/util";
 
+/**
+ * The corner's words, about the opponent: "Take him down!" against a man, "Take her
+ * down!" against a woman. The calls are written with "him"; women's fights swap it.
+ */
+export function forOpponent(text: string, sex: "M" | "F" | undefined): string {
+  if (sex !== "F") return text;
+  return text.replace(/(him|his)/g, "her").replace(/(Him|His)/g, "Her").replace(/he/g, "she").replace(/He/g, "She").replace(/himself/g, "herself");
+}
+
 export type PlanStyle =
   | "balanced"
   | "boxer"

@@ -3,7 +3,7 @@ import { traitsOf, fightStyle } from "../../world/fightstyle";
 import { FIGHT_STYLES } from "../../data/fightstyles";
 import { useState } from "react";
 import { ageAt, fmtDate, weeksText, durationText } from "../../core/time";
-import { heightText, money, pct } from "../../core/util";
+import { heightText, money, pct, noticeText } from "../../core/util";
 import { DIVISIONS } from "../../data/divisions";
 import { PROMOTIONS } from "../../data/promotions";
 import { ATTR_INFO, groupScore, ovr, styleOf, type AttrKey } from "../../model/attributes";
@@ -18,7 +18,7 @@ import { fightInputFor, ringRust } from "../../world/results";
 import { fullName, rankLabel, recordText, withRng } from "../../world/core";
 import { changed, useWorld } from "../../state/store";
 import { Link } from "../router";
-import { Empty, FighterLink, Flag, Ovr, Panel, Seg, Versus } from "../components";
+import { Empty, FighterLink, Flag, Ovr, Panel, Seg, TraitsVersus, Versus } from "../components";
 import { FighterSwitch } from "./Training";
 import { NextFightCard } from "./Home";
 import { Band } from "../art";
@@ -81,7 +81,7 @@ function FightHeader({ w, b, f, opp }: { w: World; b: Bout; f: Fighter; opp: Fig
       eyebrow={<>{title && <span className={`tag ${b.kind === "bmf" ? "bmf" : "gold"}`}>{stakeFor(w, b, f.id, true)}</span>}<span>{ev?.name}</span><span className="dim">·</span><span>{fmtDate(b.day, { dow: true })}</span></>}
       first={`${f.surname} vs`}
       title={opp.surname}
-      sub={`${ev?.venue}, ${ev?.city} · ${b.rounds} × ${b.roundSec / 60} min · ${b.limit ? `${b.limit} lb catchweight` : `${DIVISIONS[b.div].name} (${DIVISIONS[b.div].limit} lb)`}${b.shortNotice && b.sub === f.id ? ` · stepped in on ${b.notice ?? "short"} days' notice` : b.shortNotice ? " · new opponent on short notice" : ""}`}
+      sub={`${ev?.venue}, ${ev?.city} · ${b.rounds} × ${b.roundSec / 60} min · ${b.limit ? `${b.limit} lb catchweight` : `${DIVISIONS[b.div].name} (${DIVISIONS[b.div].limit} lb)`}${b.shortNotice && b.sub === f.id ? ` · stepped in on ${b.notice !== undefined ? noticeText(b.notice) : "short notice"}` : b.shortNotice ? " · new opponent on short notice" : ""}`}
       word={opp.surname}
       right={
         odds ? (
@@ -126,6 +126,7 @@ function TaleOfTheTape({ w, f, opp, b }: { w: World; f: Fighter; opp: Fighter; b
       <Versus label="Cardio" a={f.attrs.cardio} b={opp.attrs.cardio} fmt={(v) => v.toFixed(0)} />
       <Versus label="Takedown defence" a={f.attrs.tdd} b={opp.attrs.tdd} fmt={(v) => v.toFixed(0)} />
       <Versus label="Since last fight" a={layoff(f)} b={layoff(opp)} fmt={(v) => (v ? durationText(v) : "debut")} higher="none" />
+      <TraitsVersus a={f} b={opp} />
       {(ringRust(layoff(f)) > 0 || ringRust(layoff(opp)) > 0) && <p className="small warn" style={{ marginTop: 8 }}>Ring rust: a fighter back after nine months or more has the timing off early, worst in round one.</p>}
     </Panel>
   );

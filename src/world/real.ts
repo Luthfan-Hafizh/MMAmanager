@@ -15,6 +15,7 @@ import type { AgingType, Attrs, Fighter, Gym, Stance } from "../model/types";
 import { blankRecord, blankTotals, makeTechniques } from "./generate";
 import { KNOWN_TITLES, startingLegacy } from "./legacy";
 import { grantStyleTech, pickStyles, type RealSignals } from "./fightstyle";
+import { realClock } from "./bodyclock";
 import FIGHTER_FIXES from "../data/fighter-fixes.json";
 
 const FAMILY_FIRST = new Set(Object.entries(FIGHTER_FIXES as Record<string, { fam?: boolean }>).filter(([, x]) => x?.fam).map(([id]) => id));
@@ -70,7 +71,8 @@ export interface RealGym {
   rep: number;
   fac: number;
   q: [number, number, number, number, number];
-  hc: string;
+  /** The head coach, where the gym, Wikipedia or the MMA press names one. */
+  hc?: string;
 }
 
 export interface RosterFile {
@@ -80,8 +82,12 @@ export interface RosterFile {
   gyms: RealGym[];
   ufc: { ranks: Partial<Record<DivisionId, { c: string | null; e: string[] }>>; p4p: string[] };
   pfl: { champs: Partial<Record<DivisionId, string>>; interim: Partial<Record<DivisionId, string>>; ranks: Partial<Record<DivisionId, string[]>> };
-  /** Champions' real reigns: the date the belt was won, defences since, and 1 for an interim belt. */
-  titles?: Record<string, [string, number, number]>;
+  /**
+   * Champions' real reigns: the date the belt was won, defences before the world, 1 for an
+   * interim belt, and how it began (from the champions lists: "won", "vacant", "promoted",
+   * "inaugural", "awarded" or "interim").
+   */
+  titles?: Record<string, [string, number, number, string?]>;
 }
 
 /** The game's day number for an ISO date (day 0 is 5 October 2026). */
@@ -340,8 +346,7 @@ export function realFighter(rf: RealFighter, ctx: RealContext, seed: number): Fi
   const def0 = DIVISIONS[rf.d];
   const stance: Stance = SOUTHPAWS.has(rf.id) ? "southpaw" : SWITCH.has(rf.id) ? "switch" : rng.chance(0.06) ? "switch" : rng.chance(0.21) ? "southpaw" : "orthodox";
   const decline = rf.dv[2];
-  let aging: AgingType = decline > 1.12 ? "early" : decline < 0.92 ? "late" : "normal";
-  if (rf.a >= 34 && rank !== null) aging = "late";
+  const aging: AgingType = realClock(rf.a, rank, decline);
   const view: ScoutView = { age: rf.a, w: rf.r[0], l: rf.r[1], d: rf.r[2], finishes: koW + subW, pop: rf.pop, rank, top: rf.p === "ufc" || (rf.lg !== "africa" && rf.lg !== "mena"), growth: rf.dv[1] };
   // The snapshot's own estimate is the floor.
   const pot = Math.round(clamp(Math.max(cur + prospectRoom(view, cur, potentialNoise(rf.id, seed)), rf.pot ?? 0), cur, 94));
@@ -441,11 +446,13 @@ export function realGym(g: RealGym): Gym {
     id: g.id,
     name: g.n,
     country: g.c,
-    city: g.city ?? countryOf(g.c).cities[0],
+    // No city where no source gives one (the country alone shows), and no head coach named
+    // where none is on record: the source made its gyms' staff up.
+    city: g.city ?? "",
     rep: g.rep,
     facilities: g.fac,
     coaches: { head: g.q[0], striking: g.q[1], grappling: g.q[2], wrestling: g.q[3], sc: g.q[4] },
-    headCoach: g.hc || "Head coach",
+    headCoach: g.hc || "",
     fee: g.rep >= 80 ? 15 : g.rep >= 70 ? 12 : 10,
     real: true,
   };

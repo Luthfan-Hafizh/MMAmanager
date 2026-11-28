@@ -2,11 +2,27 @@
 // (they live outside the save).
 
 import { ageAt } from "../core/time";
+import { tidyText } from "../core/util";
 import { Rng } from "../core/rng";
+import { countryOf } from "../data/countries";
 import type { DivisionId } from "../data/divisions";
 import { PROMOTIONS, TIER_RANK, type PromoId, type Tier } from "../data/promotions";
 import { ovr } from "../model/attributes";
-import type { Bout, Fighter, MMAEvent, News, World } from "../model/types";
+import type { Bout, Fighter, Gym, MMAEvent, News, World } from "../model/types";
+
+/** Where a gym is: "Coconut Creek, United States", or the country alone where no source gives the city. */
+export function gymPlace(g: Gym): string {
+  const c = countryOf(g.country).name;
+  return g.city ? `${g.city}, ${c}` : c;
+}
+
+/**
+ * The head coach, as a message's sender or in a sentence: by name where the gym, Wikipedia
+ * or the press name one, else "Head coach" (or "the head coach" mid-sentence).
+ */
+export function coachOf(g: Gym | undefined, start = true): string {
+  return g?.headCoach || (start ? "Head coach" : "the head coach");
+}
 
 export function nextId(w: World, prefix: string): string {
   const n = (w.ids[prefix] ?? 0) + 1;
@@ -261,8 +277,8 @@ export function rankLabel(w: World, f: Fighter): string {
 }
 
 export function addNews(w: World, n: Omit<News, "id" | "day"> & { day?: number }): void {
-  w.news.unshift({ id: nextId(w, "n"), day: n.day ?? w.day, ...n });
-  if (w.news.length > NEWS_RECENT + 50) trimNews(w);
+  w.news.unshift({ id: nextId(w, "n"), day: n.day ?? w.day, ...n, text: tidyText(n.text) });
+  if (w.news.length > NEWS_RECENT + 150) trimNews(w);
 }
 
 /** Every story is kept for the latest 600; older ones only if they last (see `lasting`). */
@@ -275,8 +291,8 @@ const NEWS_MAX = 2400;
  * a title changing hands or defended in the UFC or the PFL. The rest of the world's
  * results go after a few months, as they did before.
  */
-function lasting(w: World, n: News): boolean {
-  if (n.fighters?.some((id) => w.career.fighters.includes(id))) return true;
+function lasting(w: World, n: News, mine: Set<string>): boolean {
+  if (n.fighters?.some((id) => mine.has(id))) return true;
   if (n.kind !== "title" || !n.promo) return false;
   const tier = PROMOTIONS[n.promo]?.tier;
   return tier === "major" || tier === "league";
@@ -285,9 +301,10 @@ function lasting(w: World, n: News): boolean {
 function trimNews(w: World): void {
   let kept = 0;
   const out: News[] = [];
+  const mine = new Set(w.career.fighters);
   for (let i = 0; i < w.news.length; i++) {
     const n = w.news[i];
-    if (i < NEWS_RECENT || (kept < NEWS_MAX - NEWS_RECENT && lasting(w, n))) {
+    if (i < NEWS_RECENT || (kept < NEWS_MAX - NEWS_RECENT && lasting(w, n, mine))) {
       if (i >= NEWS_RECENT) kept++;
       out.push(n);
     }

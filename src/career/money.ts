@@ -1,6 +1,7 @@
 // Money as the sport pays it. Show and win money, the UFC's fight-week
 // compliance pay, the 2026 bonuses ($100,000 for Fight and Performance of the
-// Night, $25,000 for every finish), weight-miss fines; and what comes out of a
+// Night; $25,000 for a finish that earned neither, since the two don't stack),
+// weight-miss fines; and what comes out of a
 // purse: the gym and coach, the manager, licences and medicals, travel, tax.
 
 import { clamp } from "../core/util";
@@ -107,7 +108,8 @@ export function payPurse(w: World, f: Fighter, b: Bout, won: boolean, bonusCount
   const winMoney = won ? pay?.win ?? f.contract?.win ?? show : 0;
   const compliance = compliancePay(w, f, b);
   const bonus = b.promo === "ufc" ? bonusCount * UFC_BONUS : 0;
-  const finish = b.promo === "ufc" && finishBonus ? UFC_FINISH_BONUS : 0;
+  // The finish bonus is for a finish without a $100,000 award: a Performance of the Night pays $100,000, not $125,000.
+  const finish = b.promo === "ufc" && finishBonus && bonusCount === 0 ? UFC_FINISH_BONUS : 0;
   const fine = Math.round((show + winMoney) * fined);
   const fineIn = Math.round(fineFrom);
   const ppv = Math.round(ppvShare);

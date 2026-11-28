@@ -135,17 +135,41 @@ export function recordAfter(w: World, f: Fighter, b: Bout): FightRecord {
 }
 
 /** The fights a report is kept for, for good: the big stages, title fights and the player's. */
-export function keepsReport(w: World, b: Bout): boolean {
+export function keepsReport(w: World, b: Bout, age = 0): boolean {
+  if (isBeltFight(b) || !!w.fighters[b.a]?.ctrl || !!w.fighters[b.b]?.ctrl) return true;
   const tier = PROMOTIONS[b.promo]?.tier;
-  return tier === "major" || tier === "league" || tier === "tryout" || isBeltFight(b) || !!w.fighters[b.a]?.ctrl || !!w.fighters[b.b]?.ctrl;
+  if (tier !== "major" && tier !== "league" && tier !== "tryout") return false;
+  // The big stage keeps its round by round for two years; after that, only the main events.
+  return age < 730 || b.order === 0;
 }
 
-/** Monthly: round-by-round numbers for small shows are let go after six months. */
-export function pruneReports(w: World): void {
-  for (const b of Object.values(w.bouts)) {
-    // A year on, the weigh-in of a fight not the player's is only weight in the save.
-    if (b.weighIn && b.day < w.day - 365 && !w.fighters[b.a]?.ctrl && !w.fighters[b.b]?.ctrl && !b.weighIn.missA && !b.weighIn.missB) delete b.weighIn;
-    if (!b.res?.rx || b.day > w.day - 182) continue;
-    if (!keepsReport(w, b)) delete b.res.rx;
+/** What a finished bout no longer needs once it is old: the round-by-round numbers and cards, an ordinary weigh-in. */
+function pruneBout(w: World, b: Bout): void {
+  const age = w.day - b.day;
+  if (b.weighIn && age > 365 && !w.fighters[b.a]?.ctrl && !w.fighters[b.b]?.ctrl && !b.weighIn.missA && !b.weighIn.missB) delete b.weighIn;
+  if (b.res && age > 182 && (b.res.rx || b.res.rcards) && !keepsReport(w, b, age)) {
+    delete b.res.rx;
+    delete b.res.rcards;
   }
+}
+
+/**
+ * Monthly: the cards that just turned six months, one year and two years old. (It used
+ * to look at every bout ever fought each month: in a long career, tens of thousands.)
+ */
+export function pruneReports(w: World): void {
+  for (const ev of Object.values(w.events)) {
+    if (ev.status !== "done") continue;
+    const age = w.day - ev.day;
+    if (!((age > 182 && age <= 215) || (age > 365 && age <= 398) || (age > 730 && age <= 763))) continue;
+    for (const id of ev.bouts) {
+      const b = w.bouts[id];
+      if (b?.status === "done") pruneBout(w, b);
+    }
+  }
+}
+
+/** Every finished bout at once: for a save made before the monthly pass looked only at the latest. */
+export function pruneAllReports(w: World): void {
+  for (const b of Object.values(w.bouts)) if (b.status === "done") pruneBout(w, b);
 }

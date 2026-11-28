@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { fmtDate } from "../../core/time";
-import { money } from "../../core/util";
+import { money, plural } from "../../core/util";
 import { PROMOTIONS } from "../../data/promotions";
 import type { ContractOffer, Fighter, World } from "../../model/types";
 import { counterOffer, exclusiveDeal, rejectContract, signContract, walksAsChampion, clauseLeverage, ufcRoad } from "../../career/offers";
@@ -60,7 +60,7 @@ export function Contracts({ id }: { id?: string }) {
           {next && (
             <div className="co-next">
               <span className="label">Signed next</span>
-              <b><PromoBadge p={next.promo} /> {next.fights} fights at {money(next.show)}{next.win ? ` + ${money(next.win)}` : " flat"}</b>
+              <b><PromoBadge p={next.promo} /> {plural(next.fights, "fight")} at {money(next.show)}{next.win ? ` + ${money(next.win)}` : " flat"}</b>
               <span className="small dim">Starts when this deal is done{c && c.promo !== next.promo ? ` (${c.left} fight${c.left === 1 ? "" : "s"} left)` : ""}{next.signBonus ? `, with a ${money(next.signBonus)} signing bonus` : ""}.</span>
             </div>
           )}

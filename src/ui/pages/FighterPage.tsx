@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AWARD_NAME, awardsOf } from "../../world/awards";
 import { ageYears, fmtDate, clock, yearOf } from "../../core/time";
-import { cmOf, heightText } from "../../core/util";
+import { cmOf, heightText, plural } from "../../core/util";
 import { countryOf } from "../../data/countries";
 import { DIVISIONS } from "../../data/divisions";
 import { BUILDS } from "../../data/body";
@@ -13,7 +13,9 @@ import type { Bout, Fighter, World } from "../../model/types";
 import { methodText } from "../../engine/sim";
 import { beltNote, heldBelt, isBeltFight, reignLine, stakeLabel } from "../../world/belts";
 import { boutsOf, isChampion, otherRanks, p4pRank, rankLabel, recordText, resultFor, amRecordText, fullName, nameLines } from "../../world/core";
-import { potentialText, primeText } from "../../world/development";
+import { potentialText, primeText, primeWindow } from "../../world/development";
+import { clockRead } from "../../world/bodyclock";
+import { SIGNATURES, signaturesOf, topSignatures } from "../../world/traits";
 import { changed, toast, useWorld } from "../../state/store";
 import { retirePlayer } from "../../career/retire";
 import { go, Link } from "../router";
@@ -24,6 +26,7 @@ import { headToHead } from "../../world/odds";
 import { FIGHT_STYLES, masteryName, styleFit, TRAIT_NAMES, type StyleId, type TraitKey } from "../../data/fightstyles";
 import { fightStyle } from "../../world/fightstyle";
 import { useHistory, realTitleWin, type FighterHistory } from "../../state/history";
+import { pastDate, pastReignsOf, useLineage } from "../../state/lineage";
 import { dayOf } from "../../core/time";
 import { CallOutPanel } from "./Media";
 import { compact, followers, heatOf } from "../../career/rivals";
@@ -125,6 +128,9 @@ function Hero({ w, f, tabs }: { w: World; f: Fighter; tabs: React.ReactNode }) {
       <div className="bio-styles" aria-label="Fighting styles">
         <span className="tag" title="Striking style">{FIGHT_STYLES[fightStyle(f).s].name}</span>
         <span className="tag" title="Grappling style">{FIGHT_STYLES[fightStyle(f).g].name}</span>
+        {topSignatures(f).map((t) => (
+          <span key={t.id} className={`tag sig${t.good ? "" : " weak"}`} title={`${t.desc}${t.effect ? ` ${t.effect}` : ""}`}>{t.name}</span>
+        ))}
       </div>
       <div className="bignums">
         <div>
@@ -191,6 +197,9 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
             <dt>Striking</dt><dd>{FIGHT_STYLES[fightStyle(f).s].name}</dd>
             <dt>Grappling</dt><dd>{FIGHT_STYLES[fightStyle(f).g].name}</dd>
             <dt>Team</dt><dd>{w.gyms[f.gym]?.name ?? "–"}</dd>
+            {signaturesOf(f).length > 0 && <><dt>Traits</dt><dd>{signaturesOf(f).map((id) => SIGNATURES[id]).map((t, i) => <span key={t.id} title={`${t.desc}${t.effect ? ` ${t.effect}` : ""}`} className={t.good ? undefined : "bad"}>{i ? ", " : ""}{t.name}</span>)}</dd></>}
+            <dt>Body clock</dt><dd title={clockRead(w, f).clock.desc}>{clockRead(w, f).clock.name}{clockRead(w, f).sure ? "" : <span className="dim"> (scout's read)</span>}</dd>
+            <dt>Prime</dt><dd>About {primeWindow(f)[0]} to {primeWindow(f)[1]}</dd>
             {cameThrough(w, f) && <><dt>Came through</dt><dd>{cameThrough(w, f)}</dd></>}
             <dt>Walks around</dt><dd>{Math.round(f.walk)} lb · fights at {DIVISIONS[f.div].limit} lb</dd>
           </dl>
@@ -328,7 +337,17 @@ function MiniBout({ w, b, f }: { w: World; b: Bout; f: Fighter }) {
 
 /** Every belt a fighter has held in this world (and the real ones before it), with the BMF. */
 function Belts({ w, f, hist }: { w: World; f: Fighter; hist: FighterHistory | null }) {
-  const rows: { belt: string; interim: boolean; bmf?: boolean; won: number; lost?: number; how: string; ended?: string; defenses: number; to: string; real?: boolean }[] = [];
+  const lin = useLineage();
+  const rows: { belt: string; interim: boolean; bmf?: boolean; won: number; lost?: number; how: string; ended?: string; defenses: number; to: string; real?: boolean; past?: { won: string; until: string; why?: string } }[] = [];
+  // The reigns before the world began, from the champions lists.
+  if (f.real && lin) {
+    for (const { promo, div, r } of pastReignsOf(lin, f.id)) {
+      rows.push({
+        belt: `${PROMOTIONS[promo].short} ${DIVISIONS[div].name}`, interim: !!r.i, won: dayFrom(r.w), how: r.how, ended: r.e, defenses: r.d, to: `/titles/${promo}/${div}`,
+        past: { won: pastDate(r.w), until: r.u ? pastDate(r.u) : "—", why: r.why },
+      });
+    }
+  }
   for (const id of PROMO_IDS) {
     for (const r of w.promos[id].reigns) {
       if (r.fighter !== f.id) continue;
@@ -354,15 +373,25 @@ function Belts({ w, f, hist }: { w: World; f: Fighter; hist: FighterHistory | nu
           <table className="tbl">
             <thead><tr><th>Belt</th><th>Won</th><th>Until</th><th>How it ended</th><th className="c">Defences</th></tr></thead>
             <tbody>
-              {rows.map((r, i) => (
-                <tr key={i} className={r.lost === undefined ? "hl" : ""}>
-                  <td><Link to={r.to}><b>{r.belt}</b></Link> {r.bmf ? <span className="badge bmf">BMF</span> : r.interim ? <span className="badge">Interim</span> : <span className="badge gold">Champion</span>}</td>
-                  <td className="nowrap">{fmtDate(r.won)}{r.real ? <span className="tiny dim"> (real)</span> : null}</td>
-                  <td className="nowrap">{r.lost === undefined ? <b>Current</b> : fmtDate(r.lost)}</td>
-                  <td className={`small${r.ended === "stripped" ? " bad" : ""}`}>{r.lost === undefined ? "" : ENDED[r.ended ?? ""] ?? r.ended ?? ""}</td>
-                  <td className="c"><b className="num">{r.defenses}</b></td>
-                </tr>
-              ))}
+              {rows.map((r, i) =>
+                r.past ? (
+                  <tr key={i} className="past">
+                    <td><Link to={r.to}><b>{r.belt}</b></Link> {r.interim ? <span className="badge">Interim</span> : <span className="badge gold">Champion</span>}</td>
+                    <td className="nowrap">{r.past.won}<span className="tiny dim"> (before this world)</span></td>
+                    <td className="nowrap">{r.past.until}</td>
+                    <td className={`small${r.ended === "stripped" ? " bad" : ""}`} title={r.past.why}>{ENDED[r.ended ?? ""] ?? r.ended ?? ""}</td>
+                    <td className="c"><b className="num">{r.defenses}</b></td>
+                  </tr>
+                ) : (
+                  <tr key={i} className={r.lost === undefined ? "hl" : ""}>
+                    <td><Link to={r.to}><b>{r.belt}</b></Link> {r.bmf ? <span className="badge bmf">BMF</span> : r.interim ? <span className="badge">Interim</span> : <span className="badge gold">Champion</span>}</td>
+                    <td className="nowrap">{fmtDate(r.won)}{r.real ? <span className="tiny dim"> (real)</span> : null}</td>
+                    <td className="nowrap">{r.lost === undefined ? <b>Current</b> : fmtDate(r.lost)}</td>
+                    <td className={`small${r.ended === "stripped" ? " bad" : ""}`}>{r.lost === undefined ? "" : ENDED[r.ended ?? ""] ?? r.ended ?? ""}</td>
+                    <td className="c"><b className="num">{r.defenses}</b></td>
+                  </tr>
+                ),
+              )}
             </tbody>
           </table>
         </div>
@@ -378,7 +407,7 @@ function History({ w, f }: { w: World; f: Fighter }) {
     <>
     <Belts w={w} f={f} hist={hist ?? null} />
     <section className="sec">
-      <div className="sec-h"><h2>Fight history</h2><span className="hint">{bouts.length} fights in this world</span></div>
+      <div className="sec-h"><h2>Fight history</h2><span className="hint">{plural(bouts.length, "fight")} in this world</span></div>
       <div className="panel">
         {bouts.length === 0 ? (
           <Empty title={f.rec.w + f.rec.l + f.rec.d + f.am.w + f.am.l + f.am.d > 0 ? "No fights in this world yet" : "No fights yet"} />
@@ -511,7 +540,7 @@ function Stats({ w, f }: { w: World; f: Fighter }) {
     <>
       <div className="statsband">
         <div className="wrap">
-          <div className="sec-h"><h2>Stats &amp; records</h2><span className="hint" style={{ color: "var(--band-ink-3)" }}>{has ? `${s.fights} fights and ${Math.round(mins)} minutes in this world` : o ? "Official UFC numbers before October 2026" : "No fights recorded yet"}</span></div>
+          <div className="sec-h"><h2>Stats &amp; records</h2><span className="hint" style={{ color: "var(--band-ink-3)" }}>{has ? `${plural(s.fights, "fight")} and ${plural(Math.round(mins), "minute")} in this world` : o ? "Official UFC numbers before October 2026" : "No fights recorded yet"}</span></div>
           <div className="grid">
             <div className="c6 statcard">
               <h4>Striking accuracy</h4>

@@ -22,6 +22,10 @@ import { managerPerson } from "../career/advisor";
 import { initBmf, isBeltFight } from "./belts";
 import { notify } from "../career/inbox";
 import { creditRealRecord } from "../career/achievements";
+import { createdClock, realClock, rollClock } from "./bodyclock";
+import { pruneAllReports } from "./report";
+import { slimRetired } from "./market";
+import { applyPick, type SignatureId } from "./traits";
 import { refreshCard } from "./matchmaking";
 import { grantStyleTech, pickStyles, switchStyle } from "./fightstyle";
 import { dayOfIso, familyFirst, realSignals } from "./real";
@@ -29,8 +33,9 @@ import { styleFit, type GrappleStyle, type StrikeStyle } from "../data/fightstyl
 import type { Build } from "../data/body";
 import GYM_FIXES from "../data/gym-fixes.json";
 import FIGHTER_FIXES from "../data/fighter-fixes.json";
+import TEAMS from "../data/teams.json";
 
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 /** The oldest save format this version can bring up to date. */
 export const OLDEST_SAVE = 1;
 
@@ -120,7 +125,90 @@ export function migrate(w: World, roster: RosterFile | null): World {
     }
     w.v = 7;
   }
+  if (w.v < 8 && roster) {
+    // Format 8: body clocks (world/bodyclock.ts). The world's own fighters get theirs from
+    // the way they fight, the real ones from the record the world began with (the old
+    // rule made every ranked real fighter of 34 or more a late bloomer, and the top fives
+    // filled with forty-year-olds), and a created fighter of the player's a standard or a
+    // late clock by style.
+    const ranks = snapshotRanks(roster);
+    const byId = new Map(roster.fighters.map((rf) => [rf.id, rf] as const));
+    for (const f of Object.values(w.fighters)) {
+      const rf = f.real ? byId.get(f.id) : undefined;
+      if (rf) f.hid.aging = realClock(rf.a, ranks(rf.id), rf.dv[2]);
+      else if (f.ctrl || w.career.fighters.includes(f.id)) f.hid.aging = createdClock(f);
+      else f.hid.aging = rollClock(f);
+      if (f.status === "retired" && !f.ctrl) slimRetired(f);
+    }
+    // Old round-by-round reports and cards the monthly pass no longer reaches.
+    pruneAllReports(w);
+    // The reigns the world began with, as the champions lists have them (Justin Gaethje's
+    // from the night he beat Ilia Topuria rather than his interim win, Ciryl Gane's from
+    // his promotion), and the PFL interim champion's reign, which wasn't written down.
+    if (roster.titles) {
+      for (const promo of ["ufc", "pfl"] as const) {
+        const ps = w.promos[promo];
+        if (!ps) continue;
+        for (const r of ps.reigns) {
+          const t = roster.titles[r.fighter];
+          if (!t || r.won >= w.start || !!r.interim !== !!t[2]) continue;
+          r.won = Math.min(w.start - 1, dayOfIso(t[0]));
+          if (t[3]) r.how = t[3];
+        }
+      }
+      const pps = w.promos.pfl;
+      for (const [d, id] of Object.entries(roster.pfl.interim) as [DivisionId, string | undefined][]) {
+        const t = id ? roster.titles[id] : undefined;
+        if (!id || !t || pps?.interim[d] !== id || pps.reigns.some((r) => r.fighter === id && r.interim)) continue;
+        pps.reigns.push({ fighter: id, promo: "pfl", div: d, won: Math.min(w.start - 1, dayOfIso(t[0])), defenses: t[1], interim: true, how: "interim" });
+      }
+    }
+    // Gyms (data/teams.json, from the fighters' Wikipedia articles): real fighters the source
+    // gave no gym go to the team their article names, the teams that weren't in the game
+    // come in as gyms, and gyms get their cities where the source had none. A real fighter
+    // still without a known gym moves to one of the world's own gyms rather than staying at a
+    // real gym they don't train at, and the source's made-up head coaches lose their names.
+    const rosterGyms = new Map(roster.gyms.map((g) => [g.id, g] as const));
+    for (const g of roster.gyms) if (!w.gyms[g.id]) w.gyms[g.id] = realGym(g);
+    for (const g of Object.values(w.gyms)) {
+      const rg = rosterGyms.get(g.id);
+      if (!rg) continue;
+      g.headCoach = rg.hc || "";
+      g.city = rg.city ?? "";
+    }
+    const found = TEAMS.gym as Record<string, string>;
+    const own = new Set(w.career.fighters);
+    for (const f of Object.values(w.fighters)) {
+      if (!f.real || f.ctrl || own.has(f.id)) continue;
+      const rf = byId.get(f.id);
+      if (!rf) continue;
+      if (rf.g && w.gyms[rf.g]) {
+        if (found[f.id] === rf.g && f.gym !== rf.g) {
+          f.gym = rf.g;
+          touchRoster(w, f);
+        }
+      } else if (w.gyms[f.gym]?.real) {
+        f.gym = pickGym(w, new Rng(hashString(f.id) ^ w.seed), f.country, ovrOf(f.attrs), true).id;
+        touchRoster(w, f);
+      }
+    }
+    w.v = 8;
+  }
   return w;
+}
+
+/** The snapshot's ranks, as the world began: 0 for a champion, null for the unranked. */
+function snapshotRanks(roster: RosterFile): (id: string) => number | null {
+  const ufcRank = new Map<string, number>();
+  for (const r of Object.values(roster.ufc.ranks)) {
+    if (!r) continue;
+    if (r.c) ufcRank.set(r.c, 0);
+    r.e.forEach((id, i) => ufcRank.set(id, i + 1));
+  }
+  const pflRank = new Map<string, number>();
+  for (const id of Object.values(roster.pfl.champs)) if (id) pflRank.set(id, 0);
+  for (const list of Object.values(roster.pfl.ranks)) list?.forEach((id, i) => pflRank.set(id, i + 1));
+  return (id: string) => (id.startsWith("ufc-") ? ufcRank.get(id) ?? null : pflRank.get(id) ?? null);
 }
 
 /**
@@ -159,7 +247,6 @@ export function tidyGyms(w: World): void {
     if (fx.q) g.coaches = { head: fx.q[0], striking: fx.q[1], grappling: fx.q[2], wrestling: fx.q[3], sc: fx.q[4] };
     if (fx.c) g.country = fx.c;
     if (fx.city) g.city = fx.city;
-    else if (fx.c) g.city = countryOf(fx.c).cities[0];
   }
   // Made-up gyms that share a name (two "Kazan Muay Thai" in Kazan, a second "Manchester Top Team").
   const taken = new Set<string>();
@@ -324,6 +411,8 @@ export interface CreatedFighter {
   talent: Talent;
   start: StartLevel;
   gym?: string;
+  /** A trait picked at the start, with its trade-off (world/traits.ts). */
+  signature?: SignatureId;
 }
 
 export interface NewGameOptions {
@@ -377,7 +466,16 @@ function gymsIn(w: World, country: string): Gym[] {
   return Object.values(w.gyms).filter((g) => g.country === country && !g.owner);
 }
 
-export function pickGym(w: World, rng: Rng, country: string, level: number): Gym {
+/**
+ * A gym for a fighter. `madeUp` for a real fighter whose real gym no source names: one of
+ * the world's own gyms (a new one if the country has none), never a real gym they don't
+ * train at.
+ */
+export function pickGym(w: World, rng: Rng, country: string, level: number, madeUp = false): Gym {
+  if (madeUp) {
+    const own = gymsIn(w, country).filter((g) => !g.real);
+    return own.length ? rng.weighted(own, (g) => Math.exp(-Math.abs(g.rep - (level - 10)) / 14) + 0.02) : makeGym(w, rng, country, clamp(level - 12, 40, 75));
+  }
   let list = gymsIn(w, country);
   if (!list.length) {
     const region = countryOf(country).region;
@@ -585,7 +683,7 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
     if (f.promo === "pfl" && !PROMOTIONS.pfl.divisions.includes(f.div)) {
       f.promo = null; // the PFL runs no women's strawweight division
     }
-    if (!f.gym || !w.gyms[f.gym]) f.gym = pickGym(w, rng, f.country, ovrOf(f.attrs)).id;
+    if (!f.gym || !w.gyms[f.gym]) f.gym = pickGym(w, rng, f.country, ovrOf(f.attrs), true).id;
     const rank = f.promo ? ctx.rankOf(f.id) : null;
     if (f.promo) f.contract = contractFor(f.promo, f, day, rng, { rank });
     f.joined = day;
@@ -603,7 +701,7 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
       // The real reign when the fight histories have it; otherwise an estimate.
       const est = day - rng.int(120, 700);
       const real = roster.titles?.[r.c];
-      ups.reigns.push({ fighter: r.c, promo: "ufc", div: d, won: real ? Math.min(day - 1, dayOfIso(real[0])) : est, defenses: real?.[1] ?? 0, how: "won" });
+      ups.reigns.push({ fighter: r.c, promo: "ufc", div: d, won: real ? Math.min(day - 1, dayOfIso(real[0])) : est, defenses: real?.[1] ?? 0, how: real?.[3] ?? "won" });
       f.elo = 1860;
     } else ups.champs[d] = null;
     ups.ranks[d] = r.e.filter((id) => w.fighters[id]?.promo === "ufc");
@@ -620,11 +718,16 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
       w.fighters[c].elo = 1690;
       const est = day - rng.int(90, 500);
       const real = roster.titles?.[c];
-      pps.reigns.push({ fighter: c, promo: "pfl", div: d, won: real ? Math.min(day - 1, dayOfIso(real[0])) : est, defenses: real?.[1] ?? 0, how: "won" });
+      pps.reigns.push({ fighter: c, promo: "pfl", div: d, won: real ? Math.min(day - 1, dayOfIso(real[0])) : est, defenses: real?.[1] ?? 0, how: real?.[3] ?? "won" });
     }
     const ic = roster.pfl.interim[d];
     pps.interim[d] = ic && w.fighters[ic] ? ic : null;
-    if (ic && w.fighters[ic]) w.fighters[ic].elo = 1660;
+    if (ic && w.fighters[ic]) {
+      w.fighters[ic].elo = 1660;
+      // The interim reign, when the champions list has it, so the lineage shows it too.
+      const real = roster.titles?.[ic];
+      if (real) pps.reigns.push({ fighter: ic, promo: "pfl", div: d, won: Math.min(day - 1, dayOfIso(real[0])), defenses: real[1], interim: true, how: "interim" });
+    }
     pps.ranks[d] = (roster.pfl.ranks[d] ?? []).filter((id) => w.fighters[id]?.promo === "pfl");
     pps.ranks[d]!.forEach((id, i) => (w.fighters[id].elo = 1650 - i * 11));
   }
@@ -755,7 +858,7 @@ export function createPlayerFighter(w: World, cf: CreatedFighter, o: NewGameOpti
     g.reach = cf.reach;
     g.stance = cf.stance;
     g.hid.pot = pot;
-    // A created fighter gets an ordinary body clock: no hidden early fade.
+    // A created fighter never gets a hidden early fade; the clock is set from the styles below.
     g.hid.aging = "normal";
     g.hid.peak = Math.round(clamp(rng.normal(29.5, 0.8), 28, 31) * 10) / 10;
     g.hid.consistency = Math.max(g.hid.consistency, 11);
@@ -792,6 +895,10 @@ export function createPlayerFighter(w: World, cf: CreatedFighter, o: NewGameOpti
   st.gm = Math.round(clamp(depth - 4 + (styleFit(f.attrs, st.g) - 50) * 0.15, 12, 55));
   st.known = undefined;
   grantStyleTech(f);
+  // The body clock: standard, or a late bloomer for a style built to last (shown on the fighter's page).
+  f.hid.aging = createdClock(f);
+  // A signature trait, and what it costs.
+  if (cf.signature) applyPick(f, cf.signature);
   w.fighters[f.id] = f;
   touchRoster(w, f);
   return f;
@@ -805,7 +912,7 @@ function welcome(w: World, o: NewGameOptions): void {
     w.inbox.unshift({
       id: nextId(w, "m"),
       day: w.day,
-      from: w.gyms[f.gym]?.headCoach ?? "Your coach",
+      from: w.gyms[f.gym]?.headCoach || "Your head coach",
       subject: "Welcome to the team",
       body: `Good to have you at ${w.gyms[f.gym]?.name ?? "the gym"}. ${p ? `You're signed to ${p.name}. ` : ""}Set your training week on the Training page, keep an eye on your inbox for fight offers, and press Continue to move the calendar on. When a fight is signed, the camp starts: plan the cut, pick the sparring partners and build the game plan.`,
       kind: "info",

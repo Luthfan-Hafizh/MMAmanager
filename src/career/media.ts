@@ -7,7 +7,7 @@
 // at a press conference can turn into a shoving match and a fine.
 
 import type { Rng } from "../core/rng";
-import { clamp, money } from "../core/util";
+import { clamp, money, noticeText } from "../core/util";
 import { ageAt, fmtDate } from "../core/time";
 import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
@@ -203,7 +203,7 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
     });
   if (b.shortNotice && b.sub === f.id)
     out.push({
-      q: `You took this fight on ${b.notice ?? "a few"} days' notice. Smart, or reckless?`,
+      q: `You took this fight on ${b.notice !== undefined ? noticeText(b.notice) : "a few days' notice"}. Smart, or reckless?`,
       answers: [
         { tone: "respect", text: "It's a big chance and I wasn't going to let it pass." },
         { tone: "confident", text: "I'm always in shape. Short notice suits me." },

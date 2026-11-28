@@ -21,6 +21,8 @@ import { beltNote, currentReign } from "../world/belts";
 import { DEFENCE_GAP } from "../world/matchmaking";
 import { adjustRapport } from "./promoter";
 import { offerTwoBelts } from "./superfight";
+import { earnSignature, SIGNATURES } from "../world/traits";
+import { isBeltFight } from "../world/belts";
 
 /** What a fight did to the player's belt, told in the result message, and the promotion's own word for a belt newly won. */
 interface BeltOutcome {
@@ -227,11 +229,13 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
       kind: "result",
       fighter: f.id,
       ref: b.id,
-      from: w.gyms[f.gym]?.headCoach ?? "Corner",
+      from: w.gyms[f.gym]?.headCoach || "Corner",
       subject: belt?.subject ?? (won ? `Victory over ${fullName(opp)}` : lost ? `Defeat to ${fullName(opp)}` : `Draw with ${fullName(opp)}`),
       body: lines.join(" "),
       facts,
     });
+    // Traits earned and lost in the cage (world/traits.ts).
+    if (fc) traitsAfterFight(w, f, b, fc, won, lost, theirs.kd, chinBefore[f.id]);
     // A belt newly won: the promotion's own word on what it asks now.
     if (belt?.promo) notify(w, { kind: "title", fighter: f.id, ref: b.id, from: PROMOTIONS[b.promo].short, ...belt.promo });
     // A second belt (a champion-versus-champion fight won): one of them has to go.
@@ -258,6 +262,29 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
     if (won) offerMicrophone(w, f, b);
     offerPostFight(w, f, b);
     void rng;
+  }
+}
+
+/** Comeback heart for winning twice after being dropped, big-fight fighter for three title wins, and a granite chin that cracks. */
+function traitsAfterFight(w: World, f: Fighter, b: Bout, fc: NonNullable<World["career"]["fc"][string]>, won: boolean, lost: boolean, droppedTimes: number, chinWas: number | undefined): void {
+  const tell = (subject: string, body: string) => notify(w, { kind: "training", fighter: f.id, ref: b.id, from: w.gyms[f.gym]?.headCoach || "Head coach", subject, body });
+  if (won && droppedTimes > 0) {
+    fc.dropWins = (fc.dropWins ?? 0) + 1;
+    if (fc.dropWins >= 2 && earnSignature(f, "comeback")) tell("New trait: Comeback heart", `${fullName(f)} has been dropped and come back to win twice now. That's a reputation: ${SIGNATURES.comeback.desc.toLowerCase()} ${SIGNATURES.comeback.effect}`);
+  }
+  if (won && isBeltFight(b)) {
+    fc.titleWins = (fc.titleWins ?? 0) + 1;
+    if (fc.titleWins >= 3 && f.hid.bigFight < 16) {
+      f.hid.bigFight = 16;
+      tell("New trait: Big-fight fighter", `Three title fights won: ${fullName(f)} rises to the occasion. ${SIGNATURES.bigFight.effect}`);
+    }
+  }
+  // Two knockout losses (three over a long career) crack a granite chin.
+  const fights = f.rec.w + f.rec.l + f.rec.d;
+  const limit = fights >= 30 ? 2 : 1;
+  if (lost && (b.res?.method === "KO" || b.res?.method === "TKO") && f.rec.koL === limit + 1 && (chinWas ?? f.attrs.chin) >= 16.5) {
+    if (f.traits?.includes("granite")) f.traits = f.traits.filter((t) => t !== "granite");
+    tell("Trait lost: Granite chin", `${f.rec.koL} knockout losses now: ${fullName(f)}'s granite chin has cracked, and the opponents know it.`);
   }
 }
 

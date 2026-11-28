@@ -11,6 +11,9 @@ const GYM_FIX = JSON.parse(readFileSync("src/data/gym-fixes.json", "utf8"));
 const gymOf = (id) => (id && GYM_FIX.merge[id]) || id;
 // Real fighters the snapshot gets wrong (Shaqueme Rock at 833): src/data/fighter-fixes.json.
 const FIGHTER_FIX = JSON.parse(readFileSync("src/data/fighter-fixes.json", "utf8"));
+// The teams of the real fighters the source gives no gym, the gyms their articles add, and
+// the cities of source gyms that have none (scripts/build-teams.mjs): src/data/teams.json.
+const TEAMS = JSON.parse(readFileSync("src/data/teams.json", "utf8"));
 /** Age in whole years on a day, from a YYYY-MM-DD birth date. */
 function ageOn(born, on) {
   const [by, bm, bd] = born.split("-").map(Number);
@@ -83,7 +86,7 @@ function compact(f, promo) {
     dv: [f.development?.peakAge ?? 29, round(f.development?.growth ?? 1), round(f.development?.decline ?? 1)],
     pot: f.potential ?? null,
     pop: f.popularity ?? 20,
-    g: gymOf(FIGHTER_FIX[f.id]?.gym ?? f.gymId) || undefined,
+    g: gymOf(FIGHTER_FIX[f.id]?.gym ?? f.gymId) || TEAMS.gym[f.id] || undefined,
     td: f.titleDefenses ?? 0,
     tr: f.titleReigns ?? 0,
     s: st
@@ -98,14 +101,15 @@ for (const f of src.fighters) if (!replaced.has(f.id) && DIV[f.divisionId]) figh
 for (const f of src.pfl.fighters) if (DIV[f.divisionId]) fighters.push(compact(f, "pfl"));
 
 const ROLE = { "head-coach": 0, "striking-coach": 1, "grappling-coach": 2, "wrestling-coach": 3, "strength-conditioning": 4 };
+// The source simulates its gyms' staff, names and all: the coaching levels are kept, but a
+// head coach is named only where gym-fixes.json has the real one (the gym, Wikipedia or the
+// MMA press). The rest have no name in the game rather than a made-up person at a real gym.
 const gyms = src.gyms.filter((g) => !GYM_FIX.merge[g.id]).map((g) => {
   const q = [50, 50, 50, 50, 50];
-  let hc = "";
   for (const s of g.staff ?? []) {
     const k = ROLE[s.role];
     if (k === undefined) continue;
     q[k] = s.quality;
-    if (k === 0) hc = s.name;
   }
   // A merged gym keeps the best reputation and facilities any of its listings had.
   const group = src.gyms.filter((x) => x.id === g.id || GYM_FIX.merge[x.id] === g.id);
@@ -114,13 +118,15 @@ const gyms = src.gyms.filter((g) => !GYM_FIX.merge[g.id]).map((g) => {
     id: g.id,
     n: fx.n ?? g.name,
     c: fx.c ?? (g.countryCode || "US"),
-    city: fx.city ?? (g.city || undefined),
+    city: fx.city ?? (g.city || TEAMS.city[g.id] || undefined),
     rep: fx.rep ?? Math.max(...group.map((x) => x.reputation)),
     fac: fx.fac ?? Math.max(...group.map((x) => x.facilities)),
     q: fx.q ?? q,
-    hc: fx.hc ?? hc,
+    ...(fx.hc ? { hc: fx.hc } : {}),
   };
-}).filter((g) => fighters.some((f) => f.g === g.id)); // a placeholder nobody trains at any more drops out
+})
+  .concat(TEAMS.add)
+  .filter((g) => fighters.some((f) => f.g === g.id)); // a placeholder nobody trains at any more drops out
 
 const ranks = {};
 for (const r of src.rankings) ranks[DIV[r.divisionId]] = { c: r.championId, e: r.entries };
@@ -153,9 +159,23 @@ function titleWin(rows, promo) {
   }
   return won;
 }
+// The champions lists (scripts/build-lineage.mjs) know better than the record notes: the
+// date the reign began, the defences before the world, and how it began ("promoted" for an
+// interim champion made undisputed, "vacant" for a title fight for an empty belt).
+let lineageCur = {};
+try {
+  lineageCur = JSON.parse(readFileSync("public/data/lineage.json", "utf8")).cur ?? {};
+} catch {
+  console.log("No lineage.json yet: champions' reigns come from the fight histories.");
+}
 for (const [promo, ids] of [["ufc", Object.values(ranks).map((r) => r.c)], ["pfl", [...Object.values(pflChamps), ...Object.values(pflInterim)]]]) {
   for (const id of ids) {
-    if (!id || !hist[id]) continue;
+    if (!id) continue;
+    if (lineageCur[id]) {
+      titles[id] = lineageCur[id];
+      continue;
+    }
+    if (!hist[id]) continue;
     const t = titleWin(hist[id].h, promo);
     if (t?.date) titles[id] = [t.date, t.defenses, t.interim];
   }

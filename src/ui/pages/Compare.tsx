@@ -16,6 +16,7 @@ import { useWorld } from "../../state/store";
 import { go, Link } from "../router";
 import { Empty, Flag, Form, Panel } from "../components";
 import { Band } from "../art";
+import { SIGNATURES, signaturesOf } from "../../world/traits";
 
 const heightText = (inches: number) => `${Math.floor(inches / 12)}'${Math.round(inches % 12)}"`;
 
@@ -85,6 +86,7 @@ function Head({ w, A, B }: { w: World; A: Fighter; B: Fighter }) {
     ["Where", A.status === "retired" ? "Retired" : A.promo ? `${PROMOTIONS[A.promo].short}, ${rank(A)}` : "Free agent", B.status === "retired" ? "Retired" : B.promo ? `${PROMOTIONS[B.promo].short}, ${rank(B)}` : "Free agent"],
     ["Striking", FIGHT_STYLES[fightStyle(A).s].name, FIGHT_STYLES[fightStyle(B).s].name],
     ["Grappling", FIGHT_STYLES[fightStyle(A).g].name, FIGHT_STYLES[fightStyle(B).g].name],
+    ["Traits", signaturesOf(A).map((t) => SIGNATURES[t].name).join(", ") || "-", signaturesOf(B).map((t) => SIGNATURES[t].name).join(", ") || "-"],
     ["Overall", String(Math.round(ovr(A.attrs))), String(Math.round(ovr(B.attrs))), ovr(A.attrs) - ovr(B.attrs)],
     ["Finish rate", fin(A), fin(B)],
     ["Streak", streakText(A.streak), streakText(B.streak), A.streak - B.streak],

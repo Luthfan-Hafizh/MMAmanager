@@ -159,6 +159,11 @@ for (const [t, v] of Object.entries(byTier)) {
   const n = v.fights;
   const pct = (k: string) => `${(((m[k] ?? 0) / n) * 100).toFixed(0)}%`;
   console.log(`  ${t.padEnd(9)} ${String(Math.round(n / span)).padStart(5)} fights a year; KO/TKO ${pct("KO")}, SUB ${pct("SUB")}, DEC ${pct("DEC")}`);
+  // Drift below the UFC too: the world's own fighters replace the real ones, and they must
+  // fight like them (they once took the PFL from 29% knockouts to the high thirties).
+  const koShare = (m.KO ?? 0) / Math.max(1, n);
+  if (t === "league" && n > 150 && (koShare < 0.22 || koShare > 0.41)) errors.push(`PFL knockouts at ${(koShare * 100).toFixed(1)}% over the run (real seasons 26-36%)`);
+  if (t === "regional" && n > 500 && koShare > 0.47) errors.push(`regional knockouts at ${(koShare * 100).toFixed(1)}% over the run`);
 }
 const ufcRoster = Object.values(w.fighters).filter((f) => f.promo === "ufc" && f.status === "active");
 const ufcFights = Object.values(w.bouts).filter((b) => b.promo === "ufc" && b.status === "done").length;

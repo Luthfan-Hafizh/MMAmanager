@@ -28,6 +28,10 @@ const PARTS: Part[] = [
       ["Ten sessions a week, an intensity and a technique to drill are set on ", "Training", "/training"],
       "Better coaches make each session count for more, and moving gyms costs money and a few weeks of settling in. The walking weight drifts toward the target you set: a lighter one makes the cut easier, a heavier one adds strength.",
       "Fighting styles (one striking, one grappling) shape how a fighter fights and are trained like attributes; switching keeps the old one in case you come back.",
+      "The week's fatigue shows under the plan: past 55 growth slows, past 70 it drops by a third and the injuries come, and past 80 the fighter is overtrained. A normal week settles around 50.",
+      "Every fighter has a body clock. An early starter peaks around 27 and fades early; a late bloomer keeps learning into the thirties and peaks at 31 to 34, as Makhachev and Volkanovski did; a rare durable one goes on near 40. Knockout losses, hard cuts and overtraining bring the fade forward, and a nutritionist, a strength coach and good habits push it back: the Longevity panel on Training keeps count.",
+      "Traits come from how a fighter fights and what the record shows: a granite chin, heavy hands, a fast starter or a diesel engine, a bleeder. A few are earned (comeback heart after winning from a knockdown, a big-fight fighter after three belt wins), and a granite chin can crack.",
+      "Real fighters train at their real teams where their records name one, and a real gym's head coach is named only where one is on record; the rest train at the world's own gyms.",
     ],
   },
   {
@@ -46,7 +50,7 @@ const PARTS: Part[] = [
     title: "Camp and fight week",
     lines: [
       ["A signed fight starts the camp. Set the fight plan (the style, the instructions, a plan B) on ", "Next fight", "/fight"],
-      "Bring in partners who fight like the opponent (his striking, or his wrestling and grappling): what they copy is no surprise on the night. The coaches say which, from the game plan they expect.",
+      "Bring in partners who fight like the opponent (their striking, or their wrestling and grappling): what they copy is no surprise on the night. The coaches say which, from the game plan they expect.",
       "Fight week brings media day and, for big fights, a press conference: what you say changes the hype, the rivalry and a little of the preparation. Miss weight at the scale and you lose part of the purse; a champion who misses is stripped.",
     ],
   },
@@ -77,6 +81,7 @@ const PARTS: Part[] = [
       "Rankings work like the UFC's rating model: who you beat counts most, a finish adds a little, activity helps, and a winner always moves above the fighter beaten. A win over a ranked fighter a division away ranks you there too.",
       "Champions only fight for their belts; a champion out long enough gets an interim title made, and one away too long is stripped. Every January the year's awards are handed out.",
       "In the UFC the title fights go on the numbered cards. After a defence the champion names the next challenger from the cage, or, with a defence behind them or a big name, calls out the champion a weight up (or down): if the promotion makes it and the champion wins, two belts, and one has to be given up.",
+      ["Every belt's history goes back to its first champion, the real reigns before October 2026 included, on ", "Titles", "/titles"],
       ["Lineages, records and the Hall of Fame are on ", "Legacy", "/legacy"],
     ],
   },

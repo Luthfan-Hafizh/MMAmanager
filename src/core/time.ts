@@ -87,7 +87,7 @@ export function weeksText(days: number): string {
 }
 
 export function durationText(days: number): string {
-  if (days < 45) return `${days} days`;
+  if (days < 45) return days === 1 ? "1 day" : `${days} days`;
   const m = days / 30.44;
   if (m < 18) return `${Math.round(m)} months`;
   return `${(days / YEAR).toFixed(1)} years`;

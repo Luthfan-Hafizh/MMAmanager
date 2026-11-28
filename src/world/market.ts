@@ -33,11 +33,19 @@ export function release(w: World, f: Fighter, why: string, text?: string): void 
   touch(w);
 }
 
+/** A retired fighter's attributes no longer change: one decimal is enough, and the save is lighter for it. */
+export function slimRetired(f: Fighter): void {
+  for (const k of Object.keys(f.attrs) as (keyof typeof f.attrs)[]) f.attrs[k] = Math.round(f.attrs[k] * 10) / 10;
+  delete f.plan;
+  delete f.xw;
+}
+
 function retire(w: World, f: Fighter, why: string): void {
   if (f.ctrl || f.booked) return;
   vacate(w, f, "retired");
   f.status = "retired";
   f.retired = w.day;
+  slimRetired(f);
   const notable = f.reigns > 0 || f.pop > 45 || (f.promo === "ufc" && rankOf(w, f) !== null);
   if (notable) addNews(w, { kind: "retire", promo: f.promo ?? undefined, fighters: [f.id], big: f.reigns > 0, text: `${fullName(f)} retires from MMA at ${Math.floor(ageAt(f.birth, w.day))}, finishing ${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""}${why ? ` (${why})` : ""}.` });
   if (f.reigns > 0 && f.rec.w >= 18) w.hof.push({ fighter: f.id, year: ymd(w.day).y });

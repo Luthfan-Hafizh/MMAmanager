@@ -6,7 +6,7 @@
 // towards yes, a careful one towards no.
 
 import { Rng, hashString } from "../core/rng";
-import { clamp, money } from "../core/util";
+import { clamp, money, plural } from "../core/util";
 import { ageAt, fmtDate } from "../core/time";
 import { countryOf } from "../data/countries";
 import { DIVISIONS, neighbourDivisions } from "../data/divisions";
@@ -63,7 +63,7 @@ export function adviserOf(w: World, f: Fighter): Adviser {
   const m = w.career.fc[f.id]?.manager;
   if (m) return { name: m.person ?? m.name, role: "manager", quality: m.quality, style: m.style ?? "steady" };
   const g = w.gyms[f.gym];
-  return { name: g?.headCoach ?? "Your coach", role: "coach", quality: clamp(g?.coaches.head ?? 45, 20, 90), style: "steady" };
+  return { name: g?.headCoach || "Your head coach", role: "coach", quality: clamp(g?.coaches.head ?? 45, 20, 90), style: "steady" };
 }
 
 /** A stable error for one adviser on one question: the same every time it's asked. */
@@ -147,7 +147,7 @@ export function adviseFight(w: World, f: Fighter, o: FightOffer): Advice {
   } else if (ro !== null && ro > 0 && (rf === null || ro < rf)) {
     const w2 = ro <= 5 ? 1.8 : ro <= 10 ? 1.3 : 0.9;
     score += w2;
-    add(true, w2, `${opp.surname} is ${rankText(ro)}: beat him and you take the spot${rf === null ? " and you're ranked" : ""}.`);
+    add(true, w2, `${opp.surname} is ${rankText(ro)}: beat ${opp.sex === "F" ? "her" : "him"} and you take the spot${rf === null ? " and you're ranked" : ""}.`);
   } else if (rf !== null && rf <= 10 && (ro === null || ro > rf + 5)) {
     score -= 1;
     add(false, 1, `You're ${rankText(rf)} and ${opp.surname} is ${rankText(ro)}: little to gain, a lot to lose.`);
@@ -178,7 +178,7 @@ export function adviseFight(w: World, f: Fighter, o: FightOffer): Advice {
   if (!o.stay && days < 28) {
     const pen = (1 - days / 28) * 1.2;
     score -= pen;
-    add(false, pen, days <= 3 ? `${days <= 1 ? "Tomorrow" : `${days} days`}: no camp at all.` : `${days} days to get ready: no real camp.`);
+    add(false, pen, days <= 3 ? `${days <= 1 ? "Tomorrow" : `${days} days`}: no camp at all.` : `${plural(days, "day")} to get ready: no real camp.`);
   }
   const cut = cutCheck(f, limit, Math.max(1, days));
   if (f.div !== o.div) {
@@ -189,10 +189,10 @@ export function adviseFight(w: World, f: Fighter, o: FightOffer): Advice {
   }
   if (cut.risk === "hard") {
     score -= 1;
-    add(false, 1, `From ${f.walk} lb to ${limit} in ${days} days is a hard cut.`);
+    add(false, 1, `From ${f.walk} lb to ${limit} in ${plural(days, "day")} is a hard cut.`);
   } else if (cut.risk === "too much") {
     score -= 3;
-    add(false, 3, `${f.walk} lb to ${limit} in ${days} days can't be done safely. You'd miss weight.`);
+    add(false, 3, `${f.walk} lb to ${limit} in ${plural(days, "day")} can't be done safely. You'd miss weight.`);
   } else if (o.shortNotice && (cut.risk === "none" || cut.risk === "easy")) {
     add(true, 0.4, `The weight's no problem from ${f.walk} lb.`);
   }

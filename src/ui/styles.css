@@ -1523,3 +1523,42 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .br-pair { white-space: nowrap; padding: 2px 0; font-size: 13px; }
 .br-w .nm { font-weight: 700; }
 .br-l { opacity: 0.5; }
+
+/* Training: what the week will do, under the week itself. */
+.week-forecast { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin-top: 14px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.week-forecast > div { background: var(--sheet-2); padding: 10px 12px; min-width: 0; }
+.week-forecast .k { display: block; font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 3px; }
+.week-forecast b { font-size: 14px; }
+@media (max-width: 640px) { .week-forecast { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Fighter traits in a hero: strengths in gold, weaknesses in red. */
+.band .tag.sig { border-color: rgba(214, 170, 74, 0.55); color: var(--gold); }
+.band .tag.sig.weak { border-color: rgba(229, 72, 77, 0.55); color: #f2a0a2; }
+.tape-traits { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: start; font-size: 12.5px; }
+.tape-traits .k { font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); text-align: center; padding-top: 3px; }
+.tape-traits .l { text-align: right; }
+.tape-traits .sig-chip { display: inline-block; margin: 2px 3px; padding: 2px 7px; border: 1px solid var(--line); border-radius: 2px; font-weight: 600; }
+.tape-traits .sig-chip.weak { color: var(--loss); border-color: color-mix(in srgb, var(--loss) 40%, transparent); }
+
+/* Title history: the line in numbers, and the real reigns before the world began. */
+.line-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; margin: 0 0 16px; background: var(--sheet); border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden; }
+.line-facts > div { padding: 14px 18px; min-width: 0; border-left: 1px solid var(--line); }
+.line-facts > div:first-child { border-left: 0; }
+.line-facts .n { font-stretch: 62%; font-weight: 900; font-size: 40px; line-height: 0.92; letter-spacing: -0.01em; }
+.line-facts .k { font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); margin-top: 6px; }
+.line-facts .s { font-weight: 600; font-size: 13px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) {
+  .line-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .line-facts > div { border-left: 0; border-top: 1px solid var(--line); padding: 12px 14px; }
+  .line-facts > div:nth-child(-n + 2) { border-top: 0; }
+  .line-facts > div:nth-child(even) { border-left: 1px solid var(--line); }
+  .line-facts .n { font-size: 32px; }
+}
+.tbl tr.era td { background: var(--sheet-2); border-top: 2px solid var(--ink); border-bottom: 1px solid var(--line); padding: 9px 12px; }
+.tbl tbody tr.era:hover td { background: var(--sheet-2); }
+.tbl tr.era b { font-stretch: 75%; font-weight: 900; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; margin-right: 10px; }
+.tbl tr.era span { color: var(--ink-3); font-size: 12px; }
+.tbl tr.past td { color: var(--ink-2); }
+.tbl tr.past td b { color: var(--ink); }
+.tbl td .why { max-width: 260px; white-space: normal; line-height: 1.35; margin-top: 2px; font-weight: 400; }
+.tbl td.bad .why { color: var(--ink-3); }

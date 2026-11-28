@@ -167,11 +167,33 @@ export function weekLoad(plan: TrainingPlan): number {
   return plan.week.reduce((a, s) => a + SESSIONS[s].load, 0) * INT_LOAD[plan.intensity];
 }
 
+/**
+ * What fatigue does to the week's growth, and what to call it. A normal week of
+ * any of the built-in plans settles around 45 to 55 (fatigue settles at about
+ * the week's load); a hard week climbs past 70, where growth drops by a third and
+ * the injuries come.
+ */
+export function fatigueGrowth(fatigue: number): number {
+  return fatigue > 70 ? 0.65 : fatigue > 55 ? 0.85 : 1;
+}
+
+export function fatigueLabel(fatigue: number): { text: string; tone: "good" | "warn" | "bad" | undefined } {
+  if (fatigue >= 80) return { text: "Overtrained", tone: "bad" };
+  if (fatigue > 70) return { text: "Overreaching", tone: "bad" };
+  if (fatigue > 55) return { text: "Tired", tone: "warn" };
+  if (fatigue >= 35) return { text: "Working hard", tone: undefined };
+  return { text: "Fresh", tone: "good" };
+}
+
+/** Load settles as fatigue: about one point of fatigue per point of weekly load (0.45 of last week's carries over). */
+const LOAD_TO_FATIGUE = 0.53;
+
 export function weekRisk(f: Fighter, plan: TrainingPlan, age: number): number {
   const r = plan.week.reduce((a, s) => a + Math.max(0, SESSIONS[s].risk), 0) * INT_RISK[plan.intensity];
   const fat = 1 + Math.max(0, f.fatigue - 40) / 45;
   const ageF = age > 32 ? 1 + (age - 32) * 0.08 : 1;
-  return clamp(0.0011 * r * (f.hid.injuryProne / 9) * fat * fat * ageF, 0, 0.25);
+  // About 0.8 training injuries a year on a normal week (most of them minor), two or three in a year of hard weeks.
+  return clamp(0.0009 * r * (f.hid.injuryProne / 9) * fat * fat * ageF, 0, 0.25);
 }
 
 
@@ -185,7 +207,7 @@ export function trainingWeek(w: World, f: Fighter, plan: TrainingPlan, rng: Rng,
   // the work can reach the ceiling. Good weeks, coaches and habits beat the pace.
   const room = clamp((f.hid.pot - cur) * growthRate(monthsToPeak(f, age) + 12, age, false) * PACE_SCALE, 0.05, 2.8);
   const pro = 0.75 + f.pers.professionalism / 40;
-  const fatPenalty = f.fatigue > 70 ? 0.65 : f.fatigue > 55 ? 0.85 : 1;
+  const fatPenalty = fatigueGrowth(f.fatigue);
   const injured = f.injury && f.injury.until > w.day;
   // While it heals, only what the injury allows still counts.
   const hurtTrain = injured ? defOf(f.injury!).train : 1;
@@ -206,12 +228,14 @@ export function trainingWeek(w: World, f: Fighter, plan: TrainingPlan, rng: Rng,
     const q = 0.55 + coachFor(w, f, sd.area, coachQuality) / 110;
     for (const [k, v] of Object.entries(sd.attrs) as [AttrKey, number][]) {
       const top = topOf(k) / meanTop;
-      const g = 0.0105 * mul * v * q * fac * INT_GROWTH[plan.intensity] * ageGrowth(age) * room * pro * fatPenalty * top * hurtTrain * (k === "chin" ? neck : 1);
+      // 0.0068: the pace a sensible week now gives. (Until the fatigue fix the built-in weeks all ran
+      // overtrained, at two thirds of 0.0105; the careers measured then are the ones kept.)
+      const g = 0.0068 * mul * v * q * fac * INT_GROWTH[plan.intensity] * ageGrowth(age) * room * pro * fatPenalty * top * hurtTrain * (k === "chin" ? neck : 1);
       growth[k] = (growth[k] ?? 0) + g;
     }
   }
   const load = weekLoad(plan);
-  const fatigue = clamp(f.fatigue * 0.45 + Math.max(0, load) * 0.85 + Math.min(0, load) * 0.5, 0, 100);
+  const fatigue = clamp(f.fatigue * 0.45 + Math.max(0, load) * LOAD_TO_FATIGUE + Math.min(0, load) * 0.5, 0, 100);
   const sharpGain = plan.week.reduce((a, s) => a + SESSIONS[s].sharp, 0) * (plan.intensity === 2 ? 1.2 : plan.intensity === 0 ? 0.7 : 1);
   const sharp = clamp(f.sharp * 0.93 + sharpGain * 0.9, 0, 100);
   let injury: WeekResult["injury"];
@@ -242,7 +266,7 @@ export function trainingWeek(w: World, f: Fighter, plan: TrainingPlan, rng: Rng,
       const weights = styleSessions(plan.style);
       const rel = plan.week.reduce((a, s) => a + (weights[s] ?? 0), 0);
       const coach = coachFor(w, f, def.kind === "strike" ? "striking" : def.group === "Wrestling" || def.id === "sprawl" ? "wrestling" : "grappling", coachQuality);
-      const step = rel * 0.3 * (0.5 + styleFit(f.attrs, plan.style) / 100) * (0.55 + coach / 110) * (0.75 + f.attrs.fightIQ / 40) * INT_GROWTH[plan.intensity] * (1 - cur / 125) * hurtTrain * fatPenalty;
+      const step = rel * 0.195 * (0.5 + styleFit(f.attrs, plan.style) / 100) * (0.55 + coach / 110) * (0.75 + f.attrs.fightIQ / 40) * INT_GROWTH[plan.intensity] * (1 - cur / 125) * hurtTrain * fatPenalty;
       const after = clamp(cur + step, 0, 99);
       styled = { id: plan.style, before: cur, after };
       // A signature move gets worked on too, the least known first.
@@ -266,10 +290,10 @@ export function trainingWeek(w: World, f: Fighter, plan: TrainingPlan, rng: Rng,
 }
 
 /** Rough weekly overall change this plan would give. */
-export function planPreview(w: World, f: Fighter, plan: TrainingPlan): { ovr: number; fatigue: number; risk: number; top: [AttrKey, number][]; chin: number } {
+export function planPreview(w: World, f: Fighter, plan: TrainingPlan): { ovr: number; fatigue: number; risk: number; top: [AttrKey, number][]; chin: number; growthMul: number } {
   const clone: Fighter = { ...f, attrs: { ...f.attrs }, style: f.style ? { ...f.style } : undefined };
   const r = trainingWeek(w, clone, plan, new Rng(1), true);
   // The chin has its own line on the training page.
   const top = (Object.entries(r.growth) as [AttrKey, number][]).filter(([k]) => k !== "chin").sort((a, b) => b[1] - a[1]).slice(0, 5);
-  return { ovr: ovrOf(clone.attrs) - ovrOf(f.attrs), fatigue: r.fatigue, risk: weekRisk(f, plan, ageAt(f.birth, w.day)), top, chin: r.growth.chin ?? 0 };
+  return { ovr: ovrOf(clone.attrs) - ovrOf(f.attrs), fatigue: r.fatigue, risk: weekRisk(f, plan, ageAt(f.birth, w.day)), top, chin: r.growth.chin ?? 0, growthMul: fatigueGrowth(r.fatigue) };
 }

@@ -12,6 +12,7 @@ import { TECH_IDS, TECHNIQUES, type TechId } from "../data/techniques";
 import { ATTRS, ovrOf, type AttrKey } from "../model/attributes";
 import { bodyEffects, type Build } from "../data/body";
 import { grantStyleTech, pickStyles } from "./fightstyle";
+import { rollClock } from "./bodyclock";
 import type { AgingType, Attrs, CareerTotals, Fighter, FightRecord, Hidden, Personality, Stance } from "../model/types";
 
 export const blankRecord = (): FightRecord => ({ w: 0, l: 0, d: 0, nc: 0, koW: 0, subW: 0, decW: 0, koL: 0, subL: 0, decL: 0 });
@@ -113,6 +114,11 @@ export function generateFighter(rng: Rng, o: GenOptions): Fighter {
   a.recovery -= ageAdj * 0.6;
   a.fightIQ += ageAdj * 0.9;
   a.composure += ageAdj * 0.8;
+  // The real roster's shape: a chin about half a point above the power. Built without
+  // it the world's own fighters hit harder than they took it, and as they replaced the
+  // real ones knockouts crept up (the PFL from 29% to the high thirties in eight years).
+  a.chin += 0.2;
+  a.power -= 0.18;
   for (const k of ATTRS) a[k] = clamp(a[k], 1, 20);
   // Hit the target overall.
   for (let pass = 0; pass < 3; pass++) {
@@ -172,6 +178,8 @@ export function generateFighter(rng: Rng, o: GenOptions): Fighter {
   };
   f.style = pickStyles(f, rng, null, cur);
   grantStyleTech(f);
+  // The body clock leans on the way they fight (a fixed draw: the world's random numbers are untouched).
+  f.hid.aging = rollClock(f);
   return f;
 }
 

@@ -15,7 +15,7 @@
 // once and hear back with more.
 
 import type { Rng } from "../core/rng";
-import { clamp, money } from "../core/util";
+import { clamp, money, noticeText } from "../core/util";
 import { fmtDate } from "../core/time";
 import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS, type PromoId } from "../data/promotions";
@@ -188,7 +188,7 @@ export function declineChoices(w: World, o: FightOffer): DeclineChoice[] {
       ? { id: "hurt", label: "I'm carrying an injury", take: "They know: get healthy and they'll come back to you.", tone: "good", cost: 0 }
       : { id: "hurt", label: "I'm carrying an injury", take: "They aren't convinced: you've been training at full tilt.", tone: "bad", cost: 6 },
     x.short
-      ? { id: "camp", label: "Not enough time to get ready", take: `Fair on ${x.days} days' notice; it happens.`, tone: "good", cost: x.days <= 14 ? 0 : 1 }
+      ? { id: "camp", label: "Not enough time to get ready", take: `Fair on ${noticeText(x.days)}; it happens.`, tone: "good", cost: x.days <= 14 ? 0 : 1 }
       : { id: "camp", label: "Not enough time to get ready", take: `${Math.round(x.days / 7)} weeks is a full camp. What's the real reason?`, tone: "bad", cost: 5 },
     x.weight
       ? { id: "weight", label: "I can't make that weight safely", take: "Understood: they'd rather you make weight.", tone: "good", cost: 1 }

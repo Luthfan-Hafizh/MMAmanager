@@ -5,7 +5,7 @@ import { DIVISIONS, neighbourDivisions } from "../../data/divisions";
 import type { Fighter, World } from "../../model/types";
 import { canMove, gymFee, gymOptions, gymQuality, joinGym, moveDivision, trainingPartners, walkRange } from "../../career/moves";
 import { PROMOTIONS } from "../../data/promotions";
-import { rankLabel, fullName } from "../../world/core";
+import { rankLabel, fullName, gymPlace } from "../../world/core";
 import { changed, toast } from "../../state/store";
 import { Link } from "../router";
 import { confirmBox, Flag, Modal, Panel, Seg } from "../components";
@@ -20,7 +20,7 @@ export function GymPanel({ w, f }: { w: World; f: Fighter }) {
       {g ? (
         <>
           <div className="dx" style={{ fontSize: 28 }}>{g.name}</div>
-          <div className="small dim row tight" style={{ marginTop: 4 }}><Flag code={g.country} /> {g.city}, {countryOf(g.country).name} · head coach {g.headCoach}</div>
+          <div className="small dim row tight" style={{ marginTop: 4 }}><Flag code={g.country} /> {gymPlace(g)}{g.headCoach ? ` · head coach ${g.headCoach}` : ""}</div>
           <div className="stat-tiles" style={{ marginTop: 14 }}>
             <div className="tile"><div className="k">Room</div><div className="v">{gymQuality(g)}</div></div>
             <div className="tile"><div className="k">Striking</div><div className="v">{g.coaches.striking}</div></div>
@@ -78,7 +78,7 @@ function GymBrowser({ w, f, onClose }: { w: World; f: Fighter; onClose: () => vo
                 <td>
                   <b>{o.g.name}</b> <span className="gym-known" title={`The best coaching here: ${o.known.what.toLowerCase()}, ${o.known.v}`}>{o.known.what} {o.known.v}</span>
                   <div className="tiny dim row tight">
-                    <Flag code={o.g.country} /> {o.g.city} · {o.members} fighter{o.members === 1 ? "" : "s"}
+                    <Flag code={o.g.country} /> {o.g.city || countryOf(o.g.country).name} · {o.members} fighter{o.members === 1 ? "" : "s"}
                     {o.champs ? <b className="gym-champs"> · {o.champs} champion{o.champs === 1 ? "" : "s"}</b> : null}
                     {o.ranked ? <> · {o.ranked} ranked</> : null}
                     {o.best ? <> · best: <Link to={`/fighter/${o.best.id}`}>{o.best.surname}</Link></> : null}

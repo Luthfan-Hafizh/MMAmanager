@@ -22,6 +22,7 @@ import { prepText, campPrep } from "../../career/camp";
 import { runwayMonths } from "../../career/money";
 import { sponsorIncomeFor } from "../../career/sponsors";
 import { primeText } from "../../world/development";
+import { fatigueLabel } from "../../career/training";
 import { useState } from "react";
 import { DeclinePicker } from "../decline";
 import { becomeManager, careerRecap } from "../../career/retire";
@@ -171,7 +172,7 @@ export function ConditionPanel({ w, f }: { w: World; f: Fighter }) {
   return (
     <Panel title="Condition">
       <div className="stack" style={{ gap: 12 }}>
-        {row("Fatigue", f.fatigue, f.fatigue > 65 ? "red" : f.fatigue > 45 ? "warn" : undefined, f.fatigue > 60 ? "Overreaching: growth slows, injuries come" : undefined)}
+        {row("Fatigue", f.fatigue, f.fatigue > 70 ? "red" : f.fatigue > 55 ? "warn" : undefined, f.fatigue > 70 ? `${fatigueLabel(f.fatigue).text}: growth slows, injuries come` : f.fatigue > 55 ? "Tired: growth slows a little" : undefined)}
         {row("Sharpness", f.sharp, "info")}
         {row("Morale", f.morale, "gold")}
         <div className="spread small"><span className="label">Walking weight</span><b>{f.walk} lb <span className="dim">({over > 0 ? `${over} over` : "on"} {limit})</span></b></div>

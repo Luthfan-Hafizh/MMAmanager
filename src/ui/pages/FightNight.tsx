@@ -5,7 +5,7 @@ import { PROMOTIONS } from "../../data/promotions";
 import type { Bout, FightLogLine, Fighter, MMAEvent, RoundStat, World } from "../../model/types";
 import { FightSim, GPOS_NAME, methodText, type CornerCall, type CornerFocus, type FightOutcome, type LiveAdvice } from "../../engine/sim";
 import { clamp } from "../../core/util";
-import { applyShout, SHOUT_BY_ID, SHOUT_GROUPS, SHOUTS, type Shout, type ShoutGroup } from "../../engine/plan";
+import { applyShout, forOpponent, SHOUT_BY_ID, SHOUT_GROUPS, SHOUTS, type Shout, type ShoutGroup } from "../../engine/plan";
 import { cardSection } from "../../world/calendar";
 import { fullName, recordText } from "../../world/core";
 import { fightNight, openFightNight, quickSim, resolvePlayerBout } from "../../sim/advance";
@@ -557,7 +557,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
                 <div className="bc-doing">
                   <span>Doing now</span>
                   {doing.map(([g, sh]) => (
-                    <button key={g} className="chip" onClick={() => clearShout(g)} title="Stop doing this">{SHOUT_BY_ID[sh].label.replace(/!$/, "")} <b aria-hidden="true">×</b></button>
+                    <button key={g} className="chip" onClick={() => clearShout(g)} title="Stop doing this">{forOpponent(SHOUT_BY_ID[sh].label, opp.f.sex).replace(/!$/, "")} <b aria-hidden="true">×</b></button>
                   ))}
                 </div>
               )}
@@ -580,7 +580,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
                             {SHOUTS.filter((s) => s.group === g.id).map((s) => {
                               const on = me.shouts[g.id] === s.id;
                               return (
-                                <button key={s.id} className={`btn sm${on ? " on" : ""}`} title={s.desc} aria-pressed={on} onClick={() => (on ? clearShout(g.id) : move(s.id))}>{s.label}</button>
+                                <button key={s.id} className={`btn sm${on ? " on" : ""}`} title={forOpponent(s.desc, opp.f.sex)} aria-pressed={on} onClick={() => (on ? clearShout(g.id) : move(s.id))}>{forOpponent(s.label, opp.f.sex)}</button>
                               );
                             })}
                           </div>

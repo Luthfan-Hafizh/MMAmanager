@@ -2,8 +2,9 @@
 // their potential, closing most of the gap by the prime; past it the body goes
 // first (speed, cardio, recovery) while fight IQ holds.
 // The decline is tuned to the UFC's win rate by age (about 58% for fighters
-// under 25, falling to 38% at 37 and older), with personal clocks: one in four
-// ages early, one in eight late, and heavier fighters peak later.
+// under 25, falling to 38% at 37 and older), with personal body clocks (early
+// burner, standard, late bloomer, built to last: world/bodyclock.ts), and heavier
+// fighters peak later.
 
 import { hashString, type Rng } from "../core/rng";
 import { clamp } from "../core/util";
@@ -12,12 +13,12 @@ import { DIVISIONS, type DivisionId } from "../data/divisions";
 import { ATTRS, ovrOf, type AttrKey } from "../model/attributes";
 import type { Fighter, World } from "../model/types";
 import { drain, type Steps } from "../core/steps";
+import { CLOCKS, clockWeight } from "./bodyclock";
 
 const WEIGHT_SHIFT: Record<DivisionId, number> = { FLY: -0.8, BW: -0.5, FW: -0.3, LW: 0, WW: 0.3, MW: 0.6, LHW: 0.9, HW: 1.5, WSW: 0.6, WFLY: 0.7, WBW: 0.8 };
 
 export function clockShift(f: Fighter): number {
-  const t = f.hid.aging === "early" ? -1.5 : f.hid.aging === "late" ? 2 : 0;
-  return WEIGHT_SHIFT[f.div] + t;
+  return WEIGHT_SHIFT[f.div] + (CLOCKS[f.hid.aging] ?? CLOCKS.normal).shift + (f.hid.lon ?? 0);
 }
 
 export function fadeStart(f: Fighter): number {
@@ -29,11 +30,10 @@ export function yearlyDecline(f: Fighter, age: number): number {
   const t = age - fadeStart(f);
   if (t < 0) return 0;
   let d = 0.35 + 0.5 * t;
-  const rate = f.hid.aging === "early" ? 1.25 : f.hid.aging === "late" ? 0.75 : 1;
-  d *= rate;
-  // Veterans who are still around have bodies that hold up: the fade eases.
-  const vet = clamp((age - (33 + clockShift(f))) / 4, 0, 1);
-  d *= 1 - 0.3 * vet;
+  d *= (CLOCKS[f.hid.aging] ?? CLOCKS.normal).rate;
+  // No extra ease for veterans (the clocks keep the late bloomers going; an ease for every
+  // veteran kept forty-year-olds in the top fives), and past 39 each year takes a little more.
+  if (age > 39) d *= 1 + (f.hid.aging === "durable" ? 0.04 : 0.08) * (age - 39);
   // Wear: a long, hard career ages a fighter faster.
   d *= 1 + clamp((f.dmg - 120) / 400, 0, 0.5);
   return d;
@@ -107,7 +107,7 @@ export function applyOvrChange(f: Fighter, delta: number, rng: Rng): void {
   for (const k of ATTRS) {
     let wgt: number;
     if (delta > 0) wgt = Math.pow(Math.max(0.2, 20.4 - f.attrs[k]), 1.1) * (0.6 + rng.next() * 0.8);
-    else wgt = (DECLINE_W[k] ?? 0.5) * (0.7 + rng.next() * 0.6);
+    else wgt = (DECLINE_W[k] ?? 0.5) * clockWeight(f, k) * (0.7 + rng.next() * 0.6);
     weights[k] = wgt;
     if (wgt > 0) sum += wgt;
   }
@@ -139,6 +139,11 @@ export function* monthlyDevelopmentSteps(w: World, rng: Rng): Steps<void> {
     if (decline > 0 && growth > 0) {
       // Old fighters still learn the game while the body goes.
       f.attrs.fightIQ = clamp(f.attrs.fightIQ + 0.01, 1, 20);
+    }
+    // Late bloomers keep getting smarter through their early thirties: it is why they peak late.
+    if ((f.hid.aging === "late" || f.hid.aging === "durable") && age >= 28 && age < fadeStart(f) + 1) {
+      f.attrs.fightIQ = clamp(f.attrs.fightIQ + 0.012, 1, 20);
+      f.attrs.composure = clamp(f.attrs.composure + 0.008, 1, 20);
     }
     // Ratings drift with how good a fighter really is now.
     const o = ovrOf(f.attrs);
@@ -179,6 +184,12 @@ export function potentialText(f: Fighter, day: number, scouted = 0.7): string {
   if (room > 6) return "Plenty of room to grow";
   if (room > 2) return "Still improving";
   return monthsToPeak(f, ageAt(f.birth, day)) <= 0 ? "Fully developed" : "At or near the ceiling";
+}
+
+/** The ages of the prime, about: from two and a half years before the fade starts to a year after. */
+export function primeWindow(f: Fighter): [number, number] {
+  const fs = fadeStart(f);
+  return [Math.round(fs - 2.5), Math.round(fs + 1)];
 }
 
 export function primeText(f: Fighter, day: number): string {

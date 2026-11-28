@@ -41,6 +41,8 @@ import { bmfMonthly, stripMonthly } from "../world/belts";
 import { pruneReports } from "../world/report";
 import { INJURY } from "../data/injuries";
 import { FIGHT_STYLES, masteryName } from "../data/fightstyles";
+import { updateLongevity } from "../world/bodyclock";
+import { plural } from "../core/util";
 import { drain, type Steps } from "../core/steps";
 import { rtuDaily } from "../world/roadtoufc";
 
@@ -56,7 +58,7 @@ function heal(w: World): void {
     if (!f) continue;
     if (f.injury && f.injury.until <= w.day) {
       const was = f.injury;
-      notify(w, { kind: "injury", fighter: f.id, from: "Team doctor", subject: `${fullName(f)} is fit again`, body: `The ${was.name.toLowerCase()} has healed${was.start !== undefined ? `, ${Math.round((w.day - was.start) / 7)} weeks after it happened` : ""}. Cleared for full training and for fights.` });
+      notify(w, { kind: "injury", fighter: f.id, from: "Team doctor", subject: `${fullName(f)} is fit again`, body: `The ${was.name.toLowerCase()} has healed${was.start !== undefined ? `, ${plural(Math.max(1, Math.round((w.day - was.start) / 7)), "week")} after it happened` : ""}. Cleared for full training and for fights.` });
       f.injury = null;
       injuryHealed(w, f);
     }
@@ -119,7 +121,14 @@ function weekly(w: World, rng: Rng): void {
     const films = plan.week.filter((s) => s === "film").length;
     const spars = plan.week.filter((s) => s === "sparring").length;
     campWeek(w, f, films, spars);
-    if (f.fatigue >= 80) notify(w, { kind: "training", fighter: f.id, from: "Strength coach", subject: `${fullName(f)} is overtrained`, body: `Fatigue is at ${f.fatigue}. Growth is suffering and the injury risk is high. Take a light week.` });
+    // Weeks overtrained bring the fade forward; the life the fighter leads moves the prime (world/bodyclock.ts).
+    if (f.fatigue > 70) fc.hardWeeks = (fc.hardWeeks ?? 0) + 1;
+    updateLongevity(w, f);
+    // Overtrained: said once when it starts, and again only if it lasts a month (Home and Training show the fatigue every week).
+    if (f.fatigue >= 80 && (fc.tired === undefined || w.day - fc.tired >= 28)) {
+      fc.tired = w.day;
+      notify(w, { kind: "training", fighter: f.id, from: "Strength coach", subject: `${fullName(f)} is overtrained`, body: `Fatigue is at ${f.fatigue}. Growth is suffering and the injury risk is high. Take a light week, or lower the intensity on the Training page.` });
+    } else if (f.fatigue < 70) fc.tired = undefined;
   }
   weeklySponsors(w);
   coolHeat(w);

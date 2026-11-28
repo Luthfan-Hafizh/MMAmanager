@@ -1,0 +1,1088 @@
+{
+ "_": "Written by scripts/build-teams.mjs from the fighters' English Wikipedia articles (CC BY-SA 4.0): 'gym' puts a real fighter the roster source gave no gym in the team their article names; 'add' is the teams that aren't among the source's gyms (no head coach is named for them: none is on record here); 'city' is a source gym's city where its fighters' articles agree on it. Read by scripts/build-data.mjs, and by world/create.ts for saves made before.",
+ "gym": {
+  "ufc-tatsuro-taira": "gym-real-237",
+  "ufc-edgar-chairez": "gym-real-193",
+  "ufc-petr-yan": "gym-real-47",
+  "ufc-umar-nurmagomedov": "gym-real-13",
+  "ufc-manuel-torres": "gym-wiki-aldamas-muay-thai-gym",
+  "ufc-christian-leroy-duncan": "gym-wiki-range-martial-arts-academy",
+  "ufc-ikram-aliskerov": "gym-real-128",
+  "ufc-magomed-ankalaev": "gym-real-281",
+  "ufc-jamahal-hill": "gym-wiki-black-lion-brazilian-jiu-jitsu",
+  "ufc-alonzo-menifield": "gym-real-220",
+  "ufc-sergei-pavlovich": "gym-wiki-eagles-mma-moscow",
+  "ufc-valter-walker": "gym-real-79",
+  "ufc-amanda-ribas": "gym-real-2",
+  "ufc-angela-hill": "gym-real-306",
+  "ufc-manon-fiorot": "gym-real-228",
+  "ufc-erin-blanchfield": "gym-real-158",
+  "ufc-norma-dumont": "gym-real-117",
+  "ufc-luana-santos": "gym-wiki-011-mma-team",
+  "ufc-macy-chiasson": "gym-real-220",
+  "ufc-nora-cornolle": "gym-wiki-us-metro-bizot",
+  "ufc-abus-magomedov": "gym-wiki-ufd-gym",
+  "ufc-shara-magomedov": "gym-real-79",
+  "ufc-aleksandre-topuria": "gym-real-39",
+  "ufc-tallison-teixeira": "gym-real-33",
+  "ufc-nurullo-aliev": "gym-wiki-kaizen-mma",
+  "ufc-jhonata-diniz": "gym-wiki-santa-fe-team",
+  "ufc-alexander-hernandez": "gym-real-32",
+  "ufc-joanderson-brito": "gym-wiki-chute-boxe-joao-emilio",
+  "ufc-giga-chikadze": "gym-real-50",
+  "ufc-ryan-gandra": "gym-real-143",
+  "ufc-rong-zhu": "gym-wiki-enbo-fight-club",
+  "ufc-dan-ige": "gym-real-72",
+  "ufc-nathaniel-wood": "gym-real-244",
+  "ufc-nursulton-ruziboev": "gym-wiki-uzb-patriot",
+  "ufc-liu-ce": "gym-wiki-tangshan-buntai-riding-fight-club-cfp",
+  "ufc-mason-jones": "gym-wiki-celtic-pride-mma",
+  "ufc-kyle-prepolec": "gym-wiki-maximum-training-centre",
+  "ufc-rutohito-kurain": "gym-real-274",
+  "ufc-chase-hooper": "gym-wiki-combat-sport-fitness",
+  "ufc-cesar-almeida": "gym-wiki-superfight-team",
+  "ufc-jordan-leavitt": "gym-real-117",
+  "ufc-bryce-mitchell": "gym-wiki-barata-mma",
+  "ufc-kyler-phillips": "gym-real-16",
+  "ufc-chris-gutierrez": "gym-real-32",
+  "ufc-iasmin-lucindo": "gym-wiki-academia-fight-house",
+  "ufc-luana-pinheiro": "gym-real-143",
+  "ufc-cameron-saaiman": "gym-real-66",
+  "ufc-victor-henry": "gym-wiki-uwf-usa",
+  "ufc-luis-rodriguez": "gym-wiki-prime-combat-academy",
+  "ufc-josiane-nunes": "gym-wiki-strikers-house",
+  "ufc-anshul-jubli": "gym-wiki-soma-fight-club",
+  "pfl-linton-vassell": "gym-wiki-bst-academy",
+  "pfl-vadim-nemkov": "gym-wiki-fedorteam",
+  "pfl-denis-goltsov": "gym-wiki-sambo-piter",
+  "pfl-oleg-popov": "gym-wiki-fedorteam",
+  "pfl-sergey-bilostenniy": "gym-real-190",
+  "pfl-alexander-romanov": "gym-wiki-rising-tide-academy",
+  "pfl-emiliano-sordi": "gym-wiki-nova-uniao-argentina",
+  "pfl-valentin-moldavsky": "gym-wiki-fedorteam",
+  "pfl-corey-anderson": "gym-real-158",
+  "pfl-karl-albrektsson": "gym-wiki-pancrase-gym-sweden",
+  "pfl-luke-trainer": "gym-real-49",
+  "pfl-dovletdzhan-yagshimuradov": "gym-real-2",
+  "pfl-sullivan-cauley": "gym-wiki-dans-gym",
+  "pfl-antonio-carlos-junior": "gym-real-2",
+  "pfl-bruno-cappelozza": "gym-wiki-corinthians-mma",
+  "pfl-tyson-pedro": "gym-real-70",
+  "pfl-mike-shipman": "gym-wiki-team-renegade-bjj-mma",
+  "pfl-sadibou-sy": "gym-real-72",
+  "pfl-fabian-edwards": "gym-wiki-team-renegade-bjj-mma",
+  "pfl-johnny-eblen": "gym-real-2",
+  "pfl-impa-kasanganay": "gym-real-67",
+  "pfl-andrew-sanchez": "gym-real-18",
+  "pfl-bryan-battle": "gym-wiki-carolina-combat-sports-and-fitness",
+  "pfl-magomed-umalatov": "gym-real-2",
+  "pfl-thad-jean": "gym-real-199",
+  "pfl-cedric-doumbe": "gym-real-84",
+  "pfl-shamil-musaev": "gym-wiki-golden-team",
+  "pfl-patrick-habirora": "gym-wiki-team-sendo",
+  "pfl-danny-roberts": "gym-wiki-team-mchale",
+  "pfl-kevin-jousset": "gym-real-70",
+  "pfl-pedro-carvalho": "gym-real-81",
+  "pfl-natan-schulte": "gym-real-2",
+  "pfl-alfie-davis": "gym-real-61",
+  "pfl-usman-nurmagomedov": "gym-real-13",
+  "pfl-clay-collard": "gym-wiki-team-bonafide",
+  "pfl-alexandr-shabliy": "gym-wiki-peresvet-ft",
+  "pfl-gadzhi-rabadanov": "gym-real-13",
+  "pfl-kevin-lee": "gym-real-18",
+  "pfl-a-j-mckee": "gym-wiki-team-bodyshop",
+  "pfl-adam-borics": "gym-real-67",
+  "pfl-movlid-khaybulaev": "gym-wiki-fight-nights-team",
+  "pfl-brendan-loughnane": "gym-wiki-manchester-predators",
+  "pfl-asael-adjoudj": "gym-real-13",
+  "pfl-khasan-magomedsharipov": "gym-real-13",
+  "pfl-timur-khizriev": "gym-wiki-dagfighter",
+  "pfl-jesus-pinedo": "gym-real-236",
+  "pfl-julio-arce": "gym-wiki-team-tiger-schulmann",
+  "pfl-humberto-bandenay": "gym-wiki-dogo-training-center",
+  "pfl-razhabali-shaydullaev": "gym-wiki-ihlas",
+  "pfl-leandro-higo": "gym-real-37",
+  "pfl-raufeon-stots": "gym-real-345",
+  "pfl-sergio-pettis": "gym-real-345",
+  "pfl-magomed-magomedov": "gym-wiki-dagfighter",
+  "pfl-bryce-meredith": "gym-real-16",
+  "pfl-marcirley-alves": "gym-wiki-chute-boxe-joao-emilio",
+  "pfl-taylor-lapilus": "gym-real-84",
+  "pfl-javid-basharat": "gym-real-72",
+  "pfl-cris-cyborg": "gym-real-36",
+  "pfl-sara-collins": "gym-wiki-resilience-training-centre",
+  "pfl-ketlen-vieira": "gym-wiki-team-feitosa",
+  "pfl-denise-kielholtz": "gym-wiki-team-schreiber",
+  "pfl-juliana-velasquez": "gym-wiki-team-nogueira",
+  "pfl-kana-watanabe": "gym-wiki-fighters-flow",
+  "pfl-liz-carmouche": "gym-wiki-team-hurricane-awesome",
+  "pfl-sumiko-inaba": "gym-wiki-fly-pen-boxing",
+  "pfl-diana-avsaragova": "gym-real-281",
+  "pfl-dakota-ditcheva": "gym-real-27",
+  "pfl-shanna-young": "gym-real-117",
+  "pfl-jena-bishop": "gym-wiki-alliance-jiu-jitsu-san-diego",
+  "pfl-ekaterina-shakalova": "gym-wiki-honour-academy",
+  "pfl-taila-santos": "gym-wiki-astra-fight-team",
+  "pfl-paulina-wisniewska": "gym-wiki-mma-team-ostroda",
+  "pfl-viviane-araujo": "gym-wiki-cerrado-mma",
+  "pfl-montana-de-la-rosa": "gym-real-121",
+  "pfl-elisandra-ferreira": "gym-wiki-mesquita-bros"
+ },
+ "add": [
+  {
+   "id": "gym-wiki-aldamas-muay-thai-gym",
+   "n": "Aldamas Muay Thai Gym",
+   "c": "MX",
+   "city": "Tijuana",
+   "rep": 51,
+   "fac": 48,
+   "q": [
+    53,
+    52,
+    51,
+    50,
+    49
+   ]
+  },
+  {
+   "id": "gym-wiki-range-martial-arts-academy",
+   "n": "Range Martial Arts Academy",
+   "c": "GB-ENG",
+   "city": "Gloucester",
+   "rep": 58,
+   "fac": 55,
+   "q": [
+    60,
+    59,
+    58,
+    57,
+    56
+   ]
+  },
+  {
+   "id": "gym-wiki-black-lion-brazilian-jiu-jitsu",
+   "n": "Black Lion Brazilian Jiu-Jitsu",
+   "c": "US",
+   "city": "Grand Rapids",
+   "rep": 59,
+   "fac": 56,
+   "q": [
+    61,
+    60,
+    59,
+    58,
+    57
+   ]
+  },
+  {
+   "id": "gym-wiki-eagles-mma-moscow",
+   "n": "Eagles MMA Moscow",
+   "c": "RU",
+   "city": "Moscow",
+   "rep": 61,
+   "fac": 58,
+   "q": [
+    63,
+    62,
+    61,
+    60,
+    59
+   ]
+  },
+  {
+   "id": "gym-wiki-011-mma-team",
+   "n": "011 MMA Team",
+   "c": "BR",
+   "city": "São Paulo",
+   "rep": 61,
+   "fac": 58,
+   "q": [
+    63,
+    62,
+    61,
+    60,
+    59
+   ]
+  },
+  {
+   "id": "gym-wiki-us-metro-bizot",
+   "n": "US Metro Bizot",
+   "c": "FR",
+   "city": "Épinay-sur-Seine",
+   "rep": 56,
+   "fac": 53,
+   "q": [
+    58,
+    57,
+    56,
+    55,
+    54
+   ]
+  },
+  {
+   "id": "gym-wiki-ufd-gym",
+   "n": "UFD Gym",
+   "c": "DE",
+   "city": "Düsseldorf",
+   "rep": 57,
+   "fac": 54,
+   "q": [
+    59,
+    58,
+    57,
+    56,
+    55
+   ]
+  },
+  {
+   "id": "gym-wiki-kaizen-mma",
+   "n": "Kaizen MMA",
+   "c": "TJ",
+   "city": "Dushanbe",
+   "rep": 53,
+   "fac": 50,
+   "q": [
+    55,
+    54,
+    53,
+    52,
+    51
+   ]
+  },
+  {
+   "id": "gym-wiki-santa-fe-team",
+   "n": "Santa Fé Team",
+   "c": "BR",
+   "city": "Curitiba",
+   "rep": 50,
+   "fac": 47,
+   "q": [
+    52,
+    51,
+    50,
+    49,
+    48
+   ]
+  },
+  {
+   "id": "gym-wiki-chute-boxe-joao-emilio",
+   "n": "Chute Boxe João Emilio",
+   "c": "BR",
+   "city": "Bauru",
+   "rep": 55,
+   "fac": 52,
+   "q": [
+    57,
+    56,
+    55,
+    54,
+    53
+   ]
+  },
+  {
+   "id": "gym-wiki-enbo-fight-club",
+   "n": "Enbo Fight Club",
+   "c": "CN",
+   "city": "Chengdu",
+   "rep": 51,
+   "fac": 48,
+   "q": [
+    53,
+    52,
+    51,
+    50,
+    49
+   ]
+  },
+  {
+   "id": "gym-wiki-uzb-patriot",
+   "n": "UZB Patriot",
+   "c": "UZ",
+   "city": "Tashkent",
+   "rep": 48,
+   "fac": 45,
+   "q": [
+    50,
+    49,
+    48,
+    47,
+    46
+   ]
+  },
+  {
+   "id": "gym-wiki-tangshan-buntai-riding-fight-club-cfp",
+   "n": "Tangshan Buntai Riding Fight Club/CFP",
+   "c": "CN",
+   "city": "Tangshan",
+   "rep": 51,
+   "fac": 48,
+   "q": [
+    53,
+    52,
+    51,
+    50,
+    49
+   ]
+  },
+  {
+   "id": "gym-wiki-celtic-pride-mma",
+   "n": "Celtic Pride MMA",
+   "c": "GB-WLS",
+   "city": "Blaenavon",
+   "rep": 51,
+   "fac": 48,
+   "q": [
+    53,
+    52,
+    51,
+    50,
+    49
+   ]
+  },
+  {
+   "id": "gym-wiki-maximum-training-centre",
+   "n": "Maximum Training Centre",
+   "c": "CA",
+   "city": "Windsor",
+   "rep": 46,
+   "fac": 43,
+   "q": [
+    48,
+    47,
+    46,
+    45,
+    44
+   ]
+  },
+  {
+   "id": "gym-wiki-combat-sport-fitness",
+   "n": "Combat Sport & Fitness",
+   "c": "US",
+   "city": "Enumclaw",
+   "rep": 51,
+   "fac": 48,
+   "q": [
+    53,
+    52,
+    51,
+    50,
+    49
+   ]
+  },
+  {
+   "id": "gym-wiki-superfight-team",
+   "n": "Superfight Team",
+   "c": "BR",
+   "city": "São Paulo",
+   "rep": 49,
+   "fac": 46,
+   "q": [
+    51,
+    50,
+    49,
+    48,
+    47
+   ]
+  },
+  {
+   "id": "gym-wiki-barata-mma",
+   "n": "Barata MMA",
+   "c": "US",
+   "city": "Searcy",
+   "rep": 52,
+   "fac": 49,
+   "q": [
+    54,
+    53,
+    52,
+    51,
+    50
+   ]
+  },
+  {
+   "id": "gym-wiki-academia-fight-house",
+   "n": "Academia Fight House",
+   "c": "BR",
+   "city": "Feira de Santana",
+   "rep": 51,
+   "fac": 48,
+   "q": [
+    53,
+    52,
+    51,
+    50,
+    49
+   ]
+  },
+  {
+   "id": "gym-wiki-uwf-usa",
+   "n": "UWF USA",
+   "c": "US",
+   "city": "South Gate",
+   "rep": 50,
+   "fac": 47,
+   "q": [
+    52,
+    51,
+    50,
+    49,
+    48
+   ]
+  },
+  {
+   "id": "gym-wiki-prime-combat-academy",
+   "n": "Prime Combat Academy",
+   "c": "MX",
+   "city": "Coatzacoalcos",
+   "rep": 50,
+   "fac": 47,
+   "q": [
+    52,
+    51,
+    50,
+    49,
+    48
+   ]
+  },
+  {
+   "id": "gym-wiki-strikers-house",
+   "n": "Strikers House",
+   "c": "BR",
+   "city": "Fazenda Rio Grande",
+   "rep": 49,
+   "fac": 46,
+   "q": [
+    51,
+    50,
+    49,
+    48,
+    47
+   ]
+  },
+  {
+   "id": "gym-wiki-soma-fight-club",
+   "n": "Soma Fight Club",
+   "c": "IN",
+   "city": "New Delhi",
+   "rep": 50,
+   "fac": 47,
+   "q": [
+    52,
+    51,
+    50,
+    49,
+    48
+   ]
+  },
+  {
+   "id": "gym-wiki-bst-academy",
+   "n": "BST Academy",
+   "c": "GB-ENG",
+   "city": "Milton Keynes",
+   "rep": 44,
+   "fac": 41,
+   "q": [
+    46,
+    45,
+    44,
+    43,
+    42
+   ]
+  },
+  {
+   "id": "gym-wiki-fedorteam",
+   "n": "FedorTeam",
+   "c": "RU",
+   "city": "Stary Oskol",
+   "rep": 60,
+   "fac": 57,
+   "q": [
+    62,
+    61,
+    60,
+    59,
+    58
+   ]
+  },
+  {
+   "id": "gym-wiki-sambo-piter",
+   "n": "Sambo-Piter",
+   "c": "RU",
+   "city": "Saint Petersburg",
+   "rep": 55,
+   "fac": 52,
+   "q": [
+    57,
+    56,
+    55,
+    54,
+    53
+   ]
+  },
+  {
+   "id": "gym-wiki-rising-tide-academy",
+   "n": "Rising Tide Academy",
+   "c": "MD",
+   "city": "Comrat",
+   "rep": 54,
+   "fac": 51,
+   "q": [
+    56,
+    55,
+    54,
+    53,
+    52
+   ]
+  },
+  {
+   "id": "gym-wiki-nova-uniao-argentina",
+   "n": "Nova União Argentina",
+   "c": "AR",
+   "city": "Rio Cuarto",
+   "rep": 50,
+   "fac": 47,
+   "q": [
+    52,
+    51,
+    50,
+    49,
+    48
+   ]
+  },
+  {
+   "id": "gym-wiki-pancrase-gym-sweden",
+   "n": "Pancrase Gym Sweden",
+   "c": "SE",
+   "city": "Stockholm",
+   "rep": 42,
+   "fac": 39,
+   "q": [
+    44,
+    43,
+    42,
+    41,
+    40
+   ]
+  },
+  {
+   "id": "gym-wiki-dans-gym",
+   "n": "Dans Gym",
+   "c": "US",
+   "city": "Mesa",
+   "rep": 49,
+   "fac": 46,
+   "q": [
+    51,
+    50,
+    49,
+    48,
+    47
+   ]
+  },
+  {
+   "id": "gym-wiki-corinthians-mma",
+   "n": "Corinthians MMA",
+   "c": "BR",
+   "city": "Jau",
+   "rep": 43,
+   "fac": 40,
+   "q": [
+    45,
+    44,
+    43,
+    42,
+    41
+   ]
+  },
+  {
+   "id": "gym-wiki-team-renegade-bjj-mma",
+   "n": "Team Renegade BJJ & MMA",
+   "c": "GB-ENG",
+   "city": "Erdington",
+   "rep": 55,
+   "fac": 52,
+   "q": [
+    57,
+    56,
+    55,
+    54,
+    53
+   ]
+  },
+  {
+   "id": "gym-wiki-carolina-combat-sports-and-fitness",
+   "n": "Carolina Combat Sports and Fitness",
+   "c": "US",
+   "city": "Charlotte",
+   "rep": 51,
+   "fac": 48,
+   "q": [
+    53,
+    52,
+    51,
+    50,
+    49
+   ]
+  },
+  {
+   "id": "gym-wiki-golden-team",
+   "n": "Golden Team",
+   "c": "RU",
+   "city": "Mytishchi",
+   "rep": 54,
+   "fac": 51,
+   "q": [
+    56,
+    55,
+    54,
+    53,
+    52
+   ]
+  },
+  {
+   "id": "gym-wiki-team-sendo",
+   "n": "Team Sendo",
+   "c": "BE",
+   "city": "Namur",
+   "rep": 51,
+   "fac": 48,
+   "q": [
+    53,
+    52,
+    51,
+    50,
+    49
+   ]
+  },
+  {
+   "id": "gym-wiki-team-mchale",
+   "n": "Team McHale",
+   "c": "GB-ENG",
+   "city": "Liverpool",
+   "rep": 41,
+   "fac": 38,
+   "q": [
+    43,
+    42,
+    41,
+    40,
+    39
+   ]
+  },
+  {
+   "id": "gym-wiki-team-bonafide",
+   "n": "Team Bonafide",
+   "c": "US",
+   "city": "Las Vegas",
+   "rep": 44,
+   "fac": 41,
+   "q": [
+    46,
+    45,
+    44,
+    43,
+    42
+   ]
+  },
+  {
+   "id": "gym-wiki-peresvet-ft",
+   "n": "Peresvet FT",
+   "c": "RU",
+   "city": "Rostov-on-Don",
+   "rep": 53,
+   "fac": 50,
+   "q": [
+    55,
+    54,
+    53,
+    52,
+    51
+   ]
+  },
+  {
+   "id": "gym-wiki-team-bodyshop",
+   "n": "Team Bodyshop",
+   "c": "US",
+   "city": "Long Beach",
+   "rep": 52,
+   "fac": 49,
+   "q": [
+    54,
+    53,
+    52,
+    51,
+    50
+   ]
+  },
+  {
+   "id": "gym-wiki-fight-nights-team",
+   "n": "Fight Nights Team",
+   "c": "RU",
+   "city": "Moscow",
+   "rep": 49,
+   "fac": 46,
+   "q": [
+    51,
+    50,
+    49,
+    48,
+    47
+   ]
+  },
+  {
+   "id": "gym-wiki-manchester-predators",
+   "n": "Manchester Predators",
+   "c": "GB-ENG",
+   "city": "Manchester",
+   "rep": 44,
+   "fac": 41,
+   "q": [
+    46,
+    45,
+    44,
+    43,
+    42
+   ]
+  },
+  {
+   "id": "gym-wiki-dagfighter",
+   "n": "DagFighter",
+   "c": "RU",
+   "city": "Makhachkala",
+   "rep": 56,
+   "fac": 53,
+   "q": [
+    58,
+    57,
+    56,
+    55,
+    54
+   ]
+  },
+  {
+   "id": "gym-wiki-team-tiger-schulmann",
+   "n": "Team Tiger Schulmann",
+   "c": "US",
+   "city": "Queens",
+   "rep": 45,
+   "fac": 42,
+   "q": [
+    47,
+    46,
+    45,
+    44,
+    43
+   ]
+  },
+  {
+   "id": "gym-wiki-dogo-training-center",
+   "n": "Dogo Training Center",
+   "c": "PE",
+   "city": "Lima",
+   "rep": 45,
+   "fac": 42,
+   "q": [
+    47,
+    46,
+    45,
+    44,
+    43
+   ]
+  },
+  {
+   "id": "gym-wiki-ihlas",
+   "n": "Ihlas",
+   "c": "KG",
+   "city": "Bishkek",
+   "rep": 59,
+   "fac": 56,
+   "q": [
+    61,
+    60,
+    59,
+    58,
+    57
+   ]
+  },
+  {
+   "id": "gym-wiki-resilience-training-centre",
+   "n": "Resilience Training Centre",
+   "c": "AU",
+   "city": "Victoria",
+   "rep": 43,
+   "fac": 40,
+   "q": [
+    45,
+    44,
+    43,
+    42,
+    41
+   ]
+  },
+  {
+   "id": "gym-wiki-team-feitosa",
+   "n": "Team Feitosa",
+   "c": "BR",
+   "city": "Manaus",
+   "rep": 43,
+   "fac": 40,
+   "q": [
+    45,
+    44,
+    43,
+    42,
+    41
+   ]
+  },
+  {
+   "id": "gym-wiki-team-schreiber",
+   "n": "Team Schreiber",
+   "c": "NL",
+   "city": "Almere-Buiten",
+   "rep": 50,
+   "fac": 47,
+   "q": [
+    52,
+    51,
+    50,
+    49,
+    48
+   ]
+  },
+  {
+   "id": "gym-wiki-team-nogueira",
+   "n": "Team Nogueira",
+   "c": "BR",
+   "city": "Rio de Janeiro",
+   "rep": 41,
+   "fac": 38,
+   "q": [
+    43,
+    42,
+    41,
+    40,
+    39
+   ]
+  },
+  {
+   "id": "gym-wiki-fighters-flow",
+   "n": "Fighters Flow",
+   "c": "JP",
+   "city": "Tokyo",
+   "rep": 41,
+   "fac": 38,
+   "q": [
+    43,
+    42,
+    41,
+    40,
+    39
+   ]
+  },
+  {
+   "id": "gym-wiki-team-hurricane-awesome",
+   "n": "Team Hurricane Awesome",
+   "c": "US",
+   "city": "San Diego",
+   "rep": 48,
+   "fac": 45,
+   "q": [
+    50,
+    49,
+    48,
+    47,
+    46
+   ]
+  },
+  {
+   "id": "gym-wiki-fly-pen-boxing",
+   "n": "Fly Pen Boxing",
+   "c": "US",
+   "city": "Hawaii",
+   "rep": 43,
+   "fac": 40,
+   "q": [
+    45,
+    44,
+    43,
+    42,
+    41
+   ]
+  },
+  {
+   "id": "gym-wiki-alliance-jiu-jitsu-san-diego",
+   "n": "Alliance Jiu-Jitsu San Diego",
+   "c": "US",
+   "city": "San Diego",
+   "rep": 58,
+   "fac": 55,
+   "q": [
+    60,
+    59,
+    58,
+    57,
+    56
+   ]
+  },
+  {
+   "id": "gym-wiki-honour-academy",
+   "n": "Honour Academy",
+   "c": "UA",
+   "city": "Kharkiv",
+   "rep": 40,
+   "fac": 37,
+   "q": [
+    42,
+    41,
+    40,
+    39,
+    38
+   ]
+  },
+  {
+   "id": "gym-wiki-astra-fight-team",
+   "n": "Astra Fight Team",
+   "c": "BR",
+   "city": "Balneário Camboriú",
+   "rep": 51,
+   "fac": 48,
+   "q": [
+    53,
+    52,
+    51,
+    50,
+    49
+   ]
+  },
+  {
+   "id": "gym-wiki-mma-team-ostroda",
+   "n": "MMA Team Ostróda",
+   "c": "PL",
+   "city": "Ostróda",
+   "rep": 53,
+   "fac": 50,
+   "q": [
+    55,
+    54,
+    53,
+    52,
+    51
+   ]
+  },
+  {
+   "id": "gym-wiki-cerrado-mma",
+   "n": "Cerrado MMA",
+   "c": "BR",
+   "city": "Brasília",
+   "rep": 50,
+   "fac": 47,
+   "q": [
+    52,
+    51,
+    50,
+    49,
+    48
+   ]
+  },
+  {
+   "id": "gym-wiki-mesquita-bros",
+   "n": "Mesquita Bros",
+   "c": "BR",
+   "city": "Congonhal",
+   "rep": 43,
+   "fac": 40,
+   "q": [
+    45,
+    44,
+    43,
+    42,
+    41
+   ]
+  }
+ ],
+ "city": {
+  "gym-real-4": "Englewood",
+  "gym-real-6": "Almaty",
+  "gym-real-7": "Baghdad",
+  "gym-real-10": "Perth",
+  "gym-real-11": "Lees Summit",
+  "gym-real-12": "Qarshi",
+  "gym-real-21": "Guayaquil",
+  "gym-real-22": "Reno",
+  "gym-real-23": "Las Vegas",
+  "gym-real-24": "Rio de Janeiro",
+  "gym-real-25": "Windang",
+  "gym-real-33": "Mar del Plata",
+  "gym-real-48": "Perth",
+  "gym-real-49": "Brisbane",
+  "gym-real-53": "Perth",
+  "gym-real-54": "Brasília",
+  "gym-real-55": "Philadelphia",
+  "gym-real-59": "St. Louis",
+  "gym-real-63": "Alhambra",
+  "gym-real-68": "El Dorado Hills",
+  "gym-real-73": "Brno",
+  "gym-real-78": "Victorville",
+  "gym-real-79": "Dukent",
+  "gym-real-85": "Moscow",
+  "gym-real-86": "Chișinău",
+  "gym-real-88": "Dubrovnik",
+  "gym-real-90": "Warsaw",
+  "gym-real-92": "Huntington Beach",
+  "gym-real-100": "Pará",
+  "gym-real-111": "Feira de Santana",
+  "gym-real-112": "Westminster",
+  "gym-real-115": "Colorado Springs",
+  "gym-real-118": "Vila Velha",
+  "gym-real-123": "Santa Luzia",
+  "gym-real-128": "Makhachkala",
+  "gym-real-130": "Houston",
+  "gym-real-134": "Simpsonville",
+  "gym-real-137": "Fort Worth",
+  "gym-real-145": "Rio de Janeiro",
+  "gym-real-147": "Las Vegas",
+  "gym-real-148": "Milwaukee",
+  "gym-real-156": "Stockton",
+  "gym-real-162": "Edmonton",
+  "gym-real-164": "Stoney Creek",
+  "gym-real-169": "Curitiba",
+  "gym-real-171": "Cape Coral",
+  "gym-real-177": "Manaus",
+  "gym-real-180": "Provo",
+  "gym-real-182": "Shiner",
+  "gym-real-184": "Detroit",
+  "gym-real-192": "Fontana",
+  "gym-real-193": "Tijuana",
+  "gym-real-194": "Glendale",
+  "gym-real-195": "Minneapolis",
+  "gym-real-196": "Grove City",
+  "gym-real-198": "Bielsko-Biała",
+  "gym-real-206": "Warsaw",
+  "gym-real-207": "Daegu",
+  "gym-real-209": "Fontana",
+  "gym-real-228": "Nice",
+  "gym-real-229": "Lyon",
+  "gym-real-234": "St. Louis",
+  "gym-real-236": "Lima",
+  "gym-real-237": "Naha",
+  "gym-real-240": "Tokyo",
+  "gym-real-249": "Dallas",
+  "gym-real-254": "Gijón",
+  "gym-real-258": "Kansas City",
+  "gym-real-267": "Tampa",
+  "gym-real-273": "Baku",
+  "gym-real-282": "Piotrków Trybunalski",
+  "gym-real-294": "Porto Alegre",
+  "gym-real-297": "Chișinău",
+  "gym-real-299": "Brisbane",
+  "gym-real-309": "Sydney",
+  "gym-real-322": "Lantana",
+  "gym-real-326": "Poznań",
+  "gym-real-336": "Huntington",
+  "gym-real-337": "Łódź",
+  "gym-real-341": "Bendigo",
+  "gym-real-351": "Rabat",
+  "gym-real-354": "Green Brook",
+  "gym-real-355": "Plainview"
+ }
+}

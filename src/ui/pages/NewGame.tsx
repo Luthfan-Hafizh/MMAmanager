@@ -18,6 +18,7 @@ import { clamp, heightText } from "../../core/util";
 import { go } from "../router";
 import { Flag, Ovr, Panel, Seg, rowLink } from "../components";
 import { Logo } from "../icons";
+import { SIGNATURES, SIGNATURE_PICKS, type SignatureId } from "../../world/traits";
 import { fullName, recordText } from "../../world/core";
 import { FIGHT_STYLES, stylesForArt, type GrappleStyle, type StrikeStyle, type StyleId } from "../../data/fightstyles";
 
@@ -477,6 +478,17 @@ export function CreateForm({ cf, setCf, onBack, onNext }: { cf: CreatedFighter; 
             options={START.map((t) => ({ v: t.v, label: t.label, sub: `${t.record} · ${startPromo(cf, t.v).short}` }))}
           />
           <p className="tile-desc">{start.desc}</p>
+        </Panel>
+      </div>
+      <div className="c12">
+        <Panel title="Signature trait" hint="Optional: one thing you're known for, at a cost">
+          <Tiles
+            label="Signature trait"
+            value={cf.signature ?? "none"}
+            onChange={(v) => setCf({ ...cf, signature: v === "none" ? undefined : (v as SignatureId) })}
+            options={[{ v: "none" as const, label: "None", sub: "Balanced" }, ...SIGNATURE_PICKS.map((p) => ({ v: p.id, label: SIGNATURES[p.id].name, sub: p.costText }))]}
+          />
+          <p className="tile-desc">{cf.signature ? `${SIGNATURES[cf.signature].desc}${SIGNATURES[cf.signature].effect ? ` ${SIGNATURES[cf.signature].effect}` : ""} The cost: ${SIGNATURE_PICKS.find((p) => p.id === cf.signature)?.costText}. Traits are also earned (and lost) over a career.` : "No signature trait: the attributes stay as the background and body make them. Traits are also earned (and lost) over a career."}</p>
         </Panel>
       </div>
     </div>

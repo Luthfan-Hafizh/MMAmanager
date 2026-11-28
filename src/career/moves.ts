@@ -9,7 +9,7 @@ import { DIVISIONS, ladderOf, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, TIER_RANK } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Fighter, Gym, World } from "../model/types";
-import { addNews, fullName, gymMembers, isChampion, rankOf, touch, withRng, touchRoster } from "../world/core";
+import { addNews, coachOf, fullName, gymMembers, gymPlace, isChampion, rankOf, touch, withRng, touchRoster } from "../world/core";
 import { vacate } from "../world/titles";
 import { activityScore, updateRankings } from "../world/rankings";
 import { notify } from "./inbox";
@@ -107,7 +107,7 @@ export function joinGym(w: World, f: Fighter, gymId: string): string {
   fc.adapt = 4;
   if (w.career.mode === "fighter") ledger(w, { amount: -opt.cost, what: `Moving to ${g.name}`, cat: "travel", fighter: f.id });
   else ledger(w, { amount: -Math.round(opt.cost * 0.3), what: `Share of ${fullName(f)}'s move to ${g.name}`, cat: "travel", fighter: f.id });
-  notify(w, { kind: "training", fighter: f.id, from: g.headCoach, subject: `Welcome to ${g.name}`, body: `${fullName(f)} joins ${g.name} in ${g.city}${old ? `, leaving ${old.name}` : ""}. Expect a few weeks of settling in before training runs at full speed. The gym takes ${g.fee}% of purses.` });
+  notify(w, { kind: "training", fighter: f.id, from: coachOf(g), subject: `Welcome to ${g.name}`, body: `${fullName(f)} joins ${g.name} in ${gymPlace(g)}${old ? `, leaving ${old.name}` : ""}. Expect a few weeks of settling in before training runs at full speed. The gym takes ${g.fee}% of purses.` });
   if (f.pop > 30) addNews(w, { kind: "signing", fighters: [f.id], text: `${fullName(f)} moves camps to ${g.name}.` });
   touch(w);
   return `Joined ${g.name}.`;

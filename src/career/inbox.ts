@@ -2,9 +2,10 @@
 
 import type { Message, World } from "../model/types";
 import { nextId } from "../world/core";
+import { tidyText } from "../core/util";
 
 export function notify(w: World, m: Omit<Message, "id" | "day" | "read"> & { day?: number; read?: boolean }): Message {
-  const msg: Message = { id: nextId(w, "m"), day: m.day ?? w.day, read: m.read ?? false, ...m };
+  const msg: Message = { id: nextId(w, "m"), day: m.day ?? w.day, read: m.read ?? false, ...m, subject: tidyText(m.subject), body: tidyText(m.body) };
   w.inbox.unshift(msg);
   if (w.inbox.length > 400) {
     // Drop the oldest messages that need nothing.

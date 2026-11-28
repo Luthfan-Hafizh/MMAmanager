@@ -2,7 +2,7 @@ import { InjuryCard } from "../advice";
 import { Fragment, useMemo, useState } from "react";
 import { ATTR_INFO, type AttrKey } from "../../model/attributes";
 import type { Fighter, FighterCareer, SessionId, World } from "../../model/types";
-import { INTENSITY_NAMES, SESSIONS, SESSION_IDS, SLOT_NAMES, TEMPLATES, coachQuality, neckNote, planPreview, styleSessions, templatePlan, trainingWeek } from "../../career/training";
+import { INTENSITY_NAMES, SESSIONS, SESSION_IDS, SLOT_NAMES, TEMPLATES, coachQuality, fatigueLabel, neckNote, planPreview, styleSessions, templatePlan, trainingWeek } from "../../career/training";
 import { FIGHT_STYLES, masteryName, styleFit, type StyleId } from "../../data/fightstyles";
 import { fightStyle, switchStyle } from "../../world/fightstyle";
 import { Rng } from "../../core/rng";
@@ -14,6 +14,9 @@ import { fullName } from "../../world/core";
 import { GymPanel, WeightPanel } from "./Moves";
 import { STAFF_ROLES, STAFF_TIERS, wageOf, hireStaff, fireStaff, coachFor } from "../../career/staff";
 import { money } from "../../core/util";
+import { ageAt } from "../../core/time";
+import { CLOCKS, longevityFactors } from "../../world/bodyclock";
+import { primeWindow } from "../../world/development";
 
 export function FighterSwitch({ w, id, base }: { w: World; id: string; base: string }) {
   if (w.career.fighters.length <= 1) return null;
@@ -24,6 +27,11 @@ export function FighterSwitch({ w, id, base }: { w: World; id: string; base: str
       ))}
     </select>
   );
+}
+
+/** A gain over the forecast's ten weeks, "+0.12"; null when it rounds to nothing. */
+function gain(x: number): string | null {
+  return x >= 0.005 ? `+${x.toFixed(2)}` : null;
 }
 
 export function Training({ id }: { id?: string }) {
@@ -56,7 +64,7 @@ export function Training({ id }: { id?: string }) {
         <div className="row">
           <FighterSwitch w={w} id={fid} base="/training" />
           <span className="muted">
-            Training at <b>{gym?.name}</b>, head coach {gym?.headCoach}. Coaches: striking {gym?.coaches.striking}, wrestling {gym?.coaches.wrestling}, grappling {gym?.coaches.grappling}, strength {gym?.coaches.sc}; facilities {gym?.facilities}.
+            Training at <b>{gym?.name}</b>{gym?.headCoach ? `, head coach ${gym.headCoach}` : ""}. Coaches: striking {gym?.coaches.striking}, wrestling {gym?.coaches.wrestling}, grappling {gym?.coaches.grappling}, strength {gym?.coaches.sc}; facilities {gym?.facilities}.
           </span>
         </div>
       </div>
@@ -117,6 +125,15 @@ export function Training({ id }: { id?: string }) {
               <input type="checkbox" checked={fc.dayJob} onChange={(e) => { fc.dayJob = e.target.checked; changed(); }} /> Day job ($2,100 a month)
             </label>
           </div>
+          {preview && (
+            // What the week will do, where the week is chosen.
+            <div className="week-forecast" aria-label="This week">
+              <div><span className="k">Overall · 10 weeks</span><b className={gain(preview.ovr * 10) ? "good" : "dim"}>{gain(preview.ovr * 10) ?? "Holding"}</b></div>
+              <div><span className="k">Fatigue after</span><b className={fatigueLabel(preview.fatigue).tone}>{Math.round(preview.fatigue)} · {fatigueLabel(preview.fatigue).text.toLowerCase()}</b></div>
+              <div><span className="k">Growth</span><b className={preview.growthMul < 1 ? (preview.growthMul < 0.7 ? "bad" : "warn") : "good"}>{Math.round(preview.growthMul * 100)}%</b></div>
+              <div><span className="k">Injury risk</span><b className={preview.risk > 0.03 ? "bad" : preview.risk > 0.018 ? "warn" : "good"}>{(preview.risk * 100).toFixed(1)}% a week</b></div>
+            </div>
+          )}
         </Panel>
         <StyleCoaching w={w} f={f} fc={fc} />
         <Panel title="Sessions" flush>
@@ -142,32 +159,34 @@ export function Training({ id }: { id?: string }) {
         </Panel>
       </div>
       <div className="c4 stack">
-        <GymPanel w={w} f={f} />
-        <StaffPanel w={w} f={f} />
-        <WeightPanel w={w} f={f} />
-        <Panel title="Forecast" hint="one week of this plan">
+        <Panel title="Forecast" hint="ten weeks of this plan">
           {preview && (
             <div className="stack" style={{ gap: 8 }}>
-              <div className="spread"><span className="dim">Overall</span><b className={preview.ovr > 0 ? "good" : ""}>{preview.ovr >= 0 ? "+" : ""}{preview.ovr.toFixed(2)}</b></div>
-              <div className="spread"><span className="dim">Fatigue after the week</span><b className={preview.fatigue > 65 ? "bad" : preview.fatigue > 45 ? "warn" : "good"}>{Math.round(preview.fatigue)}</b></div>
-              <div className="spread"><span className="dim">Injury risk</span><b className={preview.risk > 0.03 ? "bad" : preview.risk > 0.015 ? "warn" : "good"}>{(preview.risk * 100).toFixed(1)}%</b></div>
+              <div className="spread"><span className="dim">Overall</span><b className={gain(preview.ovr * 10) ? "good" : "dim"}>{gain(preview.ovr * 10) ?? "Holding"}</b></div>
+              <div className="spread"><span className="dim">Fatigue after a week</span><b className={fatigueLabel(preview.fatigue).tone}>{Math.round(preview.fatigue)} · {fatigueLabel(preview.fatigue).text.toLowerCase()}</b></div>
+              <div className="spread"><span className="dim">Injury risk</span><b className={preview.risk > 0.03 ? "bad" : preview.risk > 0.015 ? "warn" : "good"}>{(preview.risk * 100).toFixed(1)}% a week</b></div>
               <div className="small" style={{ marginTop: 4 }}>
                 <div className="dim">Most improved:</div>
-                {preview.top.map(([k, v]) => (
-                  <div key={k} className="spread"><span>{ATTR_INFO[k].name}</span><span className="good">+{v.toFixed(3)}</span></div>
+                {preview.top.filter(([, v]) => gain(v * 10)).map(([k, v]) => (
+                  <div key={k} className="spread"><span>{ATTR_INFO[k].name}</span><span className="good">{gain(v * 10)}</span></div>
                 ))}
+                {!preview.top.some(([, v]) => gain(v * 10)) ? <div className="tiny dim">Little grows at this level and age: the week keeps what is there.</div> : null}
               </div>
               <div className="forecast-chin">
                 <div className="spread small">
                   <span>Chin <span className="dim">· neck work</span></span>
-                  {strengthDays ? <span className={preview.chin >= 0.0005 ? "good" : "dim"}>+{preview.chin.toFixed(3)}</span> : <span className="dim">No strength session</span>}
+                  {strengthDays ? <span className={gain(preview.chin * 10) ? "good" : "dim"}>{gain(preview.chin * 10) ?? "Holding"}</span> : <span className="dim">No strength session</span>}
                 </div>
                 {neckText && <p className="tiny dim">{neckText}</p>}
               </div>
-              <p className="tiny dim" style={{ marginTop: 6 }}>Growth slows near the fighter's ceiling and with age; fatigue over 55 slows it too. Sparring is where injuries happen.</p>
+              <p className="tiny dim" style={{ marginTop: 6 }}>Ten weeks of the same plan, at today's pace. Growth slows near the fighter's ceiling and with age. A normal week settles around 50 fatigue; over 55 growth slows, over 70 it drops by a third and the injuries come. Sparring is where most of them happen.</p>
             </div>
           )}
         </Panel>
+        <LongevityPanel w={w} f={f} />
+        <GymPanel w={w} f={f} />
+        <StaffPanel w={w} f={f} />
+        <WeightPanel w={w} f={f} />
         <Panel title="Technique to drill">
           <select className="input" aria-label="Technique to drill" style={{ width: "100%" }} value={fc.plan.drill ?? ""} onChange={(e) => { fc.plan = { ...fc.plan, drill: (e.target.value || null) as TechId | null }; changed(); }}>
             <option value="">Nothing in particular</option>
@@ -190,6 +209,38 @@ export function Training({ id }: { id?: string }) {
         </Panel>
       </div>
     </div>
+  );
+}
+
+/** The body clock and what the fighter's life is doing to the prime. */
+function LongevityPanel({ w, f }: { w: World; f: Fighter }) {
+  const clock = CLOCKS[f.hid.aging] ?? CLOCKS.normal;
+  const [from, to] = primeWindow(f);
+  const age = Math.floor(ageAt(f.birth, w.day));
+  const factors = longevityFactors(w, f);
+  const total = factors.reduce((a, x) => a + x.years, 0);
+  return (
+    <Panel title="Longevity" hint={clock.name}>
+      <p className="small muted" style={{ marginTop: 0 }}>{clock.desc}</p>
+      <div className="spread small" style={{ marginTop: 8 }}>
+        <span className="dim">Prime</span>
+        <b>About {from} to {to}{age < from ? `, ${from - age} year${from - age === 1 ? "" : "s"} away` : age <= to ? ", now" : ", behind"}</b>
+      </div>
+      {factors.length > 0 ? (
+        <div className="stack" style={{ gap: 4, marginTop: 10 }}>
+          {factors.map((x) => (
+            <div key={x.label} className="spread small"><span>{x.label}</span><span className={x.years < 0 ? "bad" : "good"}>{x.years > 0 ? "+" : ""}{x.years.toFixed(1)} y</span></div>
+          ))}
+          <div className="spread small" style={{ borderTop: "1px solid var(--line)", paddingTop: 6 }}>
+            <span className="dim">The prime moves</span>
+            <b className={total < 0 ? "bad" : total > 0 ? "good" : undefined}>{Math.abs(total) < 0.05 ? "Nowhere" : `${Math.abs(total).toFixed(1)} years ${total < 0 ? "earlier" : "later"}`}</b>
+          </div>
+        </div>
+      ) : (
+        <p className="tiny dim" style={{ marginTop: 10 }}>Nothing is moving the prime yet.</p>
+      )}
+      <p className="tiny dim" style={{ marginTop: 8 }}>Knockouts, brutal cuts and weeks overtrained bring the fade forward; a nutritionist, a strength coach and good habits push it back. Wars wear the body too: a hard career fades faster.</p>
+    </Panel>
   );
 }
 

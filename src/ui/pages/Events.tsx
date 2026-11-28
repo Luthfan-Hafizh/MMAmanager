@@ -12,7 +12,7 @@ import { rankLabel, recordText } from "../../world/core";
 import { headToHead, moneyline, oddsOf, preview } from "../../world/odds";
 import { useWorld } from "../../state/store";
 import { go, Link } from "../router";
-import { Empty, Flag, Seg, Tabs, Versus, ScrollRow } from "../components";
+import { Empty, Flag, Seg, Tabs, TraitsVersus, Versus, ScrollRow } from "../components";
 import { Band } from "../art";
 import { groupScore } from "../../model/attributes";
 import type { FightRecord, Fighter } from "../../model/types";
@@ -284,6 +284,7 @@ export function BoutPreview({ w, b, tape = true }: { w: World; b: Bout; tape?: b
           <Versus label="Striking" a={groupScore(A.attrs, "striking")} b={groupScore(B.attrs, "striking")} fmt={(v) => v.toFixed(1)} />
           <Versus label="Grappling" a={groupScore(A.attrs, "grappling")} b={groupScore(B.attrs, "grappling")} fmt={(v) => v.toFixed(1)} />
           <Versus label="Win streak" a={Math.max(0, A.streak)} b={Math.max(0, B.streak)} />
+          <TraitsVersus a={A} b={B} />
         </div>}
         <div className={tape ? "c6" : "c12"}>
           <div className="label" style={{ marginBottom: 6 }}>Preview</div>

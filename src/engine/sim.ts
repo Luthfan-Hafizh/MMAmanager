@@ -15,7 +15,8 @@ import type { BoutResult, Drill, Fighter, FightLogLine, Method, RoundStat } from
 import { DIVISIONS, type DivisionId } from "../data/divisions";
 import type { TechId } from "../data/techniques";
 import { SUB_NAMES } from "../data/techniques";
-import { applyShouts, dialsOf, suggestPlan, SHOUT_BY_ID, type Dials, type FightPlan, type Shout, type ShoutGroup } from "./plan";
+import { applyShouts, dialsOf, forOpponent, suggestPlan, SHOUT_BY_ID, type Dials, type FightPlan, type Shout, type ShoutGroup } from "./plan";
+import { signatureFlags, type SignatureFlags } from "../world/traits";
 import { traitsOf } from "../world/fightstyle";
 import type { Traits } from "../data/fightstyles";
 import { CLINCH_STRIKES, GROUND_STRIKES, STRIKE_LIST, STRIKES, type StrikeDef, type StrikeId, type Zone } from "./strikes";
@@ -121,6 +122,8 @@ export interface Side {
   lastLanded: number;
   wobbled: number;
   night: number;
+  /** The fighter's traits that change a fight (world/traits.ts). */
+  sig: SignatureFlags;
   /** Average attribute level, so choices follow a fighter's own strengths at any level. */
   lvl: number;
   /** Fouls committed this fight, and points taken away by round. */
@@ -400,6 +403,8 @@ export class FightSim {
       this.s[0].name = input.a.fam ? `${input.a.surname} ${input.a.first}` : `${input.a.first} ${input.a.surname}`;
       this.s[1].name = input.b.fam ? `${input.b.surname} ${input.b.first}` : `${input.b.first} ${input.b.surname}`;
     }
+    // The big stage: some come alive with a belt on it, some freeze.
+    if (input.title) for (const s of this.s) s.night *= s.sig.big;
     this.judges = [0, 1, 2].map(() => ({ lean: this.rng.normal(0, 0.14), noise: 0.85 + this.rng.next() * 0.5 }));
     this.startRoundStats();
   }
@@ -417,6 +422,7 @@ export class FightSim {
       sta: cap, cap, head: 100, body: 100, legs: 100, stun: 0, cut: 0, kd: 0, cond, chinRes,
       rs: [], imp: [], gimp: [], agg: [], ctl: [], dmgDealt: [], unanswered: 0, lastLanded: 0, wobbled: 0,
       night: 1 + this.rng.normal(0, 0.08 * (1.45 - f.hid.consistency / 20)),
+      sig: signatureFlags(f),
       lvl: Math.max(0.15, ATTRS.reduce((a, k) => a + n[k], 0) / ATTRS.length),
       fouls: 0,
       ded: [],
@@ -449,6 +455,9 @@ export class FightSim {
   /** Effective attribute 0..1 after fatigue, damage, rust and injury. */
   e(s: Side, k: AttrKey): number {
     let v = s.n[k] * s.night;
+    // A fast starter is sharper early and fades; a diesel engine warms up.
+    if (s.sig.fast) v *= this.round === 1 ? 1.05 : this.round === 2 ? 1 : 0.96;
+    else if (s.sig.diesel) v *= this.round === 1 ? 0.97 : this.round === 2 ? 1 : 1.035;
     const fat = 0.55 + 0.45 * Math.pow(clamp(s.sta, 0, 100) / 100, 0.75);
     const hurt = 1 - 0.22 * Math.pow(1 - s.head / 100, 1.6) - (s.stun > 0 ? 0.32 : 0);
     v *= fat * hurt;
@@ -525,7 +534,7 @@ export class FightSim {
       if (this.pos === "clinch" && this.ctrl !== s.i) gain *= 0.6;
       s.sta = clamp(s.sta + gain, 0, s.cap);
       if (s.stun > 0) {
-        s.stun = Math.max(0, s.stun - dt * (0.7 + 0.6 * s.n.recovery));
+        s.stun = Math.max(0, s.stun - dt * (0.7 + 0.6 * s.n.recovery) * (s.sig.comeback ? 1.35 : 1));
       }
       if (s.poked > 0) s.poked = Math.max(0, s.poked - dt);
     }
@@ -733,7 +742,7 @@ export class FightSim {
     const def = SHOUT_BY_ID[sh];
     const listen = 0.45 + 0.45 * s.n.discipline - (s.stun > 0 ? 0.25 : 0) - (1 - s.head / 100) * 0.2;
     if (!this.rng.chance(clamp(listen, 0.15, 0.95))) {
-      this.say(`${s.name}'s corner is shouting "${def.label.replace(/[!.]$/, "")}", but ${s.name} isn't listening.`, s.i, false, "corner");
+      this.say(`${s.name}'s corner is shouting "${forOpponent(def.label, this.other(s).f.sex).replace(/[!.]$/, "")}", but ${s.name} isn't listening.`, s.i, false, "corner");
       return false;
     }
     s.shouts = { ...s.shouts, [def.group]: sh };
@@ -742,7 +751,7 @@ export class FightSim {
     if (sh === "check") s.read[2] = Math.min(0.5, s.read[2] + 0.1);
     if (sh === "defend") s.read[0] = Math.min(0.8, s.read[0] + 0.08);
     this.normRead(s);
-    this.say(`${s.name} hears the corner: "${def.label.replace(/[!.]$/, "")}".`, s.i, false, "corner");
+    this.say(`${s.name} hears the corner: "${forOpponent(def.label, this.other(s).f.sex).replace(/[!.]$/, "")}".`, s.i, false, "corner");
     return true;
   }
 
@@ -1607,7 +1616,7 @@ export class FightSim {
       def.head = clamp(def.head - force * 2.15 * absorb, 0, 100);
       // Cuts.
       const cutP = (where === "ground" ? 0.012 : 0.004) * force * (name.includes("elbow") ? 4 : 1);
-      if (this.rng.chance(cutP)) this.cutOpen(def);
+      if (this.rng.chance(cutP * (def.sig.bleeder ? 1.8 : 1))) this.cutOpen(def);
     } else if (zone === "body") {
       const absorb = 1.15 - 0.35 * def.n.toughness;
       def.body = clamp(def.body - force * 2.0 * absorb, 0, 100);
@@ -1661,7 +1670,7 @@ export class FightSim {
     // A stunned fighter taking unanswered shots gets saved by the referee.
     if (def.stun > 0 || def.head < 18) {
       const danger = (def.stun > 0 ? 0.03 : 0.009) * Math.min(def.unanswered, 6) * (1.4 - def.head / 100) * (where === "ground" ? 1.3 : 1);
-      if (this.rng.chance(clamp(danger * (1.25 - def.n.heart * 0.5), 0, 0.6))) {
+      if (this.rng.chance(clamp(danger * (1.25 - def.n.heart * 0.5) * (def.sig.comeback ? 0.8 : 1), 0, 0.6))) {
         const what = where === "ground" ? (name.includes("elbow") ? "Elbows" : "Punches") : name.includes("kick") || name.includes("knee") ? "Strikes" : "Punches";
         this.finish(att, "TKO", what);
         this.say(`${def.name} can't defend himself and the referee steps in! TKO.`.replace("himself", def.f.sex === "F" ? "herself" : "himself"), att.i, true, "finish");

@@ -36,6 +36,19 @@ export function pct(v: number, digits = 0): string {
   return `${(v * 100).toFixed(digits)}%`;
 }
 
+/**
+ * Words put together from names: a name that ends in a full stop (Raul Rosas Jr.)
+ * at the end of a sentence would otherwise end it twice.
+ */
+export function tidyText(s: string): string {
+  return s.replace(/(?<!\.)\.\.(?!\.)/g, ".");
+}
+
+/** "a day's notice", "12 days' notice". */
+export function noticeText(days: number): string {
+  return days === 1 ? "a day's notice" : `${days} days' notice`;
+}
+
 export function plural(n: number, one: string, many = one + "s"): string {
   return `${n} ${n === 1 ? one : many}`;
 }

@@ -10,6 +10,7 @@ import type { Fact, Fighter, NewsKind, World } from "../model/types";
 import { formOf, isInterim, rankOf, recordText, fullName } from "../world/core";
 import { Link } from "./router";
 import { money } from "../core/util";
+import { signaturesOf, topSignatures } from "../world/traits";
 
 /** What kind of story a news item is, in words (the News page filters use the plurals). */
 export const NEWS_KIND: Record<NewsKind, string> = {
@@ -25,6 +26,22 @@ export const NEWS_KIND: Record<NewsKind, string> = {
   booking: "Booking",
   other: "News",
 };
+
+/** Two fighters' traits face to face, for a tale of the tape ("Heavy hands" against "Glass jaw"). */
+export function TraitsVersus({ a, b }: { a: Fighter; b: Fighter }) {
+  if (!signaturesOf(a).length && !signaturesOf(b).length) return null;
+  const chips = (f: Fighter) =>
+    topSignatures(f, 4).map((t) => (
+      <span key={t.id} className={`sig-chip${t.good ? "" : " weak"}`} title={`${t.desc}${t.effect ? ` ${t.effect}` : ""}`}>{t.name}</span>
+    ));
+  return (
+    <div className="tape-traits" style={{ marginTop: 8 }}>
+      <div className="l">{chips(a)}</div>
+      <div className="k">Traits</div>
+      <div>{chips(b)}</div>
+    </div>
+  );
+}
 
 export function Flag({ code, lg }: { code: string; lg?: boolean }) {
   const [bad, setBad] = useState(false);
@@ -277,7 +294,7 @@ export function Table<R>({ cols, rows, rowKey, onRow, highlight, initial, compac
     </div>
     {page && sorted.length > page && (
       <div className="tbl-pager">
-        <span className="small dim">{(cur * page + 1).toLocaleString()}–{Math.min(sorted.length, (cur + 1) * page).toLocaleString()} of {sorted.length.toLocaleString()}</span>
+        <span className="small dim">{(cur * page + 1).toLocaleString("en-US")}–{Math.min(sorted.length, (cur + 1) * page).toLocaleString("en-US")} of {sorted.length.toLocaleString("en-US")}</span>
         <div className="row">
           <button type="button" className="btn sm" disabled={cur === 0} onClick={() => turn(cur - 1)}>Previous</button>
           <span className="small">Page {cur + 1} of {pages}</span>

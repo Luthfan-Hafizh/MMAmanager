@@ -31,6 +31,8 @@ import { Compare } from "../src/ui/pages/Compare";
 import { AWARD_NAME, yearEndAwards } from "../src/world/awards";
 import { records } from "../src/world/legacy";
 import { Titles } from "../src/ui/pages/Titles";
+import lineageJson from "../public/data/lineage.json";
+import { primeLineage, type Lineage } from "../src/state/lineage";
 import { BoutPreview } from "../src/ui/pages/Events";
 import { FightReport, reportOf } from "../src/ui/report";
 import { FightSim, methodText, simulate } from "../src/engine/sim";
@@ -323,6 +325,42 @@ pages(tw, "Retired fighter turned manager");
   }
 }
 
+// The real lineages before the world (public/data/lineage.json, scripts/build-lineage.mjs):
+// the title history lists them under this world's reigns and names who each champion beat;
+// a real former champion's page has their belts; the reigns the world begins with start
+// where the champions lists say (Gaethje beating Topuria, Gane's promotion). And the gyms
+// (src/data/teams.json): no real fighter at a real gym no source puts them in, Nemkov at
+// FedorTeam, and no head coach named who isn't on record.
+{
+  const fail = (what: string) => { failures++; console.log(`  FAIL ${what}`); };
+  primeLineage(lineageJson as unknown as Lineage);
+  const lw = createWorld(roster, { name: "UI", seed: 91, mode: "fighter", difficulty: "normal", takeover: "ufc-alex-pereira" });
+  setWorld(lw);
+  const clean = (el: JSX.Element) => renderToString(el).replace(/<!-- -->/g, "").replace(/&#x27;/g, "'");
+  const mw = clean(<Titles promo="ufc" div="MW" />);
+  const light = clean(<Titles promo="ufc" div="LW" />);
+  const pflHw = clean(<Titles promo="pfl" div="HW" />);
+  const pereira = clean(<FighterPage id="ufc-alex-pereira" tab="fights" />);
+  const gane = lw.promos.ufc.reigns.find((r) => r.fighter === "ufc-ciryl-gane");
+  const eblen = lw.promos.pfl.reigns.find((r) => r.fighter === "pfl-johnny-eblen");
+  const home = new Map(roster.fighters.map((f) => [f.id, f.g]));
+  const misplaced = Object.values(lw.fighters).filter((f) => f.real && lw.gyms[f.gym]?.real && home.get(f.id) !== f.gym).length;
+  const sourceCoach = Object.values(lw.gyms).filter((g) => g.real && g.headCoach && !roster.gyms.some((x) => x.id === g.id && x.hc === g.headCoach)).length;
+  const nemkov = lw.gyms[lw.fighters["pfl-vadim-nemkov"]?.gym ?? ""]?.name;
+  if (!mw.includes("Before this world") || !mw.includes("Georges St-Pierre") || !mw.includes("Show all, back to 2001")) fail("the middleweight history doesn't show the real lineage back to 2001");
+  else if (!light.includes("Beat Ilia Topuria") || !light.includes("Won the vacant title vs Charles Oliveira")) fail("the lightweight history doesn't name who Gaethje and Topuria beat");
+  else if (!pflHw.includes("Season champions")) fail("the PFL heavyweight history has no season champions");
+  else if ((pereira.match(/before this world/g) ?? []).length !== 3) fail("Alex Pereira's page doesn't list his three real reigns");
+  else if (gane?.how !== "promoted" || !eblen?.interim) fail("Gane's reign doesn't begin with his promotion, or Eblen's interim reign is missing");
+  else if (misplaced) fail(`${misplaced} real fighters are at real gyms no source puts them in`);
+  else if (sourceCoach) fail(`${sourceCoach} real gyms name a head coach who isn't on record`);
+  else if (nemkov !== "FedorTeam") fail(`Vadim Nemkov trains at ${nemkov}, not FedorTeam`);
+  else console.log(`Lineage: the real reigns under this world's (middleweight back to 2001), Gaethje "Beat Ilia Topuria", PFL season champions, Pereira's three real belts; Gane promoted, Eblen interim. Gyms: no real fighter at a real gym no source names, Nemkov at ${nemkov}, ${Object.values(lw.gyms).filter((g) => g.real && g.headCoach).length} head coaches named`);
+}
+
+// A world that has played a whole year (2027), for the year-end awards below.
+let yearDone: World | null = null;
+
 // A champion out too long: an interim belt, then stripped, the interim champion promoted.
 {
   const xw = createWorld(roster, { name: "UI", seed: 83, mode: "fighter", difficulty: "normal", takeover: "ufc-joshua-van" });
@@ -332,6 +370,7 @@ pages(tw, "Retired fighter turned manager");
   const belt = xw.inbox.find((m) => m.kind === "injury" && m.needs && m.actions?.some((a) => a.id === "hold"));
   if (belt) answer(xw, belt.id, "hold");
   play(xw, 460);
+  yearDone = xw;
   const ps = xw.promos.ufc;
   const stripped = ps.reigns.some((r) => r.fighter === champ.id && r.ended === "stripped");
   const promoted = ps.reigns.some((r) => r.div === div && r.how === "promoted");
@@ -1287,9 +1326,11 @@ pages(tw, "Retired fighter turned manager");
 // Year-end awards and records: a year's awards are made once (the UFC's six where the
 // year had them, a Fighter of the Year elsewhere), shown on the Legacy page and the
 // winner's page, and the records page lists every ranked promotion with real times.
+// Judged on a world that has played all of 2027: in five months of a year few fighters
+// fit in the two wins a Fighter of the Year needs (UFC fighters go about 200 days between fights).
 {
   const fail = (what: string) => { failures++; console.log(`  FAIL ${what}`); };
-  const w = fw;
+  const w = yearDone ?? fw;
   setWorld(w);
   w.awards = [];
   yearEndAwards(w, 2027);

@@ -12,6 +12,8 @@ import { answerLife } from "./life";
 import type { DeclineReason } from "./promoter";
 import { answerTryout } from "./tryout";
 import { answerRtu } from "../world/roadtoufc";
+import { answerChamp } from "../world/championships";
+import { answerIfw } from "./ifw";
 import { answerTwoBelts } from "./superfight";
 
 export function answer(w: World, msgId: string, action: string): string {
@@ -26,6 +28,10 @@ export function answer(w: World, msgId: string, action: string): string {
     text = answerTryout(w, m, action);
   } else if (action.startsWith("rtu:")) {
     text = answerRtu(w, m, action);
+  } else if (action.startsWith("champ:")) {
+    text = answerChamp(w, m, action);
+  } else if (action.startsWith("ifw:")) {
+    text = answerIfw(w, m, action);
   } else if (m.kind === "contract" && m.ref) {
     if (action === "sign") text = withRng(w, (rng) => signContract(w, rng, m.ref!));
     else if (action === "reject") text = rejectContract(w, m.ref);

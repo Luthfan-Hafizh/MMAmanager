@@ -27,6 +27,9 @@ import { FIGHT_STYLES, masteryName, styleFit, TRAIT_NAMES, type StyleId, type Tr
 import { fightStyle } from "../../world/fightstyle";
 import { useHistory, realTitleWin, type FighterHistory } from "../../state/history";
 import { pastDate, pastReignsOf, useLineage } from "../../state/lineage";
+import { amRankLabel, bestMedal, medalTitle } from "../../world/amateur";
+import { pedigreeText } from "../../world/pedigree";
+import { agencyById } from "../../world/agencies";
 import { dayOf } from "../../core/time";
 import { CallOutPanel } from "./Media";
 import { compact, followers, heatOf } from "../../career/rivals";
@@ -131,6 +134,8 @@ function Hero({ w, f, tabs }: { w: World; f: Fighter; tabs: React.ReactNode }) {
         {topSignatures(f).map((t) => (
           <span key={t.id} className={`tag sig${t.good ? "" : " weak"}`} title={`${t.desc}${t.effect ? ` ${t.effect}` : ""}`}>{t.name}</span>
         ))}
+        {amRankLabel(w, f) && <Link to={`/amateur/rankings/${f.promo}`} className="tag am">{amRankLabel(w, f)}</Link>}
+        {bestMedal(f) && bestMedal(f)!.kind !== "other" && <span className={`tag medal ${bestMedal(f)!.color}`} title={(f.medals ?? []).map(medalTitle).join(", ")}>{medalTitle(bestMedal(f)!)}</span>}
       </div>
       <div className="bignums">
         <div>
@@ -193,10 +198,12 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
             <dt>Reach</dt><dd>{f.reach}" ({Math.round(f.reach * 2.54)} cm) · ape index {f.reach - f.height > 0 ? "+" : ""}{Math.round((f.reach - f.height) * 2) / 2}"</dd>
             {f.build && <><dt>Build</dt><dd>{BUILDS[f.build].name}: {BUILDS[f.build].sub.toLowerCase()}</dd></>}
             <dt>Stance</dt><dd>{f.stance.replace(/^./, (c) => c.toUpperCase())}</dd>
-            <dt>Background</dt><dd>{ARTS[f.base].name}</dd>
+            <dt>Background</dt><dd>{ARTS[f.base].name}{f.pedigree ? <span className="dim"> · {pedigreeText(f.pedigree)}</span> : null}</dd>
             <dt>Striking</dt><dd>{FIGHT_STYLES[fightStyle(f).s].name}</dd>
             <dt>Grappling</dt><dd>{FIGHT_STYLES[fightStyle(f).g].name}</dd>
             <dt>Team</dt><dd>{w.gyms[f.gym]?.name ?? "–"}</dd>
+            {agencyById(w, f.agent) && <><dt>Managed by</dt><dd>{agencyById(w, f.agent)!.name}</dd></>}
+            {(f.am.w + f.am.l + f.am.d > 0 || (f.medals?.length ?? 0) > 0) && <><dt>Amateur</dt><dd>{f.am.w + f.am.l + f.am.d > 0 ? amRecordText(f) : ""}{(f.medals?.length ?? 0) > 0 ? <>{f.am.w + f.am.l + f.am.d > 0 ? " · " : ""}<MedalLine f={f} /></> : null}</dd></>}
             {signaturesOf(f).length > 0 && <><dt>Traits</dt><dd>{signaturesOf(f).map((id) => SIGNATURES[id]).map((t, i) => <span key={t.id} title={`${t.desc}${t.effect ? ` ${t.effect}` : ""}`} className={t.good ? undefined : "bad"}>{i ? ", " : ""}{t.name}</span>)}</dd></>}
             <dt>Body clock</dt><dd title={clockRead(w, f).clock.desc}>{clockRead(w, f).clock.name}{clockRead(w, f).sure ? "" : <span className="dim"> (scout's read)</span>}</dd>
             <dt>Prime</dt><dd>About {primeWindow(f)[0]} to {primeWindow(f)[1]}</dd>
@@ -400,12 +407,53 @@ function Belts({ w, f, hist }: { w: World; f: Fighter; hist: FighterHistory | nu
   );
 }
 
+/** A fighter's medals, in a line: three dots for gold, silver, bronze, and the count. */
+function MedalLine({ f }: { f: Fighter }) {
+  const ms = f.medals ?? [];
+  const n = (c: string) => ms.filter((m) => m.color === c).length;
+  return (
+    <span className="medal-line" title={ms.map(medalTitle).join(", ")}>
+      {(["gold", "silver", "bronze"] as const).filter((c) => n(c)).map((c) => <span key={c}><span className={`medal-dot ${c}`} /> {n(c)} {c}</span>)}
+    </span>
+  );
+}
+
+/** Every amateur medal, the latest first: this world's and the real ones before it. */
+function Medals({ f }: { f: Fighter }) {
+  const ms = [...(f.medals ?? [])].sort((a, b) => b.year - a.year);
+  if (!ms.length) return null;
+  return (
+    <section className="sec">
+      <div className="sec-h"><h2>Amateur medals</h2><span className="hint">{ms.length} medal{ms.length === 1 ? "" : "s"}</span></div>
+      <div className="panel">
+        <div className="tbl-wrap">
+          <table className="tbl compact">
+            <thead><tr><th></th><th>Championship</th><th>Year</th><th>Weight</th><th>Where</th></tr></thead>
+            <tbody>
+              {ms.map((m, i) => (
+                <tr key={i}>
+                  <td><span className={`medal-dot ${m.color}`} /> <span className="small">{m.color[0].toUpperCase() + m.color.slice(1)}</span></td>
+                  <td><b>{m.comp}</b>{m.age && m.age !== "senior" ? <span className="tiny dim"> ({m.age}s)</span> : null}{m.real ? <span className="tiny dim"> (before this world)</span> : null}</td>
+                  <td>{m.year}</td>
+                  <td className="small">{m.div ? DIVISIONS[m.div].name : m.cls ?? ""}</td>
+                  <td className="small dim">{m.place ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function History({ w, f }: { w: World; f: Fighter }) {
   const bouts = boutsOf(w, f).filter((b) => b.status === "done").reverse();
   const hist = useHistory(f.id, f.real);
   return (
     <>
     <Belts w={w} f={f} hist={hist ?? null} />
+    <Medals f={f} />
     <section className="sec">
       <div className="sec-h"><h2>Fight history</h2><span className="hint">{plural(bouts.length, "fight")} in this world</span></div>
       <div className="panel">

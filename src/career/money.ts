@@ -4,6 +4,7 @@
 // weight-miss fines; and what comes out of a
 // purse: the gym and coach, the manager, licences and medicals, travel, tax.
 
+import { rolesCost } from "./agency";
 import { clamp } from "../core/util";
 import { ymd } from "../core/time";
 import { PROMOTIONS, type PromoId } from "../data/promotions";
@@ -165,7 +166,7 @@ export function monthlyMoney(w: World): void {
     }
   } else {
     const a = c.agency!;
-    ledger(w, { amount: -(c.living + a.staff * 3200), what: "Office, staff and travel", cat: "salary" });
+    ledger(w, { amount: -(c.living + a.staff * 3200 + rolesCost(a)), what: "Office, staff and travel", cat: "salary" });
   }
   // Interest on debt.
   if (c.money < 0) ledger(w, { amount: Math.round(c.money * 0.015), what: "Overdraft interest", cat: "fees" });
@@ -191,6 +192,6 @@ export function monthlyMoney(w: World): void {
 
 export function runwayMonths(w: World): number {
   const c = w.career;
-  const burn = c.living + (c.mode === "manager" ? (c.agency?.staff ?? 0) * 3200 : 0);
+  const burn = c.living + (c.mode === "manager" ? (c.agency?.staff ?? 0) * 3200 + rolesCost(c.agency) : 0);
   return burn > 0 ? clamp(c.money / burn, -99, 999) : 999;
 }

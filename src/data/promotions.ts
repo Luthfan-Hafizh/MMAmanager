@@ -36,7 +36,9 @@ export type PromoId =
   | "am-ea"
   | "am-af"
   | "am-wa"
-  | "am-oc";
+  | "am-oc"
+  | "immaf"
+  | "gamma";
 
 export interface PromoDef {
   id: PromoId;
@@ -70,6 +72,8 @@ const MEN: DivisionId[] = ["FLY", "BW", "FW", "LW", "WW", "MW", "LHW", "HW"];
 const ALL: DivisionId[] = [...MEN, "WSW", "WFLY", "WBW"];
 const BIG: DivisionId[] = [...MEN, "WSW", "WFLY", "WBW"];
 const MID: DivisionId[] = [...MEN, "WSW", "WFLY"];
+/** The amateur circuits run every weight, women's bantamweight included (IMMAF's do). */
+const AM: DivisionId[] = [...MEN, "WSW", "WFLY", "WBW"];
 
 const D = (p: PromoDef) => p;
 
@@ -117,17 +121,37 @@ export const PROMOTIONS: Record<PromoId, PromoDef> = {
   uaew: D({ id: "uaew", name: "UAE Warriors", short: "UAE Warriors", tier: "local", region: "wa", prestige: 18, eventsPerYear: 9, cardSize: 9, lead: 35, gap: 70, divisions: MID, rosterPerDiv: 11, rankSize: 0, roundSec: 300, showLow: 600, showHigh: 4000, firstNumber: 66, naming: "numbered", cities: ["Abu Dhabi, AE", "Abu Dhabi, AE", "Dubai, AE", "Al Ain, AE"], day: 5, color: "#64748b" }),
   hex: D({ id: "hex", name: "Hex Fight Series", short: "Hex FS", tier: "local", region: "oc", prestige: 14, eventsPerYear: 9, cardSize: 9, lead: 35, gap: 70, divisions: MID, rosterPerDiv: 11, rankSize: 0, roundSec: 300, showLow: 400, showHigh: 2500, firstNumber: 36, naming: "numbered", cities: ["Melbourne, AU", "Melbourne, AU", "Sydney, AU", "Auckland, NZ", "Adelaide, AU"], day: 5, color: "#64748b" }),
   // Amateur circuits
-  "am-na": D({ id: "am-na", name: "IMMAF North America", short: "IMMAF NA", tier: "amateur", region: "na", prestige: 6, eventsPerYear: 8, cardSize: 10, lead: 28, gap: 49, divisions: MID, rosterPerDiv: 10, rankSize: 0, roundSec: 180, showLow: 0, showHigh: 0, naming: "amateur", cities: ["Las Vegas, US", "Denver, US", "Toronto, CA", "Monterrey, MX", "Orlando, US"], day: 6, color: "#475569" }),
-  "am-sa": D({ id: "am-sa", name: "IMMAF South America", short: "IMMAF SA", tier: "amateur", region: "sa", prestige: 6, eventsPerYear: 8, cardSize: 10, lead: 28, gap: 49, divisions: MID, rosterPerDiv: 10, rankSize: 0, roundSec: 180, showLow: 0, showHigh: 0, naming: "amateur", cities: ["São Paulo, BR", "Rio de Janeiro, BR", "Lima, PE", "Santiago, CL", "Bogotá, CO"], day: 6, color: "#475569" }),
-  "am-we": D({ id: "am-we", name: "IMMAF Western Europe", short: "IMMAF WE", tier: "amateur", region: "we", prestige: 6, eventsPerYear: 8, cardSize: 10, lead: 28, gap: 49, divisions: MID, rosterPerDiv: 10, rankSize: 0, roundSec: 180, showLow: 0, showHigh: 0, naming: "amateur", cities: ["Birmingham, GB-ENG", "Dublin, IE", "Paris, FR", "Stockholm, SE", "Amsterdam, NL"], day: 6, color: "#475569" }),
-  "am-ee": D({ id: "am-ee", name: "IMMAF Eastern Europe", short: "IMMAF EE", tier: "amateur", region: "ee", prestige: 6, eventsPerYear: 8, cardSize: 10, lead: 28, gap: 49, divisions: MID, rosterPerDiv: 10, rankSize: 0, roundSec: 180, showLow: 0, showHigh: 0, naming: "amateur", cities: ["Prague, CZ", "Warsaw, PL", "Tbilisi, GE", "Almaty, KZ", "Belgrade, RS"], day: 6, color: "#475569" }),
-  "am-ea": D({ id: "am-ea", name: "IMMAF Asia", short: "IMMAF Asia", tier: "amateur", region: "ea", prestige: 6, eventsPerYear: 8, cardSize: 10, lead: 28, gap: 49, divisions: MID, rosterPerDiv: 10, rankSize: 0, roundSec: 180, showLow: 0, showHigh: 0, naming: "amateur", cities: ["Tokyo, JP", "Seoul, KR", "Ulaanbaatar, MN", "Manila, PH", "Bangkok, TH"], day: 6, color: "#475569" }),
-  "am-af": D({ id: "am-af", name: "IMMAF Africa", short: "IMMAF Africa", tier: "amateur", region: "af", prestige: 6, eventsPerYear: 7, cardSize: 10, lead: 28, gap: 56, divisions: MID, rosterPerDiv: 9, rankSize: 0, roundSec: 180, showLow: 0, showHigh: 0, naming: "amateur", cities: ["Johannesburg, ZA", "Lagos, NG", "Casablanca, MA", "Dakar, SN"], day: 6, color: "#475569" }),
-  "am-wa": D({ id: "am-wa", name: "IMMAF Middle East", short: "IMMAF ME", tier: "amateur", region: "wa", prestige: 6, eventsPerYear: 7, cardSize: 10, lead: 28, gap: 56, divisions: MID, rosterPerDiv: 9, rankSize: 0, roundSec: 180, showLow: 0, showHigh: 0, naming: "amateur", cities: ["Abu Dhabi, AE", "Amman, JO", "Manama, BH", "Istanbul, TR"], day: 6, color: "#475569" }),
-  "am-oc": D({ id: "am-oc", name: "IMMAF Oceania", short: "IMMAF Oceania", tier: "amateur", region: "oc", prestige: 6, eventsPerYear: 7, cardSize: 10, lead: 28, gap: 56, divisions: MID, rosterPerDiv: 9, rankSize: 0, roundSec: 180, showLow: 0, showHigh: 0, naming: "amateur", cities: ["Gold Coast, AU", "Auckland, NZ", "Sydney, AU"], day: 6, color: "#475569" }),
+  "am-na": D({ id: "am-na", name: "IMMAF North America", short: "IMMAF NA", tier: "amateur", region: "na", prestige: 6, eventsPerYear: 8, cardSize: 10, lead: 28, gap: 49, divisions: AM, rosterPerDiv: 10, rankSize: 0, roundSec: 180, showLow: 0, showHigh: 0, naming: "amateur", cities: ["Las Vegas, US", "Denver, US", "Toronto, CA", "Monterrey, MX", "Orlando, US"], day: 6, color: "#475569" }),
+  "am-sa": D({ id: "am-sa", name: "IMMAF South America", short: "IMMAF SA", tier: "amateur", region: "sa", prestige: 6, eventsPerYear: 8, cardSize: 10, lead: 28, gap: 49, divisions: AM, rosterPerDiv: 10, rankSize: 0, roundSec: 180, showLow: 0, showHigh: 0, naming: "amateur", cities: ["São Paulo, BR", "Rio de Janeiro, BR", "Lima, PE", "Santiago, CL", "Bogotá, CO"], day: 6, color: "#475569" }),
+  "am-we": D({ id: "am-we", name: "IMMAF Western Europe", short: "IMMAF WE", tier: "amateur", region: "we", prestige: 6, eventsPerYear: 8, cardSize: 10, lead: 28, gap: 49, divisions: AM, rosterPerDiv: 10, rankSize: 0, roundSec: 180, showLow: 0, showHigh: 0, naming: "amateur", cities: ["Birmingham, GB-ENG", "Dublin, IE", "Paris, FR", "Stockholm, SE", "Amsterdam, NL"], day: 6, color: "#475569" }),
+  "am-ee": D({ id: "am-ee", name: "IMMAF Eastern Europe", short: "IMMAF EE", tier: "amateur", region: "ee", prestige: 6, eventsPerYear: 8, cardSize: 10, lead: 28, gap: 49, divisions: AM, rosterPerDiv: 10, rankSize: 0, roundSec: 180, showLow: 0, showHigh: 0, naming: "amateur", cities: ["Prague, CZ", "Warsaw, PL", "Tbilisi, GE", "Almaty, KZ", "Belgrade, RS"], day: 6, color: "#475569" }),
+  "am-ea": D({ id: "am-ea", name: "IMMAF Asia", short: "IMMAF Asia", tier: "amateur", region: "ea", prestige: 6, eventsPerYear: 8, cardSize: 10, lead: 28, gap: 49, divisions: AM, rosterPerDiv: 10, rankSize: 0, roundSec: 180, showLow: 0, showHigh: 0, naming: "amateur", cities: ["Tokyo, JP", "Seoul, KR", "Ulaanbaatar, MN", "Manila, PH", "Bangkok, TH"], day: 6, color: "#475569" }),
+  "am-af": D({ id: "am-af", name: "IMMAF Africa", short: "IMMAF Africa", tier: "amateur", region: "af", prestige: 6, eventsPerYear: 7, cardSize: 10, lead: 28, gap: 56, divisions: AM, rosterPerDiv: 9, rankSize: 0, roundSec: 180, showLow: 0, showHigh: 0, naming: "amateur", cities: ["Johannesburg, ZA", "Lagos, NG", "Casablanca, MA", "Dakar, SN"], day: 6, color: "#475569" }),
+  "am-wa": D({ id: "am-wa", name: "IMMAF Middle East", short: "IMMAF ME", tier: "amateur", region: "wa", prestige: 6, eventsPerYear: 7, cardSize: 10, lead: 28, gap: 56, divisions: AM, rosterPerDiv: 9, rankSize: 0, roundSec: 180, showLow: 0, showHigh: 0, naming: "amateur", cities: ["Abu Dhabi, AE", "Amman, JO", "Manama, BH", "Istanbul, TR"], day: 6, color: "#475569" }),
+  "am-oc": D({ id: "am-oc", name: "IMMAF Oceania", short: "IMMAF Oceania", tier: "amateur", region: "oc", prestige: 6, eventsPerYear: 7, cardSize: 10, lead: 28, gap: 56, divisions: AM, rosterPerDiv: 9, rankSize: 0, roundSec: 180, showLow: 0, showHigh: 0, naming: "amateur", cities: ["Gold Coast, AU", "Auckland, NZ", "Sydney, AU"], day: 6, color: "#475569" }),
+  // The championships above the circuits (world/championships.ts): each circuit's own every
+  // year (the circuit's top four), IMMAF's world championships in November (national teams)
+  // and GAMMA's, the other world federation's, in October. No cards of their own: the
+  // brackets make them. Host cities are for flavour.
+  immaf: D({
+    id: "immaf", name: "IMMAF Championships", short: "IMMAF", tier: "amateur", region: "global", prestige: 12,
+    eventsPerYear: 0, cardSize: 0, lead: 21, gap: 0, divisions: AM, rosterPerDiv: 0, rankSize: 0, roundSec: 180,
+    showLow: 0, showHigh: 0, naming: "series", cities: ["Abu Dhabi, AE", "Manama, BH", "Belgrade, RS", "Las Vegas, US"], day: 2, color: "#0e7490",
+  }),
+  gamma: D({
+    id: "gamma", name: "GAMMA World Championships", short: "GAMMA", tier: "amateur", region: "global", prestige: 10,
+    eventsPerYear: 0, cardSize: 0, lead: 21, gap: 0, divisions: AM, rosterPerDiv: 0, rankSize: 0, roundSec: 180,
+    showLow: 0, showHigh: 0, naming: "series", cities: ["Astana, KZ", "Sofia, BG", "Tbilisi, GE", "Bishkek, KG"], day: 4, color: "#7c3aed",
+  }),
 };
 
 export const PROMO_IDS = Object.keys(PROMOTIONS) as PromoId[];
+
+/** The amateur championships' promotions: no rosters and no cards of their own. */
+export const CHAMP_PROMOS = new Set<PromoId>(["immaf", "gamma"]);
+
+/** The eight amateur circuits (the championships aside). */
+export const CIRCUITS: PromoId[] = (Object.keys(PROMOTIONS) as PromoId[]).filter((id) => PROMOTIONS[id].tier === "amateur" && PROMOTIONS[id].region !== "global");
 
 /** Road to UFC's brackets (world/roadtoufc.ts). */
 export const RTU_DIVS: DivisionId[] = ["FLY", "BW", "FW", "LW"];

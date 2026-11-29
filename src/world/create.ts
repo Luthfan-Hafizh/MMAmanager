@@ -16,7 +16,7 @@ import { defaultTraining } from "../career/training";
 import { ensureSchedule } from "./calendar";
 import { addNews, fullName, nextId, rankOf, touch, withRng, touchRoster, namesInUse } from "./core";
 import { generateFighter, makeRecord, pickCountry } from "./generate";
-import { currentStreak, potentialNoise, prospectRoom, realFighter, realGym, type RosterFile, leagueBalance } from "./real";
+import { applyRealAmateur, currentStreak, potentialNoise, prospectRoom, realFighter, realGym, type RosterFile, leagueBalance } from "./real";
 import { entryElo, p4pOf, refitRankings, updateP4P, updateRankings } from "./rankings";
 import { managerPerson } from "../career/advisor";
 import { initBmf, isBeltFight } from "./belts";
@@ -34,8 +34,13 @@ import type { Build } from "../data/body";
 import GYM_FIXES from "../data/gym-fixes.json";
 import FIGHTER_FIXES from "../data/fighter-fixes.json";
 import TEAMS from "../data/teams.json";
+import { updateAmRanks } from "./amateur";
+import { applyPedigree, sportOfArt } from "./pedigree";
+import type { PedigreeLevel } from "../model/types";
+import { initAgencies } from "./agencies";
+import { monthlyNeeds } from "./needs";
 
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 /** The oldest save format this version can bring up to date. */
 export const OLDEST_SAVE = 1;
 
@@ -193,6 +198,17 @@ export function migrate(w: World, roster: RosterFile | null): World {
       }
     }
     w.v = 8;
+  }
+  if (w.v < 9 && roster) {
+    // Format 9: the amateur scene and the agency's reach. Real fighters get their amateur
+    // records, medals and backgrounds from their articles; the amateur rankings are drawn up;
+    // the other agencies open their doors; the promotions say what they need.
+    for (const f of Object.values(w.fighters)) applyRealAmateur(f);
+    updateAmRanks(w);
+    const side = new Rng(w.seed ^ 0x51a9e ^ w.day);
+    initAgencies(w, side);
+    monthlyNeeds(w, side);
+    w.v = 9;
   }
   return w;
 }
@@ -413,6 +429,8 @@ export interface CreatedFighter {
   gym?: string;
   /** A trait picked at the start, with its trade-off (world/traits.ts). */
   signature?: SignatureId;
+  /** A background at the top of the base art's sport (world/pedigree.ts). */
+  pedigree?: PedigreeLevel;
 }
 
 export interface NewGameOptions {
@@ -680,6 +698,7 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
   };
   for (const rf of roster.fighters) {
     const f = realFighter(rf, ctx, seed);
+    applyRealAmateur(f);
     if (f.promo === "pfl" && !PROMOTIONS.pfl.divisions.includes(f.div)) {
       f.promo = null; // the PFL runs no women's strawweight division
     }
@@ -771,6 +790,8 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
   for (const id of PROMO_IDS) {
     const p = PROMOTIONS[id];
     const ps = w.promos[id];
+    // The championships have no cards of their own (world/champdates.ts).
+    if (!p.eventsPerYear) continue;
     const first = id === "ufc" ? 5 : Math.round(rng.range(3, Math.max(8, 365 / p.eventsPerYear)));
     let d0 = first;
     while (((d0 % 7) + 7) % 7 !== p.day) d0++;
@@ -782,6 +803,16 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
   setupCareer(w, roster, o);
   updateP4P(w);
   initBmf(w);
+  // The amateur rankings, the other agencies and what the promotions need, from a draw of
+  // their own (the world above is the same for a seed either way).
+  updateAmRanks(w);
+  {
+    const side = new Rng(w.seed ^ 0x51a9e);
+    initAgencies(w, side);
+    monthlyNeeds(w, side);
+    // The world begins with the needs already known around the sport.
+    for (const n of w.needs ?? []) n.early = w.day;
+  }
   welcome(w, o);
   return w;
 }
@@ -899,6 +930,9 @@ export function createPlayerFighter(w: World, cf: CreatedFighter, o: NewGameOpti
   f.hid.aging = createdClock(f);
   // A signature trait, and what it costs.
   if (cf.signature) applyPick(f, cf.signature);
+  // A background at the top of another sport: the points it built, and the doors it opens.
+  const sport = cf.pedigree ? sportOfArt(cf.art) : null;
+  if (cf.pedigree && sport) applyPedigree(f, { sport, level: cf.pedigree, medal: cf.pedigree === "national" ? "gold" : "bronze" });
   w.fighters[f.id] = f;
   touchRoster(w, f);
   return f;

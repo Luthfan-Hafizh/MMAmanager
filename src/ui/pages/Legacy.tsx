@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { DIVISIONS } from "../../data/divisions";
 import { PROMOTIONS, PROMO_IDS, type PromoId } from "../../data/promotions";
-import type { AwardKind, World } from "../../model/types";
+import type { AwardKind, Fighter, Medal, World } from "../../model/types";
+import { countryOf } from "../../data/countries";
+import { medalTable } from "../../world/championships";
 import { AWARD_NAME } from "../../world/awards";
 import { go } from "../router";
 import { goatList, legacyText, records } from "../../world/legacy";
@@ -12,8 +14,8 @@ import { Link } from "../router";
 import { Empty, Flag, ScrollRow, Tabs } from "../components";
 import { Band } from "../art";
 
-type Tab = "goat" | "hof" | "awards" | "records";
-const TABS: Tab[] = ["goat", "hof", "awards", "records"];
+type Tab = "goat" | "hof" | "awards" | "records" | "amateur";
+const TABS: Tab[] = ["goat", "hof", "awards", "records", "amateur"];
 
 export function Legacy({ tab, promo }: { tab?: string; promo?: string }) {
   const w = useWorld();
@@ -25,13 +27,14 @@ export function Legacy({ tab, promo }: { tab?: string; promo?: string }) {
         eyebrow="All-time"
         title="Legacy"
         sub="Belts and defences at the top count most, then wins over the best, finishes, and time at the top of the pound-for-pound list. The Hall of Fame inducts a class every July at International Fight Week."
-        tabs={<Tabs<Tab> value={t} onChange={setT} tabs={[{ id: "goat", label: "Greatest of all time" }, { id: "hof", label: "Hall of Fame" }, { id: "awards", label: "Awards" }, { id: "records", label: "Records" }]} />}
+        tabs={<Tabs<Tab> value={t} onChange={setT} tabs={[{ id: "goat", label: "Greatest of all time" }, { id: "hof", label: "Hall of Fame" }, { id: "awards", label: "Awards" }, { id: "records", label: "Records" }, { id: "amateur", label: "Amateur honours" }]} />}
       />
       <div className="wrap page-body">
         {t === "goat" && <Goat w={w} />}
         {t === "hof" && <Hof w={w} />}
         {t === "awards" && <Awards w={w} />}
         {t === "records" && <Records w={w} promo={promo} />}
+        {t === "amateur" && <AmateurHonours w={w} />}
       </div>
     </>
   );
@@ -193,5 +196,70 @@ function Records({ w, promo }: { w: World; promo?: string }) {
         ))}
       </div>
     </>
+  );
+}
+
+/**
+ * The amateur honours: the medal table by country (the world's own medals, the real ones
+ * before it marked), the world champions of each year, and the ones who went on to win
+ * a professional title: the medal table's best record.
+ */
+function AmateurHonours({ w }: { w: World }) {
+  const table = medalTable(w, { real: true });
+  const champs: { f: Fighter; m: Medal }[] = [];
+  for (const f of Object.values(w.fighters)) for (const m of f.medals ?? []) if (m.color === "gold" && (m.kind === "worlds" || m.kind === "gamma")) champs.push({ f, m });
+  champs.sort((a, b) => b.m.year - a.m.year || a.m.comp.localeCompare(b.m.comp));
+  const onToTitles = champs.filter(({ f }) => f.reigns > 0);
+  const first = [...onToTitles].sort((a, b) => a.m.year - b.m.year)[0];
+  return (
+    <div className="grid">
+      <div className="c12">
+        <div className="line-facts">
+          <div><div className="n">{champs.length}</div><div className="k">World champions</div><div className="s">IMMAF and GAMMA, seniors and juniors</div></div>
+          <div><div className="n">{onToTitles.length}</div><div className="k">Went on to a pro title</div><div className="s">{first ? `First: ${fullName(first.f)}` : "Not one yet"}</div></div>
+          <div><div className="n">{table[0] ? table[0].g : 0}</div><div className="k">Golds, the top country</div><div className="s">{table[0] ? countryOf(table[0].country).name : "-"}</div></div>
+          <div><div className="n">{Object.values(w.fighters).filter((f) => (f.medals ?? []).some((m) => m.real)).length}</div><div className="k">Real medallists</div><div className="s">from before this world</div></div>
+        </div>
+      </div>
+      <div className="c6">
+        <section className="sec">
+          <div className="sec-h"><h2>Medal table</h2><span className="hint">Every championship, the real medals before this world included</span></div>
+          <div className="panel">
+            {table.length === 0 ? <Empty title="No medals yet" /> : (
+              <table className="tbl compact">
+                <thead><tr><th>#</th><th>Country</th><th className="c">Gold</th><th className="c">Silver</th><th className="c">Bronze</th></tr></thead>
+                <tbody>
+                  {table.slice(0, 20).map((r, i) => (
+                    <tr key={r.country}><td className="dim">{i + 1}</td><td><Flag code={r.country} /> {countryOf(r.country).name}</td><td className="c"><b>{r.g}</b></td><td className="c">{r.s}</td><td className="c">{r.b}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </section>
+      </div>
+      <div className="c6">
+        <section className="sec">
+          <div className="sec-h"><h2>World champions</h2><span className="hint">The latest first; a belt since in gold</span></div>
+          <div className="panel">
+            {champs.length === 0 ? <Empty title="No world champions yet">GAMMA's world championships are in October, IMMAF's in November.</Empty> : (
+              <table className="tbl compact">
+                <thead><tr><th>Year</th><th>Champion</th><th>Championship</th><th>Now</th></tr></thead>
+                <tbody>
+                  {champs.slice(0, 30).map(({ f, m }, i) => (
+                    <tr key={i} className={f.reigns > 0 ? "hl" : undefined}>
+                      <td className="num">{m.year}</td>
+                      <td><Flag code={f.country} /> <Link to={`/fighter/${f.id}`}><b>{fullName(f)}</b></Link></td>
+                      <td className="small">{m.comp}{m.age && m.age !== "senior" ? ` (${m.age}s)` : ""}{m.div ? `, ${DIVISIONS[m.div].name.toLowerCase()}` : m.cls ? `, ${m.cls}` : ""}{m.real ? <span className="dim"> · real</span> : null}</td>
+                      <td className="small dim">{f.status !== "active" ? "Retired" : f.amateur ? "Amateur" : f.promo ? PROMOTIONS[f.promo].short : "Free agent"}{f.reigns > 0 ? " · champion" : ""}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
   );
 }

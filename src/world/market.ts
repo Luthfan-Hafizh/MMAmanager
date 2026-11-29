@@ -17,6 +17,8 @@ import { entryElo, unrank } from "./rankings";
 import { applyOvrChange, clockShift, yearlyDecline } from "./development";
 import { signTo } from "./results";
 import { vacate } from "./titles";
+import { amRankOf, bestMedal } from "./amateur";
+import { elitePedigree, prospectValue, rollPedigree, straightToRegional } from "./pedigree";
 
 export function release(w: World, f: Fighter, why: string, text?: string): void {
   if (f.ctrl) return;
@@ -26,6 +28,7 @@ export function release(w: World, f: Fighter, why: string, text?: string): void 
   if (f.booked) return; // let the booked fight happen first
   unrank(w, f, p);
   f.promo = null;
+  f.freeSince = w.day;
   touchRoster(w, f);
   f.contract = null;
   if (text) addNews(w, { kind: "release", promo: p, fighters: [f.id], big: true, text });
@@ -189,8 +192,17 @@ export function monthlyMarket(w: World, rng: Rng): void {
 function candidateScore(w: World, f: Fighter): number {
   // Scouts look at the record as well as the tape.
   const record = clamp((f.rec.w - f.rec.l * 2) * 0.25, -3, 3);
-  return ovrOf(f.attrs) + Math.max(0, f.streak) * 1.2 + (isChampion(w, f) ? 4 : 0) - (f.streak < 0 ? 3 : 0) + record;
+  // An amateur's medals, ranking and background: the professional shows sign from the
+  // top of the amateur rankings and the medal tables first.
+  let am = 0;
+  if (f.amateur) {
+    const r = amRankOf(w, f);
+    am = prospectValue(f, ymd(w.day).y) * 12 + (r ? (11 - r.rank) * 0.5 : 0);
+  }
+  return ovrOf(f.attrs) + Math.max(0, f.streak) * 1.2 + (isChampion(w, f) ? 4 : 0) - (f.streak < 0 ? 3 : 0) + record + am;
 }
+
+
 
 /** A record a big promotion signs: enough wins, and far more of them than losses. */
 function signable(f: Fighter, wins: number, ratio: number): boolean {
@@ -341,6 +353,14 @@ function signings(w: World, rng: Rng): void {
         need--;
         if (promo === "ufc" || (promo === "pfl" && f.pop > 25)) {
           addNews(w, { kind: "signing", promo, fighters: [f.id], text: `${p.short} signs ${fullName(f)} (${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""})${old ? ` from ${PROMOTIONS[old].short}` : ""}.` });
+        } else if (old && PROMOTIONS[old].tier === "amateur") {
+          // A medallist or an elite athlete turning pro is news on the scene.
+          const m = bestMedal(f);
+          const gold = m && m.color === "gold" && (m.kind === "worlds" || m.kind === "gamma");
+          if (gold || elitePedigree(f.pedigree)) {
+            const why = gold ? `the ${m!.year} ${m!.kind === "gamma" ? "GAMMA" : "IMMAF"} world champion` : "an athlete from the top of another combat sport";
+            addNews(w, { kind: "signing", promo, fighters: [f.id], text: `${fullName(f)}, ${why}, turns pro with ${p.short} (amateur record ${f.am.w}-${f.am.l}).` });
+          }
         }
       }
       // A regional division never runs dry (its rankings with it): with nobody to sign
@@ -403,6 +423,9 @@ function candidatesFor(w: World, promo: PromoId, d: DivisionId): Fighter[] {
   } else if (p.tier === "regional") {
     const local = promoFor(p.region as RegionId, "local");
     if (local) for (const f of rosterOf(w, local.id, d)) consider(f);
+    // The medal tables: a world medallist, a circuit champion or an elite background goes straight to the regional show.
+    const am = promoFor(p.region as RegionId, "amateur");
+    if (am) for (const f of rosterOf(w, am.id, d)) if (straightToRegional(f, ymd(w.day).y, ageAt(f.birth, w.day))) consider(f);
   } else if (p.tier === "local") {
     const am = promoFor(p.region as RegionId, "amateur");
     if (am) for (const f of rosterOf(w, am.id, d)) consider(f);
@@ -430,6 +453,11 @@ function prospects(w: World, rng: Rng): void {
           const age = amateur ? rng.int(17, 22) : rng.int(19, 26);
           const o = clamp(rng.normal(amateur ? 45 : 52, 4.5), 33, 66);
           const f = generateFighter(rng, { id: nextId(w, "f"), region, div: d, ovr: o, age, day: w.day, amateur, taken: namesInUse(w) });
+          // Now and then an amateur arrives from the top of another sport.
+          if (amateur) {
+            const ped = rollPedigree(rng, f);
+            if (ped) f.pedigree = ped;
+          }
           f.gym = pickGym(w, rng, f.country, o).id;
           if (!amateur) f.am = makeRecord(rng, o, Math.min(age, 22), 0, true);
           f.promo = promo.id;

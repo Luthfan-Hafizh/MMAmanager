@@ -97,7 +97,13 @@ function nameFields(w: World, rng: Rng, year: number, day: number): void {
     // Mostly Asia's prospects: Australia and New Zealand, there since 2025, take two places at most.
     const pool: Fighter[] = [];
     let oceania = 0;
+    // Put forward by the player's pitch, and eligible: in first.
+    for (const id of w.career.fighters) {
+      const f = w.fighters[id];
+      if (f && f.div === d && w.career.fc[id]?.rtuNom === year && !taken.has(id) && eligible(w, f, day) && pool.length < 8) pool.push(f);
+    }
     for (const f of candidates(w, d, day, taken)) {
+      if (pool.includes(f)) continue;
       if (pool.length >= 10) break;
       if (countryOf(f.country).region === "oc") {
         if (oceania >= 2) continue;

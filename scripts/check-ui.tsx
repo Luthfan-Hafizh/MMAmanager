@@ -61,6 +61,14 @@ import { answerQuestion, finishSession, preQuestions, startSession } from "../sr
 import { rankThen } from "../src/ui/pages/Events";
 import { PROMOTIONS, PROMO_IDS, rankSizeOf, type PromoId } from "../src/data/promotions";
 import type { DivisionId } from "../src/data/divisions";
+import { Amateur } from "../src/ui/pages/Amateur";
+import { asksFor, pitchesOf, pitchTargets, readPitch, sendAuction, sendPitch } from "../src/career/pitching";
+import { makePromise, monthlyPromises } from "../src/career/promises";
+import { hireRole, rolesCost } from "../src/career/agency";
+import { ties } from "../src/career/promoter";
+import { visibleNeeds } from "../src/world/needs";
+import { medalTable } from "../src/world/championships";
+import { migrate } from "../src/world/create";
 import { fightsInPromo, rosterOf } from "../src/world/core";
 import type { Bout } from "../src/model/types";
 import { scaleDay } from "../src/career/weighin";
@@ -140,6 +148,10 @@ function pages(w: World, label: string) {
   check("Fight night", <FightNight />);
   check("Legacy", <Legacy />);
   check("Legacy awards", <Legacy tab="awards" />);
+  check("Legacy amateur honours", <Legacy tab="amateur" />);
+  check("Amateur rankings", <Amateur tab="rankings" />);
+  check("Amateur championships", <Amateur tab="championships" />);
+  check("Amateur medals", <Amateur tab="medals" />);
   check("Guide", <Help />);
   check("Compare", <Compare a={me} b="ufc-ilia-topuria" />);
   check("Compare, one picked", <Compare a={me} />);
@@ -1321,6 +1333,92 @@ let yearDone: World | null = null;
   else if (freshDiv && !page.includes(">Debut<")) fail("a new signing in an open place isn't marked as a debut on the rankings page");
   else if (!women.includes("Top 5")) fail("a regional women's division doesn't say it ranks a top five");
   else console.log(`Rankings: ${divs} divisions all as full as their rosters allow (sizes ${sizes}); ${fresh} new signings in open places, all below the fighters who have fought there; a short list from an old save refilled on load (${refilled})`);
+}
+
+// The amateur scene and the agency's reach (career/pitching.ts, world/championships.ts,
+// world/amateur.ts, career/promises.ts, world/agencies.ts, world/needs.ts):
+// - a year of championships: every circuit's, GAMMA's and IMMAF's brackets done, medals
+//   given, amateur rankings at every weight (women's bantamweight too), no elbows in
+//   amateur fights;
+// - real amateur pedigrees: Raul Rosas Jr.'s youth world gold, Robelis Despaigne an Olympian;
+// - pitching: a regional client pitched to the PFL and the UFC, the log, the wait between
+//   calls; a bidding war's offers; the PFL's right to match; promises; specialists;
+// - an old save (format 8) gains the amateur rankings, the other agencies and the needs.
+{
+  const fail = (what: string) => { failures++; console.log(`  FAIL ${what}`); };
+  const y = yearDone ?? fw;
+  const am = y.am ?? [];
+  const kinds = new Set(am.filter((t) => t.year === 2027).map((t) => t.kind));
+  const undone = am.filter((t) => t.year === 2027 && !t.done).length;
+  const medals = Object.values(y.fighters).reduce((n, f) => n + (f.medals ?? []).filter((m) => !m.real && m.year === 2027).length, 0);
+  const elbows = Object.values(y.bouts).filter((b) => b.status === "done" && b.res && PROMOTIONS[b.promo].tier === "amateur" && /elbow/i.test(b.res.detail ?? "")).length;
+  const lists = Object.values(y.amRanks ?? {}).flatMap((x) => Object.entries(x ?? {}));
+  const wbw = lists.filter(([d, l]) => d === "WBW" && (l?.length ?? 0) > 0).length;
+  const rosas = y.fighters["ufc-raul-rosas-jr"];
+  const despaigne = y.fighters["ufc-robelis-despaigne"];
+  if (!kinds.has("continental") || !kinds.has("worlds") || !kinds.has("gamma")) fail(`2027's championships are missing some (${[...kinds].join(", ")})`);
+  else if (undone) fail(`${undone} of 2027's brackets never finished`);
+  else if (medals < 100) fail(`only ${medals} medals given in 2027`);
+  else if (elbows) fail(`${elbows} amateur fights ended with elbows`);
+  else if (wbw < 4) fail(`women's bantamweight is ranked on only ${wbw} amateur circuits`);
+  else if (!rosas?.medals?.some((m) => m.real && m.color === "gold") || despaigne?.pedigree?.level !== "olympic") fail("the real amateur medals and pedigrees are missing (Rosas Jr., Despaigne)");
+  else console.log(`Amateur: 2027's ${am.filter((t) => t.year === 2027).length} brackets all done (${[...kinds].join(", ")}), ${medals} medals, ${lists.length} ranked lists (${wbw} at women's bantamweight), no elbows in amateur fights; medal table led by ${medalTable(y)[0]?.country}; Rosas Jr. and Despaigne carry their real pedigrees`);
+
+  // Pitching, in an agency career.
+  const mw2 = createWorld(roster, { name: "UI", seed: 95, mode: "manager", difficulty: "normal", agency: "Pitch Check" });
+  setWorld(mw2);
+  const reg = Object.values(mw2.fighters).find((f) => f.promo === "lfa" && !f.real && f.rec.w >= 7 && f.rec.l <= 3 && f.streak >= 1)!;
+  addControlled(mw2, reg);
+  hireRole(mw2, "liaison");
+  hireRole(mw2, "lawyer");
+  const targets = pitchTargets(mw2, reg);
+  const pfl = readPitch(mw2, reg, "pfl", "deal");
+  const ufc = readPitch(mw2, reg, "ufc", "dwcs");
+  const msg = withRng(mw2, (rng) => sendPitch(mw2, rng, reg, "pfl", "deal"));
+  const again = readPitch(mw2, reg, "pfl", "deal");
+  const log = pitchesOf(mw2, reg);
+  const page = renderToString(<Contracts id={reg.id} />).replace(/<!-- -->/g, "");
+  const agencyPage = renderToString(<Agency />).replace(/<!-- -->/g, "");
+  if (!targets.includes("ufc") || !targets.includes("pfl") || !asksFor(mw2, reg, "ufc").includes("dwcs")) fail(`a regional client's pitch targets are wrong (${targets.join(", ")})`);
+  else if (pfl.blocked || ufc.blocked || pfl.p <= 0 || !pfl.why.length) fail(`a regional client can't be pitched (${pfl.blocked ?? ufc.blocked ?? "no case"})`);
+  else if (log.length !== 1 || !again.blocked) fail(`the pitch wasn't logged, or the same promotion could be called again at once (${msg})`);
+  else if (!page.includes("Pitch to promotions") || !agencyPage.includes("Specialists") || !agencyPage.includes("Other agencies")) fail("the pitch panel or the agency's new panels don't show");
+  else console.log(`Pitching: ${reg.surname} to the PFL at ${Math.round(pfl.p * 100)}% (${msg.slice(0, 60)}...), to the UFC's Contender Series at ${Math.round(ufc.p * 100)}%; the next PFL call waits; the panel, the specialists and the other agencies show`);
+
+  // A bidding war, and the PFL's right to match.
+  const fa = Object.values(mw2.fighters).find((f) => !f.promo && !f.ctrl && f.status === "active" && !f.amateur && f.rec.w >= 6 && !f.real)!;
+  addControlled(mw2, fa);
+  let bids = 0;
+  for (let k = 0; k < 6 && !bids; k++) {
+    withRng(mw2, (rng) => sendAuction(mw2, rng, fa, ["pfl", "lfa", "cw", "ksw"].filter((p) => PROMOTIONS[p as PromoId].divisions.includes(fa.div)) as PromoId[]));
+    bids = mw2.career.contractOffers.filter((o) => o.fighter === fa.id && o.status === "open" && o.auction).length;
+    mw2.day += 100;
+  }
+  const pflDeal = Object.values(mw2.fighters).find((f) => f.promo === "pfl" && !f.ctrl && f.contract && !f.real)!;
+  addControlled(mw2, pflDeal);
+  pflDeal.contract = { ...pflDeal.contract!, matchRight: true, left: 1 };
+  const rival = withRng(mw2, (rng) => makeContractOffer(mw2, rng, pflDeal, "ufc", { approach: true, note: "check" }));
+  if (rival) { rival.show = Math.round(rival.show * 0.5); rival.win = rival.show; }
+  const matched = rival ? withRng(mw2, (rng) => signContract(mw2, rng, rival.id)) : "";
+  hireRole(mw2, "scout");
+  const roleCost = rolesCost(mw2.career.agency);
+  const promised = makePromise(mw2, reg, "active");
+  if (!bids) fail("a bidding war never brought an offer");
+  else if (!/match/i.test(matched) || pflDeal.promo !== "pfl") fail(`the PFL's right to match didn't keep the fighter (${matched})`);
+  else if (roleCost !== 2800 + 3500 + 4000) fail(`the specialists cost ${roleCost} a month`);
+  else if (!/Promised/.test(promised) || !(mw2.career.promises ?? []).length) fail(`a promise couldn't be made (${promised})`);
+  else console.log(`Agency: a bidding war brought ${bids} offers; the PFL matched the UFC for ${pflDeal.surname} ("${matched.slice(0, 50)}..."); specialists ${roleCost}/month; a promise made; ties with the PFL ${Math.round(ties(mw2, "pfl"))}`);
+  monthlyPromises(mw2);
+
+  // An old save gains the new state.
+  const old = JSON.parse(JSON.stringify(mw2));
+  old.v = 8;
+  delete old.amRanks;
+  delete old.agencies;
+  delete old.needs;
+  const back = migrate(old, roster);
+  if (back.v !== 9 || !back.amRanks || !(back.agencies ?? []).length || !back.needs) fail("an old save didn't gain the amateur rankings, the other agencies or the needs");
+  else console.log(`Save format 9: an old save gains ${Object.keys(back.amRanks).length} circuits' rankings, ${back.agencies!.length} agencies and ${visibleNeeds(back).length} needs`);
 }
 
 // Year-end awards and records: a year's awards are made once (the UFC's six where the

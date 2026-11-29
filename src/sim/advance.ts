@@ -45,6 +45,12 @@ import { updateLongevity } from "../world/bodyclock";
 import { plural } from "../core/util";
 import { drain, type Steps } from "../core/steps";
 import { rtuDaily } from "../world/roadtoufc";
+import { champsDaily } from "../world/championships";
+import { updateAmRanks } from "../world/amateur";
+import { monthlyNeeds } from "../world/needs";
+import { monthlyAgencies } from "../world/agencies";
+import { monthlyPromises } from "../career/promises";
+import { ifwMonthly } from "../career/ifw";
 
 export interface Stop {
   kind: "decision" | "fight" | "week" | "message" | "retired";
@@ -143,12 +149,19 @@ function* monthlySteps(w: World, rng: Rng): Steps<void> {
   comebacks(w, rng);
   yield;
   for (const id of PROMO_IDS) if (PROMOTIONS[id].rankSize) updateRankings(w, id);
+  updateAmRanks(w);
   yield;
   updateP4P(w);
   monthlyMoney(w);
   careerInterest(w, rng);
   monthlySponsors(w, rng);
-  if (w.career.mode === "manager") monthlyAgency(w, rng);
+  monthlyNeeds(w, rng);
+  monthlyAgencies(w, rng);
+  ifwMonthly(w);
+  if (w.career.mode === "manager") {
+    monthlyPromises(w);
+    monthlyAgency(w, rng);
+  }
   rankAchievements(w);
   walkMonthly(w);
   legacyMonthly(w);
@@ -240,6 +253,7 @@ export function* advanceDaySteps(w: World): Steps<Stop[]> {
     campInjuries(w, rng);
     bookingPass(w, rng);
     rtuDaily(w, rng);
+    champsDaily(w, rng);
     if (w.day % 3 === 0) fillGaps(w, rng);
     fightWeekDaily(w, rng);
     pressDaily(w, rng);

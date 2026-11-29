@@ -42,6 +42,7 @@ const Media = lazy(() => import("./pages/Media").then((m) => ({ default: m.Media
 const PressRoom = lazy(() => import("./pages/Media").then((m) => ({ default: m.PressRoom })));
 const Help = lazy(() => import("./pages/Help").then((m) => ({ default: m.Help })));
 const Compare = lazy(() => import("./pages/Compare").then((m) => ({ default: m.Compare })));
+const Amateur = lazy(() => import("./pages/Amateur").then((m) => ({ default: m.Amateur })));
 
 /** While a page's code arrives (a moment, the first time it's opened). */
 function Loading() {
@@ -116,6 +117,8 @@ function pageFor(parts: string[]): PageDef {
       return { title: w.events[p1]?.name ?? "Event", el: <EventPage id={p1} />, custom: true };
     case "rankings":
       return { title: "Rankings", el: <Rankings promo={p1} div={p2} />, custom: true };
+    case "amateur":
+      return { title: "Amateur", el: <Amateur tab={p1} sel={p2 ? decodeURIComponent(p2) : undefined} />, custom: true };
     case "news":
       return { title: "News", eyebrow: "Around the sport", sub: "Results, title changes, signings and the fights that fell through.", el: <News /> };
     case "fighters":
@@ -300,6 +303,7 @@ function Shell() {
           <span className="sep" />
           {nav("/events", "Events")}
           {nav("/rankings", "Rankings")}
+          {nav("/amateur", "Amateur")}
           {nav("/fighters", "Athletes")}
           {nav("/news", "News")}
           {nav("/promotions", "Promotions")}

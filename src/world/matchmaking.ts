@@ -7,7 +7,7 @@ import { storyBooked, storyPull } from "./stories";
 import type { Rng } from "../core/rng";
 import { clamp, noticeText } from "../core/util";
 import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/divisions";
-import { PROMOTIONS, roundsFor, type PromoId } from "../data/promotions";
+import { CHAMP_PROMOS, PROMOTIONS, roundsFor, type PromoId } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Bout, BoutKind, Fact, FightOffer, Fighter, MMAEvent, World } from "../model/types";
 import { addNews, availableFrom, daysSinceFight, fullName, isControlled, nextId, otherRanks, rankIn, rankLabel, rankOf, rosterOf, stageFights } from "./core";
@@ -23,11 +23,14 @@ import { superfightOpp } from "../career/superfight";
 import { notify } from "../career/inbox";
 import { fightOfferPay, payShowOnly } from "../career/money";
 import { boutLimit, CUT_TEXT, cutCheck, findCall, type Call } from "../career/shortnotice";
+import { signTo } from "./results";
+import { contractFor } from "./create";
 import { fmtDate } from "../core/time";
 import { money, nth } from "../core/util";
 import { debutBand, waitingForTitle, type DebutBand } from "../career/standing";
 import { bookTryouts, tryoutHold } from "../career/tryout";
 import { heldByRtu, rtuReplacement } from "./roadtoufc";
+import { champReplacement, heldByChamp } from "./championships";
 
 const DEFENCE_GAP: Record<string, number> = { major: 140, league: 125, regional: 105, local: 95, amateur: 80, tryout: 0 };
 
@@ -39,8 +42,8 @@ function restNeeded(f: Fighter, gap: number): number {
 
 export function readyFor(w: World, f: Fighter, ev: MMAEvent, opts: { shortNotice?: boolean } = {}): boolean {
   if (f.status !== "active" || f.booked) return false;
-  // In a Road to UFC bracket: nothing else until they're out.
-  if (heldByRtu(w, f)) return false;
+  // In a Road to UFC bracket, or an amateur championship's: nothing else until they're out.
+  if (heldByRtu(w, f) || heldByChamp(w, f)) return false;
   if (f.promo !== ev.promo && ev.promo !== "dwcs") return false;
   if (f.contract && f.contract.left <= 0 && PROMOTIONS[ev.promo].tier !== "amateur") return false;
   const clear = availableFrom(f);
@@ -415,8 +418,9 @@ export function buildCard(w: World, rng: Rng, ev: MMAEvent): void {
     orderCard(w, ev);
     return;
   }
-  // Road to UFC's nights hold the bracket fights only (world/roadtoufc.ts).
-  if (ev.promo === "rtu") {
+  // Road to UFC's nights and the amateur championships' days hold the bracket fights only
+  // (world/roadtoufc.ts, world/championships.ts).
+  if (ev.promo === "rtu" || CHAMP_PROMOS.has(ev.promo)) {
     orderCard(w, ev);
     return;
   }
@@ -424,7 +428,14 @@ export function buildCard(w: World, rng: Rng, ev: MMAEvent): void {
   // Offers to the player's fighters first (on poor terms with the matchmaker, not on every card).
   for (const id of w.career.fighters) {
     const f = w.fighters[id];
-    if (f && f.promo === ev.promo && wantsOffer(w, f, ev) && !snubbed(w, rng, f, ev.promo)) offerFight(w, rng, ev, f);
+    if (!f || f.promo !== ev.promo || !wantsOffer(w, f, ev)) continue;
+    // A card at home asked for in a pitch: the offer comes, whatever the matchmaker's mood.
+    const ask = w.career.fc[id]?.homeAsk;
+    const home = !!ask && ask.promo === ev.promo && ask.until >= w.day && ev.country === f.country;
+    if (home || !snubbed(w, rng, f, ev.promo)) {
+      const o = offerFight(w, rng, ev, f);
+      if (home && o) w.career.fc[id].homeAsk = undefined;
+    }
   }
   const bmf = bmfPairing(w, rng, ev, (f) => readyFor(w, f, ev) && !w.career.fightOffers.some((o) => o.fighter === f.id && o.status === "open"));
   if (bmf) {
@@ -870,9 +881,10 @@ export function withdraw(w: World, rng: Rng, b: Bout, outId: string, why: string
   const big = p.tier === "major" || p.tier === "league";
   const titleFight = b.kind === "title" || b.kind === "interim" || b.kind === "vacant";
   const champOut = titleFight && w.promos[ev.promo].champs[b.div] === outId;
-  // A Road to UFC fight: the bracket's next alternate steps in; with none, the other fighter goes through.
-  if (b.rtu) {
-    const alt = days >= 3 ? rtuReplacement(w, b, outId) : null;
+  // A Road to UFC fight, or an amateur championship's: the bracket's next alternate steps in;
+  // with none, the other fighter goes through.
+  if (b.rtu || b.am) {
+    const alt = days >= 3 || (b.am && days >= 1) ? (b.rtu ? rtuReplacement(w, b, outId) : champReplacement(w, b, outId)) : null;
     if (alt) {
       if (b.a === outId) b.a = alt.id;
       else b.b = alt.id;
@@ -915,7 +927,9 @@ export function withdraw(w: World, rng: Rng, b: Bout, outId: string, why: string
   // Those rated well above the opponent mostly pass, so replacements are usually underdogs.
   const level = bookedAt(stay, p.tier);
   const willing = pool.filter((x) => bookedAt(x, p.tier) <= level - 35 || rng.chance(0.1));
-  const sub = days >= 2 ? bestOpponent(w, rng, stay, willing, ev.promo, new Set()) : null;
+  // Nobody on the roster: the UFC rings a Contender Series alumnus from the regional scene,
+  // the way many real short-notice debuts come about.
+  const sub = (days >= 2 ? bestOpponent(w, rng, stay, willing, ev.promo, new Set()) : null) ?? (ev.promo === "ufc" && !titleFight && days >= 2 ? dwcsAlum(w, rng, stay, b, ev, days) : null);
   if (sub && (!titleFight || rankOf(w, sub) !== null)) {
     if (b.a === outId) b.a = sub.id;
     else b.b = sub.id;
@@ -941,6 +955,23 @@ export function withdraw(w: World, rng: Rng, b: Bout, outId: string, why: string
     addNews(w, { kind: "booking", promo: ev.promo, fighters: [outId, stayId], text: `${fullName(out)} vs. ${fullName(stay)} is off ${ev.name}: ${fullName(out)} withdrew (${why}).` });
   }
   if (stay.ctrl) callOff(w, b, stay, `${fullName(out)} has withdrawn (${why}) and there was no replacement in time.`, days);
+}
+
+/** A Contender Series alumnus at the weight, fit, free and credible against the opponent: signed on the spot. */
+function dwcsAlum(w: World, rng: Rng, stay: Fighter, b: Bout, ev: MMAEvent, days: number): Fighter | null {
+  const o = ovrOf(stay.attrs);
+  let best: Fighter | null = null;
+  for (const x of Object.values(w.fighters)) {
+    if (!x.tags?.includes("dwcs-alum") || x.ctrl || x.status !== "active" || x.booked || x.div !== b.div) continue;
+    if (!x.promo || (PROMOTIONS[x.promo].tier !== "regional" && PROMOTIONS[x.promo].tier !== "local")) continue;
+    if (availableFrom(x) > ev.day - 3 || Math.abs(ovrOf(x.attrs) - o) > 8) continue;
+    if (cutCheck(x, boutLimit(b), Math.max(1, days)).risk === "too much") continue;
+    if (!best || ovrOf(x.attrs) > ovrOf(best.attrs)) best = x;
+  }
+  if (!best) return null;
+  signTo(w, best, "ufc", rng);
+  best.contract = contractFor("ufc", best, w.day, rng, { rank: null, fights: 4 });
+  return best;
 }
 
 /** The player's fight is off: the camp ends, and in fight week the big promotions still pay the show money. */
@@ -999,7 +1030,7 @@ export function fillGaps(w: World, rng: Rng): void {
     const days = ev.day - w.day;
     if (days < 7) continue;
     if (days > PROMOTIONS[ev.promo].lead) break;
-    if (ev.promo === "dwcs" || ev.promo === "rtu") continue;
+    if (ev.promo === "dwcs" || ev.promo === "rtu" || CHAMP_PROMOS.has(ev.promo)) continue;
     const size = ev.kind === "numbered" ? 13 : PROMOTIONS[ev.promo].cardSize;
     const live = ev.bouts.filter((b) => w.bouts[b].status !== "cancelled").length;
     if (live < size - 1 && rng.chance(0.35)) {

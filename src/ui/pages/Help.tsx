@@ -40,6 +40,9 @@ const PARTS: Part[] = [
     lines: [
       "Most careers start on an IMMAF amateur circuit, turn pro on a local show, and move up to the region's promotion, with rankings and a belt. From there: a Contender Series invitation, a direct UFC signing for a champion with a run of defences, or the PFL.",
       "Prospects from Asia and Oceania can be invited to Road to UFC: four brackets of eight every year, the opening round in May and the semifinals in August in Shanghai, the final on a UFC card, and a UFC contract for each winner. In a bracket, there are no other fights until you're out.",
+      "The amateur circuits are ranked to ten at every weight. Each circuit's top four meet at its championship between March and September; each country sends its best-ranked amateur at the weight to the world championships, GAMMA's in October and IMMAF's in November (seniors and, at IMMAF's, juniors of 18 to 20). Rounds are fought on following days, with no elbows to the head and shin guards on. Gold, silver and two bronzes.",
+      ["The amateur rankings, the brackets and the medal tables are on ", "Amateur", "/amateur"],
+      "Medals and a background at the top of another sport (an Olympic wrestler, a world sambo champion) open doors: the local shows call sooner, a world medallist goes straight to a pro debut at the regional promotion, and the first deal pays more.",
       "Retired fighters sometimes come back: a few a year, older for the time away.",
       "The matchmaker offers fights; turning them down has reasons and costs a little goodwill. When someone pulls out late the phone may ring with a short-notice call: less camp, more money, and the matchmaker remembers who said yes.",
       ["Call out a name or talk about a fight on ", "Media", "/media"],
@@ -69,6 +72,9 @@ const PARTS: Part[] = [
     lines: [
       "A contract is a number of fights at a show and a win purse. Out of every purse come the gym's cut, the manager's, licence fees, travel and tax; the UFC adds bonuses and fight-week pay.",
       ["Deals, renewals, rival offers and your manager's advice are on ", "Contracts", "/contracts"],
+      "Pitch a fighter to a promotion from the Contracts page (a fighter's career needs a manager for it). Each promotion reads the fighter against its roster and what it needs and answers: an offer (a contract, or a one-fight deal: win it and the full deal follows), not yet with the bar to clear, or no. The UFC answers with its real routes: a Contender Series place, Road to UFC for Asia and Oceania, a contract only for those it would sign anyway.",
+      "A pitch can also ask for a place on the list for late replacements, a card at home, a named opponent, or the next weight. The same promotion takes calls about the same fighter again after 75 days (90 after a no); pitch a rival while under contract and your promotion hears of it.",
+      "The PFL keeps a right to match: show it another offer and it can match it and keep the fighter.",
       "A champion from a bigger stage is promised a title fight on arrival, and the UFC approaches fighters before their contracts run out.",
       "Champions, top-five contenders and the names that sell can ask for clauses at the table: a rematch if the belt is lost, points of the pay-per-view, a deal without the champion's clause (which otherwise keeps a champion on a fight at a time when the deal is done), and at the PFL a UFC out clause. With the money in the bank, a contract can be bought out to sign elsewhere, or to start a deal already signed for later.",
       ["Spare money can go into investments, or into a gym of your own with no cut from the purses (its members pay more the more famous you are; sell it whenever you like), on ", "Money", "/finances"],
@@ -91,6 +97,10 @@ const PARTS: Part[] = [
     lines: [
       "Run an agency instead of one fighter: scout fighters at every level, pitch to sign them, negotiate their deals and take your cut of their purses. Reputation, your cut and the stable you already have decide who says yes.",
       "A retired fighter can open an agency in the same world; a gym of their own comes along, and the clients train there with no gym cut.",
+      "Specialists: a scout reads prospects truer, a matchmaking liaison lifts every pitch and hears what promotions need first, a contract lawyer writes better deals (and keeps the PFL's right to match out). The agency's standing with each promotion's matchmakers follows what its fighters do there.",
+      "Start a bidding war for a free agent, or pitch two clients as a package. Promise a client the UFC, a title fight or a busy year: kept, they stay loyal; broken, other agencies get a hearing. Six other agencies sign the medallists and unbeaten prospects too.",
+      "International Fight Week in Las Vegas every July: three meetings with the matchmakers, no waiting between calls.",
+      ["What the promotions need this month, and the clients who fit, are on ", "Promotions", "/promotions"],
     ],
   },
   {

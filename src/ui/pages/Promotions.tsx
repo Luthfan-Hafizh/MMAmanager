@@ -1,3 +1,4 @@
+import { NeedsBoard } from "../pitch";
 import { fmtDate } from "../../core/time";
 import { money } from "../../core/util";
 import { REGIONS } from "../../data/countries";
@@ -17,6 +18,7 @@ export function Promotions() {
   const tiers = ["major", "league", "tryout", "regional", "local", "amateur"] as const;
   return (
     <div className="stack">
+      <NeedsBoard w={w} limit={5} />
       {tiers.map((t) => (
         <Panel key={t} title={TIER_NAME[t]} flush>
           <table className="tbl">

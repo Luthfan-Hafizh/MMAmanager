@@ -46,8 +46,23 @@ function counts(promo: PromoId | null | undefined): promo is PromoId {
   return !!promo && PROMOTIONS[promo].tier !== "amateur";
 }
 
+/** The agency's own standing with a promotion's matchmakers, 0-100 (agency careers): what its fighters did there, and its pitches. */
+export const TIES_START = 50;
+
+export function ties(w: World, promo: PromoId): number {
+  return w.career.ties?.[promo] ?? TIES_START;
+}
+
+export function adjustTies(w: World, promo: PromoId, d: number): void {
+  if (w.career.mode !== "manager" || !d) return;
+  const next = clamp(ties(w, promo) + d, 0, 100);
+  w.career.ties = { ...(w.career.ties ?? {}), [promo]: Math.round(next * 10) / 10 };
+}
+
 export function adjustRapport(w: World, f: Fighter, promo: PromoId | null | undefined, delta: number, why: string): void {
   if (!counts(promo) || !delta) return;
+  // What a client does with a promotion rubs off on the agency.
+  adjustTies(w, promo, delta * 0.4);
   const fc = w.career.fc[f.id];
   if (!fc) return;
   const cur = fc.rapport?.[promo] ?? RAPPORT_START;

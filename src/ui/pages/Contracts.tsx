@@ -15,6 +15,7 @@ import { rapport, rapportLabel, rapportTone } from "../../career/promoter";
 import type { PromoId } from "../../data/promotions";
 import { FighterSwitch } from "./Training";
 import { buyoutCost, buyOut, cantBuyOut } from "../../career/business";
+import { PitchPanel } from "../pitch";
 
 export function Contracts({ id }: { id?: string }) {
   const w = useWorld();
@@ -30,7 +31,7 @@ export function Contracts({ id }: { id?: string }) {
   return (
     <div className="grid">
       <div className="c12"><FighterSwitch w={w} id={fid} base="/contracts" /></div>
-      <div className="c5 stack">
+      <div className="c5 stack co-side">
         <Panel title="Current deal">
           {c && f.promo ? (
             <dl className="kv">
@@ -45,6 +46,8 @@ export function Contracts({ id }: { id?: string }) {
                   <dt>Raise with each win</dt><dd>{money(c.escal)}</dd>
                   <dt>Runs until</dt><dd>{fmtDate(c.end)}</dd>
                   <dt>Champion's clause</dt><dd>{c.champClause ? "Yes: while you hold a belt, a finished deal runs on a fight at a time" : "No"}</dd>
+                  {c.matchRight && <><dt>Right to match</dt><dd>The {PROMOTIONS[f.promo].short} can match any other promotion's offer and keep {w.career.mode === "manager" ? "the fighter" : "you"}</dd></>}
+                  {c.trial && <><dt>One-fight deal</dt><dd>Win it and the full deal follows; lose it and it's over</dd></>}
                   {(c.rematch || !!c.ppv) && <><dt>Clauses</dt><dd>{[c.rematch ? "Rematch" : "", c.ppv ? `${c.ppv} point${c.ppv === 1 ? "" : "s"} of the pay-per-view` : ""].filter(Boolean).join(", ")}</dd></>}
                   <dt>Exclusive</dt><dd>{f.promo === "ufc" ? "Binding until it is done" : exclusiveDeal(f.promo) ? (c.outClause ? "Binding, but with a UFC out clause: the UFC can sign you at any time" : "Binding; the UFC can talk to you in the last fight or the last four months") : "The UFC, the PFL and the Contender Series can call"}</dd>
                 </>
@@ -77,8 +80,9 @@ export function Contracts({ id }: { id?: string }) {
         {fc && <TeamPanel w={w} f={f} />}
       </div>
       <div className="c7 stack">
-        {offers.length === 0 && <Panel title="Offers"><Empty title="No contract offers">They come when a deal ends, when a bigger promotion is interested, or when you're a free agent.</Empty></Panel>}
+        {offers.length === 0 && <Panel title="Offers"><Empty title="No contract offers">They come when a deal ends, when a bigger promotion is interested, or when you're a free agent. Or pitch {w.career.mode === "manager" ? "the fighter" : "yourself"} to a promotion below.</Empty></Panel>}
         {offers.map((o) => <OfferCard key={o.id} w={w} o={o} f={f} />)}
+        {fc && <PitchPanel w={w} f={f} />}
       </div>
     </div>
   );

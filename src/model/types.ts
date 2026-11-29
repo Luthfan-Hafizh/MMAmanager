@@ -78,6 +78,10 @@ export interface Contract {
   ppv?: number;
   /** A UFC out clause in a PFL deal: the UFC can sign the fighter at any time. */
   outClause?: boolean;
+  /** The promotion may match another's offer and keep the fighter (career/offers.ts). */
+  matchRight?: boolean;
+  /** A one-fight deal from a pitch: win and the full deal follows. */
+  trial?: boolean;
 }
 
 export interface Injury {
@@ -218,6 +222,43 @@ export interface Fighter {
   style?: FighterStyle;
   /** Traits picked at the start or earned in a career (world/traits.ts); the rest are read from the record and attributes. */
   traits?: string[];
+  /** Amateur medals: the world's championships and, for real fighters, the ones before it (world/championships.ts). */
+  medals?: Medal[];
+  /** A background at the top of another combat sport (an Olympian wrestler, a world judo medallist). */
+  pedigree?: Pedigree;
+  /** The agency that manages a fighter of the world (world/agencies.ts); the player's clients have none. */
+  agent?: string;
+  /** The day a fighter became a free agent (released, or a deal run out), for Scouting. */
+  freeSince?: number;
+}
+
+/** A medal at an amateur championship. */
+export interface Medal {
+  year: number;
+  /** "IMMAF World Championships", "IMMAF Western Europe Championships", "GAMMA World Championships"... */
+  comp: string;
+  color: "gold" | "silver" | "bronze";
+  /** The championship it was won at: worlds, a continental one, GAMMA's, or another before the world began. */
+  kind: "worlds" | "continental" | "gamma" | "other";
+  age?: "senior" | "junior" | "youth";
+  div?: DivisionId;
+  /** The weight as the source gives it, for medals before the world ("-83.9 kg"). */
+  cls?: string;
+  place?: string;
+  /** Won before the world began (from the fighter's Wikipedia article). */
+  real?: boolean;
+}
+
+export type PedigreeSport = "wrestling" | "judo" | "sambo" | "boxing" | "bjj" | "kickboxing" | "muaythai" | "taekwondo" | "karate";
+export type PedigreeLevel = "national" | "continental" | "world" | "olympic";
+
+/** Another sport's top level, before MMA. */
+export interface Pedigree {
+  sport: PedigreeSport;
+  level: PedigreeLevel;
+  medal?: "gold" | "silver" | "bronze";
+  /** What it was ("2016 Olympic Games, bronze"), for the profile. */
+  note?: string;
 }
 
 export type BoutKind = "title" | "interim" | "vacant" | "eliminator" | "regular" | "tryout" | "amateur" | "bmf";
@@ -328,6 +369,8 @@ export interface Bout {
   awaiting?: boolean;
   /** A Road to UFC fight: the bracket, the round, the pair. */
   rtu?: { id: string; round: number; slot: number };
+  /** An amateur championship bracket fight (world/championships.ts). */
+  am?: { id: string; round: number; slot: number };
   /** What each fighter said on media day. */
   media?: { a?: string; b?: string };
   /** How each fighter played the face-off at the weigh-ins. */
@@ -358,6 +401,36 @@ export interface MMAEvent {
   status: "planned" | "booked" | "done";
   /** A Road to UFC night: the season's year, the round (0 the opening round), the brackets fought. */
   rtu?: { year: number; round: number; divs: DivisionId[] };
+  /** An amateur championship's day: which championship, the round (0 the first). */
+  champ?: { year: number; kind: ChampKind; circuit?: PromoId; round: number; rounds: number };
+}
+
+/** The amateur championships: a circuit's own, IMMAF's world championships, GAMMA's. */
+export type ChampKind = "continental" | "worlds" | "gamma";
+
+/** An amateur championship bracket (world/championships.ts): four or eight, one weight, one age group. */
+export interface AmBracket {
+  id: string;
+  year: number;
+  kind: ChampKind;
+  /** The circuit, for a continental championship. */
+  circuit?: PromoId;
+  div: DivisionId;
+  age: "senior" | "junior";
+  /** Round by round in bracket order: 0-1, 2-3... meet; the last list holds who is still in. */
+  slots: (string | null)[][];
+  /** Ready to step in for a withdrawal. */
+  alts: string[];
+  evs: (string | null)[];
+  made: boolean[];
+  /** The championship day its first round is fought on (a bracket of four in a world championship starts at the semifinals). */
+  start?: number;
+  /** Who went through from each fight, "round:pair", and who went out there. */
+  adv: Record<string, string | null>;
+  out: Record<string, string | null>;
+  medals?: { gold?: string; silver?: string; bronze: string[] };
+  done?: boolean;
+  v: number;
 }
 
 /** A Road to UFC bracket of eight (world/roadtoufc.ts). */
@@ -577,6 +650,12 @@ export interface ContractOffer {
   approach?: boolean;
   /** The current promotion's answer to a rival's offer: the rival it matches. */
   matches?: PromoId;
+  /** A one-fight deal from a pitch: win and the full deal follows. */
+  trial?: boolean;
+  /** Made in a bidding war the agency started. */
+  auction?: boolean;
+  /** The promotion keeps a right to match another's offer (career/offers.ts). */
+  matchRight?: boolean;
   /** This promotion's offer last time, when it comes back. */
   last?: { show: number; win: number; day: number; how: BidEnd };
 }
@@ -726,6 +805,21 @@ export interface FighterCareer {
   tainted?: number;
   /** The fighter's own coaches and nutritionist: quality by role. */
   team?: Partial<Record<TeamRole, number>>;
+  /** On a promotion's list for late replacements, after a pitch, until the day given. */
+  lateList?: { promo: PromoId; until: number };
+  /** A card at home asked for in a pitch: the next one in the country, until the day given. */
+  homeAsk?: { promo: PromoId; until: number };
+  /** On next summer's Contender Series list after a pitch, or Dana White's word after a win without a contract. */
+  dwcsList?: number;
+  dwcsNote?: { season: number; need: "finish" | "dominance"; wins: number };
+  /** Put forward for Road to UFC (the year). */
+  rtuNom?: number;
+  /** An amateur championship place: the bracket, when asked, and the answer. */
+  champ?: { id: string; day: number; yes?: boolean; cost?: number };
+  /** Committed to one federation for the year's world championships. */
+  fed?: { year: number; fed: "immaf" | "gamma" };
+  /** A division asked for in a pitch: the move follows the signing. */
+  divAsk?: DivisionId;
 }
 
 export interface Rivalry {
@@ -782,8 +876,71 @@ export interface Agency {
   name: string;
   rep: number;
   cut: number;
+  /** Agents: each takes on two more clients. */
   staff: number;
   scouting: string[];
+  /** Specialists, level 0-3: a scout reads prospects, a matchmaking liaison opens doors, a lawyer writes better deals. */
+  roles?: Partial<Record<StaffRole, number>>;
+}
+
+export type StaffRole = "scout" | "liaison" | "lawyer";
+
+/** A pitch of a fighter to a promotion (career/pitching.ts). */
+export interface PitchEntry {
+  id: string;
+  fighter: string;
+  promo: PromoId;
+  day: number;
+  ask: PitchAskKind;
+  answer: "contract" | "onefight" | "dwcs" | "rtu" | "late" | "home" | "opponent" | "notyet" | "no";
+  note: string;
+  /** Pitched with another client, or to several promotions at once. */
+  with?: string;
+  auction?: boolean;
+}
+
+export type PitchAskKind = "deal" | "onefight" | "weight" | "opponent" | "home" | "late" | "dwcs" | "rtu";
+
+/** What a promotion is looking for this month (world/needs.ts). */
+export interface PromoNeed {
+  id: string;
+  promo: PromoId;
+  div: DivisionId;
+  kind: "depth" | "local" | "finisher" | "prospect";
+  /** How many. */
+  n: number;
+  why: string;
+  /** The card behind it, and its country, for a local name. */
+  ev?: string;
+  country?: string;
+  made: number;
+  until: number;
+  /** Heard early: only an agency with a matchmaking liaison sees it before it's public. */
+  early?: number;
+}
+
+/** A promise to a client (career/promises.ts). */
+export interface ClientPromise {
+  id: string;
+  fighter: string;
+  kind: "ufc" | "title" | "active" | "bigger";
+  made: number;
+  due: number;
+  /** Kept, broken, or still running. */
+  state: "open" | "kept" | "broken";
+  /** For "active": the fights to have by the day due. */
+  target?: number;
+  base?: number;
+}
+
+/** Another agency in the world, competing for the same fighters (world/agencies.ts). */
+export interface RivalAgency {
+  id: string;
+  name: string;
+  rep: number;
+  /** Its home region, where it signs most. */
+  region: string;
+  founded: number;
 }
 
 export interface Career {
@@ -810,6 +967,14 @@ export interface Career {
   retiredFighter?: string;
   /** Press conferences, media days and post-fight pressers, the latest last. */
   media?: MediaSession[];
+  /** Pitches of fighters to promotions, the latest last (career/pitching.ts). */
+  pitchLog?: PitchEntry[];
+  /** The agency's own relationship with each promotion's matchmakers, 0-100 (50 when missing). */
+  ties?: Partial<Record<PromoId, number>>;
+  /** Promises to clients. */
+  promises?: ClientPromise[];
+  /** International Fight Week in Las Vegas: the year, the week, the meetings left. */
+  ifw?: { year: number; from: number; to: number; going?: boolean; meetings: number };
 }
 
 /** A storyline between two of the world's fighters (world/stories.ts). */
@@ -863,6 +1028,15 @@ export interface World {
   stories?: Story[];
   /** Road to UFC's brackets, this season's and the last two. */
   rtu?: RtuBracket[];
+  /** The amateur championships' brackets, this year's and last year's (world/championships.ts). */
+  am?: AmBracket[];
+  /** Amateur rankings, circuit by circuit, and the last month's for the arrows (world/amateur.ts). */
+  amRanks?: Partial<Record<PromoId, Partial<Record<DivisionId, string[]>>>>;
+  amPrev?: Partial<Record<PromoId, Partial<Record<DivisionId, string[]>>>>;
+  /** What the promotions are looking for (world/needs.ts). */
+  needs?: PromoNeed[];
+  /** The other agencies (world/agencies.ts). */
+  agencies?: RivalAgency[];
   /** Fighters whose state changed since the indexes were built. */
   stamp: number;
   /** Bumped when rosters change (touchRoster): the roster index follows it. */

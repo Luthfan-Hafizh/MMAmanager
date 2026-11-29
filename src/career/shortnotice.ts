@@ -84,7 +84,9 @@ export function findCall(w: World, ev: MMAEvent, b: Bout, stay: Fighter, days: n
   for (const id of w.career.fighters) {
     const f = w.fighters[id];
     const fc = w.career.fc[id];
-    if (!f || !fc || f.status !== "active" || !fc.shortNotice || f.booked || id === stay.id) continue;
+    // On the promotion's list after a pitch: willing for its calls even with short notice off.
+    const listed = !!fc?.lateList && fc.lateList.promo === ev.promo && fc.lateList.until >= w.day;
+    if (!f || !fc || f.status !== "active" || (!fc.shortNotice && !listed) || f.booked || id === stay.id) continue;
     if (w.career.fightOffers.some((o) => o.fighter === id && o.status === "open")) continue;
     if (fc.lastCall !== undefined && w.day - fc.lastCall < 21) continue;
     // A Contender Series week accepted, or a Road to UFC bracket: no calls around it.
@@ -120,7 +122,7 @@ export function findCall(w: World, ev: MMAEvent, b: Bout, stay: Fighter, days: n
       const theirs = TIER_RANK[p.tier];
       // Big-promotion deals are exclusive; regional and local ones let the bigger shows call.
       if (f.promo && (PROMOTIONS[f.promo].tier === "major" || PROMOTIONS[f.promo].tier === "league") && f.contract && f.contract.left > 0) continue;
-      if (theirs <= mine || theirs - mine > 3 || title) continue;
+      if (theirs <= mine || theirs - mine > (listed ? 4 : 3) || title) continue;
       if (ev.promo === "ufc" && (o < 64 || f.rec.w < 5 || f.rec.w < f.rec.l * 2)) continue;
       if (ev.promo === "pfl" && (o < 60 || f.rec.w < 4 || f.rec.w < f.rec.l * 1.5)) continue;
       if (p.tier === "regional" && (o < 52 || f.rec.w < 2)) continue;
@@ -144,6 +146,9 @@ export function findCall(w: World, ev: MMAEvent, b: Bout, stay: Fighter, days: n
     // The matchmaker rings the fighters it trusts first, and not about an opponent you just turned down.
     if (passedOn(w, f, ev.promo).has(stay.id)) continue;
     chance *= callFactor(rapport(w, f.id, ev.promo));
+    // The list a pitch put them on, and the UFC's habit of ringing its Contender Series alumni first.
+    if (listed) chance *= 1.6;
+    if (ev.promo === "ufc" && f.tags?.includes("dwcs-alum")) chance *= 1.4;
     if (!best || chance > best.chance) best = { f, limit, debut, chance };
   }
   return best;

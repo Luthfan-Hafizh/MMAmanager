@@ -1562,3 +1562,159 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .tbl tr.past td b { color: var(--ink); }
 .tbl td .why { max-width: 260px; white-space: normal; line-height: 1.35; margin-top: 2px; font-weight: 400; }
 .tbl td.bad .why { color: var(--ink-3); }
+
+/* Status tags: small, uppercase, toned. */
+.st { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 2px; font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; background: var(--sheet-3); color: var(--ink-2); white-space: nowrap; }
+.st.good { background: var(--win-soft); color: var(--win); }
+.st.warn { background: var(--gold-soft); color: #9a6b12; }
+.st.bad { background: var(--loss-soft); color: var(--loss); }
+.st.gold { background: var(--gold); color: #17110a; }
+.st.info { background: var(--blue-soft); color: var(--blue); }
+:root[data-theme="dark"] .st.warn { color: var(--gold); }
+
+/* Pitching fighters to promotions (ui/pitch.tsx). */
+.pitch-list { display: grid; }
+.pitch-row { display: grid; grid-template-columns: minmax(0, 1fr) 120px 150px auto; gap: 14px; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.pitch-row:last-child { border-bottom: 0; }
+.pr-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.pr-text { display: grid; gap: 2px; min-width: 0; }
+.pr-text b { font-size: 14px; }
+.pr-text .tiny { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-odds { display: grid; gap: 4px; }
+.pr-pct { font-stretch: 62%; font-weight: 900; font-size: 24px; line-height: 1; }
+.pr-pct.good { color: var(--win); }
+.pr-pct.fair { color: #b07c13; }
+.pr-pct.bad { color: var(--red); }
+.pr-last { justify-self: start; }
+.panel.pitch-fw { box-shadow: inset 0 3px 0 var(--gold), var(--shadow); }
+@media (max-width: 760px) {
+  .pitch-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who act" "odds last"; gap: 8px 12px; }
+  .pr-who { grid-area: who; }
+  .pr-act { grid-area: act; }
+  .pr-odds { grid-area: odds; }
+  .pr-last { grid-area: last; justify-self: end; }
+  .pr-text .tiny { white-space: normal; }
+}
+.pitch-log { padding: 12px 18px 14px; border-top: 1px solid var(--line); background: var(--sheet-2); }
+.pitch-log ol { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.pitch-log li { display: grid; grid-template-columns: 52px auto auto auto minmax(0, 1fr); gap: 8px; align-items: center; font-size: 12.5px; }
+.pitch-log .pl-day { font-stretch: 75%; font-weight: 800; color: var(--ink-3); font-size: 11.5px; }
+.pitch-log .pl-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) { .pitch-log li { grid-template-columns: 52px auto minmax(0, 1fr); } .pitch-log .pl-ask, .pitch-log .pl-note { display: none; } }
+.pitch-asks { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 10px; }
+.pitch-asks .pa { border: 1.5px solid var(--line-2); background: var(--sheet); color: var(--ink-2); padding: 7px 12px; border-radius: 2px; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.pitch-asks .pa:hover { border-color: var(--ink); color: var(--ink); }
+.pitch-asks .pa.on { background: var(--ink); border-color: var(--ink); color: var(--sheet); }
+.pitch-field { display: flex; align-items: center; gap: 10px; margin: 6px 0 4px; font-weight: 600; font-size: 13px; }
+.pitch-field .input { flex: 1; min-width: 0; }
+.pitch-why li.warn { border-left-color: var(--gold); }
+.pitch-why li.bad { border-left-color: var(--red); }
+.pitch-tape { margin: 0 0 16px; padding: 10px 12px; border: 1px dashed var(--line-2); border-radius: 2px; }
+.pitch-tape ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 3px; font-size: 13px; }
+.auction-list { display: grid; gap: 6px; margin: 12px 0 16px; }
+.auction-row { display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 2px; cursor: pointer; }
+.auction-row.off { opacity: 0.55; cursor: default; }
+.needs { display: grid; }
+.need { padding: 12px 18px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
+.need:last-child { border-bottom: 0; }
+.need.fits { box-shadow: inset 3px 0 0 var(--win); }
+.need-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.need-until { margin-left: auto; }
+.need-why { font-size: 13.5px; font-weight: 600; }
+.need-fits { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* The amateur scene (pages/Amateur.tsx). */
+.am-mine { display: grid; gap: 1px; margin: 0 0 18px; background: var(--line); border-radius: var(--r); overflow: hidden; box-shadow: var(--shadow); }
+.am-mine-row { display: grid; grid-template-columns: minmax(200px, 300px) 1fr; gap: 14px; align-items: center; padding: 12px 18px; background: var(--sheet); }
+.am-mine-row:first-child { box-shadow: inset 4px 0 0 var(--red); }
+.am-mine-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+@media (max-width: 640px) { .am-mine-row { grid-template-columns: 1fr; gap: 4px; } }
+.am-champline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin: -6px 0 14px; }
+.am-champline b { font-stretch: 75%; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; }
+.am-col .am-head { display: flex; justify-content: space-between; align-items: end; gap: 8px; padding: 14px 16px 12px; background: var(--band); color: var(--band-ink); border-bottom: 3px solid #0e7490; }
+.am-div { font-stretch: 62%; font-weight: 900; font-size: 22px; line-height: 0.95; text-transform: uppercase; }
+.am-n { font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--band-ink-3); }
+.am-rec { white-space: nowrap; }
+.mv.up { color: var(--win); }
+.mv.down { color: var(--red); }
+.medal-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; margin-left: 2px; box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.25); }
+.medal-dot.gold { background: #d6aa4a; }
+.medal-dot.silver { background: #b9c1c9; }
+.medal-dot.bronze { background: #c0803f; }
+.am-champs { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 900px) { .am-champs { grid-template-columns: 1fr; } }
+.am-champ-list { display: grid; gap: 8px; }
+@media (max-width: 900px) { .am-champ-list { grid-auto-flow: column; grid-auto-columns: minmax(220px, 70%); overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x mandatory; } .am-champ-card { scroll-snap-align: start; } }
+.am-champ-card { display: grid; gap: 4px; text-align: left; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--sheet); box-shadow: var(--shadow); cursor: pointer; font: inherit; color: inherit; }
+.am-champ-card:hover { border-color: var(--ink-3); }
+.am-champ-card.on { border-color: var(--ink); box-shadow: inset 4px 0 0 var(--red), var(--shadow); }
+.am-champ-card.world .acc-kind { color: #0e7490; }
+.am-champ-card b { font-size: 14px; line-height: 1.25; }
+.acc-kind { font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+.acc-foot { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.am-bdivs { padding: 12px 18px 0; margin-bottom: 6px; }
+.bk-wrap { overflow-x: auto; padding: 8px 18px 18px; }
+.bk { display: grid; gap: 14px; min-width: 640px; }
+.bk-round { display: flex; flex-direction: column; justify-content: space-around; gap: 10px; }
+.bk-round > .label { margin-bottom: 2px; }
+.bk-match { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 3px; overflow: hidden; position: relative; }
+.bk-f { display: flex; align-items: center; gap: 6px; padding: 6px 9px; background: var(--sheet); font-size: 12.5px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bk-f a { overflow: hidden; text-overflow: ellipsis; }
+.bk-f.w { font-weight: 800; box-shadow: inset 3px 0 0 var(--win); }
+.bk-f.l { color: var(--ink-3); }
+.bk-f.me { background: var(--red-soft); }
+.bk-f.tba { color: var(--ink-3); font-style: italic; }
+.bk-how { display: block; padding: 2px 9px 3px; background: var(--sheet-2); font-stretch: 75%; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.bk-medals { justify-content: center; }
+.bk-medal { border-radius: 3px; overflow: hidden; border: 1px solid var(--line); }
+.bk-medal .bk-f { padding-left: 30px; position: relative; }
+.bk-medal .bk-f::before { content: ""; position: absolute; left: 9px; top: 50%; width: 13px; height: 13px; margin-top: -6.5px; border-radius: 50%; }
+.bk-medal.gold .bk-f::before { background: #d6aa4a; }
+.bk-medal.silver .bk-f::before { background: #b9c1c9; }
+.bk-medal.bronze .bk-f::before { background: #c0803f; }
+.bk-medal.gold .bk-f { font-weight: 800; }
+.am-medal-ctrl { margin: 0 0 16px; gap: 14px; flex-wrap: wrap; }
+.medal-tbl tr.me td { background: var(--red-soft); }
+
+/* The agency page: Fight Week, specialists, standing, promises. */
+.ifw-card { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; padding: 18px 22px; border-radius: var(--r); background: var(--band); color: var(--band-ink); box-shadow: var(--shadow); position: relative; overflow: hidden; isolation: isolate; }
+.ifw-card::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(320px 180px at 88% 40%, rgba(214, 170, 74, 0.3), transparent 70%); }
+.ifw-card.on { box-shadow: inset 0 4px 0 var(--gold), var(--shadow); }
+.ifw-card > div { display: grid; gap: 4px; }
+.ifw-card .label { color: var(--gold); }
+.ifw-card b { font-stretch: 62%; font-weight: 900; font-size: 30px; line-height: 0.95; text-transform: uppercase; }
+.ifw-card .small { color: var(--band-ink-2); max-width: 680px; }
+.ifw-mark { font-stretch: 62%; font-weight: 900; font-size: 64px; line-height: 0.8; color: transparent; -webkit-text-stroke: 1.5px var(--gold); }
+@media (max-width: 640px) { .ifw-mark { display: none; } .ifw-card { grid-template-columns: 1fr; } }
+.roles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 760px) { .roles { grid-template-columns: 1fr; } }
+.role { border: 1px solid var(--line); border-radius: 3px; padding: 12px; display: grid; gap: 6px; align-content: start; }
+.role.on { border-color: var(--ink-3); box-shadow: inset 0 3px 0 var(--red); }
+.role-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.role-top b { font-size: 13.5px; }
+.role-lvl { display: inline-flex; gap: 3px; }
+.role-lvl i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--line-2); }
+.role-lvl i.on { background: var(--red); border-color: var(--red); }
+.role p { margin: 0; }
+.ties { display: grid; gap: 8px; }
+.tie-row { display: grid; grid-template-columns: 84px 1fr 30px; gap: 10px; align-items: center; }
+.tie-row .num { text-align: right; }
+.promises { display: grid; }
+.promise { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 18px; border-bottom: 1px solid var(--line); }
+.promise:last-child { border-bottom: 0; }
+.promise-picks { display: grid; gap: 8px; margin: 12px 0; }
+.promise-pick { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border: 1.5px solid var(--line-2); border-radius: 3px; background: var(--sheet); font: inherit; color: inherit; cursor: pointer; }
+.promise-pick:hover:not(:disabled) { border-color: var(--ink); }
+.promise-pick:disabled { opacity: 0.5; cursor: not-allowed; }
+.scout-tabs { align-self: flex-start; }
+
+/* Amateur rank and medals in a fighter's hero. */
+.band .tag.am { border-color: rgba(14, 116, 144, 0.7); color: #67c3d6; }
+.band .tag.medal { border-color: rgba(214, 170, 74, 0.55); color: var(--gold); }
+.band .tag.medal.silver { border-color: rgba(185, 193, 201, 0.6); color: #cfd6dd; }
+.band .tag.medal.bronze { border-color: rgba(192, 128, 63, 0.6); color: #e0a46b; }
+.medal-line { display: inline-flex; gap: 10px; }
+.medal-line > span { display: inline-flex; align-items: center; gap: 4px; }
+
+/* Contracts on a phone: the offers and the pitches first, the deal's details after. */
+@media (max-width: 900px) { .co-side { order: 2; } }

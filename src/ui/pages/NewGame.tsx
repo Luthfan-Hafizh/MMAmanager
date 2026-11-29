@@ -6,6 +6,8 @@ import { ATTR_INFO, ATTRS, type AttrKey } from "../../model/attributes";
 import { GROUP_BIAS } from "../../world/generate";
 import { StylePicker } from "../stylepicker";
 import { ARTS, ART_IDS, type BaseArt } from "../../data/styles";
+import { LEVEL_NAME, sportOfArt } from "../../world/pedigree";
+import type { PedigreeLevel } from "../../model/types";
 import { PROMOTIONS, promoFor } from "../../data/promotions";
 import { ovr } from "../../model/attributes";
 import type { Stance, World } from "../../model/types";
@@ -55,6 +57,34 @@ function startPromo(cf: CreatedFighter, start: StartLevel = cf.start) {
 }
 
 /** One of a few options as small tiles: a name and a short line each (the full text goes under the tiles). */
+/** A background at the top of the base art's sport: points in what it built, and doors in MMA. */
+function PedigreePanel({ cf, setCf }: { cf: CreatedFighter; setCf: (c: CreatedFighter) => void }) {
+  const sport = sportOfArt(cf.art);
+  const levels: (PedigreeLevel | "none")[] = ["none", "national", "continental", "world", "olympic"];
+  const young = cf.age < 21;
+  const value: PedigreeLevel | "none" = cf.pedigree ?? "none";
+  const subOf = (l: PedigreeLevel | "none") =>
+    l === "none" ? "No other sport" : !sport ? "Not for this background" : (l === "world" || l === "olympic") && young ? "From 21: years in the sport" : l === "national" ? "+0.8 in what it built" : l === "continental" ? "+1.2, regional interest" : l === "world" ? "+1.6, straight to a pro debut" : "+2, the big shows call early";
+  return (
+    <Panel title="Pedigree" hint={sport ? `Optional: a ${ARTS[cf.art].name.toLowerCase()} background at the top of the sport` : "A wrestler, judoka, boxer or kickboxer can have one"}>
+      <Tiles
+        label="Pedigree"
+        value={value}
+        onChange={(v) => {
+          const ok = v === "none" || (!!sport && !(young && (v === "world" || v === "olympic")));
+          if (ok) setCf({ ...cf, pedigree: v === "none" ? undefined : (v as PedigreeLevel) });
+        }}
+        options={levels.map((l) => ({ v: l, label: l === "none" ? "None" : LEVEL_NAME[l as PedigreeLevel], sub: subOf(l) }))}
+      />
+      <p className="tile-desc">
+        {cf.pedigree && sport
+          ? `${LEVEL_NAME[cf.pedigree]} in ${ARTS[cf.art].name.toLowerCase()}: points in what the sport built, and promoters read it like a medal table. ${cf.pedigree === "world" || cf.pedigree === "olympic" ? "A world-level athlete can turn pro without an amateur career: the regional promotion calls with a pro debut, and the bigger shows take an early look." : "It helps a pitch and a first deal, and the local and regional shows notice."}`
+          : "No pedigree: the fighter came up through MMA itself (or a gym, not a national team)."}
+      </p>
+    </Panel>
+  );
+}
+
 function Tiles<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { v: T; label: string; sub?: string; title?: string }[]; onChange: (v: T) => void }) {
   return (
     <div className="tiles" role="radiogroup" aria-label={label}>
@@ -490,6 +520,9 @@ export function CreateForm({ cf, setCf, onBack, onNext }: { cf: CreatedFighter; 
           />
           <p className="tile-desc">{cf.signature ? `${SIGNATURES[cf.signature].desc}${SIGNATURES[cf.signature].effect ? ` ${SIGNATURES[cf.signature].effect}` : ""} The cost: ${SIGNATURE_PICKS.find((p) => p.id === cf.signature)?.costText}. Traits are also earned (and lost) over a career.` : "No signature trait: the attributes stay as the background and body make them. Traits are also earned (and lost) over a career."}</p>
         </Panel>
+      </div>
+      <div className="c12">
+        <PedigreePanel cf={cf} setCf={setCf} />
       </div>
     </div>
     {/* The way on stays in view: who you are making, and Back / Next. */}

@@ -17,6 +17,8 @@ import { KNOWN_TITLES, startingLegacy } from "./legacy";
 import { grantStyleTech, pickStyles, type RealSignals } from "./fightstyle";
 import { realClock } from "./bodyclock";
 import FIGHTER_FIXES from "../data/fighter-fixes.json";
+import AMATEUR_REAL from "../data/amateur-real.json";
+import type { FightRecord, Medal, Pedigree } from "../model/types";
 
 const FAMILY_FIRST = new Set(Object.entries(FIGHTER_FIXES as Record<string, { fam?: boolean }>).filter(([, x]) => x?.fam).map(([id]) => id));
 
@@ -393,7 +395,7 @@ export function realFighter(rf: RealFighter, ctx: RealContext, seed: number): Fi
     base: art,
     tech: makeTechniques(rng, art, a, cur),
     rec,
-    am: blankRecord(),
+    am: realAmateur(rf.id).am ?? blankRecord(),
     amateur: false,
     promo: rf.p as PromoId,
     contract: null,
@@ -465,4 +467,26 @@ function birthOf(rf: RealFighter, day: number, within: number): number {
     return dayOf(y, m - 1, d);
   }
   return Math.round(day - rf.a * 365.25 - within);
+}
+
+type AmateurEntry = { am?: [number, number, number]; medals?: Medal[]; ped?: Pedigree };
+
+/**
+ * A real fighter's amateur record, amateur MMA medals and pedigree in another combat sport,
+ * from their Wikipedia article (scripts/build-amateur.mjs). Nothing for a fighter it doesn't list.
+ */
+export function realAmateur(id: string): { am?: FightRecord; medals?: Medal[]; ped?: Pedigree } {
+  const e = (AMATEUR_REAL.f as unknown as Record<string, AmateurEntry>)[id];
+  if (!e) return {};
+  const am = e.am ? { ...blankRecord(), w: e.am[0], l: e.am[1], d: e.am[2] } : undefined;
+  return { am, medals: e.medals?.map((m) => ({ ...m, real: true })), ped: e.ped };
+}
+
+/** Put a real fighter's amateur medals and pedigree on them (a new world, or an old save). */
+export function applyRealAmateur(f: Fighter): void {
+  if (!f.real) return;
+  const r = realAmateur(f.id);
+  if (r.medals?.length && !(f.medals ?? []).some((m) => m.real)) f.medals = [...r.medals, ...(f.medals ?? [])];
+  if (r.ped && !f.pedigree) f.pedigree = r.ped;
+  if (r.am && f.am.w + f.am.l + f.am.d === 0) f.am = r.am;
 }

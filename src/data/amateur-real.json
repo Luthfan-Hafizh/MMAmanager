@@ -1,0 +1,1088 @@
+{
+ "_": "Written by scripts/build-amateur.mjs from the fighters' English Wikipedia articles (CC BY-SA 4.0): the amateur record from the infobox, amateur MMA medals, and the best medal in another combat sport (a pedigree).",
+ "f": {
+  "ufc-tim-elliott": {
+   "ped": {
+    "sport": "wrestling",
+    "level": "national",
+    "medal": "gold",
+    "note": "NJCAA Championships 2007, gold"
+   }
+  },
+  "ufc-tagir-ulanbekov": {
+   "ped": {
+    "sport": "sambo",
+    "level": "world",
+    "medal": "gold",
+    "note": "WCSF World Championships 2014, gold"
+   }
+  },
+  "ufc-merab-dvalishvili": {
+   "ped": {
+    "sport": "sambo",
+    "level": "world",
+    "medal": "silver",
+    "note": "World Championships 2019, silver"
+   }
+  },
+  "ufc-umar-nurmagomedov": {
+   "medals": [
+    {
+     "year": 2016,
+     "comp": "WMMAA World Championships",
+     "color": "gold",
+     "kind": "other",
+     "cls": "Bantamweight",
+     "place": "Macau",
+     "real": true
+    }
+   ],
+   "ped": {
+    "sport": "sambo",
+    "level": "world",
+    "medal": "gold",
+    "note": "WCSF World Championships 2015, gold"
+   }
+  },
+  "ufc-payton-talbott": {
+   "am": [
+    5,
+    0,
+    0
+   ]
+  },
+  "ufc-raul-rosas-jr": {
+   "am": [
+    6,
+    0,
+    0
+   ],
+   "medals": [
+    {
+     "year": 2019,
+     "comp": "IMMAF Youth World Championships",
+     "color": "gold",
+     "kind": "worlds",
+     "age": "youth",
+     "cls": "-62 kg (Class B)",
+     "place": "Rome",
+     "real": true
+    }
+   ]
+  },
+  "ufc-raoni-barcelos": {
+   "ped": {
+    "sport": "bjj",
+    "level": "national",
+    "medal": "gold",
+    "note": "Brazilian Nationals Nogi Championship 2009, gold"
+   }
+  },
+  "ufc-marcus-mcghee": {
+   "am": [
+    3,
+    2,
+    0
+   ]
+  },
+  "ufc-arnold-allen": {
+   "am": [
+    7,
+    0,
+    0
+   ]
+  },
+  "ufc-youssef-zalal": {
+   "am": [
+    4,
+    1,
+    0
+   ]
+  },
+  "ufc-justin-gaethje": {
+   "am": [
+    7,
+    0,
+    0
+   ]
+  },
+  "ufc-benoit-saint-denis": {
+   "am": [
+    3,
+    0,
+    0
+   ]
+  },
+  "ufc-mateusz-gamrot": {
+   "ped": {
+    "sport": "bjj",
+    "level": "continental",
+    "medal": "gold",
+    "note": "ADCC European Championship 2014, gold"
+   }
+  },
+  "ufc-beneil-dariush": {
+   "ped": {
+    "sport": "bjj",
+    "level": "world",
+    "medal": "gold",
+    "note": "World No-Gi Jiu-Jitsu Championship 2010, gold"
+   }
+  },
+  "ufc-ian-machado-garry": {
+   "am": [
+    6,
+    1,
+    0
+   ]
+  },
+  "ufc-belal-muhammad": {
+   "am": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-yaroslav-amosov": {
+   "ped": {
+    "sport": "sambo",
+    "level": "world",
+    "medal": "gold",
+    "note": "WCSF World Championships 2017, gold"
+   }
+  },
+  "ufc-khamzat-chimaev": {
+   "am": [
+    3,
+    0,
+    0
+   ]
+  },
+  "ufc-dricus-du-plessis": {
+   "am": [
+    33,
+    0,
+    0
+   ],
+   "ped": {
+    "sport": "kickboxing",
+    "level": "world",
+    "medal": "gold",
+    "note": "WAKO Junior World Championships 2012, gold"
+   }
+  },
+  "ufc-brendan-allen": {
+   "medals": [
+    {
+     "year": 2015,
+     "comp": "IMMAF World Championships",
+     "color": "gold",
+     "kind": "worlds",
+     "age": "senior",
+     "cls": "83.9 kg",
+     "place": "Las Vegas",
+     "real": true
+    }
+   ]
+  },
+  "ufc-anthony-hernandez": {
+   "am": [
+    9,
+    1,
+    0
+   ]
+  },
+  "ufc-reinier-de-ridder": {
+   "ped": {
+    "sport": "bjj",
+    "level": "continental",
+    "medal": "silver",
+    "note": "European Championship 2016, silver"
+   }
+  },
+  "ufc-christian-leroy-duncan": {
+   "medals": [
+    {
+     "year": 2017,
+     "comp": "IMMAF Senior World Championships",
+     "color": "bronze",
+     "kind": "worlds",
+     "age": "senior",
+     "cls": "-83.9 kg",
+     "place": "Manama",
+     "real": true
+    },
+    {
+     "year": 2019,
+     "comp": "IMMAF European Open Championships",
+     "color": "silver",
+     "kind": "continental",
+     "cls": "-83.9 kg",
+     "place": "Rome",
+     "real": true
+    }
+   ]
+  },
+  "ufc-ikram-aliskerov": {
+   "ped": {
+    "sport": "sambo",
+    "level": "world",
+    "medal": "gold",
+    "note": "World Championships (FIAS) 2016, gold"
+   }
+  },
+  "ufc-bo-nickal": {
+   "am": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-magomed-ankalaev": {
+   "medals": [
+    {
+     "year": 2013,
+     "comp": "WMMAA World Championships",
+     "color": "gold",
+     "kind": "other",
+     "cls": "−93 kg",
+     "place": "Baku",
+     "real": true
+    },
+    {
+     "year": 2014,
+     "comp": "WMMAA World Championships",
+     "color": "silver",
+     "kind": "other",
+     "cls": "−93 kg",
+     "place": "Minsk",
+     "real": true
+    },
+    {
+     "year": 2015,
+     "comp": "WMMAA World Championships",
+     "color": "gold",
+     "kind": "other",
+     "cls": "−93 kg",
+     "place": "Prague",
+     "real": true
+    },
+    {
+     "year": 2016,
+     "comp": "WMMAA World Championships",
+     "color": "gold",
+     "kind": "other",
+     "cls": "−93 kg",
+     "place": "Macau",
+     "real": true
+    },
+    {
+     "year": 2014,
+     "comp": "Russian Championships",
+     "color": "gold",
+     "kind": "other",
+     "cls": "−93 kg",
+     "place": "Khanty-Mansiysk",
+     "real": true
+    },
+    {
+     "year": 2014,
+     "comp": "Russian Championships",
+     "color": "gold",
+     "kind": "other",
+     "cls": "−93 kg",
+     "place": "Moscow",
+     "real": true
+    },
+    {
+     "year": 2014,
+     "comp": "Russian Championships",
+     "color": "gold",
+     "kind": "other",
+     "cls": "−93 kg",
+     "place": "Khabarovsk",
+     "real": true
+    },
+    {
+     "year": 2015,
+     "comp": "Russian Championships",
+     "color": "gold",
+     "kind": "other",
+     "cls": "−93 kg",
+     "place": "Dagestan",
+     "real": true
+    },
+    {
+     "year": 2015,
+     "comp": "Russian Championships",
+     "color": "gold",
+     "kind": "other",
+     "cls": "−93 kg",
+     "place": "Grozny",
+     "real": true
+    },
+    {
+     "year": 2015,
+     "comp": "Russian Championships",
+     "color": "gold",
+     "kind": "other",
+     "cls": "−93 kg",
+     "place": "Omsk",
+     "real": true
+    },
+    {
+     "year": 2016,
+     "comp": "Russian Championships",
+     "color": "gold",
+     "kind": "other",
+     "cls": "−93 kg",
+     "place": "Orenburg",
+     "real": true
+    },
+    {
+     "year": 2016,
+     "comp": "Combat Sambo",
+     "color": "gold",
+     "kind": "other",
+     "cls": "Light Heavyweight",
+     "place": "Dagestan",
+     "real": true
+    }
+   ]
+  },
+  "ufc-jan-blachowicz": {
+   "ped": {
+    "sport": "muaythai",
+    "level": "world",
+    "medal": "gold",
+    "note": "World Championships 2008, gold"
+   }
+  },
+  "ufc-ciryl-gane": {
+   "am": [
+    13,
+    0,
+    0
+   ]
+  },
+  "ufc-curtis-blaydes": {
+   "ped": {
+    "sport": "wrestling",
+    "level": "national",
+    "medal": "gold",
+    "note": "NJCAA Championships 2012, gold"
+   }
+  },
+  "ufc-derrick-lewis": {
+   "am": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-mackenzie-dern": {
+   "ped": {
+    "sport": "bjj",
+    "level": "world",
+    "medal": "gold",
+    "note": "World Jiu-Jitsu Championship 2016, gold"
+   }
+  },
+  "ufc-tatiana-suarez": {
+   "ped": {
+    "sport": "bjj",
+    "level": "world",
+    "medal": "gold",
+    "note": "World Jiu-Jitsu Championship 2015, gold"
+   }
+  },
+  "ufc-gillian-robertson": {
+   "am": [
+    10,
+    1,
+    0
+   ]
+  },
+  "ufc-amanda-ribas": {
+   "medals": [
+    {
+     "year": 2014,
+     "comp": "IMMAF Senior World Championships",
+     "color": "gold",
+     "kind": "worlds",
+     "age": "senior",
+     "cls": "-56.7 kg",
+     "place": "Las Vegas",
+     "real": true
+    }
+   ]
+  },
+  "ufc-manon-fiorot": {
+   "am": [
+    3,
+    2,
+    0
+   ],
+   "medals": [
+    {
+     "year": 2017,
+     "comp": "IMMAF Senior World Championships",
+     "color": "gold",
+     "kind": "worlds",
+     "age": "senior",
+     "cls": "-61 kg",
+     "place": "Manama",
+     "real": true
+    },
+    {
+     "year": 2017,
+     "comp": "IMMAF Senior European Championships",
+     "color": "silver",
+     "kind": "continental",
+     "cls": "-61 kg",
+     "place": "Sofia",
+     "real": true
+    }
+   ]
+  },
+  "ufc-maycee-barber": {
+   "am": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-jasmine-jasudavicius": {
+   "am": [
+    4,
+    0,
+    0
+   ]
+  },
+  "ufc-wang-cong": {
+   "ped": {
+    "sport": "kickboxing",
+    "level": "world",
+    "medal": "gold",
+    "note": "World Championships 2013, gold"
+   }
+  },
+  "ufc-raquel-pennington": {
+   "am": [
+    7,
+    1,
+    0
+   ]
+  },
+  "ufc-bia-mesquita": {
+   "ped": {
+    "sport": "bjj",
+    "level": "world",
+    "medal": "gold",
+    "note": "ADCC Submission Wrestling World Championship 2017, gold"
+   }
+  },
+  "ufc-miesha-tate": {
+   "ped": {
+    "sport": "bjj",
+    "level": "world",
+    "medal": "silver",
+    "note": "FILA Grappling World Championships 2008, silver"
+   }
+  },
+  "ufc-salahdine-parnasse": {
+   "am": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-shamil-gaziev": {
+   "medals": [
+    {
+     "year": 2019,
+     "comp": "IMMAF Senior World Championships",
+     "color": "bronze",
+     "kind": "worlds",
+     "age": "senior",
+     "cls": "-120.2 kg",
+     "place": "Manama",
+     "real": true
+    },
+    {
+     "year": 2019,
+     "comp": "IMMAF European Open Championships",
+     "color": "gold",
+     "kind": "continental",
+     "cls": "-120.2 kg",
+     "place": "Rome",
+     "real": true
+    },
+    {
+     "year": 2019,
+     "comp": "IMMAF Asian Open Championships",
+     "color": "gold",
+     "kind": "continental",
+     "cls": "-120.2 kg",
+     "place": "Bangkok",
+     "real": true
+    },
+    {
+     "year": 2019,
+     "comp": "IMMAF African Open Championships",
+     "color": "gold",
+     "kind": "continental",
+     "cls": "-120.2 kg",
+     "place": "Johannesburg",
+     "real": true
+    }
+   ]
+  },
+  "ufc-stephen-thompson": {
+   "ped": {
+    "sport": "kickboxing",
+    "level": "world",
+    "medal": "gold",
+    "note": "W.A.K.O. World Amateur Championships 2005, gold"
+   }
+  },
+  "ufc-kevin-holland": {
+   "am": [
+    5,
+    0,
+    0
+   ]
+  },
+  "ufc-talita-alencar": {
+   "ped": {
+    "sport": "bjj",
+    "level": "world",
+    "medal": "gold",
+    "note": "World Championship 2017, gold"
+   }
+  },
+  "ufc-kyle-nelson": {
+   "am": [
+    2,
+    1,
+    0
+   ]
+  },
+  "ufc-jai-herbert": {
+   "am": [
+    5,
+    1,
+    0
+   ]
+  },
+  "ufc-rafael-dos-anjos": {
+   "ped": {
+    "sport": "bjj",
+    "level": "world",
+    "medal": "gold",
+    "note": "World Jiu-Jitsu Championship 2003, gold"
+   }
+  },
+  "ufc-rodolfo-vieira": {
+   "ped": {
+    "sport": "bjj",
+    "level": "world",
+    "medal": "gold",
+    "note": "World Championship 2011, gold"
+   }
+  },
+  "ufc-robelis-despaigne": {
+   "ped": {
+    "sport": "taekwondo",
+    "level": "olympic",
+    "medal": "bronze",
+    "note": "Olympic Games 2012, bronze"
+   }
+  },
+  "ufc-charles-jourdain": {
+   "am": [
+    8,
+    2,
+    0
+   ]
+  },
+  "ufc-muslim-salikhov": {
+   "ped": {
+    "sport": "kickboxing",
+    "level": "world",
+    "medal": "gold",
+    "note": "Olympic Games (Unofficial) 2008, gold"
+   }
+  },
+  "ufc-ignacio-bahamondes": {
+   "am": [
+    35,
+    0,
+    1
+   ]
+  },
+  "ufc-axel-sola": {
+   "medals": [
+    {
+     "year": 2017,
+     "comp": "IMMAF Senior World Championships",
+     "color": "silver",
+     "kind": "worlds",
+     "age": "senior",
+     "cls": "-77 kg",
+     "place": "Manama",
+     "real": true
+    },
+    {
+     "year": 2018,
+     "comp": "IMMAF Senior World Championships",
+     "color": "silver",
+     "kind": "worlds",
+     "age": "senior",
+     "cls": "-77 kg",
+     "place": "Manama",
+     "real": true
+    },
+    {
+     "year": 2018,
+     "comp": "IMMAF Senior European Championships",
+     "color": "gold",
+     "kind": "continental",
+     "cls": "-77 kg",
+     "place": "Bucharest",
+     "real": true
+    },
+    {
+     "year": 2019,
+     "comp": "IMMAF Senior European Championships",
+     "color": "bronze",
+     "kind": "continental",
+     "cls": "-84 kg",
+     "place": "Rome",
+     "real": true
+    }
+   ]
+  },
+  "ufc-kai-asakura": {
+   "am": [
+    8,
+    2,
+    0
+   ]
+  },
+  "ufc-diego-ferreira": {
+   "ped": {
+    "sport": "bjj",
+    "level": "world",
+    "medal": "silver",
+    "note": "Nogi World Jiu-Jitsu Championship 2009, silver"
+   }
+  },
+  "ufc-stephanie-bruna-luciano": {
+   "ped": {
+    "sport": "bjj",
+    "level": "world",
+    "medal": "gold",
+    "note": "World Championship 2017, gold"
+   }
+  },
+  "ufc-chase-hooper": {
+   "am": [
+    5,
+    0,
+    0
+   ],
+   "ped": {
+    "sport": "bjj",
+    "level": "continental",
+    "medal": "gold",
+    "note": "Pan American Jiu-Jitsu Championships 2016, gold"
+   }
+  },
+  "ufc-cody-garbrandt": {
+   "am": [
+    6,
+    2,
+    0
+   ]
+  },
+  "ufc-conor-mcgregor": {
+   "am": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-michael-chandler": {
+   "ped": {
+    "sport": "wrestling",
+    "level": "national",
+    "medal": "silver",
+    "note": "Big 12 Championships 2008, silver"
+   }
+  },
+  "ufc-bryce-mitchell": {
+   "am": [
+    10,
+    1,
+    0
+   ]
+  },
+  "ufc-loma-lookboonmee": {
+   "ped": {
+    "sport": "muaythai",
+    "level": "world",
+    "medal": "gold",
+    "note": "IFMA World Muaythai Championships 2015, gold"
+   }
+  },
+  "ufc-guram-kutateladze-1": {
+   "am": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-marcus-buchecha": {
+   "ped": {
+    "sport": "bjj",
+    "level": "world",
+    "medal": "gold",
+    "note": "World Championship 2012, gold"
+   }
+  },
+  "ufc-josh-emmett": {
+   "am": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-geoff-neal": {
+   "am": [
+    10,
+    1,
+    0
+   ]
+  },
+  "ufc-jakub-wiklacz": {
+   "medals": [
+    {
+     "year": 2014,
+     "comp": "Polish Amateur MMA Championships",
+     "color": "gold",
+     "kind": "other",
+     "cls": "-61 kg (full contact)",
+     "place": "Żyrardów",
+     "real": true
+    },
+    {
+     "year": 2011,
+     "comp": "Polish Amateur MMA Championships",
+     "color": "silver",
+     "kind": "other",
+     "cls": "-56 kg",
+     "place": "Teresin",
+     "real": true
+    }
+   ],
+   "ped": {
+    "sport": "bjj",
+    "level": "national",
+    "medal": "gold",
+    "note": "Polish BJJ Championships 2020, gold"
+   }
+  },
+  "ufc-nicolas-dalby": {
+   "am": [
+    4,
+    1,
+    0
+   ]
+  },
+  "ufc-jack-hermansson": {
+   "am": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-karolina-kowalkiewicz": {
+   "am": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-veronica-macedo": {
+   "am": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-austin-vanderford": {
+   "am": [
+    4,
+    0,
+    0
+   ],
+   "ped": {
+    "sport": "wrestling",
+    "level": "national",
+    "medal": "gold",
+    "note": "NAIA Championships 2012, gold"
+   }
+  },
+  "ufc-dustin-poirier": {
+   "am": [
+    7,
+    0,
+    0
+   ]
+  },
+  "ufc-victor-henry": {
+   "ped": {
+    "sport": "wrestling",
+    "level": "world",
+    "medal": "silver",
+    "note": "Snake Pit World Championships 2018, silver"
+   }
+  },
+  "ufc-gunnar-nelson": {
+   "ped": {
+    "sport": "bjj",
+    "level": "world",
+    "medal": "silver",
+    "note": "World Jiu-Jitsu Championship (Gi) 2009, silver"
+   }
+  },
+  "ufc-anshul-jubli": {
+   "am": [
+    13,
+    0,
+    0
+   ]
+  },
+  "ufc-shavkat-rakhmonov": {
+   "am": [
+    11,
+    2,
+    0
+   ]
+  },
+  "pfl-denis-goltsov": {
+   "ped": {
+    "sport": "sambo",
+    "level": "national",
+    "medal": "gold",
+    "note": "Russian Sambo Championships (FIAS) 2016, gold"
+   }
+  },
+  "pfl-alexander-romanov": {
+   "ped": {
+    "sport": "wrestling",
+    "level": "world",
+    "medal": "bronze",
+    "note": "World University Championships 2016, bronze"
+   }
+  },
+  "pfl-valentin-moldavsky": {
+   "ped": {
+    "sport": "sambo",
+    "level": "world",
+    "medal": "gold",
+    "note": "World Championships 2020, gold"
+   }
+  },
+  "pfl-karl-albrektsson": {
+   "ped": {
+    "sport": "kickboxing",
+    "level": "world",
+    "medal": "bronze",
+    "note": "World Championships 2015, bronze"
+   }
+  },
+  "pfl-antonio-carlos-junior": {
+   "ped": {
+    "sport": "bjj",
+    "level": "world",
+    "medal": "gold",
+    "note": "World Championship 2010, gold"
+   }
+  },
+  "pfl-sadibou-sy": {
+   "ped": {
+    "sport": "muaythai",
+    "level": "world",
+    "medal": "gold",
+    "note": "World Championships 2010, gold"
+   }
+  },
+  "pfl-johnny-eblen": {
+   "am": [
+    3,
+    0,
+    0
+   ]
+  },
+  "pfl-magomed-umalatov": {
+   "medals": [
+    {
+     "year": 2017,
+     "comp": "European Championships (WMMAA)",
+     "color": "gold",
+     "kind": "other",
+     "cls": "−84 kg",
+     "place": "Dresden",
+     "real": true
+    }
+   ]
+  },
+  "pfl-shamil-musaev": {
+   "medals": [
+    {
+     "year": 2016,
+     "comp": "WMMAA European Championships",
+     "color": "gold",
+     "kind": "other",
+     "cls": "Lightweight",
+     "place": "Saint Petersburg, Russia",
+     "real": true
+    },
+    {
+     "year": 2017,
+     "comp": "WMMAA World Championships",
+     "color": "gold",
+     "kind": "other",
+     "cls": "Welterweight",
+     "place": "Astana, Kazakhstan",
+     "real": true
+    }
+   ],
+   "ped": {
+    "sport": "kickboxing",
+    "level": "world",
+    "medal": "gold",
+    "note": "IWUF Junior World Championships 2012, gold"
+   }
+  },
+  "pfl-patrick-habirora": {
+   "medals": [
+    {
+     "year": 2022,
+     "comp": "IMMAF European Championships",
+     "color": "silver",
+     "kind": "continental",
+     "cls": "-77.1 kg",
+     "place": "Lignano Sabbiadoro",
+     "real": true
+    },
+    {
+     "year": 2023,
+     "comp": "IMMAF World Championships",
+     "color": "gold",
+     "kind": "worlds",
+     "age": "senior",
+     "cls": "-77.1 kg",
+     "place": "Tirana",
+     "real": true
+    }
+   ]
+  },
+  "pfl-kevin-jousset": {
+   "am": [
+    3,
+    0,
+    0
+   ]
+  },
+  "pfl-gadzhi-rabadanov": {
+   "medals": [
+    {
+     "year": 2015,
+     "comp": "WMMAA World Championship",
+     "color": "gold",
+     "kind": "other",
+     "cls": "−70 kg",
+     "place": "Prague",
+     "real": true
+    }
+   ],
+   "ped": {
+    "sport": "sambo",
+    "level": "world",
+    "medal": "bronze",
+    "note": "WCSF World Championships 2014, bronze"
+   }
+  },
+  "pfl-paul-hughes": {
+   "am": [
+    8,
+    2,
+    0
+   ]
+  },
+  "pfl-humberto-bandenay": {
+   "am": [
+    1,
+    0,
+    0
+   ]
+  },
+  "pfl-raufeon-stots": {
+   "ped": {
+    "sport": "wrestling",
+    "level": "national",
+    "medal": "gold",
+    "note": "NCAA Division II Wrestling Championships 2012, gold"
+   }
+  },
+  "pfl-sergio-pettis": {
+   "am": [
+    4,
+    0,
+    0
+   ]
+  },
+  "pfl-cris-cyborg": {
+   "ped": {
+    "sport": "bjj",
+    "level": "world",
+    "medal": "gold",
+    "note": "World Jiu-Jitsu Championship 2012, gold"
+   }
+  },
+  "pfl-sumiko-inaba": {
+   "am": [
+    4,
+    1,
+    0
+   ]
+  },
+  "pfl-dakota-ditcheva": {
+   "ped": {
+    "sport": "muaythai",
+    "level": "world",
+    "medal": "gold",
+    "note": "IFMA World Championships 2016, gold"
+   }
+  },
+  "pfl-mohsen-mohammadseifi": {
+   "ped": {
+    "sport": "kickboxing",
+    "level": "world",
+    "medal": "gold",
+    "note": "World Championships 2011, gold"
+   }
+  },
+  "pfl-ahmed-el-sisy": {
+   "ped": {
+    "sport": "kickboxing",
+    "level": "world",
+    "medal": "gold",
+    "note": "World Championships 2011, gold"
+   }
+  }
+ }
+}

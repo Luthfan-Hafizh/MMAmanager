@@ -4,7 +4,7 @@
 import { storyAfterBout } from "./stories";
 import type { Rng } from "../core/rng";
 import { clamp, nth } from "../core/util";
-import { fmtDate } from "../core/time";
+import { fmtDate, ymd } from "../core/time";
 import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import { ovr, ovrOf } from "../model/attributes";
@@ -28,6 +28,7 @@ import { notify } from "../career/inbox";
 import { arrivalTitleShot, promiseTitle } from "../career/standing";
 import { drain, type Steps } from "../core/steps";
 import { rtuResults } from "./roadtoufc";
+import { champResults } from "./championships";
 
 export { ringRust } from "./core";
 
@@ -81,6 +82,19 @@ export function conditionFor(w: World, f: Fighter, b: Bout, rng: Rng): Partial<C
   }
   // The fighter whose opponent changed prepared for somebody else.
   if (b.shortNotice && b.sub && b.sub !== f.id) c.prep = (c.prep ?? 0) - 0.08 * noticeHurt(b.notice);
+  // A championship's later rounds: weighed in again this morning (no big cut), and
+  // yesterday's fight still in the legs, more after three hard rounds.
+  if (b.am) {
+    c.cut = (c.cut ?? 0) * 0.6;
+    if (b.am.round > 0) {
+      for (let k = f.bouts.length - 1; k >= 0 && k >= f.bouts.length - 3; k--) {
+        const prev = w.bouts[f.bouts[k]];
+        if (!prev || prev.id === b.id || prev.am?.id !== b.am.id || !prev.res || b.day - prev.day > 3) continue;
+        c.tired = clamp(0.06 * prev.res.round + (prev.res.method === "DEC" ? 0.08 : 0), 0, 0.35);
+        break;
+      }
+    }
+  }
   c.prep = clamp((c.prep ?? 0) + mediaPrep(b, b.a === f.id ? "a" : "b", f), -1, 1);
   return c;
 }
@@ -105,6 +119,7 @@ export function fightInputFor(w: World, b: Bout, rng: Rng, seed: number, log: bo
     seed,
     log,
     tier: tierRank,
+    amateur: tierRank === 0,
   };
 }
 
@@ -671,6 +686,7 @@ export function finishEvent(w: World, rng: Rng, ev: MMAEvent): void {
   for (const b of done) if (isControlled(w, b.a) || isControlled(w, b.b)) payControlled(w, b);
   if (ev.promo === "dwcs") dwcsContracts(w, rng, ev);
   rtuResults(w, rng, ev);
+  champResults(w, rng, ev);
   markDone(w, ev);
   const p = PROMOTIONS[ev.promo];
   if (p.rankSize) {
@@ -711,6 +727,11 @@ function crossWeight(w: World, f: Fighter, b: Bout, beat: { id: string; score: n
 function dwcsContracts(w: World, rng: Rng, ev: MMAEvent): void {
   for (const id of ev.bouts) {
     const b = w.bouts[id];
+    // Everyone who fought on the Contender Series is an alumnus: first on the UFC's list for a late replacement.
+    if (b.status === "done") for (const fid of [b.a, b.b]) {
+      const x = w.fighters[fid];
+      if (x && !x.tags?.includes("dwcs-alum")) x.tags = [...(x.tags ?? []), "dwcs-alum"];
+    }
     if (b.status !== "done" || !b.res?.winner) continue;
     const f = w.fighters[b.res.winner === "a" ? b.a : b.b];
     const perf = b.res.perf[b.res.winner === "a" ? 0 : 1];
@@ -718,12 +739,20 @@ function dwcsContracts(w: World, rng: Rng, ev: MMAEvent): void {
     const p = isFinish(b.res.method) ? 0.9 : perf >= 7.2 ? 0.7 : 0.35;
     if (!rng.chance(p)) {
       if (f.ctrl) {
+        // What he wanted to see, and the way back: two more wins and the invitation comes again.
+        const need = isFinish(b.res.method) ? "dominance" : "finish";
+        const fc = w.career.fc[f.id];
+        if (fc) fc.dwcsNote = { season: ymd(ev.day).y - 2016, need, wins: f.rec.w };
         notify(w, {
           kind: "contract",
           fighter: f.id,
           from: "Dana White's Contender Series",
           subject: "A win, but no contract yet",
-          body: `${fullName(f)} won, but Dana White wants to see more before handing out a UFC contract: a decision on the Contender Series has to be dominant. Back to the regional scene; keep winning and the scouts will be back next summer.`,
+          body: `${fullName(f)} won, but Dana White wants to see more before handing out a UFC contract: ${need === "finish" ? "\"I needed to see a finish.\" A decision on the Contender Series has to be dominant" : "\"It wasn't dominant enough.\" A win has to leave no doubt"}. Back to the regional scene: two more wins and the invitation comes again next summer.`,
+          facts: [
+            { k: "What he wanted", v: need === "finish" ? "A finish" : "A dominant performance" },
+            { k: "The way back", v: `Two more wins (to ${f.rec.w + 2}), then next summer's invitation`, tone: "good" },
+          ],
         });
       }
       continue;

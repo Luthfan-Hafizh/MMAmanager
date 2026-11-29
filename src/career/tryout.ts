@@ -6,7 +6,7 @@
 // chance: the fighter goes back to the regional show and can be asked again.
 
 import type { Rng } from "../core/rng";
-import { fmtDate, ymd } from "../core/time";
+import { fmtDate, ymd, dayOf } from "../core/time";
 import type { DivisionId } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
@@ -56,6 +56,38 @@ export function tryoutReady(w: World, f: Fighter, week: MMAEvent): string | null
   return null;
 }
 
+/** The looser bar for a fighter put on the list by a pitch: four wins, a 58 overall, 33 or younger. */
+export function pitchedReady(w: World, f: Fighter, week: MMAEvent): string | null {
+  if (!f.promo || f.status !== "active" || heldByRtu(w, f)) return null;
+  const tier = PROMOTIONS[f.promo].tier;
+  if (tier !== "regional" && tier !== "local") return null;
+  if (f.tags?.includes("ufc-alum")) return null;
+  if ((week.day - f.birth) / 365.25 > 33) return null;
+  if (f.rec.w < 4 || f.rec.l > f.rec.w || ovrOf(f.attrs) < 58) return null;
+  if (availableFrom(f) > week.day - 28) return null;
+  return `a ${f.rec.w}-${f.rec.l} record`;
+}
+
+/** A pitch the UFC said yes to, in season: this season's invitation, now. False when the season's cards are gone. */
+export function pitchedInvite(w: World, f: Fighter): boolean {
+  const weeks = openWeeks(w);
+  if (weeks.length < 2 || weeks[0].day - w.day > 110) return false;
+  const fc = w.career.fc[f.id];
+  const season = seasonOf(weeks[0]);
+  if (!fc || (fc.tryout && fc.tryout.season === season)) return false;
+  const why = tryoutReady(w, f, weeks[0]) ?? pitchedReady(w, f, weeks[0]);
+  if (!why) return false;
+  invite(w, f, season, weeks, `${why}, and your pitch`);
+  return true;
+}
+
+/** The season the next invitations go out for (this year's, if they haven't yet). */
+export function nextSeason(w: World): number {
+  const weeks = openWeeks(w);
+  const y = ymd(w.day).y;
+  return weeks.length ? seasonOf(weeks[0]) : y - 2016 + (w.day > dayOf(y, 9, 15) ? 1 : 0);
+}
+
 function refOf(season: number, f: Fighter): string {
   return `tryout:${season}:${f.id}`;
 }
@@ -81,11 +113,15 @@ export function tryoutInvites(w: World, rng: Rng): void {
       }
       continue;
     }
-    const why = tryoutReady(w, f, weeks[0]);
+    // On this season's list after a pitch, or back after the two more wins Dana White asked
+    // for: invited whatever the draw, on a looser bar.
+    const listed = fc.dwcsList === season;
+    const note = !!fc.dwcsNote && fc.dwcsNote.season < season && f.rec.w >= fc.dwcsNote.wins + 2;
+    const why = tryoutReady(w, f, weeks[0]) ?? (listed || note ? pitchedReady(w, f, weeks[0]) : null);
     if (!why) continue;
     const o = ovrOf(f.attrs);
-    if (!rng.chance(isChampion(w, f) || o >= 68 ? 0.9 : o >= 65 ? 0.7 : 0.5)) continue;
-    invite(w, f, season, weeks, why);
+    if (!listed && !note && !rng.chance(isChampion(w, f) || o >= 68 ? 0.9 : o >= 65 ? 0.7 : 0.5)) continue;
+    invite(w, f, season, weeks, note ? "two more wins since Dana White asked for more" : listed ? `${why}, and a pitch the matchmakers remembered` : why);
   }
 }
 

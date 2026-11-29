@@ -15,6 +15,7 @@ import { upcomingOf } from "../../world/calendar";
 import { fullName, isChampion, otherRanks, p4pRank, rankLabel, rankNumber, recordText, nameLines } from "../../world/core";
 import { changed, toast, useWorld } from "../../state/store";
 import { Link, go } from "../router";
+import { qualifyLine } from "../../world/championships";
 import { Bar, Empty, FighterLink, Flag, Form, NEWS_KIND, Ovr, Panel, RankBadge, Spark, rowLink } from "../components";
 import { Band, Mark } from "../art";
 import { goatRank, legacyText } from "../../world/legacy";
@@ -343,6 +344,11 @@ function FighterHome({ w, f }: { w: World; f: Fighter }) {
           <div className="c4 stack">
             {f.status === "active" && <SpotlightPanel w={w} f={f} />}
             <TopStories w={w} items={storiesFor(w)} />
+            {f.amateur && f.status === "active" && (
+              <Panel title="The amateur scene" acts={<Link to={`/amateur/rankings/${f.promo ?? ""}`} className="textlink">Rankings</Link>}>
+                <p className="small" style={{ margin: 0 }}>{qualifyLine(w, f) ?? "A fight on the circuit puts you on its rankings: the top four go to its championship."}</p>
+              </Panel>
+            )}
             {ps && f.promo && PROMOTIONS[f.promo].rankSize > 0 && (
               <Panel title={`${PROMOTIONS[f.promo].short} ${DIVISIONS[f.div].name}`} acts={<Link to={`/rankings/${f.promo}`} className="textlink">Rankings</Link>} flush>
                 <div className="rk-list">

@@ -7,10 +7,51 @@ import { clamp } from "../core/util";
 import { ageAt } from "../core/time";
 import { PROMOTIONS, TIER_RANK } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
-import type { Fighter, World } from "../model/types";
+import type { Agency, Fighter, StaffRole, World } from "../model/types";
 import { addControlled } from "../world/create";
 import { fullName, isChampion, rankOf, touch } from "../world/core";
+import { poacher, rivalFor } from "../world/agencies";
 import { notify } from "./inbox";
+import { makePromise, PROMISE, type PromiseKind } from "./promises";
+
+/** The specialists: what each does, and a month's pay per level (up to three). */
+export const ROLES: Record<StaffRole, { name: string; does: string; cost: number }> = {
+  scout: { name: "Scout", does: "Reads prospects at events: truer outlooks on Scouting, and the amateurs' potential.", cost: 2800 },
+  liaison: { name: "Matchmaking liaison", does: "Has the matchmakers' ear: better odds on every pitch, and hears what promotions need before it's public.", cost: 3500 },
+  lawyer: { name: "Contract lawyer", does: "Writes better deals: promotions go a little further, and at level two the PFL's right to match stays out.", cost: 4000 },
+};
+
+/** A month of the specialists' pay. */
+export function rolesCost(a: Agency | undefined): number {
+  if (!a?.roles) return 0;
+  let s = 0;
+  for (const [r, lvl] of Object.entries(a.roles) as [StaffRole, number][]) s += (ROLES[r]?.cost ?? 0) * (lvl ?? 0);
+  return s;
+}
+
+export function hireRole(w: World, role: StaffRole): string {
+  const a = w.career.agency;
+  if (!a) return "";
+  const lvl = a.roles?.[role] ?? 0;
+  if (lvl >= 3) return `The ${ROLES[role].name.toLowerCase()} is as good as they come.`;
+  a.roles = { ...(a.roles ?? {}), [role]: lvl + 1 };
+  touch(w);
+  return lvl ? `A better ${ROLES[role].name.toLowerCase()}: level ${lvl + 1}, $${(ROLES[role].cost * (lvl + 1)).toLocaleString("en-US")} a month.` : `Hired a ${ROLES[role].name.toLowerCase()}: $${ROLES[role].cost.toLocaleString("en-US")} a month.`;
+}
+
+export function fireRole(w: World, role: StaffRole): string {
+  const a = w.career.agency;
+  if (!a?.roles?.[role]) return "";
+  const lvl = a.roles[role]! - 1;
+  a.roles = { ...a.roles, [role]: lvl };
+  touch(w);
+  return lvl ? `The ${ROLES[role].name.toLowerCase()} is down to level ${lvl}.` : `Let the ${ROLES[role].name.toLowerCase()} go.`;
+}
+
+/** How true the outlook on Scouting is: a scout reads prospects better. */
+export function scoutAccuracy(w: World): number {
+  return 0.6 + 0.12 * (w.career.agency?.roles?.scout ?? 0);
+}
 
 export const MAX_CLIENTS_BASE = 4;
 
@@ -21,7 +62,7 @@ export function clientCapacity(w: World): number {
 }
 
 /** How likely a fighter is to sign with the agency, 0-1, with the reasons for and against. */
-export function pitchChance(w: World, f: Fighter, cut: number): { p: number; why: string[]; tones: ("good" | "bad")[] } {
+export function pitchChance(w: World, f: Fighter, cut: number, promise?: PromiseKind): { p: number; why: string[]; tones: ("good" | "bad")[] } {
   const a = w.career.agency!;
   const why: string[] = [];
   const tones: ("good" | "bad")[] = [];
@@ -56,22 +97,45 @@ export function pitchChance(w: World, f: Fighter, cut: number): { p: number; why
     p -= 0.08;
     add(`Wants more of the purse than a ${cut}% cut leaves`, "bad");
   }
+  // Another agency: the one that manages them, or one calling too.
+  const rival = rivalFor(w, f);
+  if (rival?.managing) {
+    p -= 0.12 + rival.a.rep / 600;
+    add(`Managed by ${rival.a.name}: they'd have to leave them`, "bad");
+  } else if (rival) {
+    p -= 0.06 + rival.a.rep / 1000;
+    add(`${rival.a.name} is calling too`, "bad");
+  }
+  if (promise) {
+    p += PROMISE[promise].lift;
+    add(`The promise: ${PROMISE[promise].label.toLowerCase()}`, "good");
+  }
   return { p: clamp(p, 0.02, 0.95), why, tones };
 }
 
-export function pitch(w: World, rng: Rng, f: Fighter, cut: number): string {
+export function pitch(w: World, rng: Rng, f: Fighter, cut: number, promise?: PromiseKind): string {
   const c = w.career;
   if (c.fighters.length >= clientCapacity(w)) return "The agency is full. Hire staff to take on more clients.";
   if (c.pitches.some((x) => x.fighter === f.id && w.day - x.day < 60)) return `${fullName(f)} said no recently. Try again later.`;
-  const { p } = pitchChance(w, f, cut);
+  const { p } = pitchChance(w, f, cut, promise);
   const ok = rng.chance(p);
   c.pitches.push({ fighter: f.id, day: w.day, ok });
   if (c.pitches.length > 200) c.pitches.shift();
-  if (!ok) return `${fullName(f)} has decided to stay with the current team.`;
+  if (!ok) {
+    // A prospect with two agencies calling goes with the other one.
+    const rival = rivalFor(w, f);
+    if (rival && !rival.managing && rng.chance(0.5)) {
+      f.agent = rival.a.id;
+      return `${fullName(f)} signs with ${rival.a.name} instead.`;
+    }
+    return `${fullName(f)} has decided to stay with the current team.`;
+  }
+  f.agent = undefined;
   addControlled(w, f);
   notify(w, { kind: "client", fighter: f.id, from: fullName(f), subject: `${fullName(f)} signs with the agency`, body: `${fullName(f)} joins ${c.agency?.name} at ${cut}% of purses.` });
+  const promised = promise ? ` ${makePromise(w, f, promise)}` : "";
   touch(w);
-  return `${fullName(f)} signs with the agency.`;
+  return `${fullName(f)} signs with the agency.${promised}`;
 }
 
 export function dropClient(w: World, f: Fighter): void {
@@ -111,7 +175,10 @@ export function monthlyAgency(w: World, rng: Rng): void {
     const unhappy = (fc?.morale ?? 60) < 25 || (f.streak <= -3 && rng.chance(0.3));
     if (unhappy && rng.chance(0.25) && ageAt(f.birth, w.day) < 38) {
       dropClient(w, f);
-      notify(w, { kind: "client", fighter: f.id, from: fullName(f), subject: `${fullName(f)} leaves the agency`, body: `${fullName(f)} wants a fresh start with new management.` });
+      // Another agency was listening.
+      const to = poacher(w, rng, f);
+      if (to && !f.real) f.agent = to.id;
+      notify(w, { kind: "client", fighter: f.id, from: fullName(f), subject: `${fullName(f)} leaves the agency`, body: `${fullName(f)} wants a fresh start with new management${to && !f.real ? `, and signs with ${to.name}` : ""}.` });
     }
   }
   const target = clamp(15 + score * 1.2, 0, 100);

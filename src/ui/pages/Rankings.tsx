@@ -29,6 +29,7 @@ export function Rankings({ promo, div }: { promo?: string; div?: string }) {
             {ranked.map((x) => (
               <button key={x} className={x === pid ? "on" : ""} onClick={() => go(`/rankings/${x}`)}>{PROMOTIONS[x].short}</button>
             ))}
+            <button onClick={() => go("/amateur/rankings")}>Amateur</button>
           </ScrollRow>
         }
       />

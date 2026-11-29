@@ -36,6 +36,8 @@ export interface Condition {
   injuryArea?: string;
   /** Partners in camp who fought like the opponent: that part of his game is no surprise. */
   drill?: Drill;
+  /** Yesterday's fight in a tournament, still in the legs, 0..0.35 (world/championships.ts). */
+  tired?: number;
 }
 
 /**
@@ -68,6 +70,8 @@ export interface FightInput {
   log?: boolean;
   /** 0 amateur .. 5 the UFC: lower levels are sloppier and finish more. */
   tier?: number;
+  /** Amateur rules: shin guards, no elbows to the head, three rounds of three minutes. */
+  amateur?: boolean;
   /** AI corners adjust plans between rounds. Off for a side the player corners. */
   aiCorner?: [boolean, boolean];
 }
@@ -345,6 +349,8 @@ export class FightSim {
   readonly paceMul: number;
   readonly subMul: number;
   readonly subDefMul: number;
+  /** Amateur rules (shin guards, no elbows to the head). */
+  readonly am: boolean;
   readonly logOn: boolean;
   readonly judges: { lean: number; noise: number }[];
   round = 1;
@@ -393,6 +399,7 @@ export class FightSim {
     this.paceMul = [1.28, 1.17, 1.09, 1.04, 1.03, 1][clamp(tier, 0, 5)];
     this.subMul = [1.3, 1.25, 1.15, 1.05, 1.03, 1][clamp(tier, 0, 5)];
     this.subDefMul = [0.86, 0.88, 0.9, 0.96, 0.97, 1][clamp(tier, 0, 5)];
+    this.am = !!input.amateur;
     this.logOn = !!input.log;
     this.aiCorner = input.aiCorner ?? [true, true];
     const reachDiff = input.a.reach - input.b.reach;
@@ -414,9 +421,11 @@ export class FightSim {
     for (const k of ATTRS) n[k] = norm(f.attrs[k]);
     const cond: Condition = { rust: 0, cut: 0, injury: 0, prep: 0, home: false, shortNotice: false, ...c };
     const wear = clamp((f.dmg - 60) / 500, 0, 0.3);
-    const chinRes = (0.5 + 0.9 * n.chin) * (1 - cond.cut * 0.18) * (1 - wear * 0.5) * (1 + 0.05 * (cond.size ?? 0));
+    // Yesterday's tournament fight: less in the tank, and a little less to take a shot with.
+    const tired = cond.tired ?? 0;
+    const chinRes = (0.5 + 0.9 * n.chin) * (1 - cond.cut * 0.18) * (1 - wear * 0.5) * (1 + 0.05 * (cond.size ?? 0)) * (1 - tired * 0.12);
     // A short camp: the gas tank isn't built, more so the later the call.
-    const cap = 100 - cond.cut * 22 - (cond.shortNotice ? 1 + 3 * snHurt(cond.notice) : 0) + cond.prep * 3;
+    const cap = 100 - cond.cut * 22 - (cond.shortNotice ? 1 + 3 * snHurt(cond.notice) : 0) + cond.prep * 3 - tired * 14;
     return {
       f, i, name: f.surname, n, plan, base: plan, d: dialsOf(plan), shouts: {}, tr: traitsOf(f), read: [...BASE_READ] as [number, number, number], noted: {},
       sta: cap, cap, head: 100, body: 100, legs: 100, stun: 0, cut: 0, kd: 0, cond, chinRes,
@@ -1323,7 +1332,8 @@ export class FightSim {
       if (sd.id === "superman") w *= 1 + t.blitz;
       if (sd.id === "bodyKick" || sd.id === "switchKick") w *= 1 + 1.0 * t.kick;
       else if (sd.id === "headKick") w *= 1 + 0.6 * t.kick;
-      if (sd.id === "elbow") w *= 1 + 8 * t.elbow;
+      // No elbows to the head under amateur rules.
+      if (sd.id === "elbow") w *= this.am ? 0 : 1 + 8 * t.elbow;
       // The guard: a smart fighter hits what's left open, and told to, anyone tries.
       // Told to stay on one target, they mostly do.
       const z = ZI[sd.zone];
@@ -1605,6 +1615,8 @@ export class FightSim {
     else if (zone === "leg") force *= 1 + 0.1 * t.lowKick;
     if (zone !== "leg" && /kick/.test(name)) force *= 1 + 0.12 * t.kick;
     if (name === "elbow") force *= 1 + 0.08 * t.elbow;
+    // Shin guards (and knee pads) take some of the sting out of kicks and knees.
+    if (this.am && /kick|knee|teep/.test(name)) force *= zone === "leg" ? 0.75 : 0.88;
     if (counter) force *= 1 + 0.08 * t.counter;
     if (where === "ground") force *= 1 + 0.1 * t.gnp;
     if (this.hits?.length) {
@@ -1615,7 +1627,7 @@ export class FightSim {
       const absorb = 1.18 - 0.36 * def.n.chin;
       def.head = clamp(def.head - force * 2.15 * absorb, 0, 100);
       // Cuts.
-      const cutP = (where === "ground" ? 0.012 : 0.004) * force * (name.includes("elbow") ? 4 : 1);
+      const cutP = (where === "ground" ? 0.012 : 0.004) * force * (name.includes("elbow") ? 4 : 1) * (this.am ? 0.5 : 1);
       if (this.rng.chance(cutP * (def.sig.bleeder ? 1.8 : 1))) this.cutOpen(def);
     } else if (zone === "body") {
       const absorb = 1.15 - 0.35 * def.n.toughness;
@@ -1883,7 +1895,7 @@ export class FightSim {
         const kind = this.rng.choose({
           kneeBody: (1.1 + techOf(actor.f, "plumKnees") * 0.3) * (1 + 0.6 * actor.tr.clinch),
           kneeHead: (0.35 + techOf(actor.f, "plumKnees") * 0.25) * (1 + 0.6 * actor.tr.clinch),
-          elbow: (0.35 + techOf(actor.f, "elbows") * 0.35) * (1 + 2.5 * actor.tr.elbow),
+          elbow: this.am ? 0 : (0.35 + techOf(actor.f, "elbows") * 0.35) * (1 + 2.5 * actor.tr.elbow),
           dirty: 1.0,
         });
         const cs = CLINCH_STRIKES[kind];
@@ -2048,7 +2060,7 @@ export class FightSim {
   }
 
   private gnpStrike(T: Side, B: Side) {
-    const kind = this.rng.choose({ punch: 1.3, elbow: 0.35 + techOf(T.f, "elbows") * 0.3, body: 0.35 });
+    const kind = this.rng.choose({ punch: 1.3, elbow: this.am ? 0 : 0.35 + techOf(T.f, "elbows") * 0.3, body: 0.35 });
     const gs = GROUND_STRIKES[kind];
     const st = this.rs(T);
     st.sigA++;
@@ -2135,7 +2147,10 @@ export class FightSim {
       st.totA++;
       st.headA++;
       const p = clamp(0.35 * Math.exp(1.2 * (this.e(B, "groundStrikes") - this.e(T, "strikeDef"))), 0.1, 0.6);
-      if (this.rng.chance(p)) this.landed(B, T, "head", techOf(B.f, "elbows") > 0 ? 0.65 : 0.45, 0.2, "elbow off the back", false, "ground");
+      if (this.rng.chance(p)) {
+        if (this.am) this.landed(B, T, "head", 0.4, 0.2, "punches off the back", false, "ground");
+        else this.landed(B, T, "head", techOf(B.f, "elbows") > 0 ? 0.65 : 0.45, 0.2, "elbow off the back", false, "ground");
+      }
       return 4 + this.rng.range(1, 4);
     }
     this.quiet++;

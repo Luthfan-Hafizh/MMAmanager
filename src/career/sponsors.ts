@@ -5,7 +5,7 @@
 import type { Rng } from "../core/rng";
 import { clamp, money } from "../core/util";
 import { PROMOTIONS } from "../data/promotions";
-import type { World } from "../model/types";
+import type { Fighter, World } from "../model/types";
 import { fullName, nextId } from "../world/core";
 import { notify } from "./inbox";
 import { ledger } from "./money";
@@ -58,4 +58,19 @@ export function monthlySponsors(w: World, rng: Rng): void {
       body: `${brand} signs ${fullName(f)} for ${months} months at ${money(monthly)} a month: social posts, a few appearances, the logo on the walkout gear where the promotion allows it.${c.mode === "manager" ? " The agency takes 20%." : ""}`,
     });
   }
+}
+
+/** A sponsor that comes on its own (a medal, a story): signed at once, the money monthly. */
+export function offerSponsor(w: World, rng: Rng, f: Fighter, monthly: number, months: number, why: string): void {
+  const c = w.career;
+  if (!c.fighters.includes(f.id)) return;
+  const brand = rng.pick(BRANDS);
+  c.sponsors.push({ id: nextId(w, "sp"), fighter: f.id, brand, perFight: 0, monthly, until: w.day + months * 30 });
+  notify(w, {
+    kind: "sponsor",
+    fighter: f.id,
+    from: brand,
+    subject: `Sponsor: ${brand}, ${money(monthly)} a month`,
+    body: `${brand} signs ${fullName(f)} ${why}: ${months} months at ${money(monthly)} a month.${c.mode === "manager" ? " The agency takes 20%." : ""}`,
+  });
 }

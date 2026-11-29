@@ -6,6 +6,7 @@ import type { Rng } from "../core/rng";
 import { hashString } from "../core/rng";
 import { nextDow, ymd, dayOf } from "../core/time";
 import { PROMOTIONS, PROMO_IDS, VENUES, type PromoId, RTU_DIVS } from "../data/promotions";
+import { FIELD_LEAD, champPlans, planKey, roundName } from "./champdates";
 import { countryOf } from "../data/countries";
 import type { MMAEvent, World } from "../model/types";
 import { nextId } from "./core";
@@ -61,6 +62,12 @@ export function ensureSchedule(w: World, rng: Rng): void {
       added = scheduleRtu(w) || added;
       continue;
     }
+    // The amateur championships, IMMAF's and GAMMA's, from one plan (world/champdates.ts).
+    if (id === "immaf") {
+      added = scheduleChamps(w) || added;
+      continue;
+    }
+    if (id === "gamma") continue;
     let guard = 0;
     while (ps.nextEvent <= w.day + HORIZON && guard++ < 60) {
       const day = ps.nextEvent;
@@ -174,6 +181,44 @@ function scheduleRtu(w: World): boolean {
     for (const [day, round, divs, label] of nights) {
       addEvent(w, { promo: "rtu", name: `Road to UFC Season ${season}: ${label}`, day, city: "Shanghai", country: "CN", venue: "UFC Performance Institute Shanghai", kind: "tournament", number: season, rtu: { year, round, divs } });
       added = true;
+    }
+  }
+  return added;
+}
+
+/**
+ * The amateur championships of this year and the next: each circuit's weekend, GAMMA's and
+ * IMMAF's world championships. One left too late for its field to be named waits a year.
+ */
+function scheduleChamps(w: World): boolean {
+  const ps = w.promos.immaf;
+  if (!ps || !w.promos.gamma) return false;
+  const y = ymd(w.day).y;
+  let added = false;
+  for (const year of [y, y + 1]) {
+    for (const p of champPlans(year)) {
+      const key = planKey(p);
+      if (ps.cityCount[key]) continue;
+      if (p.days[0] - FIELD_LEAD[p.kind] < w.day + 7) {
+        ps.cityCount[key] = 1;
+        continue;
+      }
+      if (p.days[0] > w.day + HORIZON) continue;
+      ps.cityCount[key] = 1;
+      p.days.forEach((day, round) => {
+        addEvent(w, {
+          promo: p.promo,
+          name: `${p.title}: ${roundName(p.days.length, round)}`,
+          day,
+          city: p.city,
+          country: p.country,
+          venue: p.kind === "continental" ? `${p.city} Sports Hall` : `${p.city} Arena`,
+          kind: "tournament",
+          number: p.year,
+          champ: { year: p.year, kind: p.kind, circuit: p.circuit, round, rounds: p.days.length },
+        });
+        added = true;
+      });
     }
   }
   return added;

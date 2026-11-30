@@ -1033,6 +1033,8 @@ export interface World {
   /** Amateur rankings, circuit by circuit, and the last month's for the arrows (world/amateur.ts). */
   amRanks?: Partial<Record<PromoId, Partial<Record<DivisionId, string[]>>>>;
   amPrev?: Partial<Record<PromoId, Partial<Record<DivisionId, string[]>>>>;
+  /** The amateur ranking rules the lists were made by (2: the record first, with head to head). */
+  amRankV?: number;
   /** What the promotions are looking for (world/needs.ts). */
   needs?: PromoNeed[];
   /** The other agencies (world/agencies.ts). */

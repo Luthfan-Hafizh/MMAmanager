@@ -88,6 +88,8 @@ import { FIGHT_STYLES, GRAPPLE_GROUPS, STRIKE_GROUPS } from "../src/data/fightst
 import { callSuperfight, canCallSuperfight, superfightOpp, superfightTarget } from "../src/career/superfight";
 import { addNews, fullName } from "../src/world/core";
 import { stakeLabel } from "../src/world/belts";
+import { amMeetings, amRankPlan, updateAmRanks } from "../src/world/amateur";
+import { amRecordText } from "../src/world/core";
 import type { Fighter } from "../src/model/types";
 
 const g = globalThis as unknown as Record<string, unknown>;
@@ -1369,6 +1371,55 @@ let yearDone: World | null = null;
   else if (wbw < 4) fail(`women's bantamweight is ranked on only ${wbw} amateur circuits`);
   else if (!rosas?.medals?.some((m) => m.real && m.color === "gold") || despaigne?.pedigree?.level !== "olympic") fail("the real amateur medals and pedigrees are missing (Rosas Jr., Despaigne)");
   else console.log(`Amateur: 2027's ${am.filter((t) => t.year === 2027).length} brackets all done (${[...kinds].join(", ")}), ${medals} medals, ${lists.length} ranked lists (${wbw} at women's bantamweight), no elbows in amateur fights; medal table led by ${medalTable(y)[0]?.country}; Rosas Jr. and Despaigne carry their real pedigrees`);
+
+  // The amateur lists go by the record first and head to head. A 1-1 newcomer used to sit
+  // at number two, above the number nine who had just beaten him: every ranked amateur
+  // has a win, the lists are the plan's, and no fighter is ranked above one who beat them
+  // in the last year (unless the beaten fighter's record is clearly better, or the two are
+  // in a circle of results, A beat B, B beat C, C beat A, which only the score can settle).
+  {
+    const plan = amRankPlan(y);
+    updateAmRanks(y);
+    let lists = 0;
+    let noWin = 0;
+    let pairs = 0;
+    let circles = 0;
+    const bad: string[] = [];
+    for (const p of plan) {
+      const list = y.amRanks?.[p.promo]?.[p.d] ?? [];
+      if (list.join() !== p.order.slice(0, list.length).join()) bad.push(`${p.promo} ${p.d}: the list is not the plan's`);
+      if (!list.length) continue;
+      lists++;
+      for (const id of list) if (y.fighters[id].am.w < 1) noWin++;
+      const at = new Map(p.order.map((id, k) => [id, k]));
+      const meetings = amMeetings(y, p.scored);
+      const beat = new Map<string, string[]>();
+      for (const m of meetings) beat.set(m.win, [...(beat.get(m.win) ?? []), m.lose]);
+      // Is there a run of wins from a to b (a beat x, x beat ..., ... beat b)?
+      const reaches = (a: string, b: string) => {
+        const seen = new Set([a]);
+        const todo = [a];
+        while (todo.length) {
+          const x = todo.pop()!;
+          for (const y2 of beat.get(x) ?? []) {
+            if (y2 === b) return true;
+            if (!seen.has(y2)) { seen.add(y2); todo.push(y2); }
+          }
+        }
+        return false;
+      };
+      for (const m of meetings) {
+        pairs++;
+        if (at.get(m.lose)! < at.get(m.win)!) {
+          if (reaches(m.lose, m.win)) circles++;
+          else bad.push(`${y.fighters[m.lose].surname} (${amRecordText(y.fighters[m.lose])}) above ${y.fighters[m.win].surname}, who beat him`);
+        }
+      }
+    }
+    if (noWin) fail(`${noWin} ranked amateurs have no win`);
+    else if (bad.length) fail(`amateur lists: ${bad.slice(0, 3).join("; ")}`);
+    else console.log(`Amateur lists: ${lists} lists, every ranked amateur with a win, ${pairs} meetings in the last year and no loser above the winner${circles ? ` (${circles} inside circles of results, settled by the score)` : ""}`);
+  }
 
   // Pitching, in an agency career.
   const mw2 = createWorld(roster, { name: "UI", seed: 95, mode: "manager", difficulty: "normal", agency: "Pitch Check" });

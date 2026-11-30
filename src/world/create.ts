@@ -34,7 +34,7 @@ import type { Build } from "../data/body";
 import GYM_FIXES from "../data/gym-fixes.json";
 import FIGHTER_FIXES from "../data/fighter-fixes.json";
 import TEAMS from "../data/teams.json";
-import { updateAmRanks } from "./amateur";
+import { AM_RANK_RULES, updateAmRanks } from "./amateur";
 import { applyPedigree, sportOfArt } from "./pedigree";
 import type { PedigreeLevel } from "../model/types";
 import { initAgencies } from "./agencies";
@@ -296,6 +296,9 @@ export function repair(w: World): World {
   tidyGyms(w);
   // Amateur opens and local cards used to be booked into the city's famous arena.
   fixVenues(w);
+  // Amateur rankings made by the old rules (the rating first: a 1-1 newcomer could sit at
+  // number two, above the fighter who beat him) are made again by the record and head to head.
+  if (w.amRanks && (w.amRankV ?? 1) < AM_RANK_RULES) updateAmRanks(w, true);
   // Finished bouts used to keep "awaiting: false".
   for (const b of Object.values(w.bouts)) if (b.awaiting === false) delete b.awaiting;
   // Real fighters the source placed in a gym where they don't train (Ian Machado Garry has been at

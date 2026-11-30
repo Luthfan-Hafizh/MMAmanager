@@ -38,12 +38,11 @@ export function StylePicker({ kind, art, value, attrs, onChange, label }: { kind
   const cur = FIGHT_STYLES[value];
   const mine = own.includes(value);
   const fit = fitLabel(fits[value], best);
-  // The three things it does most, beside the three lines of how it fights.
-  const traits = (Object.entries(cur.t) as [TraitKey, number][]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const traits = (Object.entries(cur.t) as [TraitKey, number][]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 4);
   return (
     <div className="sp">
+      {label && <div className="sp-title">{label}</div>}
       <div className="sp-fams" role="tablist" aria-label={kind === "strike" ? "Striking families" : "Grappling families"}>
-        {label && <span className="label sp-label">{label}</span>}
         <button type="button" role="tab" aria-selected={tab === "own"} className={`sp-fam sp-fam-own${tab === "own" ? " on" : ""}${mine ? " sp-has" : ""}`} onClick={() => setTab("own")} title={mine ? "Your style is here" : undefined}>
           Your background<i>{own.length}</i>
         </button>
@@ -66,8 +65,7 @@ export function StylePicker({ kind, art, value, attrs, onChange, label }: { kind
               <b>{s.name}</b>
               {/* In the background's own tab every tile is "your background": the line would only repeat the tab. */}
               {tab !== "own" && <span>{own.includes(id) ? "Your background" : s.from}</span>}
-              {/* The fit in words, coloured: "Natural fit" reads at a glance, five dots did not. */}
-              <i className={`sp-tfit d${f.dots}`}>{f.label}</i>
+              <i className="sp-dots" aria-hidden="true">{[1, 2, 3, 4, 5].map((n) => <em key={n} className={n <= f.dots ? "on" : ""} />)}</i>
             </button>
           );
         })}
@@ -76,11 +74,14 @@ export function StylePicker({ kind, art, value, attrs, onChange, label }: { kind
       <div className="sp-card">
         <div className="sp-head">
           <b>{cur.name}</b>
-          <span className={`sp-fit d${fit.dots}`}>{fit.label}</span>
+          <span className={`sp-fit d${fit.dots}`}>
+            <i className="sp-dots" aria-hidden="true">{[1, 2, 3, 4, 5].map((n) => <em key={n} className={n <= fit.dots ? "on" : ""} />)}</i>
+            {fit.label}
+          </span>
         </div>
         <div className="sp-from">
-          {cur.from}
-          {mine && <span className="sp-own"> · your background, so it starts deeper</span>}
+          <span className="sp-tag">{cur.from}</span>
+          {mine && <span className="sp-tag sp-own">Your background: starts deeper</span>}
         </div>
         <p className="sp-desc">{cur.desc}</p>
         <div className="sp-cols">
@@ -100,10 +101,12 @@ export function StylePicker({ kind, art, value, attrs, onChange, label }: { kind
             </div>
           </div>
         </div>
-        <div className="sp-foot">
-          <span><b>Signature</b> {cur.tech.map((t) => TECHNIQUES[t].name).join(", ")}</span>
-          <span><b>Built on</b> {cur.keys.map((k) => ATTR_INFO[k].name.toLowerCase()).join(", ")}</span>
-        </div>
+        <dl className="sp-foot">
+          <dt>Signature</dt>
+          <dd>{cur.tech.map((t) => TECHNIQUES[t].name).join(", ")}</dd>
+          <dt>Built on</dt>
+          <dd>{cur.keys.map((k) => ATTR_INFO[k].name.toLowerCase()).join(", ")}</dd>
+        </dl>
       </div>
     </div>
   );

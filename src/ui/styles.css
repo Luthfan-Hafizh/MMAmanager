@@ -785,28 +785,40 @@ div.field { display: flex; flex-direction: column; gap: 6px; }
 .sp-fam-own.on { border-style: solid; }
 .sp-fam.sp-has::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--red); margin-left: -2px; }
 .sp-tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
-.sp-tile { position: relative; }
+.sp-tile { position: relative; padding-bottom: 20px; }
+.sp-dots { position: absolute; left: 11px; bottom: 8px; display: flex; gap: 3px; }
+/* The same five dots beside the fit in the card. */
+.sp-fit .sp-dots { position: static; display: inline-flex; margin-right: 7px; vertical-align: 1px; }
+.sp-dots em { width: 6px; height: 6px; border-radius: 50%; background: var(--line-2); }
+.sp-dots em.on { background: var(--win); }
 .sp-card { margin-top: 10px; padding: 12px 14px; background: var(--sheet-2); border-left: 3px solid var(--red); border-radius: var(--r); }
-.sp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.sp-head b { font-stretch: 62%; font-weight: 900; font-size: 21px; line-height: 1; text-transform: uppercase; word-spacing: 0.1em; }
-.sp-from { margin-top: 3px; font-size: 12.5px; color: var(--ink-2); }
-.sp-from .sp-own { color: #17693a; }
-.sp-tag { font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
-.sp-tag.sp-own { color: var(--win); }
-.sp-fit { margin-left: auto; padding: 3px 8px; border-radius: 2px; background: var(--sheet-3); font-stretch: 75%; font-weight: 800; font-size: 11.5px; letter-spacing: 0.06em; text-transform: uppercase; }
+.sp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+/* Where the style comes from, on its own line under its name. */
+.sp-from { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 2px; }
+.sp-head b { font-stretch: 62%; font-weight: 900; font-size: 20px; line-height: 1; text-transform: uppercase; }
+.sp-tag { font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-2); }
+.sp-fit { margin-left: auto; display: inline-flex; align-items: center; font-stretch: 75%; font-weight: 800; font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+/* The fit's word dark enough to read on the light pages (4.5:1); the dark theme keeps its bright colours. */
 .sp-fit.d5, .sp-fit.d4 { color: #17693a; }
 .sp-fit.d3 { color: #8a6514; }
 .sp-fit.d2, .sp-fit.d1 { color: #b3261e; }
-.sp-desc { margin-top: 6px; font-size: 14px; line-height: 1.45; color: var(--ink); }
-.sp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 10px; }
-.sp-how { margin: 6px 0 0; padding-left: 16px; font-size: 13.5px; line-height: 1.45; color: var(--ink-2); }
+.sp-tag.sp-own { color: #17693a; }
+:root[data-theme="dark"] .sp-fit.d5, :root[data-theme="dark"] .sp-fit.d4, :root[data-theme="dark"] .sp-tag.sp-own { color: var(--win); }
+:root[data-theme="dark"] .sp-fit.d3 { color: var(--gold); }
+:root[data-theme="dark"] .sp-fit.d2, :root[data-theme="dark"] .sp-fit.d1 { color: var(--loss); }
+.sp-desc { margin-top: 6px; font-size: 13px; color: var(--ink-2); }
+.sp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.sp-how { margin: 6px 0 0; padding-left: 16px; font-size: 12.5px; color: var(--ink-2); }
 .sp-how li + li { margin-top: 2px; }
 .sp-traits { display: flex; flex-direction: column; gap: 6px; margin-top: 7px; }
-.sp-trait { display: grid; grid-template-columns: minmax(0, 1fr) 64px; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
+/* Each bar right beside its name, not at the far edge of the column. */
+.sp-trait { display: grid; grid-template-columns: minmax(0, 10.5em) minmax(44px, 80px); justify-content: start; align-items: center; gap: 10px; font-size: 12px; color: var(--ink-2); }
 .sp-trait i { display: block; height: 5px; background: var(--line); border-radius: 3px; overflow: hidden; }
 .sp-trait em { display: block; height: 100%; background: var(--red); }
-.sp-foot { display: flex; flex-direction: column; gap: 3px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
-.sp-foot b { margin-right: 6px; font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+/* Signature and Built on: the labels in one column, the moves and attributes lined up beside them. */
+.sp-foot { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; align-items: baseline; margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
+.sp-foot dt { font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+.sp-foot dd { margin: 0; }
 @media (max-width: 520px) { .sp-cols { grid-template-columns: 1fr; } }
 /* Turning a fight down: the reasons, how the matchmaker will take each, and the relationship. */
 .decline { margin-top: 14px; border-top: 2px solid var(--ink); padding-top: 12px; }
@@ -1878,29 +1890,18 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .style-panel .panel-h select { width: 250px; }
 .create .style-pick { align-content: start; margin-top: 0; gap: 6px; }
 .create .style-pick .label { margin-bottom: 0; }
-.create .sp-fams { gap: 5px; margin-bottom: 6px; }
-.create .sp-fam { height: 27px; padding: 0 8px; }
+.create .sp-fams { gap: 5px; margin-bottom: 5px; }
+.create .sp-fam { height: 28px; padding: 0 8px; }
 .create .sp-tiles { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
-/* Easier to read: the style names in a wider, lighter cut and in plain case, the fit in words. */
-.create .sp-tile { padding: 7px 10px 6px; }
-.create .sp-tile b { font-stretch: 75%; font-weight: 800; font-size: 14px; line-height: 1.15; letter-spacing: 0.01em; text-transform: none; }
-.create .sp-tile span { margin-top: 2px; font-size: 11.5px; }
-.sp-tfit { display: block; margin-top: 4px; font-style: normal; font-weight: 700; font-size: 11.5px; letter-spacing: 0.01em; }
-/* The fit words dark enough to read on the light pages (4.5:1); the dark theme keeps its bright ones. */
-.sp-tfit.d5, .sp-tfit.d4 { color: #17693a; }
-.sp-tfit.d3 { color: #8a6514; }
-.sp-tfit.d2, .sp-tfit.d1 { color: #b3261e; }
-:root[data-theme="dark"] .sp-tfit.d5, :root[data-theme="dark"] .sp-tfit.d4, :root[data-theme="dark"] .sp-fit.d5, :root[data-theme="dark"] .sp-fit.d4, :root[data-theme="dark"] .sp-from .sp-own { color: var(--win); }
-:root[data-theme="dark"] .sp-tfit.d3, :root[data-theme="dark"] .sp-fit.d3 { color: var(--gold); }
-:root[data-theme="dark"] .sp-tfit.d2, :root[data-theme="dark"] .sp-tfit.d1, :root[data-theme="dark"] .sp-fit.d2, :root[data-theme="dark"] .sp-fit.d1 { color: var(--loss); }
-.tile.on .sp-tfit { filter: brightness(1.1); }
-/* The column's name, set as a heading before its family chips. */
-.sp-label { align-self: center; margin-right: 6px; padding-right: 10px; border-right: 1px solid var(--line); font-stretch: 62%; font-weight: 900; font-size: 19px; letter-spacing: 0.02em; color: var(--ink); line-height: 1; }
+.create .sp-tile b { font-size: 15.5px; }
+.create .sp-tile { padding-top: 7px; padding-bottom: 17px; }
+.create .sp-tile .sp-dots { bottom: 7px; }
+.sp-title { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-stretch: 62%; font-weight: 900; font-size: 17px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink); line-height: 1; }
+.sp-title::before { content: ""; width: 3px; height: 15px; background: var(--red); }
 .create .sp-desc { margin-top: 4px; }
 .create .style-panel .panel-h select { height: 32px; }
-.create .style-panel > .panel-h { padding-top: 11px; padding-bottom: 10px; }
 .create .sp-card { margin-top: 6px; padding: 9px 12px; }
-.create .sp-cols { margin-top: 6px; }
+.create .sp-cols { margin-top: 6px; padding-top: 6px; }
 .create .sp-foot { margin-top: 6px; padding-top: 5px; }
 /* The page around the screens: little padding, and the bar right under the screen's
    content (no gap above it), sticking to the bottom edge when a screen runs longer. */

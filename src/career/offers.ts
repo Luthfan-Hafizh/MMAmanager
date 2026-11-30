@@ -21,7 +21,7 @@ import { managerPerson } from "./advisor";
 import { entryElo } from "../world/rankings";
 import { startCamp } from "./camp";
 import { closeMessages, notify } from "./inbox";
-import { ledger } from "./money";
+import { farewellPay, ledger } from "./money";
 import { adjustRapport, applyDecline, dealFactor, passOn, rapport, rapportFacts, type DeclineReason, adjustTies } from "./promoter";
 import { arrivalTitleShot, bestReign, longReign, marketPay, perFight, promiseTitle, reignText } from "./standing";
 import { tryoutInvites } from "./tryout";
@@ -56,7 +56,10 @@ export function acceptFight(w: World, offerId: string): string {
     if (o.debut === "ufc") f.tags = [...new Set([...(f.tags ?? []), "ufc-alum"])];
     addNews(w, { kind: "signing", promo: o.debut, fighters: [f.id], text: `${PROMOTIONS[o.debut].short} signs ${fullName(f)}${from ? ` from ${PROMOTIONS[from].short}` : ""} to step in on short notice.` });
   }
-  b.purses = { ...(b.purses ?? {}), [b.a === f.id ? "a" : "b"]: { show: o.show, win: o.win, bonus: 0, finish: 0, fine: 0, total: 0 } };
+  // Billed as the farewell (career/farewell.ts): half as much again.
+  const fw = b.farewell === f.id;
+  const pay = (v: number) => (fw ? farewellPay(v) : v);
+  b.purses = { ...(b.purses ?? {}), [b.a === f.id ? "a" : "b"]: { show: pay(o.show), win: pay(o.win), bonus: 0, finish: 0, fine: 0, total: 0 } };
   const fc = w.career.fc[f.id];
   const opp = w.fighters[o.opp];
   const ev = w.events[o.ev];
@@ -97,10 +100,12 @@ export function acceptFight(w: World, offerId: string): string {
       ref: b.id,
       from: "Head coach",
       subject: `Camp starts: ${fullName(opp)}, ${fmtDate(o.day)}`,
-      body: `It's signed: ${fullName(f)} vs ${fullName(opp)} at ${ev?.name}. ${plural(Math.max(1, Math.round(days / 7)), "week")} to get ready. Set the camp (sparring partners, the cut, the game plan) on the Next fight page, and switch the training week to a fight camp.`,
+      body: `It's signed: ${fw ? "the last one. " : ""}${fullName(f)} vs ${fullName(opp)} at ${ev?.name}${fw ? ", billed as the farewell" : ""}. ${plural(Math.max(1, Math.round(days / 7)), "week")} to get ready${fw ? ": make it a camp to remember" : ""}. Set the camp (sparring partners, the cut, the game plan) on the Next fight page, and switch the training week to a fight camp.`,
     });
   }
-  if (PROMOTIONS[o.promo].tier === "major" || PROMOTIONS[o.promo].tier === "league" || o.kind === "title") {
+  if (fw) {
+    addNews(w, { kind: "booking", promo: o.promo, ev: o.ev, fighters: [f.id, opp.id], big: true, text: `${fullName(f)} will retire after ${ev?.name}: the farewell fight is against ${fullName(opp)}${ev ? ` in ${ev.city}` : ""}${b.kind === "title" ? ", with the title on the line one last time" : ""}.` });
+  } else if (PROMOTIONS[o.promo].tier === "major" || PROMOTIONS[o.promo].tier === "league" || o.kind === "title") {
     addNews(w, { kind: "booking", promo: o.promo, ev: o.ev, fighters: [f.id, opp.id], text: `${fullName(f)} vs. ${fullName(opp)} is set for ${ev?.name}${o.kind === "title" ? ", with the title on the line" : ""}.` });
   }
   touch(w);

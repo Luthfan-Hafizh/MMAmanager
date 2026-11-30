@@ -15,13 +15,16 @@ import { answerRtu } from "../world/roadtoufc";
 import { answerChamp } from "../world/championships";
 import { answerIfw } from "./ifw";
 import { answerTwoBelts } from "./superfight";
+import { answerFarewell } from "./farewell";
 
 export function answer(w: World, msgId: string, action: string): string {
   const m = w.inbox.find((x) => x.id === msgId);
   if (!m) return "";
   m.read = true;
   let text = "";
-  if (m.kind === "offer" && m.ref) {
+  if (action.startsWith("farewell:")) {
+    text = answerFarewell(w, m, action);
+  } else if (m.kind === "offer" && m.ref) {
     // "decline:<reason>" says why; a bare "decline" (an old message) gives no reason.
     text = action === "accept" ? acceptFight(w, m.ref) : declineFight(w, m.ref, false, action.startsWith("decline:") ? (action.slice(8) as DeclineReason) : undefined);
   } else if (action.startsWith("tryout:")) {

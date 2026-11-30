@@ -1579,6 +1579,22 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 }
 
 /* A bout billed as a rematch, a trilogy or a grudge match */
+/* The end panel's farewell fight (career/farewell.ts): the bars, met or not, and where it stands. */
+.farewell { margin: 14px 0 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.fw-h { font-stretch: 75%; font-weight: 800; font-size: 15px; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 4px; }
+.fw-cap { margin: 12px 0 6px; color: var(--ink-3); font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.fw-bars { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 7px; }
+.fw-bars li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; font-size: 13px; }
+.fw-bars li::before { content: "\2013"; color: var(--ink-3); font-weight: 800; text-align: center; }
+.fw-bars li.met::before { content: "\2713"; color: #17693a; }
+.fw-bars .fw-k { color: var(--ink-2); }
+.fw-bars li.met .fw-k { color: var(--ink); font-weight: 700; }
+.fw-bars .fw-v { color: var(--ink-3); font-variant-numeric: tabular-nums; text-align: right; }
+.fw-bars li.met .fw-v { color: var(--ink-2); }
+.fw-state { font-size: 13px; margin: 0 0 10px; }
+.fw-state.good { color: var(--ink); }
+:root[data-theme="dark"] .fw-bars li.met::before { color: var(--win); }
+
 .story-tag { margin-left: 8px; padding: 1px 6px; border-radius: 2px; background: var(--gold); color: #17110a; font-stretch: 75%; font-weight: 800; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; vertical-align: middle; }
 
 /* Contract clauses, the personal team */

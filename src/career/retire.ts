@@ -6,7 +6,7 @@ import type { Rng } from "../core/rng";
 import { ageAt, fmtDate } from "../core/time";
 import { clamp, money } from "../core/util";
 import { PROMOTIONS } from "../data/promotions";
-import type { Fighter, World } from "../model/types";
+import type { Bout, Fighter, World } from "../model/types";
 import { addNews, coachOf, fullName, touch, touchRoster } from "../world/core";
 import { vacate } from "../world/titles";
 import { goatRank, legacyText } from "../world/legacy";
@@ -31,7 +31,7 @@ export function retirementTalk(w: World, rng: Rng): void {
         fighter: f.id,
         from: coachOf(w.gyms[f.gym]),
         subject: "Time to talk about the future",
-        body: `${f.first}, ${koLosses >= 2 ? `two knockout losses in your last three fights` : `${Math.floor(age)} and ${-f.streak > 0 ? `${-f.streak} losses in a row` : "slowing down"}`} — the team wants you to think about how this ends. It's your call. You can retire from your profile whenever you're ready.`,
+        body: `${f.first}, ${koLosses >= 2 ? `two knockout losses in your last three fights` : `${Math.floor(age)} and ${-f.streak > 0 ? `${-f.streak} losses in a row` : "slowing down"}`} — the team wants you to think about how this ends. It's your call. You can retire from your profile whenever you're ready; a legend can ask the promotion there for a farewell fight first.`,
       });
     }
   }
@@ -43,20 +43,41 @@ export interface Recap {
   goat: number | null;
 }
 
+/** A real fighter's belts before the world began: the known reigns, or those the farewell's record showed. */
+function beforeWorld(w: World, f: Fighter): string | null {
+  if (f.reigns > 0) return `A former champion before this world: ${f.reigns} title reign${f.reigns === 1 ? "" : "s"}.`;
+  const fw = w.career.fc[f.id]?.farewell;
+  const p = fw?.past;
+  if (!fw || !p?.reigns) return null;
+  return `A former ${p.interim >= p.reigns ? "interim " : ""}${PROMOTIONS[fw.promo].short} champion before this world.`;
+}
+
 export function careerRecap(w: World, f: Fighter): Recap {
   const reigns = Object.values(w.promos).flatMap((p) => p.reigns.filter((r) => r.fighter === f.id && !r.interim));
   const big = reigns.filter((r) => r.promo === "ufc" || r.promo === "pfl");
   const earned = w.career.ledger.filter((e) => e.fighter === f.id && (e.cat === "purse" || e.cat === "bonus") && e.amount > 0).reduce((a, e) => a + e.amount, 0);
   const lines = [
     `Professional record ${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""}: ${f.rec.koW} knockouts, ${f.rec.subW} submissions.`,
-    big.length ? `World champion: ${big.map((r) => `${PROMOTIONS[r.promo].short} ${r.div} (${r.defenses} defence${r.defenses === 1 ? "" : "s"})`).join(", ")}.` : reigns.length ? `Titles at ${[...new Set(reigns.map((r) => PROMOTIONS[r.promo].short))].join(", ")}.` : "No title, but a career fought on its own terms.",
+    big.length ? `World champion: ${big.map((r) => `${PROMOTIONS[r.promo].short} ${r.div} (${r.defenses} defence${r.defenses === 1 ? "" : "s"})`).join(", ")}.` : reigns.length ? `Titles at ${[...new Set(reigns.map((r) => PROMOTIONS[r.promo].short))].join(", ")}.` : beforeWorld(w, f) ?? "No title, but a career fought on its own terms.",
     earned ? `Purses and bonuses earned in this career: ${money(earned)}.` : "",
     `Legacy: ${Math.round(f.legacy ?? 0)} points, ${legacyText(f.legacy ?? 0).toLowerCase()}.`,
   ].filter(Boolean);
   return { lines, legacy: f.legacy ?? 0, goat: goatRank(w, f) };
 }
 
-export function retirePlayer(w: World, f: Fighter): string {
+/** How a farewell fight ended, for the fighter retiring after it. */
+function farewellResult(w: World, f: Fighter, b: Bout): string {
+  const opp = w.fighters[b.a === f.id ? b.b : b.a];
+  const side = b.a === f.id ? "a" : "b";
+  const r = b.res;
+  const them = opp ? fullName(opp) : "the opponent";
+  if (!r) return `the fight with ${them}`;
+  if (r.method === "NC") return `a no contest with ${them}`;
+  if (!r.winner) return `a draw with ${them}`;
+  return r.winner === side ? `a win over ${them}` : `a loss to ${them}`;
+}
+
+export function retirePlayer(w: World, f: Fighter, opts: { farewell?: Bout } = {}): string {
   if (f.booked && w.bouts[f.booked]?.status === "booked") return "Fight the booked fight or pull out of it first.";
   vacate(w, f, "retired");
   f.status = "retired";
@@ -74,8 +95,19 @@ export function retirePlayer(w: World, f: Fighter): string {
     m.done = "Retired";
   }
   const rc = careerRecap(w, f);
-  addNews(w, { kind: "retire", fighters: [f.id], big: f.reigns > 0 || f.pop > 40, text: `${fullName(f)} retires from MMA at ${Math.floor(ageAt(f.birth, w.day))}, ${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""}.` });
-  notify(w, { kind: "info", fighter: f.id, from: "The team", subject: "The gloves come off", body: `${fullName(f)} retires on ${fmtDate(w.day)}. ${rc.lines.join(" ")} What's next is up to you: open a management company, or step away and watch the sport go on.` });
+  const age = Math.floor(ageAt(f.birth, w.day));
+  const rec = `${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""}`;
+  const fw = opts.farewell;
+  if (fw) {
+    // The farewell: the gloves left in the middle of the cage.
+    const ev = w.events[fw.ev];
+    const how = farewellResult(w, f, fw);
+    addNews(w, { kind: "retire", promo: fw.promo, ev: fw.ev, fighters: [f.id], big: true, text: `${fullName(f)} leaves the gloves in the cage: the farewell at ${ev?.name ?? "the last card"} ends in ${how}, and a ${rec} career is over at ${age}.` });
+    notify(w, { kind: "result", fighter: f.id, ref: fw.id, from: "The team", subject: "The gloves stay in the cage", body: `The farewell at ${ev?.name ?? "the last card"} ends in ${how}, and ${fullName(f)} leaves the gloves in the middle of the cage. Retired on ${fmtDate(w.day)}. ${rc.lines.join(" ")} What's next is up to you: open a management company, or step away and watch the sport go on.` });
+  } else {
+    addNews(w, { kind: "retire", fighters: [f.id], big: f.reigns > 0 || f.pop > 40, text: `${fullName(f)} retires from MMA at ${age}, ${rec}.` });
+    notify(w, { kind: "info", fighter: f.id, from: "The team", subject: "The gloves come off", body: `${fullName(f)} retires on ${fmtDate(w.day)}. ${rc.lines.join(" ")} What's next is up to you: open a management company, or step away and watch the sport go on.` });
+  }
   touch(w);
   return `${fullName(f)} has retired.`;
 }

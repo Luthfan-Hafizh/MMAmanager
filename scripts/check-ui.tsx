@@ -33,6 +33,12 @@ import { records } from "../src/world/legacy";
 import { Titles } from "../src/ui/pages/Titles";
 import lineageJson from "../public/data/lineage.json";
 import { primeLineage, type Lineage } from "../src/state/lineage";
+import historyJson from "../public/data/history.json";
+import { farewellPast, rowsOf, type RawHistory } from "../src/state/history";
+import { askFarewell, callOffFarewell, farewellBout, farewellCase, farewellOf } from "../src/career/farewell";
+import { farewellPay } from "../src/career/money";
+import { acceptFight } from "../src/career/offers";
+import { readyFor } from "../src/world/matchmaking";
 import { BoutPreview } from "../src/ui/pages/Events";
 import { FightReport, reportOf } from "../src/ui/report";
 import { FightSim, methodText, simulate } from "../src/engine/sim";
@@ -49,7 +55,7 @@ import { rankIn } from "../src/world/core";
 import { buildCard } from "../src/world/matchmaking";
 import type { ContractOffer, MMAEvent } from "../src/model/types";
 import { cancelBout, offerFight, withdraw } from "../src/world/matchmaking";
-import { withRng } from "../src/world/core";
+import { recordText, withRng } from "../src/world/core";
 import { neighbourDivisions } from "../src/data/divisions";
 import { adviseFight, ask, QUESTIONS } from "../src/career/advisor";
 import { playerInjured } from "../src/career/injury";
@@ -370,6 +376,141 @@ pages(tw, "Retired fighter turned manager");
   else if (sourceCoach) fail(`${sourceCoach} real gyms name a head coach who isn't on record`);
   else if (nemkov !== "FedorTeam") fail(`Vadim Nemkov trains at ${nemkov}, not FedorTeam`);
   else console.log(`Lineage: the real reigns under this world's (middleweight back to 2001), Gaethje "Beat Ilia Topuria", PFL season champions, Pereira's three real belts; Gane promoted, Eblen interim. Gyms: no real fighter at a real gym no source names, Nemkov at ${nemkov}, ${Object.values(lw.gyms).filter((g) => g.real && g.headCoach).length} head coaches named`);
+}
+
+// Farewell fights (career/farewell.ts). A legend asks and the promotion says yes; a long
+// career short of every bar hears no and waits six months. The farewell goes high on a big
+// card at half as much again against an opponent picked from the choices, and the fighter
+// retires after it. A champion's farewell is a title defence on a numbered card; a fight
+// already signed can be made the farewell; called off, the usual purse comes back.
+{
+  const fail = (what: string) => { failures++; console.log(`  FAIL ${what}`); };
+  const lin = lineageJson as unknown as Lineage;
+  const hist = (historyJson as unknown as { f: Record<string, RawHistory> }).f;
+  const career = (id: string, seed: number) => {
+    const fw = createWorld(roster, { name: "UI", seed, mode: "fighter", difficulty: "normal", takeover: id });
+    const me = fw.fighters[fw.career.fighters[0]];
+    return { fw, me, past: farewellPast(hist[id] ? rowsOf(hist[id]) : null, lin, id, me.promo!) };
+  };
+  const picks = (fw: World, msg?: string) => fw.inbox.find((x) => x.id === msg)?.actions?.filter((a) => a.id.startsWith("farewell:") && a.id !== "farewell:later" && a.id !== "farewell:this") ?? [];
+  const notes: string[] = [];
+  // Dustin Poirier, a former interim champion: the yes, a pick, the fight, the end.
+  {
+    const { fw, me, past } = career("ufc-dustin-poirier", 96);
+    const c = farewellCase(fw, me, past);
+    const r = askFarewell(fw, me, past);
+    const opts = picks(fw, r.msg);
+    if (!c?.ok || !c.bars[0].met) fail(`Dustin Poirier, a former interim champion, was refused a farewell (${c?.why})`);
+    else if (opts.length < 2) fail(`Poirier's yes offered ${opts.length} opponents`);
+    else {
+      setWorld(fw);
+      check("Inbox (farewell choice)", <Inbox id={r.msg} />);
+      answer(fw, r.msg!, opts[0].id);
+      const b = farewellBout(fw, me);
+      const ev = b ? fw.events[b.ev] : undefined;
+      const o = fw.career.fightOffers.find((x) => x.fighter === me.id && x.status === "accepted" && x.ev === b?.ev);
+      if (!b || !ev || !o) fail("picking an opponent booked no farewell fight");
+      else {
+        const side = b.a === me.id ? "a" : "b";
+        const opp = fw.fighters[side === "a" ? b.b : b.a];
+        const card = renderToString(<EventPage id={ev.id} />);
+        if (b.order > 1) fail(`the farewell is fight ${b.order + 1} on ${ev.name}, not a main or co-main event`);
+        else if (b.purses?.[side]?.show !== farewellPay(o.show)) fail(`the farewell pays ${b.purses?.[side]?.show}, not half as much again as ${o.show}`);
+        else if (!card.includes("Farewell")) fail("the event page doesn't bill the farewell");
+        check("Fighter (farewell booked)", <FighterPage id={me.id} />);
+        check("Home (farewell booked)", <Home />);
+        check("Next fight (farewell)", <NextFight />);
+        let guard = 0;
+        let books = "";
+        while (me.status === "active" && guard++ < 60) {
+          const res = advance(fw, 7);
+          if (res.stop?.kind === "decision") autoAnswer(fw);
+          const night = fightNight(fw);
+          if (night) {
+            for (const x of openFightNight(fw, night)) resolvePlayerBout(fw, x, quickSim(fw, x));
+            books = renderToString(<FightNight />);
+          }
+        }
+        // The fight he retired after: his last.
+        const last = fw.bouts[me.bouts[me.bouts.length - 1]];
+        if (me.status !== "retired" || fw.career.retiredFighter !== me.id) fail("Poirier didn't retire after the farewell");
+        else if (!last?.farewell || last.status !== "done") fail("the fight Poirier retired after isn't the farewell");
+        else if (!fw.news.some((n) => n.text.includes("leaves the gloves in the cage"))) fail("no news of the farewell");
+        else if (!books.includes("The farewell")) fail("fight night's results don't show the farewell");
+        else notes.push(`Poirier yes (${c.bars.filter((x) => x.met).map((x) => x.k.toLowerCase()).join(", ")}), ${opts.length} choices (${opts.map((a) => a.label.replace("Fight ", "")).join(", ")}), ${ev.name} ${b.order === 0 ? "main event" : "co-main"} vs ${opp.surname}, retired ${recordText(me)}`);
+        check("Home (after the farewell)", <Home />);
+      }
+    }
+  }
+  // Stephen Thompson, twice a title challenger: the yes; the farewell called off.
+  {
+    const { fw, me, past } = career("ufc-stephen-thompson", 97);
+    const c = farewellCase(fw, me, past);
+    const r = askFarewell(fw, me, past);
+    const opts = picks(fw, r.msg);
+    if (!c?.ok || !c.bars[1].met) fail(`Stephen Thompson, twice a title challenger, was refused (${c?.why})`);
+    else if (!opts.length) fail("Thompson's yes offered no opponent");
+    else {
+      answer(fw, r.msg!, opts[0].id);
+      const b = farewellBout(fw, me);
+      const side = b?.a === me.id ? "a" : "b";
+      const st = farewellOf(fw, me);
+      const usual = st?.was?.show;
+      callOffFarewell(fw, me);
+      const again = askFarewell(fw, me, past);
+      if (!b) fail("Thompson's pick booked no farewell");
+      else if (b.farewell || b.status !== "booked") fail("calling the farewell off didn't leave a normal fight");
+      else if (b.purses?.[side]?.show !== usual) fail("calling the farewell off kept the farewell purse");
+      else if (!farewellOf(fw, me)?.called || again.msg) fail("after calling it off, the promotion billed another farewell at once");
+      else notes.push(`Thompson yes (title challenger), booked and called off (the usual ${usual} back, no new farewell for six months)`);
+    }
+  }
+  // Jim Miller, 40 fights on UFC cards: a fight signed first, made the farewell.
+  {
+    const { fw, me, past } = career("ufc-jim-miller", 98);
+    const ev = fw.upcoming.map((id) => fw.events[id]).find((e) => e.promo === "ufc" && e.day - fw.day > 50 && readyFor(fw, me, e));
+    const o = ev ? withRng(fw, (rng) => offerFight(fw, rng, ev, me)) : null;
+    if (o) acceptFight(fw, o.id);
+    const b = me.booked ? fw.bouts[me.booked] : undefined;
+    const side = b?.a === me.id ? "a" : "b";
+    const before = b?.purses?.[side]?.show ?? 0;
+    const r = askFarewell(fw, me, past);
+    const m = fw.inbox.find((x) => x.id === r.msg);
+    const make = !!m?.actions?.some((a) => a.id === "farewell:this");
+    if (m && make) answer(fw, m.id, "farewell:this");
+    if (!b || !o) fail("no fight could be signed for Jim Miller");
+    else if (!farewellCase(fw, me, past)?.bars[2].met) fail("Jim Miller isn't a fan favourite with 40 fights on UFC cards");
+    else if (!make) fail("a legend already booked wasn't offered to make that fight the farewell");
+    else if (b.farewell !== me.id || b.purses?.[side]?.show !== farewellPay(before)) fail("the signed fight wasn't billed as the farewell at half as much again");
+    else notes.push(`Jim Miller yes (fan favourite), the signed fight with ${fw.fighters[side === "a" ? b.b : b.a].surname} made the farewell (${before} to ${b.purses?.[side]?.show})`);
+  }
+  // Justin Gaethje, the champion: a last title defence, on a numbered card.
+  {
+    const { fw, me, past } = career("ufc-justin-gaethje", 99);
+    const r = askFarewell(fw, me, past);
+    const opts = picks(fw, r.msg);
+    if (opts.length) answer(fw, r.msg!, opts[0].id);
+    const b = farewellBout(fw, me);
+    const ev = b ? fw.events[b.ev] : undefined;
+    if (!b || b.kind !== "title" || ev?.kind !== "numbered") fail(`the champion's farewell isn't a title defence on a numbered card (${b?.kind ?? "no fight"}, ${ev?.name ?? "no card"})`);
+    else notes.push(`Gaethje (champion) a last defence against ${fw.fighters[b.a === me.id ? b.b : b.a].surname} at ${ev.name}`);
+  }
+  // Court McGee, a long career short of every bar: no, and no again for six months.
+  {
+    const { fw, me, past } = career("ufc-court-mcgee", 100);
+    const c = farewellCase(fw, me, past);
+    const n0 = fw.inbox.length;
+    askFarewell(fw, me, past);
+    const again = askFarewell(fw, me, past);
+    const st = farewellOf(fw, me);
+    setWorld(fw);
+    check("Fighter (farewell refused)", <FighterPage id={me.id} />);
+    if (!c || c.ok) fail(`Court McGee (${c?.bars.map((x) => x.v).join("; ")}) was given a farewell`);
+    else if (!st || st.ok || st.until !== fw.day + 180) fail("the no wasn't kept for six months");
+    else if (fw.inbox.length !== n0 + 1 || again.msg) fail("asking again within the six months got another answer");
+    else notes.push(`Court McGee no (${c.bars[2].v})`);
+  }
+  console.log(`Farewell fights: ${notes.join("; ")}`);
 }
 
 // A world that has played a whole year (2027), for the year-end awards below.

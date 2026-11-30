@@ -207,7 +207,10 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
       lines.push(`${f.surname} is the interim champion, and every fight from here is for that belt: a defence while ${ch ? fullName(w.fighters[ch]) : "the champion"} is out, the unification when ${pron}'s back. Lose one and the belt goes with it.`);
     }
     const r = rankOf(w, f);
-    if (f.contract && f.contract.left === 0 && PROMOTIONS[b.promo].tier !== "amateur") lines.push("That was the last fight on the contract. Talks on the next deal start now.");
+    // The farewell: the fighter retires after the card (career/farewell.ts).
+    const farewell = b.farewell === f.id;
+    if (farewell) lines.push(`That was the farewell: ${f.surname} leaves the gloves in the middle of the cage.`);
+    else if (f.contract && f.contract.left === 0 && PROMOTIONS[b.promo].tier !== "amateur") lines.push("That was the last fight on the contract. Talks on the next deal start now.");
     // Milestones the fight earned, told here rather than as a message each.
     const got = checkAchievements(w, f, b);
     if (got.length) lines.push(`Milestone${got.length > 1 ? "s" : ""}: ${got.map(achievementText).join("; ")}.`);
@@ -215,6 +218,7 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
       { k: "Result", v: won ? "Win" : lost ? "Loss" : b.res?.method === "NC" ? "No contest" : "Draw", tone: won ? "good" : lost ? "bad" : undefined },
       { k: "How", v: `${how.charAt(0).toUpperCase()}${how.slice(1)}, ${when}` },
       ...(belt?.facts ?? []),
+      ...(farewell ? [{ k: "Farewell", v: "The last fight of the career" }] : []),
       { k: "Record now", v: `${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""}` },
       { k: "Ranking", v: r === 0 ? "Champion" : r ? `#${r}` : "Unranked" },
       { k: "Strikes", v: `${mine.sigL} of ${mine.sigA} landed, ${theirs.sigL} taken` },
@@ -239,7 +243,7 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
     // A belt newly won: the promotion's own word on what it asks now.
     if (belt?.promo) notify(w, { kind: "title", fighter: f.id, ref: b.id, from: PROMOTIONS[b.promo].short, ...belt.promo });
     // A second belt (a champion-versus-champion fight won): one of them has to go.
-    if (won) offerTwoBelts(w, f, b);
+    if (won && !farewell) offerTwoBelts(w, f, b);
     if (fc) {
       fc.camp = null;
       fc.campBout = undefined;
@@ -259,8 +263,9 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
       addHeat(w, f, opp, close ? -heat * 0.1 : -heat * 0.45, won ? `Beat ${opp.surname}${close ? ", but it was close" : ""}` : `Lost to ${opp.surname}${close ? ", and it was close" : ""}`);
       addMoment(w, f, "life", won ? `Settled the rivalry with ${opp.surname} in the cage.` : `Lost the grudge match to ${opp.surname}.`, opp.id);
     }
-    if (won) offerMicrophone(w, f, b);
-    offerPostFight(w, f, b);
+    // After the farewell there is no next fight to call for, and no press to face.
+    if (won && !farewell) offerMicrophone(w, f, b);
+    if (!farewell) offerPostFight(w, f, b);
     void rng;
   }
 }

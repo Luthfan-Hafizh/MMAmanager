@@ -26,7 +26,9 @@ function mineOn(w: World, ev: MMAEvent): Bout[] {
 
 /** Tonight's card, once the player's fights on it are in the books. */
 function doneTonight(w: World): MMAEvent | null {
-  for (const id of w.career.fighters) {
+  // A fighter who retired after tonight's farewell still has tonight's result to see.
+  const retired = w.career.retiredAt === w.day && w.career.retiredFighter ? [w.career.retiredFighter] : [];
+  for (const id of [...w.career.fighters, ...retired]) {
     const f = w.fighters[id];
     const last = f?.bouts[f.bouts.length - 1];
     const b = last ? w.bouts[last] : null;
@@ -104,7 +106,7 @@ export function FightNight() {
           const going = underWay(w, b);
           const stake = stakeFor(w, b, a.ctrl ? a.id : c.id, true);
           return (
-            <Panel key={b.id} title={stake && stake !== "Title eliminator" ? stake : "Your fight"} className="accent">
+            <Panel key={b.id} title={b.farewell ? `${stake && stake !== "Title eliminator" ? `${stake} · ` : ""}Your farewell fight` : stake && stake !== "Title eliminator" ? stake : "Your fight"} className="accent">
               <div className="vs-card">
                 <div><div className="who">{a.surname}</div><div className="small dim">{recordText(a)}</div></div>
                 <div className="vs">VS</div>
@@ -164,7 +166,7 @@ function InTheBooks({ w, ev }: { w: World; ev: MMAEvent }) {
             const lose = r.winner ? w.fighters[r.winner === "a" ? b.b : b.a] : null;
             const stop = r.method !== "DEC" && r.method !== "DRAW";
             return (
-              <Panel key={b.id} title={stakeLabel(b) && stakeLabel(b) !== "Title eliminator" ? stakeLabel(b)! : "Your fight"} className="gold">
+              <Panel key={b.id} title={b.farewell ? `${stakeLabel(b) && stakeLabel(b) !== "Title eliminator" ? `${stakeLabel(b)} · ` : ""}The farewell` : stakeLabel(b) && stakeLabel(b) !== "Title eliminator" ? stakeLabel(b)! : "Your fight"} className="gold">
                 <div className="big" style={{ fontSize: 30 }}>{win ? `${fullName(win)} wins` : r.method === "NC" ? "No contest" : "Draw"}</div>
                 <p className="muted" style={{ marginTop: 6 }}>
                   {methodText(r.method, r.detail)}
@@ -172,12 +174,15 @@ function InTheBooks({ w, ev }: { w: World; ev: MMAEvent }) {
                   {lose ? `, over ${fullName(lose)}` : ""}
                   {r.cards && !stop ? ` (${r.cards.map(([x, y]) => `${x}-${y}`).join(", ")})` : ""}.
                 </p>
+                {b.farewell && w.fighters[b.farewell]?.status === "retired" && (
+                  <p style={{ marginTop: 10 }}>The last fight: {fullName(w.fighters[b.farewell])} leaves the gloves in the middle of the cage and retires, {recordText(w.fighters[b.farewell])}.</p>
+                )}
               </Panel>
             );
           })}
           <div className="row">
             <Link to={`/event/${ev.id}`} className="btn">See the results</Link>
-            <button className="btn primary" onClick={() => go("/home")}>Back to work</button>
+            <button className="btn primary" onClick={() => go("/home")}>{mine.some((b) => b.farewell && w.fighters[b.farewell]?.status === "retired") ? "What's next" : "Back to work"}</button>
           </div>
         </div>
       </div>

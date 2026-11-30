@@ -227,6 +227,8 @@ function importance(w: World, b: Bout): number {
   s += (fa.pop + fb.pop) * 1.4;
   // Bad blood sells: a grudge match moves up the card.
   s += heatOf(w, fa.id, fb.id) * 5;
+  // A legend's farewell is a main event or a co-main event (career/farewell.ts).
+  if (b.farewell) s += 900;
   // Road to UFC's finals go on the prelims of the UFC card they're on.
   if (b.rtu && b.promo === "ufc") s -= 400;
   if (b.status === "cancelled") s -= 5000;

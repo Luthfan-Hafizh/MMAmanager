@@ -2,6 +2,9 @@
 // tables. A separate file, fetched only when someone opens a real fighter.
 
 import { useEffect, useState } from "react";
+import { PROMOTIONS, type PromoId } from "../data/promotions";
+import type { FarewellPast } from "../model/types";
+import { pastReignsOf, type Lineage } from "./lineage";
 
 export interface HistoryRow {
   r: "W" | "L" | "D" | "NC";
@@ -25,7 +28,8 @@ export interface FighterHistory {
   rows: HistoryRow[];
 }
 
-type Raw = { t: string; off?: number; h: (string | number | null)[][] };
+export type RawHistory = { t: string; off?: number; h: (string | number | null)[][] };
+type Raw = RawHistory;
 let file: Promise<Record<string, Raw>> | null = null;
 
 export function loadHistory(): Promise<Record<string, Raw>> {
@@ -38,7 +42,7 @@ export function loadHistory(): Promise<Record<string, Raw>> {
   return file;
 }
 
-function rowsOf(raw: Raw): FighterHistory {
+export function rowsOf(raw: Raw): FighterHistory {
   return {
     title: raw.t,
     off: raw.off ?? 0,
@@ -89,4 +93,33 @@ export function realTitleWin(h: FighterHistory, promo: string): { date: string; 
     else if (/\bpromoted to undisputed\b/.test(n) && won) won.interim = false;
   }
   return won;
+}
+
+/** A fight on the promotion's cards, by the event's name (the UFC's include The Ultimate Fighter's finales). */
+function atPromo(event: string, promo: PromoId): boolean {
+  return promo === "ufc" ? /^(UFC|The Ultimate Fighter)\b/.test(event) : event.startsWith(PROMOTIONS[promo].short);
+}
+
+/**
+ * What a real fighter did at a promotion before the world began, for a farewell fight
+ * (career/farewell.ts): title fights and bonuses from the record table's notes, reigns
+ * that had ended from the title lineage, and the opponents met who are in the game.
+ */
+export function farewellPast(h: FighterHistory | null | undefined, l: Lineage | null | undefined, id: string, promo: PromoId): FarewellPast | undefined {
+  if (!h && !l) return undefined;
+  const short = PROMOTIONS[promo].short;
+  let fights = 0;
+  let titleFights = 0;
+  let bonuses = 0;
+  const met: NonNullable<FarewellPast["met"]> = [];
+  for (const r of h?.rows ?? []) {
+    if (r.oid) met.push({ id: r.oid, r: r.r });
+    if (!atPromo(r.event, promo)) continue;
+    fights++;
+    const n = r.notes ?? "";
+    if (/championship/i.test(n) && n.includes(short) && !/eliminator|tournament/i.test(n)) titleFights++;
+    bonuses += (n.match(/\b(fight|performance|knockout|submission) of the night\b/gi) ?? []).length;
+  }
+  const ended = l ? pastReignsOf(l, id).filter((x) => x.promo === promo && !!x.r.u) : [];
+  return { fights: h ? fights : undefined, titleFights, bonuses, reigns: ended.length, interim: ended.filter((x) => x.r.i).length, met };
 }

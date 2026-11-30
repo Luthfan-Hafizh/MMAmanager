@@ -36,6 +36,7 @@ import { driftRapport } from "../career/promoter";
 import { walkMonthly } from "../career/moves";
 import { legacyMonthly } from "../world/legacy";
 import { retirementTalk } from "../career/retire";
+import { farewellAfterNight, farewellDaily } from "../career/farewell";
 import { injuryHealed, playerInjured } from "../career/injury";
 import { bmfMonthly, stripMonthly } from "../world/belts";
 import { pruneReports } from "../world/report";
@@ -218,6 +219,8 @@ export function resolvePlayerBout(w: World, b: Bout, out: FightOutcome): boolean
     // is in the books when none is left.
     if (ev) runEvent(w, rng, ev);
   });
+  // A farewell fought: the fighter retires once the card is over (career/farewell.ts).
+  if (ev) farewellAfterNight(w, ev);
   touch(w);
   return true;
 }
@@ -250,6 +253,7 @@ export function* advanceDaySteps(w: World): Steps<Stop[]> {
     heal(w);
     expireOffers(w);
     startSignedDeals(w);
+    farewellDaily(w);
     campInjuries(w, rng);
     bookingPass(w, rng);
     rtuDaily(w, rng);

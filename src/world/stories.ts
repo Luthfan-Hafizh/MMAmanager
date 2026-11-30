@@ -126,5 +126,6 @@ export function storiesMonthly(w: World, rng: Rng): void {
 
 /** For the event page: what the bout is billed as. */
 export function storyLabel(b: Bout): string | null {
+  if (b.farewell) return b.story === "trilogy" ? "Farewell trilogy" : "Farewell fight";
   return b.story === "trilogy" ? "Trilogy" : b.story === "rematch" ? "Rematch" : b.story === "grudge" ? "Grudge match" : null;
 }

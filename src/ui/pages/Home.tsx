@@ -90,7 +90,7 @@ export function NextFightCard({ w, f }: { w: World; f: Fighter }) {
             <span className="rec">{f.first}</span>
           </div>
           <div className="mid">
-            <div className="rd">{stakeFor(w, b, f.id) ?? `${b.rounds} rounds`}</div>
+            <div className="rd">{stakeFor(w, b, f.id) ?? (b.farewell === f.id ? "Farewell fight" : `${b.rounds} rounds`)}</div>
             <div className="clock">{days <= 0 ? "Tonight" : days}</div>
             <div className="pos">{days <= 0 ? `${title || b.kind === "eliminator" ? `${b.rounds} rounds` : b.order === 0 ? "Main event" : b.order === 1 ? "Co-main event" : `${DIVISIONS[b.div].name} bout`}` : days === 1 ? "day to go" : "days to go"}</div>
           </div>

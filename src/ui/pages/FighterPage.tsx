@@ -18,6 +18,7 @@ import { clockRead } from "../../world/bodyclock";
 import { SIGNATURES, signaturesOf, topSignatures } from "../../world/traits";
 import { changed, toast, useWorld } from "../../state/store";
 import { retirePlayer } from "../../career/retire";
+import { askFarewell, callOffFarewell, farewellBout, farewellCase, farewellChoice, farewellOf } from "../../career/farewell";
 import { go, Link } from "../router";
 import { AttrGrid, Empty, FighterLink, Flag, Form, Panel, Stars, Tabs, confirmBox } from "../components";
 import { Band, BodyTarget, Donut, Mark } from "../art";
@@ -25,7 +26,7 @@ import { goatRank, legacyText } from "../../world/legacy";
 import { headToHead } from "../../world/odds";
 import { FIGHT_STYLES, masteryName, styleFit, TRAIT_NAMES, type StyleId, type TraitKey } from "../../data/fightstyles";
 import { fightStyle } from "../../world/fightstyle";
-import { useHistory, realTitleWin, type FighterHistory } from "../../state/history";
+import { useHistory, realTitleWin, farewellPast, type FighterHistory } from "../../state/history";
 import { pastDate, pastReignsOf, useLineage } from "../../state/lineage";
 import { amRankLabel, bestMedal, medalTitle } from "../../world/amateur";
 import { pedigreeText } from "../../world/pedigree";
@@ -251,12 +252,7 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
           </div>
         </Panel>
         <Rivals w={w} f={f} />
-        {f.ctrl && w.career.mode === "fighter" && f.status === "active" && (
-          <Panel title="The end">
-            <p className="small muted">Retire whenever you choose. The team will say when they think it's time; nobody makes you stop.</p>
-            <button className="btn danger sm" onClick={() => { void confirmBox({ title: "Retire from MMA?", body: `This ends ${fullName(f)}'s fighting career. It can't be undone.`, ok: "Retire", danger: true }).then((yes) => { if (yes) { toast(retirePlayer(w, f)); changed(); go("/home"); } }); }}>Retire from MMA</button>
-          </Panel>
-        )}
+        {f.ctrl && w.career.mode === "fighter" && f.status === "active" && <TheEnd w={w} f={f} />}
         {nextB && nextB.status === "booked" && !nextB.pending && (
           <Panel title="Next fight" className="accent">
             <div className="row">vs <FighterLink w={w} id={nextB.a === f.id ? nextB.b : nextB.a} rank /></div>
@@ -265,6 +261,75 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** The end of a career: retire whenever, or ask the promotion for a farewell fight first (career/farewell.ts). */
+function TheEnd({ w, f }: { w: World; f: Fighter }) {
+  const hist = useHistory(f.id, f.real);
+  const lin = useLineage();
+  // A real fighter's record before the world counts too: it loads with the page.
+  const loading = !!f.real && (hist === undefined || lin === undefined);
+  const past = f.promo && f.real ? farewellPast(hist, lin, f.id, f.promo) : undefined;
+  const c = farewellCase(w, f, past);
+  const st = farewellOf(w, f);
+  const fb = farewellBout(w, f);
+  const choice = farewellChoice(w, f);
+  const short = f.promo ? PROMOTIONS[f.promo].short : "";
+  const live = !!st && w.day < st.until;
+  const ask = () => {
+    const r = askFarewell(w, f, past);
+    toast(r.text);
+    changed();
+    if (r.msg) go(`/inbox/${r.msg}`);
+  };
+  const callOff = () => {
+    void confirmBox({ title: "Call off the farewell?", body: `${fb ? "The fight goes on as a normal one, at the usual purse. " : ""}The ${short} won't bill another farewell for six months.`, ok: "Keep fighting", danger: true }).then((yes) => {
+      if (yes) {
+        toast(callOffFarewell(w, f));
+        changed();
+      }
+    });
+  };
+  const opp = fb ? w.fighters[fb.a === f.id ? fb.b : fb.a] : null;
+  const fev = fb ? w.events[fb.ev] : null;
+  return (
+    <Panel title="The end">
+      <p className="small muted">Retire whenever you choose. The team will say when they think it's time; nobody makes you stop.</p>
+      {c && (
+        <div className="farewell">
+          <div className="fw-h">Farewell fight</div>
+          <p className="small">The {short} bills a last fight for its legends: high on a big card, half as much again, against an opponent you pick. You retire after it, win or lose.</p>
+          <div className="fw-cap">What the {short} looks for · any one is enough</div>
+          <ul className="fw-bars">
+            {c.bars.map((x) => (
+              <li key={x.k} className={x.met ? "met" : undefined} title={x.need}>
+                <span className="fw-k">{x.k}</span>
+                <span className="fw-v">{x.v}</span>
+              </li>
+            ))}
+          </ul>
+          {fb && opp ? (
+            <>
+              <p className="fw-state good">Booked: the farewell against <FighterLink w={w} id={opp.id} /> at {fev ? <Link to={`/event/${fev.id}`}>{fev.name}</Link> : "the next card"}, {fmtDate(fb.day)}.</p>
+              <button className="btn sm" onClick={callOff}>Keep fighting after all</button>
+            </>
+          ) : choice ? (
+            <p className="fw-state good">The {short} said yes. <Link to={`/inbox/${choice.id}`} className="textlink">{choice.data?.bout ? "Make the booked fight the farewell?" : choice.data?.event ? "Pick the opponent" : "See the answer"}</Link></p>
+          ) : live && st!.ok ? (
+            <>
+              <p className="fw-state good">The {short} said yes on {fmtDate(st!.day)}; it holds until {fmtDate(st!.until)}.</p>
+              <button className="btn primary sm" onClick={ask}>Book the farewell</button>
+            </>
+          ) : live ? (
+            <p className="fw-state">{st!.called ? `You called the farewell off on ${fmtDate(st!.day)}. The ${short} won't bill another before ${fmtDate(st!.until)}.` : `The ${short} said no on ${fmtDate(st!.day)}. Ask again from ${fmtDate(st!.until)}.`}</p>
+          ) : (
+            <button className="btn primary sm" disabled={loading} onClick={ask}>{loading ? "Checking the record…" : "Ask for a farewell fight"}</button>
+          )}
+        </div>
+      )}
+      <button className="btn danger sm" onClick={() => { void confirmBox({ title: "Retire from MMA?", body: `This ends ${fullName(f)}'s fighting career now${fb ? ", before the farewell" : ""}. It can't be undone.`, ok: "Retire", danger: true }).then((yes) => { if (yes) { toast(retirePlayer(w, f)); changed(); go("/home"); } }); }}>Retire from MMA</button>
+    </Panel>
   );
 }
 

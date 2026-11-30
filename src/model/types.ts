@@ -383,6 +383,8 @@ export interface Bout {
   extraHour?: "a" | "b";
   /** Billed as a rematch, a trilogy or a grudge match (world/stories.ts). */
   story?: StoryKind;
+  /** Billed as this fighter's farewell: the last fight before retiring (career/farewell.ts). */
+  farewell?: string;
 }
 
 export type EventKind = "numbered" | "fightnight" | "standard" | "tryout" | "amateur" | "tournament";
@@ -725,8 +727,39 @@ export type Drill = "strike" | "grapple";
 /** A fighter's own staff (career/staff.ts): the coach's quality by role. */
 export type TeamRole = "striking" | "wrestling" | "grappling" | "sc" | "nutrition";
 
+/** What a real fighter's record says before the world began, at one promotion (from the record table and the title lineage). */
+export interface FarewellPast {
+  /** Fights on the promotion's cards in the record table (truer than the roster's count). */
+  fights?: number;
+  titleFights: number;
+  bonuses: number;
+  /** Reigns there that ended before the world began, and how many of them were interim. */
+  reigns: number;
+  interim: number;
+  /** Opponents met before the world began who are in the game, newest first, and the result for the fighter. */
+  met?: { id: string; r: "W" | "L" | "D" | "NC" }[];
+}
+
+/** A farewell fight asked for: the promotion's answer, and the fight it billed (career/farewell.ts). */
+export interface Farewell {
+  promo: PromoId;
+  /** The day the promotion answered. */
+  day: number;
+  ok: boolean;
+  /** A no stands until this day; a yes holds until then. */
+  until: number;
+  bout?: string;
+  /** The fighter called the farewell off: no new one until `until`. */
+  called?: boolean;
+  /** The purse of a fight already signed before it was billed as the farewell. */
+  was?: { show: number; win: number };
+  past?: FarewellPast;
+}
+
 export interface FighterCareer {
   id: string;
+  /** A farewell fight asked for, and the answer. */
+  farewell?: Farewell;
   plan: TrainingPlan;
   /** The day the strength coach last warned of overtraining (cleared once fatigue is back under 70). */
   tired?: number;

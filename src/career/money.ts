@@ -28,6 +28,12 @@ export function compliancePay(w: World, f: Fighter, b: Bout): number {
 }
 
 /** What a promotion pays a fighter for a fight it offers. */
+/** A farewell fight pays half as much again (career/farewell.ts). */
+export function farewellPay(v: number): number {
+  const x = v * 1.5;
+  return x >= 10000 ? Math.round(x / 1000) * 1000 : Math.round(x / 100) * 100;
+}
+
 export function fightOfferPay(w: World, f: Fighter, promo: PromoId, shortNotice: boolean): { show: number; win: number } {
   const c = f.contract && f.contract.promo === promo ? f.contract : null;
   const p = PROMOTIONS[promo];

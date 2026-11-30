@@ -10,7 +10,7 @@ import { ARTS } from "../../data/styles";
 import { MASTERY_NAMES, TECHNIQUES, TECH_IDS, type TechId } from "../../data/techniques";
 import { ATTR_INFO, groupScore, ovr, ovrBand, styleOf } from "../../model/attributes";
 import type { Bout, Fighter, World } from "../../model/types";
-import { methodText } from "../../engine/sim";
+import { methodText, roundShort } from "../../engine/sim";
 import { beltNote, heldBelt, isBeltFight, reignLine, stakeLabel } from "../../world/belts";
 import { boutsOf, isChampion, otherRanks, p4pRank, rankLabel, recordText, resultFor, amRecordText, fullName, nameLines } from "../../world/core";
 import { potentialText, primeText, primeWindow } from "../../world/development";
@@ -400,7 +400,7 @@ function MiniBout({ w, b, f }: { w: World; b: Bout; f: Fighter }) {
       <span className="form"><i className={r ?? "D"}>{r === "NC" ? "N" : r}</i></span>
       <div style={{ minWidth: 0, flex: 1 }}>
         <FighterLink w={w} id={opp} rank />
-        <div className="tiny dim">{b.res ? `${methodText(b.res.method, b.res.detail)}${b.res.method !== "DEC" ? `, R${b.res.round} ${clock(b.res.time)}` : ""}` : ""}</div>
+        <div className="tiny dim">{b.res ? `${methodText(b.res.method, b.res.detail)}${b.res.method !== "DEC" ? `, ${roundShort(b.res)} ${clock(b.res.time)}` : ""}` : ""}</div>
       </div>
       <Link to={`/event/${b.ev}`} className="tiny dim nowrap">{w.events[b.ev]?.name} · {fmtDate(b.day)}</Link>
     </div>

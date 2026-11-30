@@ -7,7 +7,7 @@ import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import { ovr } from "../model/attributes";
 import type { Bout, Fact, Fighter, Reign, World } from "../model/types";
-import { methodPhrase, type FightOutcome } from "../engine/sim";
+import { methodPhrase, roundWords, type FightOutcome } from "../engine/sim";
 import { fullName, rankOf } from "../world/core";
 import { notify } from "./inbox";
 import { payPurse } from "./money";
@@ -71,7 +71,7 @@ function beltOutcome(w: World, b: Bout, f: Fighter, opp: Fighter, how: string, w
   const div = DIVISIONS[b.div].name.toLowerCase();
   const title = `${p.short} ${div} title`;
   const ev = w.events[b.ev];
-  const by = `by ${how} ${when}${ev ? ` at ${ev.name}` : ""}`;
+  const by = `by ${how}${when ? ` ${when}` : ""}${ev ? ` at ${ev.name}` : ""}`;
   const them = fullName(opp);
   const ranked = oppRank ? `${them} (#${oppRank})` : them;
   const reign = currentReign(w, b.promo, b.div, f.id);
@@ -187,11 +187,13 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
     const mine = o.stats[side === "a" ? 0 : 1];
     const theirs = o.stats[side === "a" ? 1 : 0];
     const how = methodPhrase(o.method, o.detail);
-    const when = o.method === "DEC" || o.method === "DRAW" ? `after ${b.rounds} rounds` : `in round ${o.round} (${Math.floor(o.time / 60)}:${String(o.time % 60).padStart(2, "0")})`;
+    // A decision after a tournament bout's extra round says so in the method itself.
+    const when = o.method === "DEC" || o.method === "DRAW" ? (o.ot ? "" : `after ${b.rounds} rounds`) : `in ${roundWords(o)} (${Math.floor(o.time / 60)}:${String(o.time % 60).padStart(2, "0")})`;
+    const at = when ? ` ${when}` : "";
     // The belt, if there was one on it: a defence reads as a defence, a new title as a new title.
     const belt = beltOutcome(w, b, f, opp, how, when, side === "a" ? b.rankB : b.rankA);
     const lines = [
-      belt?.lead ?? (won ? `${fullName(f)} beat ${fullName(opp)} by ${how} ${when}.` : lost ? `${fullName(f)} lost to ${fullName(opp)} by ${how} ${when}.` : `${fullName(f)} and ${fullName(opp)} fought to a ${how}.`),
+      belt?.lead ?? (won ? `${fullName(f)} beat ${fullName(opp)} by ${how}${at}.` : lost ? `${fullName(f)} lost to ${fullName(opp)} by ${how}${at}.` : `${fullName(f)} and ${fullName(opp)} fought to a ${how}.`),
       `Significant strikes ${mine.sigL} of ${mine.sigA} (absorbed ${theirs.sigL}); takedowns ${mine.tdL} of ${mine.tdA}; control ${Math.floor(mine.ctrl / 60)}:${String(Math.round(mine.ctrl % 60)).padStart(2, "0")}${mine.kd ? `; ${mine.kd} knockdown${mine.kd > 1 ? "s" : ""}` : ""}.`,
     ];
     if (f.susp > w.day + 8) lines.push(`Medical suspension until ${fmtDate(f.susp)}.`);
@@ -216,7 +218,7 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
     if (got.length) lines.push(`Milestone${got.length > 1 ? "s" : ""}: ${got.map(achievementText).join("; ")}.`);
     const facts: Fact[] = [
       { k: "Result", v: won ? "Win" : lost ? "Loss" : b.res?.method === "NC" ? "No contest" : "Draw", tone: won ? "good" : lost ? "bad" : undefined },
-      { k: "How", v: `${how.charAt(0).toUpperCase()}${how.slice(1)}, ${when}` },
+      { k: "How", v: `${how.charAt(0).toUpperCase()}${how.slice(1)}${when ? `, ${when}` : ""}` },
       ...(belt?.facts ?? []),
       ...(farewell ? [{ k: "Farewell", v: "The last fight of the career" }] : []),
       { k: "Record now", v: `${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""}` },

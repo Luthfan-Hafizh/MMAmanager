@@ -9,7 +9,7 @@ import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import { ovr, ovrOf } from "../model/attributes";
 import type { Bout, BoutResult, Fighter, MMAEvent, Reign, World } from "../model/types";
-import { simulate, methodPhrase, type Condition, type FightInput, type FightOutcome, isFinish } from "../engine/sim";
+import { simulate, methodPhrase, roundWords, type Condition, type FightInput, type FightOutcome, isFinish } from "../engine/sim";
 import { addNews, fullName, isControlled, rankOf, ringRust, touch, touchRoster } from "./core";
 import { fightStyle } from "./fightstyle";
 import { packRounds } from "./report";
@@ -120,6 +120,8 @@ export function fightInputFor(w: World, b: Bout, rng: Rng, seed: number, log: bo
     log,
     tier: tierRank,
     amateur: tierRank === 0,
+    // An amateur championship's bracket: someone has to go through, so a draw goes to an extra round.
+    overtime: !!b.am,
   };
 }
 
@@ -213,6 +215,7 @@ export function toResult(o: FightOutcome, keep: boolean): BoutResult {
     verdict: o.verdict,
     perf: o.perf,
   };
+  if (o.ot) r.ot = true;
   if (keep) {
     r.stats = o.stats;
     r.rounds = o.rounds;
@@ -460,7 +463,7 @@ export function applyResult(w: World, rng: Rng, b: Bout, o: FightOutcome): void 
   const big = PROMOTIONS[b.promo].tier === "major" || PROMOTIONS[b.promo].tier === "league" || title;
   if (!told && ev && winner && loser && (title || (big && b.order === 0) || keep)) {
     const how = methodPhrase(m, o.detail);
-    const where = m === "DEC" ? "" : ` in round ${o.round}`;
+    const where = m === "DEC" ? "" : ` in ${roundWords(o)}`;
     addNews(w, {
       kind: "result",
       promo: b.promo,
@@ -529,7 +532,7 @@ function endedBy(b: Bout): string {
   const r = b.res;
   if (!r) return "";
   const how = methodPhrase(r.method, r.detail);
-  return r.method === "DEC" ? `by ${how}` : `by ${how} in round ${r.round}`;
+  return r.method === "DEC" ? `by ${how}` : `by ${how} in ${roundWords(r)}`;
 }
 
 /**

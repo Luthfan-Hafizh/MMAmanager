@@ -12,7 +12,7 @@ import { ageAt, fmtDate } from "../core/time";
 import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import { FIGHT_STYLES } from "../data/fightstyles";
-import { methodPhrase } from "../engine/sim";
+import { methodPhrase, roundWords } from "../engine/sim";
 import { groupScore } from "../model/attributes";
 import type { AnswerTone, Bout, Fighter, MediaKind, MediaQuestion, MediaSession, Message, World } from "../model/types";
 import { addNews, fullName, isChampion, nextId, rankOf, recordText, touch, withRng } from "../world/core";
@@ -313,7 +313,7 @@ function postQuestions(w: World, f: Fighter, b: Bout, opp: Fighter): Q[] {
   const out: Q[] = [];
   if (won) {
     out.push({
-      q: res.method === "DEC" ? "A decision win. How did it feel in there?" : `${methodPhrase(res.method, res.detail).replace(/^./, (c) => c.toUpperCase())} in round ${res.round}. Walk us through it.`,
+      q: res.method === "DEC" ? "A decision win. How did it feel in there?" : `${methodPhrase(res.method, res.detail).replace(/^./, (c) => c.toUpperCase())} in ${roundWords(res)}. Walk us through it.`,
       answers: [
         { tone: "respect", text: "We saw something in the film and it worked. Credit to my coaches, and to {him}." },
         { tone: "confident", text: "I told you all what would happen." },

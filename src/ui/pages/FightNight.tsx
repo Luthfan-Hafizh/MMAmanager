@@ -3,7 +3,7 @@ import { clock, fmtDate } from "../../core/time";
 import { DIVISIONS } from "../../data/divisions";
 import { PROMOTIONS } from "../../data/promotions";
 import type { Bout, FightLogLine, Fighter, MMAEvent, RoundStat, World } from "../../model/types";
-import { FightSim, GPOS_NAME, methodText, type CornerCall, type CornerFocus, type FightOutcome, type LiveAdvice } from "../../engine/sim";
+import { FightSim, GPOS_NAME, methodText, roundShort, roundWords, type CornerCall, type CornerFocus, type FightOutcome, type LiveAdvice } from "../../engine/sim";
 import { clamp } from "../../core/util";
 import { applyShout, forOpponent, SHOUT_BY_ID, SHOUT_GROUPS, SHOUTS, type Shout, type ShoutGroup } from "../../engine/plan";
 import { cardSection } from "../../world/calendar";
@@ -140,7 +140,7 @@ export function FightNight() {
             <div className="list-row" key={b.id}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <FighterLink w={w} id={b.res?.winner === "b" ? b.b : b.a} /> <span className="dim small">{b.res?.winner ? "def." : b.res?.method === "NC" ? "no contest with" : "drew with"}</span> <FighterLink w={w} id={b.res?.winner === "b" ? b.a : b.b} />
-                <div className="tiny dim">{b.res ? methodText(b.res.method, b.res.detail) : ""}{b.res && b.res.method !== "DEC" ? `, R${b.res.round} ${clock(b.res.time)}` : ""} · {cardSection(ev, b.order)}</div>
+                <div className="tiny dim">{b.res ? methodText(b.res.method, b.res.detail) : ""}{b.res && b.res.method !== "DEC" ? `, ${roundShort(b.res)} ${clock(b.res.time)}` : ""} · {cardSection(ev, b.order)}</div>
               </div>
             </div>
           ))}
@@ -170,7 +170,7 @@ function InTheBooks({ w, ev }: { w: World; ev: MMAEvent }) {
                 <div className="big" style={{ fontSize: 30 }}>{win ? `${fullName(win)} wins` : r.method === "NC" ? "No contest" : "Draw"}</div>
                 <p className="muted" style={{ marginTop: 6 }}>
                   {methodText(r.method, r.detail)}
-                  {stop ? `, round ${r.round} at ${clock(r.time)}` : ""}
+                  {stop ? `, ${roundWords(r)} at ${clock(r.time)}` : ""}
                   {lose ? `, over ${fullName(lose)}` : ""}
                   {r.cards && !stop ? ` (${r.cards.map(([x, y]) => `${x}-${y}`).join(", ")})` : ""}.
                 </p>
@@ -501,11 +501,11 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
         <div className="scorebug">
           <FighterMeters sim={sim} i={0} />
           <div className="mid">
-            <div className="rd">Round {sim.round} of {sim.rounds}</div>
+            <div className="rd">{sim.ot && sim.round > sim.scheduled ? "Extra round" : `Round ${sim.round} of ${sim.rounds}`}</div>
             <div className="clock">{clock(Math.max(0, sim.roundSec - shownT))}</div>
             <div className="clock-bar" aria-hidden="true"><i style={{ width: `${clamp(shownT / sim.roundSec, 0, 1) * 100}%` }} /></div>
             {sim.roundSec !== 300 && <div className="rd-fmt">{Math.round(sim.roundSec / 60)}-minute rounds{PROMOTIONS[b.promo].tier === "amateur" ? " · amateur rules" : ""}</div>}
-            <div className="pos">{out ? (out.method === "DEC" || out.method === "DRAW" ? "To the judges" : `Stopped · R${out.round} ${clock(out.time)}`) : sim.between ? `End of round ${sim.round}` : posText}</div>
+            <div className="pos">{out ? (out.method === "DEC" || out.method === "DRAW" ? "To the judges" : `Stopped · ${roundShort(out)} ${clock(out.time)}`) : sim.between ? (sim.ot && sim.round === sim.scheduled ? "Level: an extra round" : `End of round ${sim.round}`) : posText}</div>
             {!sim.over && !sim.between && (
               <div className="edge" title="Who is winning this round, as the corners see it">
                 <div className="edge-bar"><i style={{ width: `${50 + edge0 * 50}%` }} /></div>
@@ -654,7 +654,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
 
       {(sim.between || sim.over) && rounds.length > 0 && (
         <div className="panel"><div className="panel-b">
-          <FightReport data={{ a: sim.s[0].f, b: sim.s[1].f, rounds, rcards, log: out ? sim.log : undefined, winner: out?.winner, method: out?.method, detail: out?.detail, endRound: out?.round, endTime: out?.time, roundSec: sim.roundSec }} title={out ? "Fight report" : "The fight so far"} />
+          <FightReport data={{ a: sim.s[0].f, b: sim.s[1].f, rounds, rcards, log: out ? sim.log : undefined, winner: out?.winner, method: out?.method, detail: out?.detail, endRound: out?.round, endTime: out?.time, roundSec: sim.roundSec, ot: sim.ot && sim.round > sim.scheduled }} title={out ? "Fight report" : "The fight so far"} />
         </div></div>
       )}
 

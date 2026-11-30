@@ -370,7 +370,11 @@ function book(w: World, rng: Rng, t: AmBracket, ev: MMAEvent, r: number, p: numb
   makeBout(w, ev, a, b, "amateur", { div: t.div }).am = tag;
 }
 
-/** Who goes through: the winner; after a draw, the one who did more; called off, whoever can fight. */
+/**
+ * Who goes through: the winner (a fight level after three rounds goes to an extra round, so
+ * there always is one at the end); after a fight stopped early with no winner (a technical
+ * draw, a no contest), the one who did more; called off, whoever can fight.
+ */
 function through(w: World, b: Bout, ev: MMAEvent): string | null {
   if (b.status === "done" && b.res) {
     if (b.res.winner) return b.res.winner === "a" ? b.a : b.b;

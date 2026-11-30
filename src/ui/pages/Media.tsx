@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { fmtDate } from "../../core/time";
 import { DIVISIONS } from "../../data/divisions";
 import { PROMOTIONS } from "../../data/promotions";
-import { methodText } from "../../engine/sim";
+import { methodText, roundWords } from "../../engine/sim";
 import type { AnswerTone, Bout, Fighter, MediaSession, World } from "../../model/types";
 import { compact, fightHype, followers, heatOf, hypeLabel, rivalsOf } from "../../career/rivals";
 import { bmfEligible, CALL_TONES, calloutCheck, calloutChoices, callOut, makePeace, TALK_TONES, talkableFights, talkFight, type CallTone, type TalkTone } from "../../career/social";
@@ -138,7 +138,7 @@ function FightTalk({ w, f }: { w: World; f: Fighter }) {
                 <span className="dim">beat</span>
                 <FighterLink w={w} id={loser.id} short flag={false} />
               </div>
-              <div className="tiny dim">{methodText(b.res!.method, b.res!.detail)}{b.res!.method !== "DEC" ? `, round ${b.res!.round}` : ""}</div>
+              <div className="tiny dim">{methodText(b.res!.method, b.res!.detail)}{b.res!.method !== "DEC" ? `, ${roundWords(b.res!)}` : ""}</div>
             </div>
             <div className="talk-acts">
               {(Object.keys(TALK_TONES) as TalkTone[]).map((t) => (

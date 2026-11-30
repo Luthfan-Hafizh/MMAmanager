@@ -259,7 +259,9 @@ function BracketView({ w, t }: { w: World; t: AmBracket }) {
       const b = slots?.[2 * p + 1] ?? null;
       const win = next?.[p];
       const bout = ev ? ev.bouts.map((id) => w.bouts[id]).find((x) => x?.am && x.am.round === r && x.am.slot === p && x.am.id === t.id) : undefined;
-      const how = bout?.res ? (bout.res.method === "DEC" ? "Dec" : bout.res.method === "SUB" ? `Sub R${bout.res.round}` : bout.res.method === "KO" || bout.res.method === "TKO" ? `KO R${bout.res.round}` : bout.res.method) : win && (!a || !b) ? "Walkover" : "";
+      // Level after three rounds, a championship fight goes to an extra round (IMMAF rules).
+      const rd = bout?.res?.ot ? "extra round" : `R${bout?.res?.round}`;
+      const how = bout?.res ? (bout.res.method === "DEC" ? (bout.res.ot ? "Dec, extra round" : "Dec") : bout.res.method === "SUB" ? `Sub ${rd}` : bout.res.method === "KO" || bout.res.method === "TKO" ? `KO ${rd}` : bout.res.method) : win && (!a || !b) ? "Walkover" : "";
       pairs.push(
         <div key={p} className="bk-match">
           {who(a, win ? win === a : undefined)}

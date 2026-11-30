@@ -4,8 +4,8 @@ import { clock, DOW, fmtDate, MONTHS, ymd } from "../../core/time";
 import { countryOf } from "../../data/countries";
 import { DIVISIONS } from "../../data/divisions";
 import { PROMOTIONS, TIER_NAME, type Tier } from "../../data/promotions";
-import type { Bout, MMAEvent, World } from "../../model/types";
-import { methodText } from "../../engine/sim";
+import type { Bout, BoutResult, MMAEvent, World } from "../../model/types";
+import { methodText, roundShort } from "../../engine/sim";
 import { cardSection } from "../../world/calendar";
 import { beltNote, isBeltFight, stakeLabel } from "../../world/belts";
 import { rankLabel, recordText } from "../../world/core";
@@ -103,6 +103,14 @@ function EventRow({ w, e }: { w: World; e: MMAEvent }) {
       <div className="acts"><span className="btn sm">{e.status === "done" ? "Results" : "Fight card"}</span></div>
     </div>
   );
+}
+
+/** The judges under a decision: their totals, or after a tournament bout's extra round, that round's cards. */
+function judgesLine(r: BoutResult): string {
+  const fmt = (x: number, y: number) => `${Math.max(x, y)}-${Math.min(x, y)}`;
+  const extra = r.ot && r.method === "DEC" ? r.rcards?.[r.rcards.length - 1] : undefined;
+  if (extra?.length) return `Extra round ${extra.map((c) => fmt(...(c.split("-").map(Number) as [number, number]))).join(" · ")}`;
+  return r.cards ? r.cards.map(([x, y]) => fmt(x, y)).join(" · ") : "";
 }
 
 export function EventPage({ id }: { id: string }) {
@@ -220,7 +228,7 @@ function BoutRow({ w, b }: { w: World; b: Bout }) {
           {done ? (
             <>
               <div className="res">{methodText(b.res!.method, b.res!.detail)}</div>
-              <div>{b.res!.method !== "DEC" && b.res!.method !== "DRAW" ? `R${b.res!.round} · ${clock(b.res!.time)}` : b.res!.cards ? b.res!.cards.map(([x, y]) => `${Math.max(x, y)}-${Math.min(x, y)}`).join(" · ") : ""}</div>
+              <div>{b.res!.method !== "DEC" && b.res!.method !== "DRAW" ? `${roundShort(b.res!)} · ${clock(b.res!.time)}` : judgesLine(b.res!)}</div>
               {won && <div className="tiny gold-t" style={{ fontWeight: 700 }}>{w.fighters[b.res!.winner === "a" ? b.a : b.b]?.surname}: {won.toLowerCase()}</div>}
               {bonus.includes("fotn") && <span className="badge gold" style={{ marginTop: 4 }}>Fight of the Night</span>}
             </>

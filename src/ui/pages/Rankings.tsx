@@ -5,7 +5,7 @@ import type { Bout, World } from "../../model/types";
 import { rankMove } from "../../world/rankings";
 import { fightsInPromo, rankNumber, recordText, fullName } from "../../world/core";
 import { beltNote, isTitleKind, stakeLabel } from "../../world/belts";
-import { methodText } from "../../engine/sim";
+import { methodText, roundShort } from "../../engine/sim";
 import { useWorld } from "../../state/store";
 import { go, Link } from "../router";
 import { Empty, Flag, Panel, ScrollRow } from "../components";
@@ -191,7 +191,7 @@ function TitlePicture({ w, promo, d }: { w: World; promo: PromoId; d: DivisionId
     return i >= 0 ? `#${rankNumber(ids, ps.interim[d] ?? null, i)}` : "";
   };
   const name = (id: string) => (w.fighters[id] ? fullName(w.fighters[id]) : "");
-  const how = (b: Bout) => (b.res ? `${methodText(b.res.method, b.res.detail)}${b.res.method === "DEC" || b.res.method === "DRAW" ? "" : `, R${b.res.round}`}` : "");
+  const how = (b: Bout) => (b.res ? `${methodText(b.res.method, b.res.detail)}${b.res.method === "DEC" || b.res.method === "DRAW" ? "" : `, ${roundShort(b.res)}`}` : "");
   return (
     <div className="stack">
       <Panel title="The title picture">

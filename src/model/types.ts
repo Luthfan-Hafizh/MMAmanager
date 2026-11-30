@@ -303,6 +303,8 @@ export interface BoutResult {
   /** Round by round, [round][judge] as "10-9". */
   rcards?: string[][];
   verdict?: "unanimous" | "split" | "majority" | "draw";
+  /** A tournament bout level after the scheduled rounds went to an extra round (`round` is then one more than the bout's rounds). */
+  ot?: boolean;
   /** Full statistics are kept for the player's fights only. */
   stats?: [RoundStat, RoundStat];
   rounds?: [RoundStat, RoundStat][];

@@ -72,6 +72,11 @@ export interface FightInput {
   tier?: number;
   /** Amateur rules: shin guards, no elbows to the head, three rounds of three minutes. */
   amateur?: boolean;
+  /**
+   * A tournament bout, where someone has to go through (IMMAF's championships): a draw
+   * after the scheduled rounds goes to an extra round, and that round decides it.
+   */
+  overtime?: boolean;
   /** AI corners adjust plans between rounds. Off for a side the player corners. */
   aiCorner?: [boolean, boolean];
 }
@@ -341,7 +346,12 @@ export class FightSim {
   readonly rng: Rng;
   readonly crng: Rng;
   readonly s: [Side, Side];
-  readonly rounds: number;
+  /** The last round: the scheduled ones, and one more once a tournament bout goes to an extra round. */
+  rounds: number;
+  /** The rounds the bout was made for. */
+  readonly scheduled: number;
+  /** A tournament bout level after the scheduled rounds: the extra round is on, or was fought. */
+  ot = false;
   readonly roundSec: number;
   readonly punch: number;
   readonly sloppy: number;
@@ -390,6 +400,7 @@ export class FightSim {
     this.rng = new Rng(input.seed);
     this.crng = new Rng(input.seed ^ 0x5bd1e995);
     this.rounds = input.rounds;
+    this.scheduled = input.rounds;
     this.roundSec = input.roundSec;
     this.punch = DIVISIONS[input.div].punch;
     const tier = input.tier ?? 5;
@@ -2252,8 +2263,15 @@ export class FightSim {
       this.say(`End of round ${this.round}. ${ja > jb ? A.name : jb > ja ? B.name : "Nobody"} probably took it.`, undefined, true, "round");
     }
     if (this.round >= this.rounds) {
-      this.decide();
-      return;
+      // A tournament bout can't end level: one more round, and it decides the fight.
+      if (this.input.overtime && !this.ot && this.levelOnCards()) {
+        this.ot = true;
+        this.rounds += 1;
+        this.say(`Level on the cards after ${this.round} rounds. Tournament rules: someone has to go through, so it's an extra round, and the judges score that round alone.`, undefined, true, "round");
+      } else {
+        this.decide();
+        return;
+      }
     }
     // A corner can save a badly beaten fighter.
     for (const s of this.s) {
@@ -2279,6 +2297,8 @@ export class FightSim {
   private scoreRound(r: number) {
     const [A, B] = this.s;
     const row: [number, number][] = [];
+    // The extra round of a tournament bout has to have a winner on every card.
+    const extra = this.ot && r === this.rounds - 1;
     for (const j of this.judges) {
       const effA = A.imp[r] * (1 - j.lean) + A.gimp[r] * (1 + j.lean * 2) + (A.cond.home ? 0.3 : 0);
       const effB = B.imp[r] * (1 - j.lean) + B.gimp[r] * (1 + j.lean * 2) + (B.cond.home ? 0.3 : 0);
@@ -2287,7 +2307,7 @@ export class FightSim {
       if (Math.abs(diff) < 0.35) {
         diff += (A.agg[r] - B.agg[r]) * 0.6 + (A.ctl[r] - B.ctl[r]) / 120 + this.rng.normal(0, 0.12);
       }
-      if (Math.abs(diff) < 0.02) {
+      if (Math.abs(diff) < 0.02 && !extra) {
         row.push([10, 10]);
         continue;
       }
@@ -2312,8 +2332,52 @@ export class FightSim {
     this.cards[r] = row;
   }
 
+  /** Would the scorecards make it a draw now? */
+  private levelOnCards(): boolean {
+    let aWins = 0;
+    let bWins = 0;
+    for (let j = 0; j < 3; j++) {
+      let a = 0;
+      let b = 0;
+      for (const r of this.cards) {
+        if (!r) continue;
+        a += r[j][0];
+        b += r[j][1];
+      }
+      if (a > b) aWins++;
+      else if (b > a) bWins++;
+    }
+    return aWins < 2 && bWins < 2;
+  }
+
+  /**
+   * After a tournament bout's extra round: that round alone decides it. A card the round
+   * leaves level (a point taken away in it) goes against the fighter who lost the point,
+   * as IMMAF's rules have it; failing that, to whoever did more in the round.
+   */
+  private decideExtra() {
+    const [A, B] = this.s;
+    const r = this.cards.length - 1;
+    let aCards = 0;
+    for (const [a, b] of this.cards[r]) {
+      const da = A.ded[r] ?? 0;
+      const db = B.ded[r] ?? 0;
+      if (a > b || (a === b && (db > da || (db === da && A.imp[r] + A.gimp[r] >= B.imp[r] + B.gimp[r])))) aCards++;
+    }
+    this.over = true;
+    this.endRound = this.rounds;
+    this.endTime = this.roundSec;
+    this.winner = aCards >= 2 ? 0 : 1;
+    this.method = "DEC";
+    this.detail = `${aCards === 3 || aCards === 0 ? "Unanimous" : "Split"}${EXTRA_ROUND}`;
+  }
+
   /** The scorecards: after the last round, or a technical decision when an accidental foul ends the fight late on. */
   private decide(technical = false) {
+    if (this.ot && !technical) {
+      this.decideExtra();
+      return;
+    }
     const totals: [number, number][] = [0, 1, 2].map((j) => {
       let a = 0;
       let b = 0;
@@ -2454,11 +2518,14 @@ export class FightSim {
     tB.ctrl = Math.round(tB.ctrl);
     // Whole seconds of control in the record; the fight itself is left as it is (reading the result changes nothing).
     const whole = (r: RoundStat): RoundStat => ({ ...r, ctrl: Math.round(r.ctrl) });
+    // The judges' totals for the scheduled rounds: after an extra round, the draw that forced it
+    // (the extra round's own scores are in the round-by-round cards).
+    const regular = this.ot ? this.cards.slice(0, this.scheduled) : this.cards;
     const cards: [number, number][] | undefined = this.cards.length
       ? [0, 1, 2].map((j) => {
           let a = 0;
           let b = 0;
-          for (const r of this.cards) {
+          for (const r of regular) {
             if (!r) continue;
             a += r[j][0];
             b += r[j][1];
@@ -2482,7 +2549,7 @@ export class FightSim {
       (tA.sigL + tB.sigL) / (this.endRound * 5 + 4) + kdTot * 2.5 + (tA.subA + tB.subA) * 0.8 +
       (this.method === "DEC" ? (1 - Math.abs(share - 0.5) * 2) * 4 : 3) + A.wobbled + B.wobbled;
     let verdict: BoutResult["verdict"];
-    if (this.method === "DEC") verdict = this.detail.toLowerCase().replace("technical ", "") as BoutResult["verdict"];
+    if (this.method === "DEC") verdict = this.detail.toLowerCase().replace("technical ", "").replace(EXTRA_ROUND, "") as BoutResult["verdict"];
     else if (this.method === "DRAW") verdict = "draw";
     return {
       winner: this.winner === null ? null : this.winner === 0 ? "a" : "b",
@@ -2493,6 +2560,7 @@ export class FightSim {
       cards,
       rcards,
       verdict,
+      ot: this.ot || undefined,
       stats: [tA, tB],
       rounds: A.rs.map((r, k) => [whole(r), whole(B.rs[k])] as [RoundStat, RoundStat]),
       log: this.logOn ? this.log : undefined,
@@ -2519,14 +2587,35 @@ export function winChance(input: FightInput, n = 24): number {
   return w / n;
 }
 
+/** The tail of a decision's detail when a tournament bout went to an extra round ("Unanimous after an extra round"). */
+export const EXTRA_ROUND = " after an extra round";
+
+/** A decision's verdict, and the extra round when there was one. */
+function splitExtra(detail: string): [string, string] {
+  return detail.endsWith(EXTRA_ROUND) ? [detail.slice(0, -EXTRA_ROUND.length), EXTRA_ROUND] : [detail, ""];
+}
+
 export function methodText(m: Method, detail: string): string {
-  if (m === "DEC") return `${detail} decision`;
+  if (m === "DEC") {
+    const [v, extra] = splitExtra(detail);
+    return `${v} decision${extra}`;
+  }
   if (m === "DRAW") return detail;
   if (m === "SUB") return `Submission (${detail.toLowerCase()})`;
   if (m === "KO" || m === "TKO") return `${m} (${detail.toLowerCase()})`;
   if (m === "NC") return detail ? `No contest (${detail.toLowerCase()})` : "No contest";
   if (m === "DQ") return `Disqualification (${detail.toLowerCase()})`;
   return m;
+}
+
+/** The round a fight ended in, short: "R2", or "Extra round" for a tournament bout's extra round. */
+export function roundShort(r: { round: number; ot?: boolean }): string {
+  return r.ot ? "Extra round" : `R${r.round}`;
+}
+
+/** The same in a sentence: "round 2", or "the extra round". */
+export function roundWords(r: { round: number; ot?: boolean }): string {
+  return r.ot ? "the extra round" : `round ${r.round}`;
 }
 
 /** A finish: a knockout or a submission (not a decision, a draw, a no contest or a disqualification). */
@@ -2540,7 +2629,10 @@ export function methodPhrase(m: Method, detail: string): string {
   if (m === "KO") return `knockout (${d})`;
   if (m === "TKO") return `TKO (${d})`;
   if (m === "SUB") return `submission (${d})`;
-  if (m === "DEC") return `${d} decision`;
+  if (m === "DEC") {
+    const [v, extra] = splitExtra(d);
+    return `${v} decision${extra}`;
+  }
   if (m === "DRAW") return d;
   if (m === "NC") return d ? `no contest (${d})` : "no contest";
   if (m === "DQ") return `disqualification (${d})`;

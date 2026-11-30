@@ -12,6 +12,8 @@ export interface ReportData {
   b: Fighter;
   rounds: [RoundStat, RoundStat][];
   rcards?: string[][];
+  /** A tournament bout that went to an extra round: the last round is that one. */
+  ot?: boolean;
   log?: FightLogLine[];
   winner?: "a" | "b" | null;
   method?: string;
@@ -28,7 +30,7 @@ export function reportOf(w: World, b: Bout): ReportData | null {
   const A = w.fighters[b.a];
   const B = w.fighters[b.b];
   if (!r || !rounds || !A || !B) return null;
-  return { a: A, b: B, rounds, rcards: r.rcards, log: r.log, winner: r.winner, method: r.method, detail: r.detail, endRound: r.round, endTime: r.time, roundSec: b.roundSec };
+  return { a: A, b: B, rounds, rcards: r.rcards, log: r.log, winner: r.winner, method: r.method, detail: r.detail, endRound: r.round, endTime: r.time, roundSec: b.roundSec, ot: r.ot };
 }
 
 const pct = (l: number, a: number) => (a ? `${Math.round((l / a) * 100)}%` : "–");
@@ -103,6 +105,8 @@ export function FightReport({ data, title = "Fight report" }: { data: ReportData
   const cur = sel < 0 ? tot : rounds[sel];
   const cards = sel >= 0 ? data.rcards?.[sel] : undefined;
   const ended = (i: number) => data.method && data.method !== "DEC" && data.method !== "DRAW" && data.endRound === i + 1;
+  // A tournament bout's extra round is the last one.
+  const name = (i: number) => (data.ot && i === rounds.length - 1 ? "Extra round" : `Round ${i + 1}`);
   const moments = (data.log ?? []).filter((l) => l.big || l.kind === "read" || l.kind === "kd" || l.kind === "rock" || l.kind === "finish" || l.kind === "call");
   return (
     <section className="fr" aria-label={title}>
@@ -111,13 +115,13 @@ export function FightReport({ data, title = "Fight report" }: { data: ReportData
         <div className="pills" role="tablist" aria-label="Rounds">
           <button role="tab" aria-selected={sel < 0} className={`pill${sel < 0 ? " on" : ""}`} onClick={() => setSel(-1)}>All rounds</button>
           {rounds.map((_, i) => (
-            <button key={i} role="tab" aria-selected={sel === i} className={`pill${sel === i ? " on" : ""}`} onClick={() => setSel(i)}>Round {i + 1}</button>
+            <button key={i} role="tab" aria-selected={sel === i} className={`pill${sel === i ? " on" : ""}`} onClick={() => setSel(i)}>{name(i)}</button>
           ))}
         </div>
       </div>
       <div className="fr-names">
         <span className="a">{A.surname}</span>
-        <span className="m">{sel < 0 ? `${rounds.length} round${rounds.length === 1 ? "" : "s"}` : `Round ${sel + 1}`}</span>
+        <span className="m">{sel < 0 ? (data.ot ? `${rounds.length - 1} rounds and an extra round` : `${rounds.length} round${rounds.length === 1 ? "" : "s"}`) : name(sel)}</span>
         <span className="b">{B.surname}</span>
       </div>
       <div className="fr-grid">
@@ -150,7 +154,7 @@ export function FightReport({ data, title = "Fight report" }: { data: ReportData
                   return (
                     <li key={i}>
                       <button className="fr-rlink" onClick={() => setSel(i)}>
-                        <b>R{i + 1}</b>
+                        <b>{data.ot && i === rounds.length - 1 ? "Extra" : `R${i + 1}`}</b>
                         <span className={`fr-who ${v.a > v.b ? "a" : v.b > v.a ? "b" : ""}`}>{ended(i) ? "Finish" : v.a > v.b ? A.surname : v.b > v.a ? B.surname : data.rcards?.[i] ? "Even" : "–"}</span>
                         <span className="dim">{r[0].sigL}–{r[1].sigL} sig.{r[0].tdL + r[1].tdL ? ` · TD ${r[0].tdL}–${r[1].tdL}` : ""}{r[0].kd + r[1].kd ? ` · KD ${r[0].kd}–${r[1].kd}` : ""}</span>
                       </button>
@@ -171,7 +175,7 @@ export function FightReport({ data, title = "Fight report" }: { data: ReportData
             if (!lines.length) return null;
             return (
               <div key={i} className="fr-mround">
-                <div className="r">Round {i + 1}</div>
+                <div className="r">{name(i)}</div>
                 {lines.map((l, k) => (
                   <div key={k} className={`fr-moment${l.side !== undefined ? ` s${l.side}` : ""}${l.kind === "finish" ? " finish" : ""}`}>
                     <span className="t">{data.roundSec ? clock(Math.max(0, data.roundSec - l.t)) : clock(l.t)}</span>

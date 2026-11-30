@@ -38,7 +38,8 @@ export function StylePicker({ kind, art, value, attrs, onChange, label }: { kind
   const cur = FIGHT_STYLES[value];
   const mine = own.includes(value);
   const fit = fitLabel(fits[value], best);
-  const traits = (Object.entries(cur.t) as [TraitKey, number][]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  // The three things it does most, beside the three lines of how it fights.
+  const traits = (Object.entries(cur.t) as [TraitKey, number][]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
   return (
     <div className="sp">
       <div className="sp-fams" role="tablist" aria-label={kind === "strike" ? "Striking families" : "Grappling families"}>
@@ -65,7 +66,8 @@ export function StylePicker({ kind, art, value, attrs, onChange, label }: { kind
               <b>{s.name}</b>
               {/* In the background's own tab every tile is "your background": the line would only repeat the tab. */}
               {tab !== "own" && <span>{own.includes(id) ? "Your background" : s.from}</span>}
-              <i className="sp-dots" aria-hidden="true">{[1, 2, 3, 4, 5].map((n) => <em key={n} className={n <= f.dots ? "on" : ""} />)}</i>
+              {/* The fit in words, coloured: "Natural fit" reads at a glance, five dots did not. */}
+              <i className={`sp-tfit d${f.dots}`}>{f.label}</i>
             </button>
           );
         })}
@@ -74,9 +76,11 @@ export function StylePicker({ kind, art, value, attrs, onChange, label }: { kind
       <div className="sp-card">
         <div className="sp-head">
           <b>{cur.name}</b>
-          <span className="sp-tag">{cur.from}</span>
-          {mine && <span className="sp-tag sp-own">Your background: starts deeper</span>}
           <span className={`sp-fit d${fit.dots}`}>{fit.label}</span>
+        </div>
+        <div className="sp-from">
+          {cur.from}
+          {mine && <span className="sp-own"> · your background, so it starts deeper</span>}
         </div>
         <p className="sp-desc">{cur.desc}</p>
         <div className="sp-cols">

@@ -559,7 +559,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
         <Panel
           title="Background and style"
           className="style-panel"
-          hint={<>{ARTS[cf.art].desc} <span className="dim">Your own background's styles start deeper; any style can be built later.</span></>}
+          hint={ARTS[cf.art].desc}
           acts={
             <select className="input" value={cf.art} onChange={(e) => setCf({ ...cf, art: e.target.value as BaseArt, strike: undefined, grapple: undefined })} aria-label="Martial arts background">
               {ART_IDS.map((a) => (
@@ -571,7 +571,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
           <div className="grid create-cols">
             {(["strike", "grapple"] as const).map((kind) => (
               <div key={kind} className="c6 style-pick">
-                <StylePicker kind={kind} label={kind === "strike" ? "How you strike" : "How you grapple"} art={cf.art} value={styleOf(kind)} attrs={preview} onChange={(id) => setCf({ ...cf, [kind]: id })} />
+                <StylePicker kind={kind} label={kind === "strike" ? "Striking" : "Grappling"} art={cf.art} value={styleOf(kind)} attrs={preview} onChange={(id) => setCf({ ...cf, [kind]: id })} />
               </div>
             ))}
           </div>

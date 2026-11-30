@@ -24,7 +24,7 @@ function fitLabel(fit: number, best: number): { label: string; dots: number } {
   return { label: "Uphill", dots: 1 };
 }
 
-export function StylePicker({ kind, art, value, attrs, onChange }: { kind: "strike" | "grapple"; art: BaseArt; value: StyleId; attrs: Record<AttrKey, number>; onChange: (id: StyleId) => void }) {
+export function StylePicker({ kind, art, value, attrs, onChange, label }: { kind: "strike" | "grapple"; art: BaseArt; value: StyleId; attrs: Record<AttrKey, number>; onChange: (id: StyleId) => void; label?: string }) {
   const own = stylesForArt(art, kind);
   const groups = (kind === "strike" ? STRIKE_GROUPS : GRAPPLE_GROUPS).filter((g) => Object.values(FIGHT_STYLES).some((s) => s.kind === kind && s.group === g));
   const home: Tab = own.includes(value) ? "own" : FIGHT_STYLES[value].group;
@@ -42,6 +42,7 @@ export function StylePicker({ kind, art, value, attrs, onChange }: { kind: "stri
   return (
     <div className="sp">
       <div className="sp-fams" role="tablist" aria-label={kind === "strike" ? "Striking families" : "Grappling families"}>
+        {label && <span className="label sp-label">{label}</span>}
         <button type="button" role="tab" aria-selected={tab === "own"} className={`sp-fam sp-fam-own${tab === "own" ? " on" : ""}${mine ? " sp-has" : ""}`} onClick={() => setTab("own")} title={mine ? "Your style is here" : undefined}>
           Your background<i>{own.length}</i>
         </button>
@@ -62,7 +63,8 @@ export function StylePicker({ kind, art, value, attrs, onChange }: { kind: "stri
           return (
             <button key={id} type="button" role="radio" aria-checked={id === value} aria-label={`${s.name}, ${own.includes(id) ? "your background" : s.from}, ${f.label}`} title={s.desc} className={`tile sp-tile${id === value ? " on" : ""}`} onClick={() => onChange(id)}>
               <b>{s.name}</b>
-              <span>{own.includes(id) ? "Your background" : s.from}</span>
+              {/* In the background's own tab every tile is "your background": the line would only repeat the tab. */}
+              {tab !== "own" && <span>{own.includes(id) ? "Your background" : s.from}</span>}
               <i className="sp-dots" aria-hidden="true">{[1, 2, 3, 4, 5].map((n) => <em key={n} className={n <= f.dots ? "on" : ""} />)}</i>
             </button>
           );

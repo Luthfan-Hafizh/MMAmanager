@@ -29,11 +29,42 @@ function splitCity(s: string): { city: string; country: string } {
 function venueFor(rng: Rng, city: string, promo: PromoId, numbered: boolean): string {
   const list = VENUES[city];
   if (promo === "ufc" && city === "Las Vegas") return numbered ? "T-Mobile Arena" : "Meta APEX";
-  if (list && list.length) return rng.pick(list);
+  // Drawn whatever the show, so the calendar's dice fall as they always have.
+  const famous = list && list.length ? rng.pick(list) : null;
+  const p = PROMOTIONS[promo];
+  // The Contender Series is filmed at the UFC's own building.
+  if (p.tier === "tryout" && city === "Las Vegas") return "Meta APEX";
+  if (famous && bigShow(promo)) {
+    const v = famous === "Meta APEX" ? list.find((x) => x !== "Meta APEX") : famous;
+    if (v) return v;
+  }
+  return smallVenue(city, promo, famous ? undefined : rng);
+}
+
+/** The shows that fill a city's famous arena: the UFC, the PFL, the tryouts and KSW. */
+function bigShow(promo: PromoId): boolean {
+  const p = PROMOTIONS[promo];
+  return p.tier === "major" || p.tier === "league" || p.tier === "tryout" || (p.tier === "regional" && p.prestige >= 50);
+}
+
+/** A hall that fits a smaller show (a pick by the city's name when there are no dice to spend). */
+function smallVenue(city: string, promo: PromoId, rng?: Rng): string {
   const p = PROMOTIONS[promo];
   if (p.tier === "amateur") return `${city} Sports Hall`;
-  if (p.tier === "local") return rng.pick([`${city} Convention Centre`, `${city} Events Centre`, `${city} Arena`]);
+  if (p.tier === "local") {
+    const halls = [`${city} Convention Centre`, `${city} Events Centre`, `${city} Arena`];
+    return rng ? rng.pick(halls) : halls[city.length % halls.length];
+  }
   return `${city} Arena`;
+}
+
+/** Saves from before the fix: an amateur open or a local card booked into a famous arena moves to a hall. */
+export function fixVenues(w: World): void {
+  const famous = new Set(Object.values(VENUES).flat());
+  for (const ev of Object.values(w.events)) {
+    if (ev.status === "done" || !famous.has(ev.venue) || bigShow(ev.promo)) continue;
+    ev.venue = smallVenue(ev.city, ev.promo);
+  }
 }
 
 function addEvent(w: World, ev: Omit<MMAEvent, "id" | "bouts" | "status">): MMAEvent {

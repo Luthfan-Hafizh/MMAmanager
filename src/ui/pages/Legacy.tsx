@@ -48,16 +48,16 @@ function Goat({ w }: { w: World }) {
       <div className={retired ? "c8" : "c12"}>
         <div className="panel">
           <table className="tbl">
-            <thead><tr><th className="c">#</th><th>Fighter</th><th>Division</th><th className="r">Record</th><th>Status</th><th className="r">Legacy</th></tr></thead>
+            <thead><tr><th className="c">#</th><th>Fighter</th><th className="sm-hide">Division</th><th className="r sm-hide">Record</th><th className="sm-hide">Status</th><th className="r">Legacy</th></tr></thead>
             <tbody>
               {list.map((f, i) => (
                 <tr key={f.id} className={f.ctrl || f.id === w.career.retiredFighter ? "me" : ""}>
                   <td className="c"><span className={`rank${i === 0 ? " c" : ""}`}>{i + 1}</span></td>
                   <td><Link to={`/fighter/${f.id}`} className="flink"><Flag code={f.country} /><span className="nm">{fullName(f)}</span></Link></td>
-                  <td>{DIVISIONS[f.div].name}</td>
-                  <td className="r">{recordText(f)}</td>
-                  <td className="small">{f.status === "retired" ? "Retired" : f.promo ? PROMOTIONS[f.promo].short : "Free agent"}{w.hof.some((h) => h.fighter === f.id) ? " · Hall of Fame" : ""}</td>
-                  <td className="r"><b className="num" style={{ fontSize: 20 }}>{Math.round(f.legacy ?? 0)}</b> <span className="tiny dim">{legacyText(f.legacy ?? 0)}</span></td>
+                  <td className="sm-hide">{DIVISIONS[f.div].name}</td>
+                  <td className="r sm-hide">{recordText(f)}</td>
+                  <td className="small sm-hide">{f.status === "retired" ? "Retired" : f.promo ? PROMOTIONS[f.promo].short : "Free agent"}{w.hof.some((h) => h.fighter === f.id) ? " · Hall of Fame" : ""}</td>
+                  <td className="r"><b className="num" style={{ fontSize: 20 }}>{Math.round(f.legacy ?? 0)}</b> <span className="tiny dim sm-hide">{legacyText(f.legacy ?? 0)}</span></td>
                 </tr>
               ))}
             </tbody>
@@ -173,9 +173,11 @@ function Records({ w, promo }: { w: World; promo?: string }) {
         <button type="button" className={`btn sm${pick === "all" ? " on" : ""}`} onClick={() => go("/legacy/records/all")}>Whole careers</button>
       </ScrollRow>
       <p className="small dim" style={{ margin: "0 0 14px" }}>{pick === "all" ? "Over whole careers, every promotion counted." : `In the ${PROMOTIONS[pick].short} since the world began.`}</p>
-      <div className="grid">
+      {/* The record lists flow in two columns, each as long as its names: a list of three beside
+          a list of ten no longer leaves a hole under the short one. */}
+      <div className="flow-2">
         {rec.map((r) => (
-          <div key={r.label} className="c6 panel">
+          <div key={r.label} className="panel">
             <div className="panel-h"><h3>{r.label}</h3></div>
             {r.rows.length === 0 ? (
               <Empty title="Nothing yet">Records fill in as the years go by.</Empty>

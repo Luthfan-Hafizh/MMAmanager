@@ -15,9 +15,10 @@ export function Mark({ children, gold, label, sub }: { children: ReactNode; gold
 }
 
 /** The dark hero band every page opens with. */
-export function Band({ eyebrow, title, first, sub, right, children, tabs, word }: { eyebrow?: ReactNode; title: ReactNode; first?: ReactNode; sub?: ReactNode; right?: ReactNode; children?: ReactNode; tabs?: ReactNode; word?: string }) {
+/** `size="md"`: a title set a step smaller (an event's "Robertson vs Suarez" on one line, not two). */
+export function Band({ eyebrow, title, first, sub, right, children, tabs, word, size }: { eyebrow?: ReactNode; title: ReactNode; first?: ReactNode; sub?: ReactNode; right?: ReactNode; children?: ReactNode; tabs?: ReactNode; word?: string; size?: "md" }) {
   return (
-    <section className="band">
+    <section className={`band${right || first ? "" : " plain"}${size === "md" ? " band-md" : ""}${tabs ? " has-tabs" : ""}`}>
       {word && <div className="band-word" aria-hidden="true">{word}</div>}
       <div className="wrap">
         <div className={right ? "band-grid" : undefined}>

@@ -31,6 +31,9 @@ function styleChoices(art: BaseArt, kind: "strike" | "grapple"): StyleId[] {
   return [...new Set([...own, ...common])].slice(0, 5);
 }
 
+/** The create step as four short screens, none of which needs a scroll to reach Next. */
+export const CREATE_PARTS = ["Identity and start", "Body", "Style", "Trait and pedigree"] as const;
+
 type Step = "mode" | "origin" | "create" | "real" | "review" | "agency" | "clients";
 
 /** The home town as it will be saved: what was chosen or typed, or the country's first city. */
@@ -118,6 +121,12 @@ export function NewGame() {
     start: "debut",
   });
   const [takeover, setTakeover] = useState<string | null>(null);
+  const [part, setPartRaw] = useState(0);
+  const [reached, setReached] = useState(0);
+  const setPart = (n: number) => {
+    setPartRaw(n);
+    setReached((r) => Math.max(r, n));
+  };
   const [roster, setRoster] = useState<RosterFile | null>(null);
   const [agency, setAgency] = useState("Apex Fight Management");
   const [managerName, setManagerName] = useState("");
@@ -128,8 +137,25 @@ export function NewGame() {
     loadRoster().then(setRoster).catch((e) => toast(String(e), "bad"));
   }, []);
 
-  const steps: Step[] = mode === "fighter" ? ["mode", "origin", takeover !== null || step === "real" ? "real" : "create", "review"] : ["mode", "agency", "clients"];
-  const stepName: Record<Step, string> = { mode: "Career", origin: "Fighter", create: "Create", real: "Real fighter", review: "Start", agency: "Agency", clients: "Clients" };
+  const real = takeover !== null || step === "real" || step === "review";
+  const steps: Step[] = mode === "fighter" ? (real ? ["mode", "origin", "real", "review"] : ["mode", "origin", "create"]) : ["mode", "agency", "clients"];
+  const stepName: Record<Step, string> = { mode: "Career", origin: "Fighter", create: "Create", real: "Real fighter", review: "Ready", agency: "Agency", clients: "Clients" };
+  // The stepper: the create step shows as its four screens, and a finished one can be gone back to.
+  const at = steps.indexOf(step);
+  const crumbs: { key: string; label: string; state: "on" | "done" | ""; go?: () => void }[] = [];
+  steps.forEach((s, i) => {
+    if (s === "create") {
+      CREATE_PARTS.forEach((label, k) => {
+        const on = step === "create" && part === k;
+        const done = at > i || (step === "create" && k < part);
+        const can = !on && k <= reached && (step === "create" || at > i);
+        crumbs.push({ key: `create-${k}`, label, state: on ? "on" : done ? "done" : "", go: can ? () => { setStep("create"); setPart(k); } : undefined });
+      });
+    } else {
+      const done = at > i;
+      crumbs.push({ key: s, label: stepName[s], state: s === step ? "on" : done ? "done" : "", go: done ? () => setStep(s) : undefined });
+    }
+  });
 
   // Chosen up front so the real-fighter list shows the potential this world will have.
   const [seed] = useState(() => Math.floor(Math.random() * 2 ** 31));
@@ -142,6 +168,7 @@ export function NewGame() {
         if (!cf.first.trim() || !cf.surname.trim()) {
           toast("Give your fighter a name.", "bad");
           setStep("create");
+          setPart(0);
           return;
         }
         const strike = (cf.strike ?? styleChoices(cf.art, "strike")[0]) as StrikeStyle;
@@ -174,20 +201,30 @@ export function NewGame() {
 
   return (
     <div>
-      <header className="band">
-        <div className="wrap" style={{ paddingTop: 26, paddingBottom: 0 }}>
-          <div className="spread">
-            <div className="row"><Logo size={32} /><span className="label" style={{ color: "var(--band-ink-3)" }}>MMA Manager</span></div>
-            <button className="btn sm" onClick={() => go("/")}>Back to the title screen</button>
+      <header className="band ng-band">
+        <div className="wrap">
+          <div className="ng-top">
+            <Logo size={30} />
+            <h1>New career</h1>
+            <button className="btn sm" onClick={() => go("/")} aria-label="Back to the title screen">
+              <span className="ng-full">Back to the title screen</span>
+              <span className="ng-short">Title screen</span>
+            </button>
           </div>
-          <h1 style={{ marginTop: 22 }}>New career</h1>
-          <div className="steps">
-            {steps.map((s, i) => (
-              <div key={s} className={s === step ? "on" : steps.indexOf(step) > i ? "done" : ""}>
-                {i + 1}. {stepName[s]}
-              </div>
-            ))}
-          </div>
+          <nav className="steps" aria-label="Steps">
+            {crumbs.map((c, n) =>
+              c.go ? (
+                <button key={c.key} type="button" className={c.state} onClick={c.go}>
+                  {n + 1}. {c.label}
+                </button>
+              ) : (
+                <div key={c.key} className={c.state} aria-current={c.state === "on" ? "step" : undefined}>
+                  {n + 1}. {c.label}
+                </div>
+              ),
+            )}
+            <span className="steps-count" aria-hidden="true">Step {crumbs.findIndex((c) => c.state === "on") + 1} of {crumbs.length}</span>
+          </nav>
         </div>
       </header>
       <div className="wrap page-body">
@@ -216,7 +253,7 @@ export function NewGame() {
       {step === "origin" && (
         <Panel title="Your fighter">
           <div className="choice-grid">
-            <button className="choice" onClick={() => { setTakeover(null); setStep("create"); }}>
+            <button className="choice" onClick={() => { setTakeover(null); setStep("create"); setPart(0); }}>
               <b>Create a fighter</b>
               <span>Name, home town, weight class, martial arts background, body and talent. Start as an amateur, a debutant or a regional prospect.</span>
             </button>
@@ -231,7 +268,7 @@ export function NewGame() {
         </Panel>
       )}
 
-      {step === "create" && <CreateForm cf={cf} setCf={setCf} onBack={() => setStep("origin")} onNext={() => setStep("review")} />}
+      {step === "create" && <CreateForm cf={cf} setCf={setCf} part={part} setPart={setPart} difficulty={difficulty} onBack={() => setStep("origin")} onNext={() => void start()} />}
 
       {step === "real" && roster && (
         <RealPicker roster={roster} seed={seed} value={takeover} onPick={setTakeover} onBack={() => { setTakeover(null); setStep("origin"); }} onNext={() => takeover && setStep("review")} />
@@ -324,7 +361,7 @@ function frameText(h: number, avg: number, div: string): string {
 }
 
 
-export function CreateForm({ cf, setCf, onBack, onNext }: { cf: CreatedFighter; setCf: (c: CreatedFighter) => void; onBack: () => void; onNext: () => void }) {
+export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () => {}, difficulty = "normal" }: { cf: CreatedFighter; setCf: (c: CreatedFighter) => void; onBack: () => void; onNext: () => void; part?: number; setPart?: (n: number) => void; difficulty?: string }) {
   const set = <K extends keyof CreatedFighter>(k: K, v: CreatedFighter[K]) => setCf({ ...cf, [k]: v });
   // Home town: the country's cities to pick from, or any town typed in.
   const cities = countryOf(cf.country).cities;
@@ -370,52 +407,90 @@ export function CreateForm({ cf, setCf, onBack, onNext }: { cf: CreatedFighter; 
   const start = START.find((t) => t.v === cf.start)!;
   const name = [cf.first.trim(), cf.nick?.trim() ? `"${cf.nick.trim()}"` : "", cf.surname.trim()].filter(Boolean).join(" ");
   const missing = !cf.first.trim() || !cf.surname.trim() ? "Give your fighter a first name and a surname." : townMissing ? "Type your home town, or pick one from the list." : null;
+  const last = part === CREATE_PARTS.length - 1;
+  // Each screen opens at its top.
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [part]);
   return (
     <div className="create">
-    <div className="grid">
-      <div className="c7 stack">
-        <Panel title="Identity">
-          <div className="grid">
-            <label className="field c4">First name<input className="input" value={cf.first} onChange={(e) => set("first", e.target.value)} placeholder="First name" /></label>
-            <label className="field c4">Surname<input className="input" value={cf.surname} onChange={(e) => set("surname", e.target.value)} placeholder="Surname" /></label>
-            <label className="field c4">Nickname<input className="input" value={cf.nick} onChange={(e) => set("nick", e.target.value)} placeholder="Optional" /></label>
-            <label className="field c6">
-              Country
-              <select className="input" value={cf.country} onChange={(e) => setCountry(e.target.value)}>
-                {regions.map((r) => (
-                  <optgroup key={r.id} label={r.name}>
-                    {COUNTRY_LIST.filter((c) => c.region === r.id).map((c) => (
-                      <option key={c.code} value={c.code}>{c.name}</option>
+      {part === 0 && (
+        <div className="grid create-cols">
+          <div className="c7">
+            <Panel title="Identity">
+              <div className="grid id-grid">
+                <label className="field c4 id-half">First name<input className="input" value={cf.first} onChange={(e) => set("first", e.target.value)} placeholder="First name" /></label>
+                <label className="field c4 id-half">Surname<input className="input" value={cf.surname} onChange={(e) => set("surname", e.target.value)} placeholder="Surname" /></label>
+                <label className="field c4">Nickname<input className="input" value={cf.nick} onChange={(e) => set("nick", e.target.value)} placeholder="Optional" /></label>
+                <label className="field c6">
+                  Country
+                  <select className="input" value={cf.country} onChange={(e) => setCountry(e.target.value)}>
+                    {regions.map((r) => (
+                      <optgroup key={r.id} label={r.name}>
+                        {COUNTRY_LIST.filter((c) => c.region === r.id).map((c) => (
+                          <option key={c.code} value={c.code}>{c.name}</option>
+                        ))}
+                      </optgroup>
                     ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-            <label className="field c6">
-              Home town
-              <select className="input" value={otherTown ? OTHER_TOWN : cf.hometown || cities[0]} onChange={(e) => pickTown(e.target.value)}>
-                {cities.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-                <option value={OTHER_TOWN}>Somewhere else…</option>
-              </select>
-              {otherTown && (
-                <input className="input" value={cf.hometown ?? ""} maxLength={40} autoFocus aria-label="Your home town" placeholder={`A town in ${countryOf(cf.country).name}`} onChange={(e) => set("hometown", e.target.value)} />
-              )}
-            </label>
-            <p className="tiny dim c12 town-note">Where the fans back home are: the home-town fan club, the hospital visit and the parade after a title all happen there.</p>
-            <label className="field c6">
-              Sex
-              <Seg value={cf.sex} onChange={setSex} options={[{ v: "M", label: "Men" }, { v: "F", label: "Women" }]} />
-            </label>
-            <label className="field c6">
-              Age: {cf.age}
-              <input type="range" min={cf.start === "amateur" ? 16 : 18} max={34} value={cf.age} onChange={(e) => set("age", Number(e.target.value))} />
-            </label>
+                  </select>
+                </label>
+                <label className="field c6">
+                  Home town
+                  <select className="input" value={otherTown ? OTHER_TOWN : cf.hometown || cities[0]} onChange={(e) => pickTown(e.target.value)}>
+                    {cities.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                    <option value={OTHER_TOWN}>Somewhere else…</option>
+                  </select>
+                  {otherTown && (
+                    <input className="input" value={cf.hometown ?? ""} maxLength={40} autoFocus aria-label="Your home town" placeholder={`A town in ${countryOf(cf.country).name}`} onChange={(e) => set("hometown", e.target.value)} />
+                  )}
+                </label>
+                <p className="tiny dim c12 town-note">Where the fans back home are: the home-town fan club, the hospital visit and the parade after a title all happen there.</p>
+                <label className="field c6 id-half">
+                  Sex
+                  <Seg value={cf.sex} onChange={setSex} options={[{ v: "M", label: "Men" }, { v: "F", label: "Women" }]} />
+                </label>
+                <label className="field c6 id-half">
+                  Age: {cf.age}
+                  {/* Under 18 is the amateur circuit only: the start follows the age. */}
+                  <input type="range" min={16} max={34} value={cf.age} onChange={(e) => { const age = Number(e.target.value); setCf({ ...cf, age, start: age < 18 ? "amateur" : cf.start }); }} />
+                  <span className="field-note">{cf.age < 18 ? "Under 18: an amateur start, on your region's IMMAF circuit." : cf.age >= 30 ? "A late start: less time to reach the ceiling." : "The prime comes in the late twenties."}</span>
+                </label>
+              </div>
+            </Panel>
           </div>
-        </Panel>
+          <div className="c5">
+            {/* The name as it will read on a fight poster, filled in as you type. */}
+            <div className="id-card" aria-hidden="true">
+              <div className="id-k"><Flag code={cf.country} /> {countryOf(cf.country).name}</div>
+              <div className={`id-first${cf.first.trim() || cf.nick?.trim() ? "" : " ph"}`}>{cf.first.trim() || "First name"}{cf.nick?.trim() ? ` "${cf.nick.trim()}"` : ""}</div>
+              <div className={`id-last${cf.surname.trim() ? "" : " ph"}`}>{cf.surname.trim() || "Surname"}</div>
+              <div className="id-s">From {townOf(cf)} · {cf.age} years old</div>
+            </div>
+          </div>
+          <div className="c6">
+            <Panel title="Talent">
+              <Tiles label="Talent" value={cf.talent} onChange={(v) => set("talent", v)} options={TALENT.map((t) => ({ v: t.v, label: t.label, sub: t.sub }))} />
+              <p className="tile-desc">{talent.desc}</p>
+            </Panel>
+          </div>
+          <div className="c6">
+            <Panel title="Start">
+              <Tiles
+                label="Start"
+                value={cf.start}
+                onChange={(v) => setCf({ ...cf, start: v, age: v !== "amateur" && cf.age < 18 ? 18 : cf.age })}
+                options={START.map((t) => ({ v: t.v, label: t.label, sub: `${t.record} · ${startPromo(cf, t.v).short}` }))}
+              />
+              <p className="tile-desc">{start.desc}</p>
+            </Panel>
+          </div>
+        </div>
+      )}
+      {part === 1 && (
         <Panel title="Weight class and body" hint="The frame moves points between attributes: the overall stays the same">
-          <div className="row" style={{ marginBottom: 14 }}>
+          <div className="row" style={{ marginBottom: 10 }}>
             {divs.map((x) => (
               <button key={x} className={`btn sm${cf.div === x ? " on" : ""}`} onClick={() => setDiv(x)}>
                 {DIVISIONS[x].name.replace("Women's ", "")} <span className="dim">{DIVISIONS[x].limit}</span>
@@ -429,116 +504,133 @@ export function CreateForm({ cf, setCf, onBack, onNext }: { cf: CreatedFighter; 
             <div className={cut.label === "hard" || cut.label === "brutal" ? "hot" : ""}><span>Walks at</span><b>{walk} lb</b><i>{cut.lb > 0 ? `cuts ${cut.lb} lb · ${cut.label}` : "no cut"}</i></div>
             <div><span>Build</span><b>{BUILDS[build].name}</b><i>{BUILDS[build].sub}</i></div>
           </div>
-          <div className="grid body-grid">
-            <label className="field c6">
-              <span className="body-h"><span>Height</span><b>{heightText(cf.height)} · {Math.round(cf.height * 2.54)} cm</b></span>
-              <input type="range" min={Math.round(d.height - 6)} max={Math.round(d.height + 6)} value={cf.height} onChange={(e) => setHeight(Number(e.target.value))} />
-              <span className="field-note">{frameText(cf.height, d.height, d.name.toLowerCase())}</span>
-            </label>
-            <label className="field c6">
-              <span className="body-h"><span>Reach</span><b>{inches(cf.reach)} · {Math.round(cf.reach * 2.54)} cm</b></span>
-              <input type="range" min={cf.height - 5} max={cf.height + 9} step={0.5} value={cf.reach} onChange={(e) => set("reach", Number(e.target.value))} />
-              <span className="field-note">{band.note} Long arms win at range and give a little back in the pocket, where the shorter man wants to be.</span>
-            </label>
-            <div className="field c12">
-              <span className="body-h"><span>Build</span><b>{BUILDS[build].name}</b></span>
-              <Tiles label="Build" value={build} onChange={setBuild} options={BUILD_IDS.map((b) => ({ v: b, label: BUILDS[b].name, sub: BUILDS[b].sub }))} />
-              <span className="field-note">{BUILDS[build].desc}</span>
+          <div className="grid body-grid create-cols">
+            <div className="c6 body-col">
+              <label className="field">
+                <span className="body-h"><span>Height</span><b>{heightText(cf.height)} · {Math.round(cf.height * 2.54)} cm</b></span>
+                <input type="range" min={Math.round(d.height - 6)} max={Math.round(d.height + 6)} value={cf.height} onChange={(e) => setHeight(Number(e.target.value))} />
+                <span className="field-note">{frameText(cf.height, d.height, d.name.toLowerCase())}</span>
+              </label>
+              <label className="field">
+                <span className="body-h"><span>Reach</span><b>{inches(cf.reach)} · {Math.round(cf.reach * 2.54)} cm</b></span>
+                <input type="range" min={cf.height - 5} max={cf.height + 9} step={0.5} value={cf.reach} onChange={(e) => set("reach", Number(e.target.value))} />
+                <span className="field-note">{band.note} Long arms win at range and give a little back in the pocket, where the shorter man wants to be.</span>
+              </label>
+              <label className="field">
+                <span className="body-h"><span>Walking weight</span><b>{walk} lb · {Math.round(walk * 0.4536)} kg</b></span>
+                <input type="range" min={walkLo} max={walkHi} value={walk} onChange={(e) => set("walk", Number(e.target.value))} />
+                <span className="field-note">{cutText}</span>
+              </label>
             </div>
-            <label className="field c6">
-              <span className="body-h"><span>Walking weight</span><b>{walk} lb · {Math.round(walk * 0.4536)} kg</b></span>
-              <input type="range" min={walkLo} max={walkHi} value={walk} onChange={(e) => set("walk", Number(e.target.value))} />
-              <span className="field-note">{cutText}</span>
-            </label>
-            <label className="field c6">
-              Stance
-              <Seg<Stance> value={cf.stance} onChange={(v) => set("stance", v)} options={[{ v: "orthodox", label: "Orthodox" }, { v: "southpaw", label: "Southpaw" }, { v: "switch", label: "Switch" }]} />
-              <span className="field-note">{cf.stance === "southpaw" ? "Lefties are one fighter in five: awkward to prepare for." : cf.stance === "switch" ? "Both stances: the angles change mid-fight." : "Four fighters in five lead with the left foot."}</span>
-            </label>
+            <div className="c6 body-col">
+              <div className="field">
+                <span className="body-h"><span>Build</span><b>{BUILDS[build].name}</b></span>
+                <Tiles label="Build" value={build} onChange={setBuild} options={BUILD_IDS.map((b) => ({ v: b, label: BUILDS[b].name, sub: BUILDS[b].sub }))} />
+                <span className="field-note">{BUILDS[build].desc}</span>
+              </div>
+              <label className="field">
+                Stance
+                <Seg<Stance> value={cf.stance} onChange={(v) => set("stance", v)} options={[{ v: "orthodox", label: "Orthodox" }, { v: "southpaw", label: "Southpaw" }, { v: "switch", label: "Switch" }]} />
+                <span className="field-note">{cf.stance === "southpaw" ? "Lefties are one fighter in five: awkward to prepare for." : cf.stance === "switch" ? "Both stances: the angles change mid-fight." : "Four fighters in five lead with the left foot."}</span>
+              </label>
+              <div className="body-fx" aria-label="What the body does">
+                <div className="label">What your body does</div>
+                <div className="fx-chips">
+                  {fx.map(([k, v]) => (
+                    <span key={k} className={`fx ${v > 0 ? "gain" : "cost"}`}>{ATTR_INFO[k].name} {v > 0 ? "+" : "−"}{Math.abs(v).toFixed(1)}</span>
+                  ))}
+                  {Math.abs(reachEdge) >= 1 && (
+                    <span className={`fx ${reachEdge > 0 ? "gain" : "cost"}`}>At range {reachEdge > 0 ? "+" : "−"}{(Math.min(8, Math.abs(reachEdge)) * 1.2).toFixed(1)}% accuracy</span>
+                  )}
+                  {Math.abs(reachEdge) >= 1 && (
+                    <span className={`fx ${reachEdge > 0 ? "cost" : "gain"}`}>In the pocket {reachEdge > 0 ? "−" : "+"}{(Math.min(8, Math.abs(reachEdge)) * 0.5).toFixed(1)}%</span>
+                  )}
+                  {fx.length === 0 && Math.abs(reachEdge) < 1 && <span className="fx">A standard frame: nothing given up, nothing extra</span>}
+                </div>
+                <p className="tiny dim" style={{ marginTop: 8 }}>
+                  Against an average {d.name.toLowerCase()} ({heightText(d.height)}, a {inches(Math.round(d.reach * 2) / 2)} reach, walking at {typicalWalk(cf.div)} lb). Attribute points are on the 20-point scale, before the overall is set; the reach numbers are the fight engine's, for punches and kicks.
+                </p>
+              </div>
+            </div>
           </div>
-          <div className="body-fx" aria-label="What the body does">
-            <div className="label">What your body does</div>
-            <div className="fx-chips">
-              {fx.map(([k, v]) => (
-                <span key={k} className={`fx ${v > 0 ? "gain" : "cost"}`}>{ATTR_INFO[k].name} {v > 0 ? "+" : "−"}{Math.abs(v).toFixed(1)}</span>
+        </Panel>
+      )}
+      {part === 2 && (
+        <Panel
+          title="Background and style"
+          className="style-panel"
+          hint={<>{ARTS[cf.art].desc} <span className="dim">Your own background's styles start deeper; any style can be built later.</span></>}
+          acts={
+            <select className="input" value={cf.art} onChange={(e) => setCf({ ...cf, art: e.target.value as BaseArt, strike: undefined, grapple: undefined })} aria-label="Martial arts background">
+              {ART_IDS.map((a) => (
+                <option key={a} value={a}>{ARTS[a].name}</option>
               ))}
-              {Math.abs(reachEdge) >= 1 && (
-                <span className={`fx ${reachEdge > 0 ? "gain" : "cost"}`}>At range {reachEdge > 0 ? "+" : "−"}{(Math.min(8, Math.abs(reachEdge)) * 1.2).toFixed(1)}% accuracy</span>
-              )}
-              {Math.abs(reachEdge) >= 1 && (
-                <span className={`fx ${reachEdge > 0 ? "cost" : "gain"}`}>In the pocket {reachEdge > 0 ? "−" : "+"}{(Math.min(8, Math.abs(reachEdge)) * 0.5).toFixed(1)}%</span>
-              )}
-              {fx.length === 0 && Math.abs(reachEdge) < 1 && <span className="fx">A standard frame: nothing given up, nothing extra</span>}
-            </div>
-            <p className="small dim" style={{ marginTop: 8 }}>
-              Against an average {d.name.toLowerCase()} ({heightText(d.height)}, a {inches(Math.round(d.reach * 2) / 2)} reach, walking at {typicalWalk(cf.div)} lb). Attribute points are on the 20-point scale, before the overall is set; the reach numbers are the fight engine's, for punches and kicks.
-            </p>
+            </select>
+          }
+        >
+          <div className="grid create-cols">
+            {(["strike", "grapple"] as const).map((kind) => (
+              <div key={kind} className="c6 style-pick">
+                <StylePicker kind={kind} label={kind === "strike" ? "How you strike" : "How you grapple"} art={cf.art} value={styleOf(kind)} attrs={preview} onChange={(id) => setCf({ ...cf, [kind]: id })} />
+              </div>
+            ))}
           </div>
         </Panel>
+      )}
+      {part === 3 && (
+        <div className="grid create-cols create-path">
+          <div className="c6">
+            <Panel title="Signature trait" hint="Optional: one thing you're known for, at a cost">
+              <Tiles
+                label="Signature trait"
+                value={cf.signature ?? "none"}
+                onChange={(v) => setCf({ ...cf, signature: v === "none" ? undefined : (v as SignatureId) })}
+                options={[{ v: "none" as const, label: "None", sub: "Balanced" }, ...SIGNATURE_PICKS.map((p) => ({ v: p.id, label: SIGNATURES[p.id].name, sub: p.costText }))]}
+              />
+              <p className="tile-desc">{cf.signature ? `${SIGNATURES[cf.signature].desc}${SIGNATURES[cf.signature].effect ? ` ${SIGNATURES[cf.signature].effect}` : ""} The cost: ${SIGNATURE_PICKS.find((p) => p.id === cf.signature)?.costText}. Traits are also earned (and lost) over a career.` : "No signature trait: the attributes stay as the background and body make them. Traits are also earned (and lost) over a career."}</p>
+            </Panel>
+          </div>
+          <div className="c6">
+            <PedigreePanel cf={cf} setCf={setCf} />
+          </div>
+          <div className="c12">
+            <section className="ready-card" aria-label="Your fighter">
+              <div className="rc-name">
+                <div className="id-k"><Flag code={cf.country} /> {townOf(cf)}, {countryOf(cf.country).name}</div>
+                <div className="rc-first">{cf.first.trim() || "First name"}{cf.nick?.trim() ? ` "${cf.nick.trim()}"` : ""}</div>
+                <div className="rc-last">{cf.surname.trim() || "Surname"}</div>
+              </div>
+              <div className="rc-facts">
+                <div><span>Division</span><b>{d.name}</b></div>
+                <div><span>Age</span><b>{cf.age}</b></div>
+                <div><span>Height · reach</span><b>{heightText(cf.height)} · {inches(cf.reach)}</b></div>
+                <div><span>Walks at</span><b>{walk} lb</b></div>
+                <div><span>Background</span><b>{ARTS[cf.art].name}</b></div>
+                <div><span>Styles</span><b>{FIGHT_STYLES[styleOf("strike") as StrikeStyle].name} · {FIGHT_STYLES[styleOf("grapple") as GrappleStyle].name}</b></div>
+                <div><span>Talent</span><b>{talent.label}</b></div>
+                <div><span>Start</span><b>{start.label} · {startPromo(cf).short}</b></div>
+              </div>
+              <p className="rc-note">Difficulty: {difficulty}. The game saves itself in this browser after every step of the calendar; export a save file from Settings to keep a copy.</p>
+            </section>
+          </div>
+        </div>
+      )}
+      {/* The way on stays in view: who you are making, and Back / Next to the next screen. */}
+      <div className="create-bar">
+        <div className="cb-who">
+          <b>{name || "Your fighter"}</b>
+          <span>
+            {cf.age}, {DIVISIONS[cf.div].name.toLowerCase()} · {ARTS[cf.art].name} · {FIGHT_STYLES[styleOf("strike") as StrikeStyle].name}, {FIGHT_STYLES[styleOf("grapple") as GrappleStyle].name.toLowerCase()} · {talent.label} · {start.label}, {startPromo(cf).short}
+          </span>
+        </div>
+        {missing && (part === 0 ? <span className="cb-hint">{missing}</span> : <button type="button" className="cb-hint cb-fix" onClick={() => setPart(0)}>{missing}</button>)}
+        <div className="cb-acts">
+          <button className="btn" onClick={() => (part === 0 ? onBack() : setPart(part - 1))}>Back</button>
+          <button className="btn primary" onClick={() => (last ? onNext() : setPart(part + 1))} disabled={!!missing}>
+            {last ? "Start career" : <span>Next<span className="cb-next">: {CREATE_PARTS[part + 1]}</span></span>}
+          </button>
+        </div>
       </div>
-      <div className="c5 stack">
-        <Panel title="Background">
-          <select className="input" style={{ width: "100%" }} value={cf.art} onChange={(e) => setCf({ ...cf, art: e.target.value as BaseArt, strike: undefined, grapple: undefined })} aria-label="Martial arts background">
-            {ART_IDS.map((a) => (
-              <option key={a} value={a}>{ARTS[a].name}</option>
-            ))}
-          </select>
-          <p className="small muted" style={{ marginTop: 8 }}>{ARTS[cf.art].desc}</p>
-          {(["strike", "grapple"] as const).map((kind) => (
-            <div key={kind} className="style-pick">
-              <div className="label">{kind === "strike" ? "How you strike" : "How you grapple"}</div>
-              <StylePicker kind={kind} art={cf.art} value={styleOf(kind)} attrs={preview} onChange={(id) => setCf({ ...cf, [kind]: id })} />
-            </div>
-          ))}
-          <p className="tiny dim" style={{ marginTop: 12 }}>A style from your own background starts deeper; any style can be built later with style coaching.</p>
-        </Panel>
-      </div>
-      <div className="c6">
-        <Panel title="Talent">
-          <Tiles label="Talent" value={cf.talent} onChange={(v) => set("talent", v)} options={TALENT.map((t) => ({ v: t.v, label: t.label, sub: t.sub }))} />
-          <p className="tile-desc">{talent.desc}</p>
-        </Panel>
-      </div>
-      <div className="c6">
-        <Panel title="Start">
-          <Tiles
-            label="Start"
-            value={cf.start}
-            onChange={(v) => setCf({ ...cf, start: v, age: v !== "amateur" && cf.age < 18 ? 18 : cf.age })}
-            options={START.map((t) => ({ v: t.v, label: t.label, sub: `${t.record} · ${startPromo(cf, t.v).short}` }))}
-          />
-          <p className="tile-desc">{start.desc}</p>
-        </Panel>
-      </div>
-      <div className="c12">
-        <Panel title="Signature trait" hint="Optional: one thing you're known for, at a cost">
-          <Tiles
-            label="Signature trait"
-            value={cf.signature ?? "none"}
-            onChange={(v) => setCf({ ...cf, signature: v === "none" ? undefined : (v as SignatureId) })}
-            options={[{ v: "none" as const, label: "None", sub: "Balanced" }, ...SIGNATURE_PICKS.map((p) => ({ v: p.id, label: SIGNATURES[p.id].name, sub: p.costText }))]}
-          />
-          <p className="tile-desc">{cf.signature ? `${SIGNATURES[cf.signature].desc}${SIGNATURES[cf.signature].effect ? ` ${SIGNATURES[cf.signature].effect}` : ""} The cost: ${SIGNATURE_PICKS.find((p) => p.id === cf.signature)?.costText}. Traits are also earned (and lost) over a career.` : "No signature trait: the attributes stay as the background and body make them. Traits are also earned (and lost) over a career."}</p>
-        </Panel>
-      </div>
-      <div className="c12">
-        <PedigreePanel cf={cf} setCf={setCf} />
-      </div>
-    </div>
-    {/* The way on stays in view: who you are making, and Back / Next. */}
-    <div className="create-bar">
-      <div className="cb-who">
-        <b>{name || "Your fighter"}</b>
-        <span>
-          {cf.age}, {DIVISIONS[cf.div].name.toLowerCase()} · {ARTS[cf.art].name} · {FIGHT_STYLES[styleOf("strike") as StrikeStyle].name}, {FIGHT_STYLES[styleOf("grapple") as GrappleStyle].name.toLowerCase()} · {talent.label} · {start.label}, {startPromo(cf).short}
-        </span>
-      </div>
-      {missing && <span className="cb-hint">{missing}</span>}
-      <div className="cb-acts">
-        <button className="btn" onClick={onBack}>Back</button>
-        <button className="btn primary" onClick={onNext} disabled={!!missing}>Next</button>
-      </div>
-    </div>
     </div>
   );
 }

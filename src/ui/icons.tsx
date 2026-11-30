@@ -34,6 +34,8 @@ export const Icons = {
   x: () => <I><path d="M6 6l12 12M18 6 6 18" /></I>,
   arrow: () => <I><path d="M5 12h14M13 6l6 6-6 6" /></I>,
   menu: () => <I><path d="M4 7h16M4 12h16M4 17h16" /></I>,
+  help: () => <I><circle cx="12" cy="12" r="8.8" /><path d="M9.6 9.4a2.5 2.5 0 0 1 4.9.7c0 1.7-2.5 2.1-2.5 3.9M12 17v.01" /></I>,
+  chevron: () => <I size={14}><path d="m6.5 9.5 5.5 5.5 5.5-5.5" /></I>,
   star: () => <I><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.8L12 3.5Z" /></I>,
   medkit: () => <I><rect x="3.5" y="7" width="17" height="12.5" rx="2" /><path d="M9 7V5h6v2M12 10.5v5.5M9.2 13.2h5.6" /></I>,
   mic: () => <I><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" /></I>,

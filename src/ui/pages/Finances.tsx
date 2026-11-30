@@ -33,7 +33,7 @@ export function Finances() {
   const runway = runwayMonths(w);
   const gymSide = (c.mode === "fighter" && w.fighters[c.fighters[0]]?.status === "active") || !!playerGym(w);
   return (
-    <div className="grid">
+    <div className="grid pair-grid">
       <div className="c12">
         <div className="stat-tiles">
           <div className="tile"><div className="k">Bank balance</div><div className={`v ${c.money < 0 ? "bad" : ""}`}>{money(c.money)}</div><div className="s">{runway > 60 ? "Years of living costs" : `${Math.max(0, Math.floor(runway))} months of living costs`}</div></div>
@@ -132,7 +132,7 @@ function InvestPanel({ w }: { w: World }) {
   const last = inv?.last ?? 0;
   const tone = (v: number) => (v < 0 ? "bad" : v > 0 ? "good" : "");
   return (
-    <Panel title="Investments" hint="About 6% a year over the long run, and some months it falls">
+    <Panel title="Investments" hint="About 6% a year over the long run, and some months it falls" className="invest-panel">
       <div className="stat-tiles">
         <div className="tile"><div className="k">Invested</div><div className="v">{money(bal)}</div></div>
         <div className="tile"><div className="k">Gain so far</div><div className={`v ${tone(gain)}`}>{money(gain, { sign: true })}</div></div>

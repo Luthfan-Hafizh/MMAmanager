@@ -77,12 +77,13 @@ export function Contracts({ id }: { id?: string }) {
         </Panel>
         {fc && <UfcRoad w={w} f={f} />}
         {fc && <MatchmakerPanel w={w} f={f} />}
-        {fc && <TeamPanel w={w} f={f} />}
-      </div>
-      <div className="c7 stack">
-        {offers.length === 0 && <Panel title="Offers"><Empty title="No contract offers">They come when a deal ends, when a bigger promotion is interested, or when you're a free agent. Or pitch {w.career.mode === "manager" ? "the fighter" : "yourself"} to a promotion below.</Empty></Panel>}
-        {offers.map((o) => <OfferCard key={o.id} w={w} o={o} f={f} />)}
         {fc && <PitchPanel w={w} f={f} />}
+      </div>
+      {/* The two columns run about as long: the matchmakers and the pitch on one side, the offers and the team on the other. */}
+      <div className="c7 stack">
+        {offers.length === 0 && <Panel title="Offers"><Empty title="No contract offers">They come when a deal ends, when a bigger promotion is interested, or when you're a free agent. Or pitch {w.career.mode === "manager" ? "the fighter" : "yourself"} to a promotion.</Empty></Panel>}
+        {offers.map((o) => <OfferCard key={o.id} w={w} o={o} f={f} />)}
+        {fc && <TeamPanel w={w} f={f} />}
       </div>
     </div>
   );

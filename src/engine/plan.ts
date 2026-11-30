@@ -11,7 +11,7 @@ import { clamp } from "../core/util";
  */
 export function forOpponent(text: string, sex: "M" | "F" | undefined): string {
   if (sex !== "F") return text;
-  return text.replace(/(him|his)/g, "her").replace(/(Him|His)/g, "Her").replace(/he/g, "she").replace(/He/g, "She").replace(/himself/g, "herself");
+  return text.replace(/\b(him|his)\b/g, "her").replace(/\b(Him|His)\b/g, "Her").replace(/\bhe\b/g, "she").replace(/\bHe\b/g, "She").replace(/\bhimself\b/g, "herself");
 }
 
 export type PlanStyle =

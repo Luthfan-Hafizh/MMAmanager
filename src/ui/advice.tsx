@@ -10,6 +10,7 @@ import { adviseFight, boutOfOffer, type Advice } from "../career/advisor";
 import { boutLimit, CUT_TEXT, cutCheck } from "../career/shortnotice";
 import { moneyline } from "../world/odds";
 import { rankIn, rankLabel, recordText, fullName } from "../world/core";
+import { cardStanding } from "../world/amateur";
 import { defOf, SEVERITY_TEXT } from "../data/injuries";
 import { Link } from "./router";
 import { RapportLine } from "./decline";
@@ -103,7 +104,7 @@ export function FightOfferView({ w, o, f, compact }: { w: World; o: FightOffer; 
         <div>
           <div className="label">Opponent</div>
           <div className="dx" style={{ fontSize: 24 }}><Link to={`/fighter/${opp.id}`}>{fullName(opp)}</Link></div>
-          <div className="small dim">{recordText(opp)} · {rankLabel(w, opp) || "Unranked"}{p !== null ? <> · you're <b>{moneyline(p)}</b></> : null}</div>
+          <div className="small dim">{(() => { const s = cardStanding(w, opp, ev?.promo); return `${s.rec}${s.am ? " as an amateur" : ""} · ${s.rank}`; })()}{p !== null ? <> · you're <b>{moneyline(p)}</b></> : null}</div>
         </div>
         <div>
           <div className="label">When</div>

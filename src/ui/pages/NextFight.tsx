@@ -15,6 +15,7 @@ import {
 import { winChance } from "../../engine/sim";
 import { CUT_NAMES, NUTRITION_NAMES, SPARRING_NAMES, campCost, campPrep, prepText, startCamp, drillFor, DRILL_NAMES, DRILL_WEEK } from "../../career/camp";
 import { fightInputFor, ringRust } from "../../world/results";
+import { cardStanding } from "../../world/amateur";
 import { fullName, rankLabel, recordText, withRng } from "../../world/core";
 import { changed, useWorld } from "../../state/store";
 import { Link } from "../router";
@@ -76,6 +77,8 @@ function FightHeader({ w, b, f, opp }: { w: World; b: Bout; f: Fighter; opp: Fig
   const odds = oddsOf(b);
   const mine = b.a === f.id ? "a" : "b";
   const myP = b.odds === undefined ? 0.5 : mine === "a" ? b.odds : 1 - b.odds;
+  const me = cardStanding(w, f, ev?.promo);
+  const them = cardStanding(w, opp, ev?.promo);
   return (
     <Band
       eyebrow={<>{title && <span className={`tag ${b.kind === "bmf" ? "bmf" : "gold"}`}>{stakeFor(w, b, f.id, true)}</span>}<span>{ev?.name}</span><span className="dim">·</span><span>{fmtDate(b.day, { dow: true })}</span></>}
@@ -95,8 +98,8 @@ function FightHeader({ w, b, f, opp }: { w: World; b: Bout; f: Fighter; opp: Fig
     >
       <div className="bignums">
         <div><div className="n">{days <= 0 ? "Tonight" : days}</div><div className="k">{days <= 0 ? "Fight night" : days === 1 ? "Day to go" : "Days to go"}</div></div>
-        <div><div className="n">{recordText(f)}</div><div className="k">{rankLabel(w, f) || "Unranked"} · you</div></div>
-        <div><div className="n">{recordText(opp)}</div><div className="k">{rankLabel(w, opp) || "Unranked"} · <Link to={`/fighter/${opp.id}`} className="link">profile</Link></div></div>
+        <div><div className="n">{me.rec}</div><div className="k">{me.am ? "Amateur · " : ""}{me.rank} · you</div></div>
+        <div><div className="n">{them.rec}</div><div className="k">{them.am ? "Amateur · " : ""}{them.rank} · <Link to={`/fighter/${opp.id}`} className="link">profile</Link></div></div>
       </div>
     </Band>
   );

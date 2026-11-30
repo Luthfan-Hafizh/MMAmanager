@@ -12,7 +12,7 @@ import type { World } from "../src/model/types";
 import { Home } from "../src/ui/pages/Home";
 import { Inbox } from "../src/ui/pages/Inbox";
 import { FighterPage } from "../src/ui/pages/FighterPage";
-import { CreateForm } from "../src/ui/pages/NewGame";
+import { CREATE_PARTS, CreateForm } from "../src/ui/pages/NewGame";
 import { Training } from "../src/ui/pages/Training";
 import { NextFight } from "../src/ui/pages/NextFight";
 import { Contracts } from "../src/ui/pages/Contracts";
@@ -664,16 +664,22 @@ let yearDone: World | null = null;
 {
   const fail = (what: string) => { failures++; console.log(`  FAIL ${what}`); };
   const base = { first: "Home", surname: "Town", sex: "M" as const, country: "BR", div: "BW" as const, age: 21, height: 67, reach: 69, stance: "orthodox" as const, art: "bjj" as const, talent: "prospect" as const, start: "debut" as const };
-  const form = renderToString(<CreateForm cf={base} setCf={() => {}} onBack={() => {}} onNext={() => {}} />);
-  if (!form.includes("Home town") || !form.includes("Curitiba") || !form.includes("Somewhere else")) fail("the creation form does not offer the country's towns and somewhere else");
-  // The picks are small tiles and Next sits in the bar at the foot of the screen, so
-  // nobody scrolls to the bottom of a long column of cards to go on.
-  const flat = form.replace(/<!-- -->/g, "");
-  const bar = flat.slice(flat.indexOf('class="create-bar"'));
-  if (!flat.includes('class="create-bar"') || !bar.includes(">Next</button>")) fail("the creation form has no bar with Next");
+  // Four short screens (Identity, Body, Style, Talent and start), each with the bar at the
+  // foot of the screen: nobody scrolls down a long page to reach Next (the user asked
+  // "why you have to scroll down that much" of the one-page form).
+  const screens = CREATE_PARTS.map((_, k) => renderToString(<CreateForm cf={base} setCf={() => {}} onBack={() => {}} onNext={() => {}} part={k} setPart={() => {}} />).replace(/<!-- -->/g, ""));
+  const flat = screens.join("");
+  if (!screens[0].includes("Home town") || !screens[0].includes("Curitiba") || !screens[0].includes("Somewhere else")) fail("the creation form does not offer the country's towns and somewhere else");
+  const own = ["Identity", "Weight class and body", "Background and style", "Signature trait"];
+  const mixed = screens.findIndex((html, k) => own.some((t, j) => j !== k && html.includes(`<h3>${t}</h3>`)));
+  const nexts = screens.map((html) => html.slice(html.indexOf('class="create-bar"')).match(/class="btn primary"[^>]*>(?:<span>)?([^<]+)/)?.[1] ?? "");
+  const wantNext = [...CREATE_PARTS.slice(1).map(() => "Next"), "Start career"];
+  if (screens.some((html) => !html.includes('class="create-bar"'))) fail("a creation screen has no bar with Next");
+  else if (mixed >= 0) fail(`the creation form is one long page again (screen ${mixed + 1} holds another screen's panel)`);
+  else if (nexts.some((t, k) => t !== wantNext[k]) || !screens[0].includes(`: ${CREATE_PARTS[1]}</span>`)) fail(`the bar's button should say where it goes (${nexts.join(", ")})`);
   else if (flat.includes('class="choice')) fail("the creation form lays its picks out as big cards again");
-  else if (!bar.includes("<b>Home Town</b>")) fail("the creation form's bar does not name the fighter");
-  else console.log(`Creating a fighter: ${(flat.match(/class="tile[ "]/g) ?? []).length} pick tiles; Next in the bar at the foot of the screen, under "Home Town"`);
+  else if (!screens.every((html) => html.slice(html.indexOf('class="create-bar"')).includes("<b>Home Town</b>"))) fail("the creation form's bar does not name the fighter");
+  else console.log(`Creating a fighter: ${CREATE_PARTS.length} screens (${CREATE_PARTS.join(", ")}), ${(flat.match(/class="tile[ "]/g) ?? []).length} pick tiles; each ends in the bar with "Home Town" and ${nexts.map((t, k) => (k < CREATE_PARTS.length - 1 ? `${t}: ${CREATE_PARTS[k + 1]}` : t)).join(", ")}`);
   // The body: reach up to nine inches over the height (Jon Jones is +8.5), a tale of the
   // tape, and a frame that moves points between attributes without changing the level.
   if (!flat.includes(`max="${base.height + 9}"`) || !flat.includes('class="tape"') || !flat.includes("What your body does")) fail("the creation form doesn't offer the full reach range, the tale of the tape or what the body does");

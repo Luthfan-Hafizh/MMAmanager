@@ -120,6 +120,7 @@ export function EventPage({ id }: { id: string }) {
   return (
     <>
       <Band
+        size="md"
         word={e.city}
         eyebrow={<><span>{p.name}</span><span className="dim">·</span><span>{fmtDate(e.day, { dow: true })}</span></>}
         first={e.name}

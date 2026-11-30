@@ -121,9 +121,11 @@ function Head({ w, A, B }: { w: World; A: Fighter; B: Fighter }) {
             </table>
           </Panel>
         </div>
+        {/* The odds, the fights between them and the opponents they share run beside the tale of the tape. */}
         <div className="c5 stack">
           <Odds A={A} B={B} />
           <History w={w} A={A} B={B} />
+          <Shared w={w} A={A} B={B} />
         </div>
       </div>
       <Panel title="Attributes" hint="The higher of the two in bold">
@@ -148,7 +150,6 @@ function Head({ w, A, B }: { w: World; A: Fighter; B: Fighter }) {
           ))}
         </div>
       </Panel>
-      <Shared w={w} A={A} B={B} />
     </div>
   );
 }

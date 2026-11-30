@@ -31,7 +31,7 @@ export function Agency() {
     { key: "p", label: "Promotion", render: (f) => <PromoBadge p={f.promo} /> },
     { key: "d", label: "Division", render: (f) => DIVISIONS[f.div].short },
     { key: "r", label: "Record", render: (f) => (f.amateur ? `${f.am.w}-${f.am.l} am` : recordText(f)), align: "r", sort: (f) => f.rec.w },
-    { key: "a", label: "Age", render: (f) => ageYears(f.birth, w.day), align: "r", sort: (f) => -f.birth },
+    { key: "a", label: "Age", render: (f) => ageYears(f.birth, w.day), align: "r", sort: (f) => -f.birth, wide: true },
     { key: "f", label: "Form", render: (f) => <Form w={w} f={f} /> },
     { key: "n2", label: "Next", render: (f) => (f.booked && w.bouts[f.booked] && !w.bouts[f.booked].pending ? `vs ${w.fighters[w.bouts[f.booked].a === f.id ? w.bouts[f.booked].b : w.bouts[f.booked].a].surname}, ${weeksText(w.bouts[f.booked].day - w.day)}` : "-") },
     {
@@ -264,14 +264,15 @@ export function Scouting() {
     {
       key: "m",
       label: tab === "watch" ? "Standing" : "Honours",
+      wide: true,
       render: (f) => {
         const m = bestMedal(f);
         const r = amRankLabel(w, f);
         return <span className="small">{m ? <span className={`medal-dot ${m.color}`} /> : null} {m ? medalTitle(m) : r ?? (f.pedigree ? pedigreeText(f.pedigree) : <span className="dim">-</span>)}</span>;
       },
     },
-    { key: "pot", label: "Outlook", render: (f) => <span className="small">{potentialText(f, w.day, acc)}</span>, sort: (f) => outlookRoom(f, w.day) },
-    { key: "ag", label: "Managed by", render: (f) => <span className="small dim">{agencyById(w, f.agent)?.name ?? "-"}</span> },
+    { key: "pot", label: "Outlook", render: (f) => <span className="small">{potentialText(f, w.day, acc)}</span>, sort: (f) => outlookRoom(f, w.day), wide: true },
+    { key: "ag", label: "Managed by", render: (f) => <span className="small dim">{agencyById(w, f.agent)?.name ?? "-"}</span>, wide: true },
     { key: "o", label: "Ovr", render: (f) => <Ovr v={ovr(f.attrs)} sm />, align: "c", sort: (f) => ovr(f.attrs) },
     { key: "c", label: "Interest", render: (f) => `${Math.round(pitchChance(w, f, a.cut).p * 100)}%`, align: "r", sort: (f) => pitchChance(w, f, a.cut).p },
   ];
@@ -298,7 +299,7 @@ export function Scouting() {
         <span className="small dim">{rows.length} fighters · {w.career.fighters.length} of {clientCapacity(w)} client places used{a.roles?.scout ? ` · your scout reads the outlooks (${Math.round(acc * 100)}% sure)` : ""}</span>
       </div>
       <div className="panel">
-        <Table cols={cols} rows={rows} rowKey={(f) => f.id} onRow={setPick} initial={tab === "watch" ? undefined : { key: "o" }} limit={250} />
+        <Table cols={cols} rows={rows} rowKey={(f) => f.id} onRow={setPick} initial={tab === "watch" ? undefined : { key: "o" }} page={50} />
       </div>
       {pick && <SignModal w={w} f={pick} onClose={() => setPick(null)} />}
     </div>

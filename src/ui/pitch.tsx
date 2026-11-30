@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { fmtDate } from "../core/time";
 import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, type PromoId } from "../data/promotions";
+import { countryOf } from "../data/countries";
 import type { Fighter, PitchAskKind, PitchEntry, PromoNeed, World } from "../model/types";
 import { ASK_NAME, asksFor, atFightWeek, nextPitchDay, pitchesOf, pitchOpponents, pitchTargets, pitchWeights, readPitch, sendAuction, sendPitch, tapeOf } from "../career/pitching";
 import { needsFor, visibleNeeds } from "../world/needs";
@@ -251,6 +252,16 @@ export function NeedsBoard({ w, limit = 12, title = "What the promotions need" }
     .map((n) => ({ n, fits: mine.filter((f) => near(f, n.div) && needsFor(w, f, n.promo, n.div).some((x) => x.id === n.id)) }))
     .sort((a, b) => b.fits.length - a.fits.length || a.n.until - b.n.until)
     .slice(0, limit);
+  // Why a fighter's own career doesn't fit a need, in a line.
+  const whyNot = (n: PromoNeed): string => {
+    const f = mine[0];
+    if (!f) return "";
+    if (!near(f, n.div)) return `${DIVISIONS[n.div].name}: not your weight.`;
+    if (n.kind === "local") return `It wants a fighter from ${n.country ? countryOf(n.country).name : "the city"}.`;
+    if (n.kind === "finisher") return "It wants a finisher: four wins or more, six in ten inside the distance.";
+    if (n.kind === "prospect") return "It wants a prospect: 26 or under, four wins, a loss at most and 60 overall.";
+    return "Not a fit right now.";
+  };
   return (
     <Panel title={title} hint={liaison ? "Your liaison hears them first" : "Public a couple of weeks after the matchmakers start asking"} flush>
       {needs.length === 0 ? (
@@ -275,7 +286,7 @@ export function NeedsBoard({ w, limit = 12, title = "What the promotions need" }
                   ))}
                 </div>
               ) : (
-                <div className="tiny dim">{w.career.mode === "manager" ? <>None of your clients fits. <Link to="/scouting">Find one</Link></> : "Not at your weight."}</div>
+                <div className="tiny dim">{w.career.mode === "manager" ? <>None of your clients fits. <Link to="/scouting">Find one</Link></> : whyNot(n)}</div>
               )}
             </div>
           ))}

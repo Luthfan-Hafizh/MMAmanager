@@ -157,6 +157,8 @@ export function Training({ id }: { id?: string }) {
             </tbody>
           </table>
         </Panel>
+        {/* A fighter's own team fills the side column, so the gym sits here; a manager has no such team. */}
+        {w.career.mode === "fighter" && <GymPanel w={w} f={f} />}
       </div>
       <div className="c4 stack">
         <Panel title="Forecast" hint="ten weeks of this plan">
@@ -184,7 +186,7 @@ export function Training({ id }: { id?: string }) {
           )}
         </Panel>
         <LongevityPanel w={w} f={f} />
-        <GymPanel w={w} f={f} />
+        {w.career.mode !== "fighter" && <GymPanel w={w} f={f} />}
         <StaffPanel w={w} f={f} />
         <WeightPanel w={w} f={f} />
         <Panel title="Technique to drill">

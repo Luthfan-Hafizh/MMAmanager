@@ -14,6 +14,7 @@ import { bmfEligible, CALL_TONES, calloutCheck, calloutChoices, callOut, makePea
 import { answerQuestion, bigFight, finishSession, KIND_NAME, sessionById, sessionComplete, TONE_NAME } from "../../career/media";
 import { bmfRace, stakeFor, stakeLabel } from "../../world/belts";
 import { fullName, rankLabel, recordText, withRng, nameLines } from "../../world/core";
+import { cardStanding } from "../../world/amateur";
 import { changed, toast, useWorld } from "../../state/store";
 import { Link } from "../router";
 import { Empty, FighterLink, Panel, Seg } from "../components";
@@ -59,10 +60,10 @@ export function Media({ id }: { id?: string }) {
             {next && opp && <Schedule w={w} f={f} b={next} opp={opp} />}
             <FightTalk w={w} f={f} />
             <Moments w={w} f={f} />
+            <Rivalries w={w} f={f} />
           </div>
           <div className="c4 stack">
             <CallOutPanel w={w} f={f} />
-            <Rivalries w={w} f={f} />
             <BmfPanel w={w} f={f} />
           </div>
         </div>
@@ -223,7 +224,7 @@ export function CallOutPanel({ w, f, target }: { w: World; f: Fighter; target?: 
           <span className="label">Who</span>
           <select className="input" value={t.id} onChange={(e) => { setTid(e.target.value); setRes(null); }}>
             {choices.map((x) => (
-              <option key={x.id} value={x.id}>{rankLabel(w, x) ? `${rankLabel(w, x)} · ` : ""}{fullName(x)} ({recordText(x)}){heatOf(w, f.id, x.id) ? ` · heat ${heatOf(w, f.id, x.id)}` : ""}</option>
+              <option key={x.id} value={x.id}>{(() => { const s = cardStanding(w, x, x.promo ?? undefined); return `${s.rank !== "Unranked" ? `${s.rank} · ` : ""}${fullName(x)} (${s.rec}${s.am ? " am" : ""})`; })()}{heatOf(w, f.id, x.id) ? ` · heat ${heatOf(w, f.id, x.id)}` : ""}</option>
             ))}
           </select>
         </label>

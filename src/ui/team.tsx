@@ -101,7 +101,8 @@ export function TeamPanel({ w, f }: { w: World; f: Fighter }) {
         </div>
 
         <div className="team-sec">
-          <div className="label">Ask {adv.name.split(/[ ,]/)[0]}</div>
+          {/* A person by first name ("Ask Javier"); a role in full ("Ask your head coach", not "Ask Your"). */}
+          <div className="label">Ask {/^your\b/i.test(adv.name) ? adv.name.replace(/^Your/, "your") : adv.name.split(/[ ,]/)[0]}</div>
           <div className="ask-grid">
             {QUESTIONS.map((q) => (
               <button key={q.id} className={`ask-q${qid === q.id ? " on" : ""}`} aria-pressed={qid === q.id} onClick={() => setQid(qid === q.id ? null : q.id)}>

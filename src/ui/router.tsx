@@ -25,14 +25,14 @@ export function go(path: string, opts: { keepScroll?: boolean } = {}): void {
   if (!opts.keepScroll) window.scrollTo({ top: 0, behavior: "auto" });
 }
 
-export function Link({ to, children, className, title, style }: { to: string; children: ReactNode; className?: string; title?: string; style?: CSSProperties }) {
+export function Link({ to, children, className, title, style, ...aria }: { to: string; children: ReactNode; className?: string; title?: string; style?: CSSProperties; "aria-label"?: string; "aria-current"?: "page" }) {
   const onClick = (e: MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
     go(to);
   };
   return (
-    <a href={`#${to}`} onClick={onClick} className={className} title={title} style={style}>
+    <a href={`#${to}`} onClick={onClick} className={className} title={title} style={style} {...aria}>
       {children}
     </a>
   );

@@ -25,6 +25,7 @@ import { ledger } from "./money";
 import { adjustRapport, applyDecline, dealFactor, passOn, rapport, rapportFacts, type DeclineReason, adjustTies } from "./promoter";
 import { arrivalTitleShot, bestReign, longReign, marketPay, perFight, promiseTitle, reignText } from "./standing";
 import { tryoutInvites } from "./tryout";
+import { amRankOf } from "../world/amateur";
 
 // ---------- fights ----------
 
@@ -739,7 +740,11 @@ export function ufcRoad(w: World, f: Fighter): string[] | null {
   } else {
     lines.push("Turn pro first: four amateur wins, twice as many as the losses, and the local show calls.");
   }
-  lines.push(`Now: ${o} overall, ${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""}, ${streak}${where}.`);
+  if (tier === "amateur") {
+    // An amateur's standing is the amateur record and the circuit's ranking.
+    const am = amRankOf(w, f);
+    lines.push(`Now: ${o} overall, ${f.am.w}-${f.am.l}${f.am.d ? `-${f.am.d}` : ""} as an amateur, ${streak}${am ? `, #${am.rank} on ${PROMOTIONS[am.promo].short}` : ""}.`);
+  } else lines.push(`Now: ${o} overall, ${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""}, ${streak}${where}.`);
   return lines;
 }
 

@@ -1,7 +1,7 @@
 // The shell: a black broadcast bar (date, bank, Continue) over a white navigation
 // strip, then the page. Every page opens with a dark hero band.
 
-import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
+import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { fmtDate, DOW, ymd } from "../core/time";
 import { money } from "../core/util";
 import { DIVISIONS } from "../data/divisions";
@@ -217,6 +217,164 @@ function Ticker({ w }: { w: World }) {
   );
 }
 
+interface NavItem {
+  to: string;
+  label: string;
+  count?: number;
+  /** The count is news rather than a decision: a quieter badge. */
+  soft?: boolean;
+  /** A rule before it: the career's pages, then the sport's. */
+  sep?: boolean;
+}
+
+const navOn = (at: string, to: string) => at === to.split("/")[1];
+
+/**
+ * The main navigation: as many pages as fit on one line, in order, and the rest under
+ * More (the guide and the settings sit in the top bar, or under More on a phone). A
+ * hidden row measures every item, so the line is worked out before it is painted.
+ */
+function MainNav({ items, at }: { items: NavItem[]; at: string }) {
+  const innerRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(items.length);
+  const [open, setOpen] = useState(false);
+  const active = items.findIndex((i) => navOn(at, i.to));
+  const sig = `${items.map((i) => `${i.label}:${i.count ?? ""}`).join("|")}|${active}`;
+  useLayoutEffect(() => {
+    const inner = innerRef.current;
+    const m = measureRef.current;
+    if (!inner || !m) return;
+    const calc = () => {
+      const cs = getComputedStyle(inner);
+      const room = inner.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 8;
+      const kids = Array.from(m.children) as HTMLElement[];
+      // The last two measure More as it reads normally, and as it reads holding the page you're on.
+      const [plain, holding] = kids.splice(-2, 2).map((k) => k.offsetWidth + 2);
+      const widths = kids.map((k) => k.offsetWidth + 2);
+      if (widths.reduce((s, x) => s + x, 0) <= room) return setFit(widths.length);
+      const place = (moreW: number) => {
+        let used = 0;
+        let n = 0;
+        for (const x of widths) {
+          if (used + x + moreW > room) break;
+          used += x;
+          n++;
+        }
+        return Math.max(1, n);
+      };
+      let n = place(plain);
+      if (active >= n) n = place(holding);
+      setFit(n);
+    };
+    calc();
+    const ro = new ResizeObserver(calc);
+    ro.observe(inner);
+    ro.observe(m);
+    void document.fonts?.ready.then(calc);
+    return () => ro.disconnect();
+  }, [sig]);
+  // The menu closes on a new page, a click or a tap elsewhere, Escape, or when everything fits.
+  useEffect(() => setOpen(false), [at]);
+  useEffect(() => {
+    if (fit >= items.length) setOpen(false);
+  }, [fit, items.length]);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => {
+      if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        moreRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", down);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", down);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+  const shown = items.slice(0, fit);
+  const hidden = items.slice(fit);
+  const activeHidden = active >= fit;
+  // On a phone the guide and the settings live under More (the top bar has no room for them).
+  const toolOn = navOn(at, "/help") || navOn(at, "/settings");
+  const hiddenCount = hidden.reduce((s, i) => s + (i.count ?? 0), 0);
+  const badge = (i: NavItem) => !!i.count && <span className={`dot${i.soft ? " soft" : ""}`}>{i.count}</span>;
+  return (
+    <nav className="bar-nav" aria-label="Main">
+      <div className="inner" ref={innerRef}>
+        <div className="nav-row">
+          {shown.map((i) => (
+            <Fragment key={i.to}>
+              {i.sep && <span className="sep" />}
+              <Link to={i.to} className={navOn(at, i.to) ? "on" : ""} aria-current={navOn(at, i.to) ? "page" : undefined}>
+                {i.label}
+                {badge(i)}
+              </Link>
+            </Fragment>
+          ))}
+        </div>
+        {hidden.length > 0 && (
+          <div className="nav-more" ref={boxRef}>
+            <button ref={moreRef} type="button" className={`nav-more-btn${activeHidden ? " on" : ""}${toolOn ? " on-phone" : ""}`} aria-expanded={open} aria-controls="nav-more-menu" onClick={() => setOpen((o) => !o)}>
+              {activeHidden ? items[active].label : "More"}
+              {hiddenCount > 0 && !activeHidden && <span className="dot soft">{hiddenCount}</span>}
+              <Icons.chevron />
+            </button>
+            {open && (
+              <div className="nav-menu" id="nav-more-menu">
+                {hidden.map((i, k) => (
+                  <Fragment key={i.to}>
+                    {i.sep && k > 0 && <span className="nav-menu-sep" />}
+                    <Link to={i.to} className={navOn(at, i.to) ? "on" : ""} aria-current={navOn(at, i.to) ? "page" : undefined}>
+                      {i.label}
+                      {badge(i)}
+                    </Link>
+                  </Fragment>
+                ))}
+                <span className="nav-menu-sep phone-only" />
+                <Link to="/help" className={`phone-only${navOn(at, "/help") ? " on" : ""}`} aria-current={navOn(at, "/help") ? "page" : undefined}>
+                  Guide
+                  <Icons.help />
+                </Link>
+                <Link to="/settings" className={`phone-only${navOn(at, "/settings") ? " on" : ""}`} aria-current={navOn(at, "/settings") ? "page" : undefined}>
+                  Settings
+                  <Icons.settings />
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="nav-measure-box" aria-hidden="true">
+        <div className="nav-measure" ref={measureRef}>
+          {items.map((i) => (
+            <span key={i.to} className="nm">
+              {i.sep && <span className="sep" />}
+              <a>
+                {i.label}
+                {badge(i)}
+              </a>
+            </span>
+          ))}
+          <span className="nm">
+            <span className="nav-more-btn">More<Icons.chevron /></span>
+          </span>
+          <span className="nm">
+            <span className="nav-more-btn">{active >= 0 ? items[active].label : "More"}<Icons.chevron /></span>
+          </span>
+        </div>
+      </div>
+    </nav>
+  );
+}
+
 function Shell() {
   useVersion();
   const w = getState().world!;
@@ -230,44 +388,57 @@ function Shell() {
   useEffect(() => {
     document.title = `${page.title} · MMA Manager`;
   }, [page.title]);
-  // The nav scrolls sideways on smaller screens: fade the edge while there's more, and keep the current page in view.
-  const navRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = navRef.current;
-    if (!el) return;
-    const check = () => {
-      el.dataset.more = el.scrollWidth - el.scrollLeft - el.clientWidth > 4 ? "1" : "";
-    };
-    check();
-    el.addEventListener("scroll", check, { passive: true });
-    window.addEventListener("resize", check);
-    return () => {
-      el.removeEventListener("scroll", check);
-      window.removeEventListener("resize", check);
-    };
-  }, []);
-  useEffect(() => {
-    const on = navRef.current?.querySelector<HTMLElement>("a.on");
-    if (on && navRef.current && navRef.current.scrollWidth > navRef.current.clientWidth) on.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [at]);
   const me = w.career.fighters[0] ? w.fighters[w.career.fighters[0]] : undefined;
-  const nav = (to: string, label: string, count?: number, soft?: boolean) => (
-    <Link to={to} className={at === to.split("/")[1] ? "on" : ""}>
-      {label}
-      {!!count && <span className={`dot${soft ? " soft" : ""}`}>{count}</span>}
-    </Link>
-  );
+  const items: NavItem[] = [
+    { to: "/home", label: "Home" },
+    { to: "/inbox", label: "Inbox", count: decide || u, soft: !decide },
+    ...(mode === "fighter"
+      ? [
+          { to: "/fighter", label: "Profile" },
+          { to: "/training", label: "Training" },
+          { to: "/fight", label: "Fight" },
+          { to: "/media", label: "Media" },
+          { to: "/contracts", label: "Contracts" },
+          { to: "/finances", label: "Money" },
+        ]
+      : [
+          { to: "/agency", label: "Clients" },
+          { to: "/scouting", label: "Scouting" },
+          { to: "/training", label: "Training" },
+          { to: "/fight", label: "Fights" },
+          { to: "/media", label: "Media" },
+          { to: "/contracts", label: "Contracts" },
+          { to: "/finances", label: "Money" },
+        ]),
+    { to: "/events", label: "Events", sep: true },
+    { to: "/rankings", label: "Rankings" },
+    { to: "/amateur", label: "Amateur" },
+    { to: "/fighters", label: "Athletes" },
+    { to: "/news", label: "News" },
+    { to: "/promotions", label: "Promotions" },
+    { to: "/legacy", label: "Legacy" },
+  ];
   return (
     <>
       <a className="skip" href="#main">Skip to content</a>
       <header className="bar-top">
         <div className="inner">
-          <Link to="/home" className="wordmark">
+          <Link to="/home" className="wordmark" aria-label="MMA Manager: home">
             <Logo size={28} />
             <span className="full">MMA <b>Manager</b></span>
           </Link>
+          <div className="bar-tools">
+            <Link to="/help" className={navOn(at, "/help") ? "on" : ""} aria-label="Guide: how to play" title="Guide: how to play" aria-current={navOn(at, "/help") ? "page" : undefined}>
+              <Icons.help />
+              <span>Guide</span>
+            </Link>
+            <Link to="/settings" className={navOn(at, "/settings") ? "on" : ""} aria-label="Settings" title="Settings" aria-current={navOn(at, "/settings") ? "page" : undefined}>
+              <Icons.settings />
+              <span>Settings</span>
+            </Link>
+          </div>
           <div className="bar-date">
-            <div className="d">{DOW[t.dow]} {fmtDate(w.day)}</div>
+            <div className="d"><span className="dow">{DOW[t.dow]} </span>{fmtDate(w.day, { year: false })}<span className="yr"> {t.y}</span></div>
             <div className="s">
               {mode === "manager" ? w.career.agency?.name : me ? `${me.surname} · ${DIVISIONS[me.div].short}${me.promo ? ` · ${PROMOTIONS[me.promo].short}` : ""}` : "Career"}
             </div>
@@ -276,43 +447,7 @@ function Shell() {
           <ContinueButton />
         </div>
       </header>
-      <nav className="bar-nav" aria-label="Main">
-        <div className="inner" ref={navRef}>
-          {nav("/home", "Home")}
-          {nav("/inbox", "Inbox", decide || u, !decide)}
-          {mode === "fighter" ? (
-            <>
-              {nav("/fighter", "Profile")}
-              {nav("/training", "Training")}
-              {nav("/fight", "Fight")}
-              {nav("/media", "Media")}
-              {nav("/contracts", "Contracts")}
-              {nav("/finances", "Money")}
-            </>
-          ) : (
-            <>
-              {nav("/agency", "Clients")}
-              {nav("/scouting", "Scouting")}
-              {nav("/training", "Training")}
-              {nav("/fight", "Fights")}
-              {nav("/media", "Media")}
-              {nav("/contracts", "Contracts")}
-              {nav("/finances", "Money")}
-            </>
-          )}
-          <span className="sep" />
-          {nav("/events", "Events")}
-          {nav("/rankings", "Rankings")}
-          {nav("/amateur", "Amateur")}
-          {nav("/fighters", "Athletes")}
-          {nav("/news", "News")}
-          {nav("/promotions", "Promotions")}
-          {nav("/legacy", "Legacy")}
-          <span className="sep" />
-          {nav("/help", "Guide")}
-          {nav("/settings", "Settings")}
-        </div>
-      </nav>
+      <MainNav items={items} at={at} />
       <Ticker w={w} />
       <main id="main">
         <Suspense fallback={<Loading />}>

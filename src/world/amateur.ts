@@ -11,7 +11,7 @@ import { DIVISIONS, type DivisionId } from "../data/divisions";
 import { CIRCUITS, PROMOTIONS, type PromoId } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Fighter, Medal, World } from "../model/types";
-import { rosterOf } from "./core";
+import { amRecordText, rankLabel, recordText, rosterOf } from "./core";
 
 /** Places in an amateur ranking. */
 export const AM_RANK_SIZE = 10;
@@ -91,6 +91,15 @@ export function amRankOf(w: World, f: Fighter): { promo: PromoId; div: DivisionI
 export function amRankLabel(w: World, f: Fighter): string | null {
   const r = amRankOf(w, f);
   return r ? `${PROMOTIONS[r.promo].short} #${r.rank}` : null;
+}
+
+/**
+ * The record and the standing that count on a card: on an amateur show, the amateur
+ * record and the circuit's ranking ("1-0", "IMMAF NA #2"), not the pro "0-0, unranked".
+ */
+export function cardStanding(w: World, f: Fighter, promo?: PromoId): { rec: string; rank: string; am: boolean } {
+  if (promo && PROMOTIONS[promo].tier === "amateur") return { rec: amRecordText(f), rank: amRankLabel(w, f) ?? "Unranked", am: true };
+  return { rec: recordText(f), rank: rankLabel(w, f) || "Unranked", am: false };
 }
 
 /** The move since last month: up (positive), down, "new", or 0. */

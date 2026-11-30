@@ -32,11 +32,11 @@ export function Fighters() {
   const cols: Col<Fighter>[] = [
     { key: "name", label: "Fighter", render: (f) => <FighterLink w={w} id={f.id} rank />, sort: (f) => f.surname },
     { key: "promo", label: "Promotion", render: (f) => <PromoBadge p={f.promo} />, sort: (f) => (f.promo ? PROMOTIONS[f.promo].prestige : 0) },
-    { key: "div", label: "Division", render: (f) => DIVISIONS[f.div].short, sort: (f) => DIVISIONS[f.div].order },
+    { key: "div", label: "Division", render: (f) => DIVISIONS[f.div].short, sort: (f) => DIVISIONS[f.div].order, wide: true },
     { key: "rec", label: "Record", render: (f) => (f.amateur ? `${f.am.w}-${f.am.l} am` : recordText(f)), sort: (f) => f.rec.w - f.rec.l, align: "r" },
-    { key: "age", label: "Age", render: (f) => ageYears(f.birth, w.day), sort: (f) => -f.birth, align: "r" },
-    { key: "style", label: "Style", render: (f) => <span className="small">{styleOf(f.attrs)}</span> },
-    { key: "pop", label: "Pop", render: (f) => Math.round(f.pop), sort: (f) => f.pop, align: "r", title: "Popularity" },
+    { key: "age", label: "Age", render: (f) => ageYears(f.birth, w.day), sort: (f) => -f.birth, align: "r", wide: true },
+    { key: "style", label: "Style", render: (f) => <span className="small">{styleOf(f.attrs)}</span>, wide: true },
+    { key: "pop", label: "Pop", render: (f) => Math.round(f.pop), sort: (f) => f.pop, align: "r", title: "Popularity", wide: true },
     { key: "ovr", label: "Ovr", render: (f) => <Ovr v={ovr(f.attrs)} sm />, sort: (f) => ovr(f.attrs), align: "c" },
   ];
   return (

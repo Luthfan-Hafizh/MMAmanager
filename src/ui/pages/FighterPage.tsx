@@ -179,6 +179,21 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
           <div className="sec-h"><h2>Attributes</h2><span className="hint">1 to 20, as management games rate them</span></div>
           <div className="panel"><div className="panel-b"><AttrGrid f={f} /></div></div>
         </section>
+        <Panel title="Record" acts={<Link to={`/compare/${w.career.fighters[0] && w.career.fighters[0] !== f.id && w.fighters[w.career.fighters[0]] ? `${w.career.fighters[0]}/${f.id}` : `${f.id}/-`}`} className="btn sm">Compare</Link>}>
+          <div className="recbox" style={{ borderColor: "var(--line)", background: "var(--sheet-2)" }}>
+            <div style={{ borderColor: "var(--line)" }}><div className="label">W-L-D</div><div className="num" style={{ fontSize: 26 }}>{recordText(f)}</div></div>
+            <div style={{ borderColor: "var(--line)" }}><div className="label">(T)KO</div><div className="num" style={{ fontSize: 26 }}>{r.koW}-{r.koL}</div></div>
+            <div style={{ borderColor: "var(--line)" }}><div className="label">Sub</div><div className="num" style={{ fontSize: 26 }}>{r.subW}-{r.subL}</div></div>
+            <div style={{ borderColor: "var(--line)" }}><div className="label">Dec</div><div className="num" style={{ fontSize: 26 }}>{r.decW}-{r.decL}</div></div>
+          </div>
+          <div className="stack" style={{ gap: 4, marginTop: 14 }}>
+            <MethodRow label="KO/TKO" n={r.koW} total={wins} />
+            <MethodRow label="Sub" n={r.subW} total={wins} />
+            <MethodRow label="Dec" n={r.decW} total={wins} />
+          </div>
+          {(f.am.w + f.am.l) > 0 && <p className="small dim" style={{ marginTop: 10 }}>Amateur record {amRecordText(f)}</p>}
+          <div className="row" style={{ marginTop: 8 }}><Form w={w} f={f} n={8} /></div>
+        </Panel>
         <section className="sec">
           <div className="sec-h"><h2>Last fights</h2><div className="acts"><span className="dim small">{f.real ? (hist ? "Real fights before 5 Oct 2026 from Wikipedia" : hist === undefined ? "Loading the real record…" : "No itemised real record found") : ""}</span></div></div>
           <div className="panel">
@@ -224,21 +239,6 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
           </Panel>
         )}
         {caller && <CallOutPanel w={w} f={caller} target={f} />}
-        <Panel title="Record" acts={<Link to={`/compare/${w.career.fighters[0] && w.career.fighters[0] !== f.id && w.fighters[w.career.fighters[0]] ? `${w.career.fighters[0]}/${f.id}` : `${f.id}/-`}`} className="btn sm">Compare</Link>}>
-          <div className="recbox" style={{ borderColor: "var(--line)", background: "var(--sheet-2)" }}>
-            <div style={{ borderColor: "var(--line)" }}><div className="label">W-L-D</div><div className="num" style={{ fontSize: 26 }}>{recordText(f)}</div></div>
-            <div style={{ borderColor: "var(--line)" }}><div className="label">(T)KO</div><div className="num" style={{ fontSize: 26 }}>{r.koW}-{r.koL}</div></div>
-            <div style={{ borderColor: "var(--line)" }}><div className="label">Sub</div><div className="num" style={{ fontSize: 26 }}>{r.subW}-{r.subL}</div></div>
-            <div style={{ borderColor: "var(--line)" }}><div className="label">Dec</div><div className="num" style={{ fontSize: 26 }}>{r.decW}-{r.decL}</div></div>
-          </div>
-          <div className="stack" style={{ gap: 4, marginTop: 14 }}>
-            <MethodRow label="KO/TKO" n={r.koW} total={wins} />
-            <MethodRow label="Sub" n={r.subW} total={wins} />
-            <MethodRow label="Dec" n={r.decW} total={wins} />
-          </div>
-          {(f.am.w + f.am.l) > 0 && <p className="small dim" style={{ marginTop: 10 }}>Amateur record {amRecordText(f)}</p>}
-          <div className="row" style={{ marginTop: 8 }}><Form w={w} f={f} n={8} /></div>
-        </Panel>
         <Panel title="Scouting">
           <Profile f={f} />
           <hr className="sep" />

@@ -13,7 +13,7 @@ import { ARTS, type BaseArt } from "../data/styles";
 import { ATTRS, ovrOf } from "../model/attributes";
 import type { Bout, Career, Contract, Fighter, Gym, PromoState, Stance, World } from "../model/types";
 import { defaultTraining } from "../career/training";
-import { ensureSchedule } from "./calendar";
+import { ensureSchedule, fixVenues } from "./calendar";
 import { addNews, fullName, nextId, rankOf, touch, withRng, touchRoster, namesInUse } from "./core";
 import { generateFighter, makeRecord, pickCountry } from "./generate";
 import { applyRealAmateur, currentStreak, potentialNoise, prospectRoom, realFighter, realGym, type RosterFile, leagueBalance } from "./real";
@@ -294,6 +294,8 @@ export function repair(w: World): World {
   // Promotions added since the save was made (Road to UFC).
   for (const id of PROMO_IDS) if (!w.promos[id]) w.promos[id] = blankPromo(id);
   tidyGyms(w);
+  // Amateur opens and local cards used to be booked into the city's famous arena.
+  fixVenues(w);
   // Finished bouts used to keep "awaiting: false".
   for (const b of Object.values(w.bouts)) if (b.awaiting === false) delete b.awaiting;
   // Real fighters the source placed in a gym where they don't train (Ian Machado Garry has been at

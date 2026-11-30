@@ -1,6 +1,6 @@
 // Shared interface pieces.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { flagUrl, countryOf } from "../data/countries";
 import { DIVISIONS, type DivisionId } from "../data/divisions";
@@ -228,6 +228,8 @@ export interface Col<R> {
   align?: "r" | "c";
   width?: number | string;
   title?: string;
+  /** Left out on a phone, where the table would otherwise scroll sideways. */
+  wide?: boolean;
 }
 
 /** A sortable table. `page`: that many rows at a time, with Previous and Next under it. */
@@ -267,7 +269,7 @@ export function Table<R>({ cols, rows, rowKey, onRow, highlight, initial, compac
             {cols.map((c) => (
               <th
                 key={c.key}
-                className={`${c.sort ? "sortable" : ""} ${c.align ?? ""}`}
+                className={`${c.sort ? "sortable" : ""} ${c.align ?? ""}${c.wide ? " sm-hide" : ""}`}
                 style={c.width ? { width: c.width } : undefined}
                 title={c.title}
                 onClick={c.sort ? () => setSort((s) => (s && s.key === c.key ? { key: c.key, desc: !s.desc } : { key: c.key, desc: true })) : undefined}
@@ -283,7 +285,7 @@ export function Table<R>({ cols, rows, rowKey, onRow, highlight, initial, compac
           {shown.map((r) => (
             <tr key={rowKey(r)} className={`${onRow ? "click" : ""} ${highlight?.(r) ? "me" : ""}`} {...(onRow ? rowLink(() => onRow(r)) : {})}>
               {cols.map((c) => (
-                <td key={c.key} className={c.align ?? ""}>
+                <td key={c.key} className={`${c.align ?? ""}${c.wide ? " sm-hide" : ""}`}>
                   {c.render(r)}
                 </td>
               ))}
@@ -489,4 +491,43 @@ export function rowLink(open: () => void) {
       }
     },
   };
+}
+
+/**
+ * A page's wide and narrow columns, with one panel that may sit in either: it goes under
+ * the column that is shorter without it, measured before the page is painted, so neither
+ * column runs far past the other whatever the career holds (a UFC contender's rankings
+ * and stories, an amateur's circuit). Stacked on a phone, it stays at the end.
+ */
+export function BalancedCols({ left, right, float }: { left: ReactNode; right: ReactNode; float: ReactNode }) {
+  const L = useRef<HTMLDivElement>(null);
+  const R = useRef<HTMLDivElement>(null);
+  const F = useRef<HTMLDivElement>(null);
+  const [side, setSide] = useState<"l" | "r">("r");
+  useLayoutEffect(() => {
+    const l = L.current;
+    const r = R.current;
+    const f = F.current;
+    if (!l || !r || !f) return;
+    const beside = Math.abs(l.getBoundingClientRect().top - r.getBoundingClientRect().top) < 2;
+    const gap = parseFloat(getComputedStyle(r).rowGap) || 18;
+    const fh = f.offsetHeight + gap;
+    const lh = l.offsetHeight - (side === "l" ? fh : 0);
+    const rh = r.offsetHeight - (side === "r" ? fh : 0);
+    const want = beside && lh + 1 < rh ? "l" : "r";
+    if (want !== side) setSide(want);
+  });
+  const fl = <div ref={F}>{float}</div>;
+  return (
+    <div className="grid">
+      <div className="c8 stack" ref={L}>
+        {left}
+        {side === "l" && fl}
+      </div>
+      <div className="c4 stack" ref={R}>
+        {right}
+        {side === "r" && fl}
+      </div>
+    </div>
+  );
 }

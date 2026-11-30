@@ -1650,7 +1650,10 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 :root[data-theme="dark"] .st.warn { color: var(--gold); }
 
 /* Pitching fighters to promotions (ui/pitch.tsx). */
-.pitch-list { display: grid; }
+/* The rows answer to the panel's own width, not the window's: in a narrow column (Contracts
+   puts the panel beside the deal) the name, the chance and the status stack instead of
+   squeezing the name to a few letters with the chance printed over it. */
+.pitch-list { display: grid; container-type: inline-size; container-name: pitch; }
 .pitch-row { display: grid; grid-template-columns: minmax(0, 1fr) 120px 150px auto; gap: 14px; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--line); }
 .pitch-row:last-child { border-bottom: 0; }
 .pr-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -1664,13 +1667,14 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .pr-pct.bad { color: var(--red); }
 .pr-last { justify-self: start; }
 .panel.pitch-fw { box-shadow: inset 0 3px 0 var(--gold), var(--shadow); }
-@media (max-width: 760px) {
-  .pitch-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who act" "odds last"; gap: 8px 12px; }
+@container pitch (max-width: 640px) {
+  /* First line: the promotion and the button; second: the chance with its bar, and the last answer. */
+  .pitch-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who act" "odds last"; gap: 8px 12px; padding: 12px 16px; }
   .pr-who { grid-area: who; }
   .pr-act { grid-area: act; }
-  .pr-odds { grid-area: odds; }
+  .pr-odds { grid-area: odds; grid-template-columns: auto minmax(60px, 1fr); align-items: center; gap: 10px; }
   .pr-last { grid-area: last; justify-self: end; }
-  .pr-text .tiny { white-space: normal; }
+  .pr-text .tiny { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 }
 .pitch-log { padding: 12px 18px 14px; border-top: 1px solid var(--line); background: var(--sheet-2); }
 .pitch-log ol { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }

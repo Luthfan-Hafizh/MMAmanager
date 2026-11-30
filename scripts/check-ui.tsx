@@ -1372,18 +1372,17 @@ let yearDone: World | null = null;
   else if (!rosas?.medals?.some((m) => m.real && m.color === "gold") || despaigne?.pedigree?.level !== "olympic") fail("the real amateur medals and pedigrees are missing (Rosas Jr., Despaigne)");
   else console.log(`Amateur: 2027's ${am.filter((t) => t.year === 2027).length} brackets all done (${[...kinds].join(", ")}), ${medals} medals, ${lists.length} ranked lists (${wbw} at women's bantamweight), no elbows in amateur fights; medal table led by ${medalTable(y)[0]?.country}; Rosas Jr. and Despaigne carry their real pedigrees`);
 
-  // The amateur lists go by the record first and head to head. A 1-1 newcomer used to sit
-  // at number two, above the number nine who had just beaten him: every ranked amateur
-  // has a win, the lists are the plan's, and no fighter is ranked above one who beat them
-  // in the last year (unless the beaten fighter's record is clearly better, or the two are
-  // in a circle of results, A beat B, B beat C, C beat A, which only the score can settle).
+  // The amateur lists go by the record first and head to head, as the professional ones do:
+  // a winner moves above the fighter beaten. A 1-1 newcomer used to sit at number two above
+  // the number nine who had just beaten him, and beating the number two didn't take his
+  // place. Every ranked amateur has a win, the lists are the plan's, and in every fight
+  // after which neither man fought again, the winner is ranked above the loser.
   {
     const plan = amRankPlan(y);
     updateAmRanks(y);
     let lists = 0;
     let noWin = 0;
-    let pairs = 0;
-    let circles = 0;
+    let last = 0;
     const bad: string[] = [];
     for (const p of plan) {
       const list = y.amRanks?.[p.promo]?.[p.d] ?? [];
@@ -1393,32 +1392,16 @@ let yearDone: World | null = null;
       for (const id of list) if (y.fighters[id].am.w < 1) noWin++;
       const at = new Map(p.order.map((id, k) => [id, k]));
       const meetings = amMeetings(y, p.scored);
-      const beat = new Map<string, string[]>();
-      for (const m of meetings) beat.set(m.win, [...(beat.get(m.win) ?? []), m.lose]);
-      // Is there a run of wins from a to b (a beat x, x beat ..., ... beat b)?
-      const reaches = (a: string, b: string) => {
-        const seen = new Set([a]);
-        const todo = [a];
-        while (todo.length) {
-          const x = todo.pop()!;
-          for (const y2 of beat.get(x) ?? []) {
-            if (y2 === b) return true;
-            if (!seen.has(y2)) { seen.add(y2); todo.push(y2); }
-          }
-        }
-        return false;
-      };
-      for (const m of meetings) {
-        pairs++;
-        if (at.get(m.lose)! < at.get(m.win)!) {
-          if (reaches(m.lose, m.win)) circles++;
-          else bad.push(`${y.fighters[m.lose].surname} (${amRecordText(y.fighters[m.lose])}) above ${y.fighters[m.win].surname}, who beat him`);
-        }
-      }
+      meetings.forEach((m, k) => {
+        const later = meetings.slice(k + 1).some((n) => n.day > m.day && (n.win === m.win || n.lose === m.win || n.win === m.lose || n.lose === m.lose));
+        if (later) return;
+        last++;
+        if (at.get(m.win)! > at.get(m.lose)!) bad.push(`${y.fighters[m.lose].surname} (${amRecordText(y.fighters[m.lose])}) above ${y.fighters[m.win].surname}, who beat him last`);
+      });
     }
     if (noWin) fail(`${noWin} ranked amateurs have no win`);
     else if (bad.length) fail(`amateur lists: ${bad.slice(0, 3).join("; ")}`);
-    else console.log(`Amateur lists: ${lists} lists, every ranked amateur with a win, ${pairs} meetings in the last year and no loser above the winner${circles ? ` (${circles} inside circles of results, settled by the score)` : ""}`);
+    else console.log(`Amateur lists: ${lists} lists, every ranked amateur with a win, and in all ${last} last meetings between ranked amateurs the winner is above the loser`);
   }
 
   // Pitching, in an agency career.

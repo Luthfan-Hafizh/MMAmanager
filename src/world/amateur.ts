@@ -87,73 +87,48 @@ export function amScore(w: World, f: Fighter): number {
   return record + medals + rankedWins(w, f) + amActivity(w, f) + level;
 }
 
-/** How much better (in net wins) a beaten fighter's record can be and still be put below the one who beat them. */
-const H2H_RECORD_GAP = 3;
-
-/** Wins less losses on the amateur record. */
-const netWins = (f: Fighter) => f.am.w - f.am.l;
-
 /**
- * Head to head: a fighter who beat another on the circuit in the last year is ranked
- * above them, unless the beaten fighter's record is clearly better (three or more net
- * wins: a 5-1 who lost to a 1-1 newcomer stays above him). The list is made best score
- * first, but nobody is placed before everyone who beat them recently; the latest meeting
- * decides when two have met more than once, and a circle of results (A beat B, B beat C,
- * C beat A) is settled by the score. A loss to the number nine keeps a fighter below the
- * number nine, and no one is dragged below a much worse record by a result that wasn't theirs.
+ * Head to head, as the professional rankings have it: a winner always moves above the
+ * fighter beaten. The year's meetings on the circuit are played back in date order over
+ * the list the score makes, and each win puts the winner in the place of a beaten fighter
+ * ranked above him (who drops one). Beat the number two and you are the number two; lose
+ * to the number nine and he goes above you; and a later win over someone ranked higher
+ * lifts you above a fighter who beat you before, as a ranking panel would have it.
  */
 function headToHead(w: World, ranked: { id: string; s: number }[]): string[] {
-  const score = new Map(ranked.map((x) => [x.id, x.s]));
-  const beatenBy = new Map<string, Set<string>>();
+  const order = ranked.map((x) => x.id);
   for (const m of amMeetings(w, ranked)) {
-    const set = beatenBy.get(m.lose) ?? new Set<string>();
-    set.add(m.win);
-    beatenBy.set(m.lose, set);
-  }
-  const placed = new Set<string>();
-  const order: string[] = [];
-  const unplacedBeaters = (id: string) => [...(beatenBy.get(id) ?? [])].filter((v) => !placed.has(v));
-  while (order.length < ranked.length) {
-    let pick = ranked.find((x) => !placed.has(x.id) && unplacedBeaters(x.id).length === 0)?.id;
-    if (!pick) {
-      // Everyone left was beaten by someone left: a circle of results. Follow the best-scored
-      // beaters up from the best score left until the walk comes round, and break the circle
-      // at its own best score (not at a fighter below it, whose beaters would be passed over).
-      const path: string[] = [];
-      let cur = ranked.find((x) => !placed.has(x.id))!.id;
-      while (!path.includes(cur)) {
-        path.push(cur);
-        cur = unplacedBeaters(cur).sort((a, b) => score.get(b)! - score.get(a)!)[0];
-      }
-      const circle = path.slice(path.indexOf(cur));
-      pick = circle.sort((a, b) => score.get(b)! - score.get(a)!)[0];
+    const iw = order.indexOf(m.win);
+    const il = order.indexOf(m.lose);
+    if (iw > il) {
+      order.splice(iw, 1);
+      order.splice(il, 0, m.win);
     }
-    placed.add(pick);
-    order.push(pick);
   }
   return order;
 }
 
-/** The meetings the order is made by: the latest of each pair in the last year, unless the loser's record is clearly better. */
-export function amMeetings(w: World, ranked: { id: string; s: number }[]): { win: string; lose: string }[] {
-  const score = new Map(ranked.map((x) => [x.id, x.s]));
-  const latest = new Map<string, { day: number; win: string; lose: string }>();
+/** The year's amateur meetings between fighters on a list, oldest first (each fight once): what the order is played back from. */
+export function amMeetings(w: World, ranked: { id: string; s: number }[]): { day: number; win: string; lose: string }[] {
+  const ids = new Set(ranked.map((x) => x.id));
+  const seen = new Set<string>();
+  const out: { day: number; win: string; lose: string }[] = [];
   for (const { id } of ranked) {
     const f = w.fighters[id];
     for (let k = f.bouts.length - 1; k >= 0; k--) {
-      const b = w.bouts[f.bouts[k]];
+      const bid = f.bouts[k];
+      const b = w.bouts[bid];
       if (!b || b.status !== "done" || !b.res) continue;
       if (w.day - b.day > 365) break;
-      if (PROMOTIONS[b.promo]?.tier !== "amateur" || !b.res.winner) continue;
+      if (seen.has(bid) || PROMOTIONS[b.promo]?.tier !== "amateur" || !b.res.winner) continue;
+      seen.add(bid);
       const win = b.res.winner === "a" ? b.a : b.b;
       const lose = b.res.winner === "a" ? b.b : b.a;
-      if (!score.has(win) || !score.has(lose)) continue;
-      const key = win < lose ? `${win}|${lose}` : `${lose}|${win}`;
-      const cur = latest.get(key);
-      if (!cur || b.day > cur.day) latest.set(key, { day: b.day, win, lose });
+      if (ids.has(win) && ids.has(lose)) out.push({ day: b.day, win, lose });
     }
   }
-  return [...latest.values()].filter((m) => netWins(w.fighters[m.lose]) - netWins(w.fighters[m.win]) < H2H_RECORD_GAP);
+  // Oldest first; fights on the same day keep the order they were found in (the sort is stable).
+  return out.sort((a, b) => a.day - b.day);
 }
 
 /** Every circuit's lists as the rules make them, with the scores they were made from (no change to the world). */
@@ -171,8 +146,8 @@ export function amRankPlan(w: World): { promo: PromoId; d: DivisionId; scored: {
   return out;
 }
 
-/** The rules the lists are made by: 2 is the record first, with head to head. */
-export const AM_RANK_RULES = 2;
+/** The rules the lists are made by: 3 is the record first, with the professional head to head (a winner takes the place of a fighter beaten above him). */
+export const AM_RANK_RULES = 3;
 
 /** Who can hold an amateur ranking: active, still amateur, with a win on the circuit (0-2 is not ranked). */
 function rankable(w: World, f: Fighter): boolean {

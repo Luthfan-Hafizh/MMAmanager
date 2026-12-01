@@ -195,9 +195,11 @@ function pages(w: World, label: string) {
       failures++;
       console.log("  FAIL fight report: no end-of-round condition recorded");
     }
-    if ((out.log?.length ?? 0) < 25 * rounds.length) {
+    // About five lines a minute of fighting (an early finish has fewer to say).
+    const mins = ((out.round - 1) * 300 + out.time) / 60;
+    if ((out.log?.length ?? 0) < 5 * mins) {
       failures++;
-      console.log(`  FAIL play by play: only ${out.log?.length} lines in ${rounds.length} rounds`);
+      console.log(`  FAIL play by play: only ${out.log?.length} lines in ${mins.toFixed(1)} minutes`);
     }
     // Live corner calls: the corner calls during the rounds, your answers are logged and reported.
     const live = new FightSim({ a: x, b: y, rounds: 3, roundSec: 300, div: x.div, seed: 7, log: true, aiCorner: [false, true] });
@@ -662,6 +664,14 @@ if (yearDone) {
       failures++;
       console.log(`  FAIL career arc: ${abad.join("; ")}`);
     } else console.log(`Career arc: ${withArc.length} of ${tracked.length} UFC and PFL fighters charted (${champ ? `${champ.surname}: ${arcOf(champ).length} months` : ""}); movers in five UFC divisions: ${ups} up, ${downs} down`);
+  }
+  // The judges (engine/sim.ts JUDGING): every decision keeps the three judges' leanings, and all three kinds sit on the cards.
+  {
+    const decs = Object.values(yw.bouts).filter((b) => b.status === "done" && (b.res?.method === "DEC" || b.res?.method === "DRAW"));
+    const bad = decs.filter((b) => !/^[dvg]{3}$/.test(b.res!.jt ?? "")).length;
+    const kinds = new Set(decs.flatMap((b) => (b.res!.jt ?? "").split("")));
+    if (!decs.length || bad || kinds.size < 3) { failures++; console.log(`  FAIL judges: ${bad} of ${decs.length} decisions without three leanings, kinds ${[...kinds].join("")}`); }
+    else console.log(`Judges: ${decs.length} decisions, each with three leanings (${[...kinds].sort().join(", ")} all seen)`);
   }
   // The books (world/odds.ts): lines move in fight week and keep the opening price; the year's
   // favourites win about as often as real UFC favourites do, and the upsets are the long shots.

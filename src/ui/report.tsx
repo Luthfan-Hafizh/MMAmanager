@@ -22,7 +22,16 @@ export interface ReportData {
   endTime?: number;
   /** Round length: key moments are timed on the broadcast clock (time left) when it's known. */
   roundSec?: number;
+  /** Each judge's leaning: d damage, v volume, g grappling. */
+  jt?: string;
 }
+
+/** A judge's leaning, in a word and in a line. */
+export const JUDGE_LEAN: Record<string, [string, string]> = {
+  d: ["Damage", "Scores the harder, cleaner shots"],
+  v: ["Volume", "Counts the strikes landed"],
+  g: ["Grappling", "Rewards takedowns and control"],
+};
 
 export function reportOf(w: World, b: Bout): ReportData | null {
   const r = b.res;
@@ -30,7 +39,7 @@ export function reportOf(w: World, b: Bout): ReportData | null {
   const A = w.fighters[b.a];
   const B = w.fighters[b.b];
   if (!r || !rounds || !A || !B) return null;
-  return { a: A, b: B, rounds, rcards: r.rcards, log: r.log, winner: r.winner, method: r.method, detail: r.detail, endRound: r.round, endTime: r.time, roundSec: b.roundSec, ot: r.ot };
+  return { a: A, b: B, rounds, rcards: r.rcards, log: r.log, winner: r.winner, method: r.method, detail: r.detail, endRound: r.round, endTime: r.time, roundSec: b.roundSec, ot: r.ot, jt: r.jt };
 }
 
 const pct = (l: number, a: number) => (a ? `${Math.round((l / a) * 100)}%` : "–");
@@ -132,7 +141,7 @@ export function FightReport({ data, title = "Fight report" }: { data: ReportData
               <div className="fr-box">
                 <div className="label">Judges</div>
                 {cards?.length ? (
-                  <div className="fr-cards">{cards.map((c, j) => <span key={j}>{c}</span>)}</div>
+                  <div className="fr-cards">{cards.map((c, j) => <span key={j} title={data.jt?.[j] ? JUDGE_LEAN[data.jt[j]]?.[1] : undefined}>{c}{data.jt?.[j] && JUDGE_LEAN[data.jt[j]] ? <i>{JUDGE_LEAN[data.jt[j]][0]}</i> : null}</span>)}</div>
                 ) : (
                   <div className="small dim">{ended(sel) ? "Not scored: the fight ended in this round." : "No scores kept for this round."}</div>
                 )}

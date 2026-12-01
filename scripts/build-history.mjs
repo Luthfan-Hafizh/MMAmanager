@@ -238,6 +238,8 @@ export function parseTable(text) {
       round: Number(clean(full.round ?? "")) || 0,
       time: clean(full.time ?? ""),
       notes: clean(full.notes ?? ""),
+      // Where it was fought: not shipped, read by scripts/measure-home.mjs.
+      loc: clean(full.loc ?? ""),
     });
   }
   return fights;

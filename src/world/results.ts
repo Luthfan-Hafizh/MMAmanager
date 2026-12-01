@@ -219,6 +219,7 @@ export function toResult(o: FightOutcome, keep: boolean): BoutResult {
     perf: o.perf,
   };
   if (o.ot) r.ot = true;
+  if (o.jt) r.jt = o.jt;
   if (keep) {
     r.stats = o.stats;
     r.rounds = o.rounds;

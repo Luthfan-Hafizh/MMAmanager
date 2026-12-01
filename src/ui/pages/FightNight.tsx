@@ -672,7 +672,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
 
       {(sim.between || sim.over) && rounds.length > 0 && (
         <div className="panel"><div className="panel-b">
-          <FightReport data={{ a: sim.s[0].f, b: sim.s[1].f, rounds, rcards, log: out ? sim.log : undefined, winner: out?.winner, method: out?.method, detail: out?.detail, endRound: out?.round, endTime: out?.time, roundSec: sim.roundSec, ot: sim.ot && sim.round > sim.scheduled }} title={out ? "Fight report" : "The fight so far"} />
+          <FightReport data={{ a: sim.s[0].f, b: sim.s[1].f, rounds, rcards, jt: sim.judgeLeanings(), log: out ? sim.log : undefined, winner: out?.winner, method: out?.method, detail: out?.detail, endRound: out?.round, endTime: out?.time, roundSec: sim.roundSec, ot: sim.ot && sim.round > sim.scheduled }} title={out ? "Fight report" : "The fight so far"} />
         </div></div>
       )}
 

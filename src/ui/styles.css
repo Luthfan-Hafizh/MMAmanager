@@ -2098,3 +2098,6 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .mv { font-size: 11px; width: 14px; text-align: center; }
 .mv.up { color: var(--win); }
 .mv.down { color: var(--loss); }
+
+/* A judge's leaning under the card. */
+.fr-cards span i { display: block; font-style: normal; font-stretch: 75%; font-weight: 800; font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); line-height: 1.2; }

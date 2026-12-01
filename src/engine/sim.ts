@@ -96,6 +96,18 @@ export interface FightInput {
  * of how often it happened; log loss 0.408 against 0.599 for the line alone, 0.240 in
  * the last third of fights.
  */
+/**
+ * Judging. Each judge leans somewhere: to damage (the default), to volume (strikes landed
+ * counted more than how hard they landed) or to grappling (takedowns and control), and
+ * some are swayed by a home crowd more than others. `home` is what a home crowd is worth
+ * on a card, in the scorer's units (about a hard strike), at a judge's average sway.
+ * Real fights (scripts/measure-home.mjs, the Wikipedia record tables): outside the United
+ * States the home fighter won 61% of 200 fights and 66% of 82 decisions, matchmaking
+ * included; inside it 42% of 536, where the visitors who made it are the better fighters.
+ * Tuned so identical fighters give the home one about 55%, most of it on the cards.
+ */
+export const JUDGING = { home: 2.2, vol: 0.75 };
+
 export const WIN_COEF = [1.28, 0, 0.25, 1.3, 1.63, 2.73, 2.5, -0.14, 2.67, 0.44, 0, 0.58];
 
 type Pos = "dist" | "clinch" | "ground";
@@ -401,7 +413,7 @@ export class FightSim {
   /** Amateur rules (shin guards, no elbows to the head). */
   readonly am: boolean;
   readonly logOn: boolean;
-  readonly judges: { lean: number; noise: number }[];
+  readonly judges: { lean: number; noise: number; vol: number; home: number }[];
   round = 1;
   t = 0;
   pos: Pos = "dist";
@@ -488,7 +500,7 @@ export class FightSim {
     // The big stage: some come alive with a belt on it, some freeze.
     if (input.title) for (const s of this.s) s.night *= s.sig.big;
     if (this.logOn) this.wp.push([0, Math.round(this.winNow() * 1000) / 1000]);
-    this.judges = [0, 1, 2].map(() => ({ lean: this.rng.normal(0, 0.14), noise: 0.85 + this.rng.next() * 0.5 }));
+    this.judges = [0, 1, 2].map(() => ({ lean: this.rng.normal(0, 0.14), noise: 0.85 + this.rng.next() * 0.5, vol: this.rng.next() < 0.35 ? 0.3 + this.rng.next() * 0.3 : this.rng.next() * 0.15, home: 0.4 + this.rng.next() * 1.2 }));
     this.startRoundStats();
     const sa = input.a.stance;
     const sb = input.b.stance;
@@ -1372,6 +1384,11 @@ export class FightSim {
     if (!force && last && at - last[0] < 10) return;
     if (last && last[0] === at) this.wp.pop();
     this.wp.push([at, Math.round(this.winNow() * 1000) / 1000]);
+  }
+
+  /** Each judge's leaning, a letter apiece: d damage, v volume, g grappling. */
+  judgeLeanings(): string {
+    return this.judges.map((j) => (j.lean > 0.12 ? "g" : j.vol >= 0.3 ? "v" : "d")).join("");
   }
 
   /** The chance A wins, now. Settled once it's over. */
@@ -2609,8 +2626,9 @@ export class FightSim {
     // The extra round of a tournament bout has to have a winner on every card.
     const extra = this.ot && r === this.rounds - 1;
     for (const j of this.judges) {
-      const effA = A.imp[r] * (1 - j.lean) + A.gimp[r] * (1 + j.lean * 2) + (A.cond.home ? 0.3 : 0);
-      const effB = B.imp[r] * (1 - j.lean) + B.gimp[r] * (1 + j.lean * 2) + (B.cond.home ? 0.3 : 0);
+      // Damage, or volume for a judge who counts the strikes; the grappling; the home crowd.
+      const effA = A.imp[r] * (1 - j.lean) * (1 - j.vol) + j.vol * JUDGING.vol * A.rs[r].sigL + A.gimp[r] * (1 + j.lean * 2) + (A.cond.home ? JUDGING.home * j.home : 0);
+      const effB = B.imp[r] * (1 - j.lean) * (1 - j.vol) + j.vol * JUDGING.vol * B.rs[r].sigL + B.gimp[r] * (1 + j.lean * 2) + (B.cond.home ? JUDGING.home * j.home : 0);
       const sd = (0.75 + 0.055 * (effA + effB)) * j.noise * (this.sloppy > 1 ? 1.15 : 1);
       let diff = effA - effB + this.rng.normal(0, sd);
       if (Math.abs(diff) < 0.35) {
@@ -2869,6 +2887,7 @@ export class FightSim {
       cards,
       rcards,
       verdict,
+      jt: this.method === "DEC" || this.method === "DRAW" ? this.judgeLeanings() : undefined,
       ot: this.ot || undefined,
       stats: [tA, tB],
       rounds: A.rs.map((r, k) => [whole(r), whole(B.rs[k])] as [RoundStat, RoundStat]),

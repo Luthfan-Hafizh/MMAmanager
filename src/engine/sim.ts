@@ -670,7 +670,18 @@ export class FightSim {
     this.inside++;
     const dt = this.exchange();
     this.inside--;
+    this.settleWin();
     return dt;
+  }
+
+  /**
+   * Over, however it ended (a finish, a foul, the cards, a corner or a doctor between
+   * rounds, an action of the player's): the line's last point is the result.
+   */
+  private settleWin() {
+    if (!this.over || !this.logOn) return;
+    const last = this.wp[this.wp.length - 1];
+    if (!last || last[1] !== this.winNow()) this.trackWin(true);
   }
 
   private exchange(): number {
@@ -1189,6 +1200,12 @@ export class FightSim {
    * a shout that may go unheard). Dazed, the body may not answer.
    */
   act(i: 0 | 1, sh: Shout | null, call?: { key: string; text: string; label: string; by: CornerCall["by"] }): boolean {
+    const r = this.actNow(i, sh, call);
+    this.settleWin();
+    return r;
+  }
+
+  private actNow(i: 0 | 1, sh: Shout | null, call?: { key: string; text: string; label: string; by: CornerCall["by"] }): boolean {
     this.rec(["act", i, sh, call ? { ...call } : null]);
     const s = this.s[i];
     const o = this.other(s);

@@ -3,7 +3,7 @@ import { DIVISIONS, type DivisionId } from "../../data/divisions";
 import { PROMOTIONS, PROMO_IDS, rankSizeOf, type PromoId } from "../../data/promotions";
 import type { Bout, World } from "../../model/types";
 import { rankMove } from "../../world/rankings";
-import { movers } from "../../world/arc";
+import { movers, type Mover } from "../../world/arc";
 import { fightsInPromo, rankNumber, recordText, fullName } from "../../world/core";
 import { beltNote, isTitleKind, stakeLabel } from "../../world/belts";
 import { methodText, roundShort } from "../../engine/sim";
@@ -11,6 +11,7 @@ import { useWorld } from "../../state/store";
 import { go, Link } from "../router";
 import { Empty, Flag, Panel, ScrollRow } from "../components";
 import { Band } from "../art";
+import { Icons } from "../icons";
 
 export function Rankings({ promo, div }: { promo?: string; div?: string }) {
   const w = useWorld();
@@ -175,30 +176,30 @@ function recentTitleFights(w: World, promo: PromoId, d: DivisionId, n: number): 
   return [...out.values()].sort((a, b) => b.day - a.day).slice(0, n);
 }
 
-/** Beside one division's list: the next title fight, who is next in line, the last belt fights, the division's best pound for pound. */
 /** Who rose and who fell over the last six months (world/arc.ts): up or down three places or more, new to the list or out of it. */
-function Movers({ w, promo, d, rankText }: { w: World; promo: PromoId; d: DivisionId; rankText: (id: string) => string }) {
+function Movers({ w, promo, d }: { w: World; promo: PromoId; d: DivisionId }) {
   const m = movers(w, promo, d);
   if (!m.up.length && !m.down.length) return null;
-  const at = (v: number | null) => (v === null ? "unranked" : `#${v}`);
+  const at = (v: number | null) => (v === null ? "Unranked" : v === 0 ? "Champion" : `#${v}`);
+  const row = (x: Mover, dir: "up" | "down") => (
+    <Link key={x.f.id} to={`/fighter/${x.f.id}`} className="list-row mv-row">
+      <span className={`mv-dir ${dir}`} aria-label={dir === "up" ? "Up" : "Down"}>{dir === "up" ? <Icons.up /> : <Icons.down />}</span>
+      <span className="ellip mv-name">{fullName(x.f)}</span>
+      <span className="mv-path">
+        <span className="dim">{at(x.from)}</span>
+        <span className="mv-to">{at(x.to)}</span>
+      </span>
+    </Link>
+  );
   return (
     <Panel title="Movers" hint="The last six months" flush>
-      {m.up.map((x) => (
-        <Link key={x.f.id} to={`/fighter/${x.f.id}`} className="list-row rk-tf">
-          <span className="mv up" aria-label="Up">▲</span>
-          <span className="ellip">{fullName(x.f)} <span className="tiny dim">{at(x.from)} → {rankText(x.f.id) || at(x.to)}</span></span>
-        </Link>
-      ))}
-      {m.down.map((x) => (
-        <Link key={x.f.id} to={`/fighter/${x.f.id}`} className="list-row rk-tf">
-          <span className="mv down" aria-label="Down">▼</span>
-          <span className="ellip">{fullName(x.f)} <span className="tiny dim">{at(x.from)} → {at(x.to)}</span></span>
-        </Link>
-      ))}
+      {m.up.map((x) => row(x, "up"))}
+      {m.down.map((x) => row(x, "down"))}
     </Panel>
   );
 }
 
+/** Beside one division's list: the next title fight, who is next in line, the last belt fights, the division's best pound for pound. */
 function TitlePicture({ w, promo, d }: { w: World; promo: PromoId; d: DivisionId }) {
   const ps = w.promos[promo];
   const champ = ps.champs[d] ? w.fighters[ps.champs[d]!] : null;
@@ -267,7 +268,7 @@ function TitlePicture({ w, promo, d }: { w: World; promo: PromoId; d: DivisionId
           );
         })}
       </Panel>
-      <Movers w={w} promo={promo} d={d} rankText={rankText} />
+      <Movers w={w} promo={promo} d={d} />
       {p4p.length > 0 && (
         <Panel title="Pound for pound" hint={`From the ${DIVISIONS[d].name.toLowerCase()} division`} flush>
           {p4p.map(({ f, i }) => (

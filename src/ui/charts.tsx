@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 const W = 600;
 
 /** A fight's chance to win: red above the middle line for the red corner, blue below for the blue one. */
-export function WinChart({ series, total, roundSec, names, marks = [], height = 110 }: {
+export function WinChart({ series, total, roundSec, names, marks = [], height = 110, width = W }: {
   series: [number, number][];
   /** Seconds of fight the x axis covers (the scheduled rounds, or more after an extra round). */
   total: number;
@@ -15,26 +15,29 @@ export function WinChart({ series, total, roundSec, names, marks = [], height = 
   /** Moments to mark (knockdowns): seconds since the first bell, and for whom. */
   marks?: { at: number; side: 0 | 1; label: string }[];
   height?: number;
+  /** The drawing's width: a narrower one for a narrow column keeps the chart from flattening. */
+  width?: number;
 }) {
   if (series.length < 2) return null;
   const H = height;
-  const x = (t: number) => (Math.min(t, total) / total) * W;
+  const VW = width;
+  const x = (t: number) => (Math.min(t, total) / total) * VW;
   const y = (p: number) => (1 - p) * (H - 16) + 8;
   const line = series.map(([t, p], i) => `${i ? "L" : "M"}${x(t).toFixed(1)},${y(p).toFixed(1)}`).join("");
   const last = series[series.length - 1];
   const area = `${line}L${x(last[0]).toFixed(1)},${y(0.5)}L${x(series[0][0]).toFixed(1)},${y(0.5)}Z`;
   const rounds = Math.round(total / roundSec);
-  const id = `wc${Math.round(total)}-${series.length}-${H}`;
+  const id = `wc${Math.round(total)}-${series.length}-${H}-${VW}`;
   const p = last[1];
   return (
     <figure className="chart win-chart">
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Chance to win over the fight: ${names[0]} ${Math.round(p * 100)}%, ${names[1]} ${Math.round((1 - p) * 100)}% now`}>
+      <svg viewBox={`0 0 ${VW} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Chance to win over the fight: ${names[0]} ${Math.round(p * 100)}%, ${names[1]} ${Math.round((1 - p) * 100)}% now`}>
         <defs>
-          <clipPath id={`${id}a`}><rect x="0" y="0" width={W} height={y(0.5)} /></clipPath>
-          <clipPath id={`${id}b`}><rect x="0" y={y(0.5)} width={W} height={H} /></clipPath>
+          <clipPath id={`${id}a`}><rect x="0" y="0" width={VW} height={y(0.5)} /></clipPath>
+          <clipPath id={`${id}b`}><rect x="0" y={y(0.5)} width={VW} height={H} /></clipPath>
         </defs>
         {Array.from({ length: rounds - 1 }, (_, k) => <line key={k} className="grid" x1={x((k + 1) * roundSec)} x2={x((k + 1) * roundSec)} y1={0} y2={H} />)}
-        <line className="mid" x1={0} x2={W} y1={y(0.5)} y2={y(0.5)} />
+        <line className="mid" x1={0} x2={VW} y1={y(0.5)} y2={y(0.5)} />
         <path className="fill-a" d={area} clipPath={`url(#${id}a)`} />
         <path className="fill-b" d={area} clipPath={`url(#${id}b)`} />
         <path className="line" d={line} vectorEffect="non-scaling-stroke" />
@@ -83,12 +86,21 @@ export function LineChart({ points, second, min, max, invert, height = 120, labe
   const path = (pts: [number, number][]) => pts.map(([a, b], i) => `${i ? "L" : "M"}${x(a).toFixed(1)},${y(b).toFixed(1)}`).join("");
   const first = points[0][1];
   const last = points[points.length - 1][1];
+  const main = path(points);
+  // The ground under the line, down to the chart's floor, and the point it stands on now.
+  const floor = H - 2;
+  const area = `${main}L${x(points[points.length - 1][0]).toFixed(1)},${floor}L${x(points[0][0]).toFixed(1)},${floor}Z`;
+  // The chart keeps its height at any width and stretches across; the dot for now is a round-capped stub, so it stays round when stretched.
+  const dot = `M${x(points[points.length - 1][0]).toFixed(1)},${y(last).toFixed(1)}h0.01`;
   return (
     <figure className="chart line-chart">
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${label}: from ${format(first)} to ${format(last)}`}>
-        <line className="grid" x1={0} x2={W} y1={y(lo + (hi - lo) / 2)} y2={y(lo + (hi - lo) / 2)} />
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ height: H }} role="img" aria-label={`${label}: from ${format(first)} to ${format(last)}`}>
+        <line className="grid" x1={0} x2={W} y1={y(lo + (hi - lo) / 2)} y2={y(lo + (hi - lo) / 2)} vectorEffect="non-scaling-stroke" />
+        <path className="area" d={area} />
         {second && second.length > 1 && <path className="line second" d={path(second)} vectorEffect="non-scaling-stroke" />}
-        <path className="line" d={path(points)} vectorEffect="non-scaling-stroke" />
+        <path className="line" d={main} vectorEffect="non-scaling-stroke" />
+        <path className="now-ring" d={dot} vectorEffect="non-scaling-stroke" />
+        <path className="now" d={dot} vectorEffect="non-scaling-stroke" />
       </svg>
       <figcaption>
         <span>{format(first)}</span>

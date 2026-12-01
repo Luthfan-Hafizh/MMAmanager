@@ -199,7 +199,7 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
           <div className="row" style={{ marginTop: 8 }}><Form w={w} f={f} n={8} /></div>
         </Panel>
         <section className="sec">
-          <div className="sec-h"><h2>Last fights</h2><div className="acts"><span className="dim small">{f.real ? (hist ? `Real fights before ${fmtDate(w.start)} from Wikipedia` : hist === undefined ? "Loading the real record…" : "No itemised real record found") : ""}</span></div></div>
+          <div className="sec-h"><h2>Last fights</h2><div className="acts"><span className="dim small">{!f.real ? "" : hist === undefined ? "Loading the real record…" : !hist ? "No itemised real record found" : !before.length ? "" : bouts.length ? `This world's fights, then the real ones before ${fmtDate(w.start)} (Wikipedia)` : `Real fights before ${fmtDate(w.start)}, from Wikipedia`}</span></div></div>
           <div className="panel">
             {bouts.map((b) => <MiniBout key={b.id} w={w} b={b} f={f} />)}
             {before.map((r, i) => <RealMini key={`h${i}`} w={w} r={r} />)}
@@ -699,13 +699,13 @@ function Stats({ w, f }: { w: World; f: Fighter }) {
               <BodyTarget head={Tg.head} body={Tg.body} leg={Tg.leg} />
               {useOfficial && <p className="tiny dim" style={{ marginTop: 8 }}>Official UFC shares, in percent</p>}
             </div>
-            <CareerArc f={f} />
             <div className="c4 statcard">
               <h4>Win by method</h4>
               <MethodRow label="KO/TKO" n={r.koW} total={wins} />
               <MethodRow label="Dec" n={r.decW} total={wins} />
               <MethodRow label="Sub" n={r.subW} total={wins} />
             </div>
+            <CareerArc f={f} />
           </div>
         </div>
       </div>

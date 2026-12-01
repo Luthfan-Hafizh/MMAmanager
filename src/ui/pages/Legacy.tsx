@@ -209,13 +209,34 @@ function Records({ w, promo }: { w: World; promo?: string }) {
  * the minimum each needs. In this world (every fight since day one), or the official
  * UFC career numbers the real fighters brought into it.
  */
+/** The boards that measure the feet, and the ones that measure the mat. */
+const GRAPPLING_BOARDS = new Set(["tdL", "td15", "td", "tdAcc", "tdDef", "subA", "sub", "ctrl"]);
+
 function StatLeaders({ w, promo }: { w: World; promo?: string }) {
   const ranked = PROMO_IDS.filter((p) => PROMOTIONS[p].rankSize > 0);
   const pick: PromoId | "all" = promo === "all" ? "all" : ranked.includes(promo as PromoId) ? (promo as PromoId) : "ufc";
   const [scope, setScope] = useState<LeaderScope>("world");
   const [div, setDiv] = useState<DivisionId | "all">("all");
-  const lists = statLeaders(w, { promo: pick, div, scope });
+  const [side, setSide] = useState<"striking" | "grappling">("striking");
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  // Every qualifier, in order: the board shows the top five (ten when opened) and where the player stands.
+  const lists = statLeaders(w, { promo: pick, div, scope, n: 1000 }).filter((l) => GRAPPLING_BOARDS.has(l.id) === (side === "grappling"));
   const divs = DIVISION_IDS.filter((d) => pick === "all" || Object.values(w.fighters).some((f) => f.promo === pick && f.div === d && f.status === "active"));
+  const toggle = (id: string) =>
+    setOpen((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const row = (x: { f: Fighter; text: string; sub: string }, i: number) => (
+    <tr key={x.f.id} className={x.f.ctrl ? "me" : ""}>
+      <td className="c" style={{ width: 40 }}><span className={`rank${i === 0 ? " c" : ""}`}>{i + 1}</span></td>
+      <td><Link to={`/fighter/${x.f.id}`} className="flink"><Flag code={x.f.country} /><span className="nm">{fullName(x.f)}</span></Link></td>
+      <td className="r small dim wide-only">{x.sub}</td>
+      <td className="r num-cell"><b>{x.text}</b></td>
+    </tr>
+  );
   return (
     <>
       <ScrollRow className="rk-divs" active={pick} label="Leaders at">
@@ -225,6 +246,7 @@ function StatLeaders({ w, promo }: { w: World; promo?: string }) {
         <button type="button" className={`btn sm${pick === "all" ? " on" : ""}`} onClick={() => go("/legacy/stats/all")}>Everyone</button>
       </ScrollRow>
       <div className="row wrap" style={{ margin: "0 0 12px", gap: 10 }}>
+        <Seg value={side} onChange={setSide} options={[{ v: "striking", label: "Striking" }, { v: "grappling", label: "Grappling" }]} />
         <Seg value={scope} onChange={setScope} options={[{ v: "world", label: "In this world" }, { v: "official", label: "Official UFC career" }]} />
         <select className="input" value={div} onChange={(e) => setDiv(e.target.value as DivisionId | "all")} aria-label="Division">
           <option value="all">Every division</option>
@@ -239,24 +261,32 @@ function StatLeaders({ w, promo }: { w: World; promo?: string }) {
       {lists.length === 0 ? (
         <Empty title="Nothing to list yet">{scope === "official" ? "No fighter here has official UFC numbers." : "The lists fill as the fights go by."}</Empty>
       ) : (
-        <div className="flow-2">
-          {lists.map((l) => (
-            <div key={l.id} className="panel">
-              <div className="panel-h"><h3>{l.label}</h3><span className="hint">{l.hint}</span></div>
-              <table className="tbl compact">
-                <tbody>
-                  {l.rows.map((x, i) => (
-                    <tr key={x.f.id} className={x.f.ctrl ? "me" : ""}>
-                      <td className="c" style={{ width: 40 }}><span className="rank">{i + 1}</span></td>
-                      <td><Link to={`/fighter/${x.f.id}`} className="flink"><Flag code={x.f.country} /><span className="nm">{fullName(x.f)}</span></Link></td>
-                      <td className="r small dim wide-only">{x.sub}</td>
-                      <td className="r"><b>{x.text}</b></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ))}
+        <div className="flow-3">
+          {lists.map((l) => {
+            const shown = open.has(l.id) ? 10 : 5;
+            const mine = l.rows.findIndex((x) => x.f.ctrl);
+            return (
+              <div key={l.id} className="panel ldr-board">
+                <div className="panel-h"><h3>{l.label}</h3><span className="hint">{l.hint}</span></div>
+                <table className="tbl compact">
+                  <tbody>
+                    {l.rows.slice(0, shown).map((x, i) => row(x, i))}
+                    {mine >= shown && (
+                      <>
+                        <tr className="ldr-gap" aria-hidden="true"><td colSpan={4} /></tr>
+                        {row(l.rows[mine], mine)}
+                      </>
+                    )}
+                  </tbody>
+                </table>
+                {l.rows.length > 5 && (
+                  <button type="button" className="ldr-more" onClick={() => toggle(l.id)} aria-expanded={open.has(l.id)}>
+                    {open.has(l.id) ? "Top 5" : `Top ${Math.min(10, l.rows.length)}`}
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </>

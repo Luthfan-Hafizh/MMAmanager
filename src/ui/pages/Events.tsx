@@ -82,10 +82,19 @@ function BooksLine({ w }: { w: World }) {
   const winner = up ? w.fighters[up.b.res!.winner === "a" ? up.b.a : up.b.b] : null;
   const loser = up ? w.fighters[up.b.res!.winner === "a" ? up.b.b : up.b.a] : null;
   return (
-    <p className="small books-line">
-      <b>The books in {bk.year}{bk.year === y ? " so far" : ""}:</b> favourites won {Math.round((bk.favWins / bk.fights) * 100)}% of UFC and PFL fights ({bk.favWins} of {bk.fights}).
-      {up && winner && loser ? <> The biggest upset: {winner.first} {winner.surname} at {moneyline(up.p)} over {loser.surname} ({w.events[up.b.ev]?.name ?? "?"}).</> : null}
-    </p>
+    <section className="books" aria-label={`The books in ${bk.year}`}>
+      <h3 className="books-h">The books, {bk.year}{bk.year === y ? " so far" : ""}</h3>
+      <div className="books-stat">
+        <b>{Math.round((bk.favWins / bk.fights) * 100)}%</b>
+        <span>Favourites won {bk.favWins} of {bk.fights} UFC and PFL fights</span>
+      </div>
+      {up && winner && loser ? (
+        <div className="books-stat">
+          <b>{moneyline(up.p)}</b>
+          <span>The biggest upset: <Link to={`/fighter/${winner.id}`}>{winner.first} {winner.surname}</Link> over {loser.surname}, {w.events[up.b.ev]?.name ?? "?"}</span>
+        </div>
+      ) : null}
+    </section>
   );
 }
 

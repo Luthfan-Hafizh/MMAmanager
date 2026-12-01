@@ -2001,6 +2001,15 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .flow-2 { columns: 2; column-gap: 18px; }
 .flow-2 > * { break-inside: avoid; margin-bottom: 18px; }
 @media (max-width: 860px) { .flow-2 { columns: 1; } }
+.flow-3 { columns: 3; column-gap: 18px; }
+.flow-3 > * { break-inside: avoid; margin-bottom: 18px; }
+@media (max-width: 1180px) { .flow-3 { columns: 2; } }
+@media (max-width: 760px) { .flow-3 { columns: 1; } }
+.ldr-board .tbl td { font-variant-numeric: tabular-nums; }
+.ldr-gap td { height: 9px; padding: 0; border: 0; background: radial-gradient(circle, var(--line-2) 1.2px, transparent 1.6px) center / 8px 4px repeat-x; }
+.ldr-more { display: block; width: 100%; padding: 9px 12px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; font-stretch: 75%; font-weight: 800; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); cursor: pointer; }
+.ldr-more:hover { background: var(--sheet-2); color: var(--ink); }
+.ldr-more:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 
 /* The range battle (ui/range.tsx): ratings as dots, a fighter's range strip, two
    fighters face to face at each range, and where a live fight is being fought. */
@@ -2025,10 +2034,18 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .rg-row .m { text-align: center; min-width: 7.5em; }
 .rg-row.rg-top { border-top: 0; padding: 0 0 4px; }
 .rg-row.rg-top span { font-stretch: 75%; font-weight: 800; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rg-row.rg-top .a, .rg-row.rg-top .b { color: var(--ink); font-size: 12.5px; }
+.rg-row.rg-top .a, .rg-row.rg-top .b { font-size: 12.5px; }
+.rg-row.rg-top .a { color: var(--corner-red); }
+.rg-row.rg-top .b { color: var(--corner-blue); }
+.rg-row .a .rg-dots em.on { background: var(--corner-red); }
+.rg-row .b .rg-dots em.on { background: var(--corner-blue); }
 .rg-k { font-stretch: 75%; font-weight: 800; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; }
 .rg-k small { display: block; font-stretch: 100%; font-weight: 700; font-size: 10px; letter-spacing: 0.04em; text-transform: none; color: var(--ink-3); margin-top: 1px; }
-.rg-row.want-a .rg-k { box-shadow: inset 3px 0 0 var(--red); padding-left: 8px; }
+.rg-k small.rg-want { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+.rg-want i { font-style: normal; font-stretch: 75%; font-weight: 800; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; line-height: 1; padding: 3px 6px 2px; border-radius: 2px; color: #fff; }
+.rg-want i.a { background: var(--corner-red); }
+.rg-want i.b { background: var(--corner-blue); }
+.rg-want span { font-size: 10.5px; font-weight: 600; color: var(--ink-3); }
 .rg-edge { font-weight: 800; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-3); }
 .rg-edge.me { color: var(--win); }
 .rg-edge.them { color: var(--loss); }
@@ -2060,9 +2077,21 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .sc-split .v { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-2); }
 .sc-bar { display: flex; height: 8px; gap: 2px; border-radius: 2px; overflow: hidden; }
 .sc-bar i { display: block; flex-basis: 0; min-width: 3px; }
-.sc-bar .ko { background: var(--red); }
-.sc-bar .sub { background: var(--blue); }
-.sc-bar .dec { background: var(--ink-3); }
+.sc-bar .ko, .sc-key i.ko { background: var(--ink); }
+.sc-bar .sub, .sc-key i.sub { background: var(--gold); }
+.sc-bar .dec, .sc-key i.dec { background: var(--line-2); }
+.sc-key { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; }
+.sc-key:first-child { margin-left: 0; }
+.sc-key i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
+.sc-dh { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; margin-top: 12px; }
+.sc-dh-h { font-stretch: 75%; font-weight: 800; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; padding-bottom: 5px; border-bottom: 2px solid currentColor; }
+.sc-dh-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 5px 0 4px; border-bottom: 1px solid var(--line); font-size: 13px; min-width: 0; }
+.sc-dh-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-dh-row b { font-stretch: 62%; font-weight: 900; font-size: 17px; line-height: 1; font-variant-numeric: tabular-nums; }
+.sc-note, .rg-check { display: flex; align-items: flex-start; gap: 6px; }
+.rg-check { margin-top: 4px; }
+.note-i { display: inline-flex; flex: none; margin-top: 2px; }
+.note-i svg { width: 14px; height: 14px; }
 .sc-bar .none { background: var(--line); }
 .sc-nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; margin: 10px 0 4px; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .sc-nums b { display: block; font-stretch: 62%; font-weight: 900; font-size: 24px; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -2070,7 +2099,13 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 @media (max-width: 520px) { .sc-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sc-split { grid-template-columns: 4em minmax(0, 1fr); } .sc-split .v { grid-column: 2; } }
 
 /* The books' year on the Past events tab. */
-.books-line { margin: 0; padding: 9px 12px; background: var(--sheet-2); border-left: 3px solid var(--gold); border-radius: 2px; }
+.books { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.5fr); align-items: center; gap: 10px 28px; margin: 0; padding: 14px 18px; background: var(--sheet); border: 1px solid var(--line); border-radius: var(--r); }
+.books-h { margin: 0; max-width: 8.5em; font-stretch: 75%; font-weight: 800; font-size: 12px; line-height: 1.25; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-2); }
+.books-stat { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.books-stat b { font-stretch: 62%; font-weight: 900; font-size: 32px; line-height: 1; font-variant-numeric: tabular-nums; }
+.books-stat span { font-size: 12.5px; line-height: 1.35; color: var(--ink-2); }
+.books-stat a { font-weight: 700; color: var(--ink); }
+@media (max-width: 760px) { .books { grid-template-columns: 1fr; gap: 10px; } .books-h { max-width: none; } }
 
 /* Charts (ui/charts.tsx): the chance to win over a fight, and lines over a career. */
 .chart { margin: 8px 0 4px; }
@@ -2079,6 +2114,11 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .chart .mid { stroke: var(--line-2); stroke-width: 1; stroke-dasharray: 4 4; }
 .chart .line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
 .chart .line.second { stroke: var(--ink-3); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.line-chart .line { stroke: var(--accent); stroke-width: 2.25; }
+.line-chart .area { fill: var(--accent); opacity: 0.08; }
+.line-chart .now-ring, .line-chart .now { fill: none; stroke-linecap: round; }
+.line-chart .now-ring { stroke: var(--sheet); stroke-width: 14; }
+.line-chart .now { stroke: var(--accent); stroke-width: 9; }
 .chart .fill-a { fill: var(--corner-red); opacity: 0.22; }
 .chart .fill-b { fill: var(--corner-blue); opacity: 0.22; }
 .chart .mark { stroke: var(--sheet); stroke-width: 1.5; }
@@ -2090,14 +2130,21 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .chart figcaption .rds { display: flex; flex: 1; justify-content: space-around; min-width: 0; }
 .chart figcaption .rds i { font-style: normal; font-stretch: 75%; font-weight: 800; font-size: 10px; letter-spacing: 0.08em; color: var(--ink-3); }
 .wp-t { margin-top: 2px; }
+.wp-t b { color: var(--band-ink); font-weight: 800; font-variant-numeric: tabular-nums; }
 
 /* The career arc on the fighter's stats, and the rankings' movers. */
 .arc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
 @media (max-width: 640px) { .arc-grid { grid-template-columns: 1fr; } }
+/* The stats tab keeps its cards side by side down to tablet width: halves two across, the three small cards three across. */
+@media (min-width: 861px) and (max-width: 1180px) { .statsband .grid > .c6 { grid-column: span 6; } .statsband .grid > .c4 { grid-column: span 4; } }
 .arc-card .k-lbl { font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.13em; text-transform: uppercase; color: var(--ink-3); }
-.mv { font-size: 11px; width: 14px; text-align: center; }
-.mv.up { color: var(--win); }
-.mv.down { color: var(--loss); }
+.mv-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.mv-dir { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; }
+.mv-dir.up { color: var(--win); background: var(--win-soft); }
+.mv-dir.down { color: var(--loss); background: var(--loss-soft); }
+.mv-path { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mv-path .dim::after { content: "→"; margin-left: 6px; }
+.mv-to { font-weight: 800; }
 
 /* A judge's leaning under the card. */
 .fr-cards span i { display: block; font-style: normal; font-stretch: 75%; font-weight: 800; font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); line-height: 1.2; }

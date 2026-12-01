@@ -68,6 +68,10 @@ export function movers(w: World, promo: PromoId, div: DivisionId, days = 182): {
   const ic = ps?.interim[div] ?? null;
   const now = new Map<string, number>();
   list.forEach((id, i) => now.set(id, ic && id === ic ? 0 : rankNumber(list, ic, i)));
+  // The belt holders sit above the list: place 0, the top of it.
+  const champ = ps?.champs[div] ?? null;
+  if (champ) now.set(champ, 0);
+  if (ic) now.set(ic, 0);
   const up: Mover[] = [];
   const down: Mover[] = [];
   for (const f of Object.values(w.fighters)) {
@@ -75,8 +79,11 @@ export function movers(w: World, promo: PromoId, div: DivisionId, days = 182): {
     const then = placeAgo(f, w.day, days);
     if (then === undefined) continue;
     const to = now.get(f.id) ?? null;
-    if (to !== null && to > 0 && (then === null || (then > 0 && then - to >= 3))) up.push({ f, from: then, to });
-    else if (then !== null && then > 0 && (to === null || (to > 0 && to - then >= 3))) down.push({ f, from: then, to });
+    // Up: a belt won, onto the list, or three places or more; down: a belt lost, off the list, or three or more.
+    const rose = to !== null && (to === 0 ? then !== 0 : then === null || (then > 0 && then - to >= 3));
+    const fell = then !== null && (then === 0 ? to !== 0 : to === null || (to > 0 && to - then >= 3));
+    if (rose) up.push({ f, from: then, to });
+    else if (fell) down.push({ f, from: then, to });
   }
   const gain = (m: Mover) => (m.from ?? UNRANKED) - (m.to ?? UNRANKED);
   up.sort((a, b) => gain(b) - gain(a));

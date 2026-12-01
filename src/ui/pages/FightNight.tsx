@@ -18,14 +18,20 @@ import { PlanEditor } from "./NextFight";
 import { stakeFor, stakeLabel } from "../../world/belts";
 import { FightReport, StatTable } from "../report";
 import { RangeLive } from "../range";
+import { RANGE_NAMES } from "../../engine/range";
 import { WinChart } from "../charts";
 
-/** The watched fight's chance-to-win line, with the knockdowns marked. */
-function FightWin({ sim, height }: { sim: FightSim; height?: number }) {
+/**
+ * The watched fight's chance-to-win line, with the knockdowns marked. The time runs to the
+ * end of the round being fought (or the one it ended in), so the line fills the width from
+ * the first exchange; `narrow` draws it for a side column.
+ */
+function FightWin({ sim, height, narrow }: { sim: FightSim; height?: number; narrow?: boolean }) {
   const marks = sim.log
     .filter((l) => l.kind === "kd" && l.side !== undefined)
     .map((l) => ({ at: (l.r - 1) * sim.roundSec + l.t, side: l.side as 0 | 1, label: `Knockdown: ${l.text}` }));
-  return <WinChart series={sim.wp} total={sim.rounds * sim.roundSec} roundSec={sim.roundSec} names={[sim.s[0].name, sim.s[1].name]} marks={marks} height={height} />;
+  const rounds = Math.max(1, Math.min(sim.rounds, sim.round));
+  return <WinChart series={sim.wp} total={rounds * sim.roundSec} roundSec={sim.roundSec} names={[sim.s[0].name, sim.s[1].name]} marks={marks} height={height} width={narrow ? 320 : undefined} />;
 }
 import { roundSummary, totals } from "../../world/report";
 
@@ -464,7 +470,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
         ? `Clinch · ${sim.s[sim.ctrl].name} in control${sim.fence >= 0 ? " on the fence" : ""}`
         : sim.fence >= 0
           ? `${sim.s[sim.fence as 0 | 1].name} backed onto the fence`
-          : ["Long range", "Mid range", "In the pocket"][sim.range];
+          : [RANGE_NAMES.long, RANGE_NAMES.mid, RANGE_NAMES.inside][sim.range];
   const move = (s: Shout) => {
     if (fighterMode) {
       if (!sim.act(mine, s)) toast("Too dazed to do it yet.", "bad");
@@ -520,7 +526,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
               <div className="edge" title="Who is winning this round, as the corners see it">
                 <div className="edge-bar"><i style={{ width: `${50 + edge0 * 50}%` }} /></div>
                 <div className="edge-t">{Math.abs(edge0) < 0.15 ? "Round even" : `${sim.s[edge0 > 0 ? 0 : 1].name} winning the round`}</div>
-                <div className="edge-t wp-t" title="The chance to win from here, from the line, the cards and the state of both fighters">Chance to win {Math.round(sim.winNow() * 100)}–{100 - Math.round(sim.winNow() * 100)}</div>
+                <div className="edge-t wp-t" title="The chance to win from here, from the line, the cards and the state of both fighters">Chance to win <b>{Math.round(sim.winNow() * 100)}–{100 - Math.round(sim.winNow() * 100)}</b></div>
               </div>
             )}
           </div>
@@ -607,7 +613,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
                 )}
                 {sideTab === "stats" && (
                   <>
-                    <FightWin sim={sim} height={90} />
+                    <FightWin sim={sim} height={110} narrow />
                     <LiveStats a={sim.s[0].f} b={sim.s[1].f} rounds={rounds} sim={sim} />
                   </>
                 )}
@@ -626,7 +632,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
               <p>
                 {roundLead > 0.5 ? "The corner thinks you're ahead on the cards." : roundLead < -0.5 ? "The corner thinks you're behind on the cards." : "It's close on the cards."} Gas tank {Math.round(me.sta)}%, head {Math.round(me.head)}%, body {Math.round(me.body)}%, legs {Math.round(me.legs)}%{me.cut ? `, cut level ${me.cut}` : ""}.
               </p>
-              <FightWin sim={sim} height={80} />
+              <FightWin sim={sim} height={96} narrow />
               <div className="label" style={{ margin: "12px 0 6px" }}>What the corner sees</div>
               <ul className="corner-notes">
                 {notes.map((n, i) => (

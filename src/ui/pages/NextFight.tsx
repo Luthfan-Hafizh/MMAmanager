@@ -19,7 +19,8 @@ import { cardStanding } from "../../world/amateur";
 import { fullName, rankLabel, recordText, withRng } from "../../world/core";
 import { changed, useWorld } from "../../state/store";
 import { Link } from "../router";
-import { Empty, FighterLink, Flag, Ovr, Panel, Seg, TraitsVersus, Versus } from "../components";
+import { AttrValue, Empty, FighterLink, Flag, Ovr, Panel, Seg, TraitsVersus, Versus } from "../components";
+import { Icons } from "../icons";
 import { FighterSwitch } from "./Training";
 import { NextFightCard } from "./Home";
 import { Band } from "../art";
@@ -154,7 +155,7 @@ function MethodBar({ label, s }: { label: string; s: MethodSplit }) {
       <div className="sc-bar" role="img" aria-label={`${label}: ${s.ko} by KO or TKO, ${s.sub} by submission, ${s.dec} by decision`}>
         {total === 0 ? <i className="none" style={{ flexGrow: 1 }} /> : (["ko", "sub", "dec"] as const).map((k) => (s[k] > 0 ? <i key={k} className={k} style={{ flexGrow: s[k] }} /> : null))}
       </div>
-      <span className="v">{total === 0 ? "none" : `${s.ko} KO · ${s.sub} SUB · ${s.dec} DEC`}</span>
+      <span className="v">{total === 0 ? "none" : (["ko", "sub", "dec"] as const).map((k) => <span key={k} className="sc-key"><i className={k} />{s[k]} {k === "ko" ? "KO" : k === "sub" ? "SUB" : "DEC"}</span>)}</span>
     </div>
   );
 }
@@ -199,21 +200,21 @@ function Scouting({ w, opp, me }: { w: World; opp: Fighter; me: Fighter }) {
       {rep.byRound && <p className="small"><span className="dim">Significant strikes by round, last {rep.byRound.fights} fights:</span> {rep.byRound.r.map((v, i) => `R${i + 1} ${v}`).join(" · ")}</p>}
       {rep.notes.length > 0 && (
         <div className="stack" style={{ margin: "10px 0", gap: 4 }}>
-          {rep.notes.map((x) => <div key={x.t} className={`small ${x.good ? "good" : "warn"}`}>{x.good ? "✔" : "!"} {x.t}</div>)}
+          {rep.notes.map((x) => <div key={x.t} className={`small sc-note ${x.good ? "good" : "warn"}`}><span className="note-i">{x.good ? <Icons.check /> : <Icons.alert />}</span><span>{x.t}</span></div>)}
         </div>
       )}
       {rep.recentLosses.length > 0 && <p className="tiny dim">Last beaten by: {rep.recentLosses.map((x) => `${x.opp} (${x.how}${x.year ? `, ${x.year}` : ""})`).join("; ")}.</p>}
-      <div className="grid" style={{ gap: 8, marginTop: 8 }}>
-        <div className="c6">
-          <div className="tiny up disp good">Dangerous</div>
+      <div className="sc-dh">
+        <div>
+          <div className="sc-dh-h good">Dangerous</div>
           {sorted.slice(0, 4).map(([k, v]) => (
-            <div key={k} className="spread small"><span>{ATTR_INFO[k].name}</span><b>{Math.round(v)}</b></div>
+            <div key={k} className="sc-dh-row"><span>{ATTR_INFO[k].name}</span><AttrValue v={v} /></div>
           ))}
         </div>
-        <div className="c6">
-          <div className="tiny up disp bad">Holes</div>
+        <div>
+          <div className="sc-dh-h bad">Holes</div>
           {sorted.slice(-4).reverse().map(([k, v]) => (
-            <div key={k} className="spread small"><span>{ATTR_INFO[k].name}</span><b>{Math.round(v)}</b></div>
+            <div key={k} className="sc-dh-row"><span>{ATTR_INFO[k].name}</span><AttrValue v={v} /></div>
           ))}
         </div>
       </div>

@@ -13,6 +13,7 @@ import {
 import type { FightSim } from "../engine/sim";
 import type { Fighter, RoundStat } from "../model/types";
 import { traitsOf } from "../world/fightstyle";
+import { Icons } from "./icons";
 
 /** A 0..1 rating as five dots, the way the style picker shows fit. */
 export function rangeDots(v: number): number {
@@ -160,7 +161,13 @@ export function RangeBattle({ me, opp, plan, onPlan, am }: { me: Fighter; opp: F
           <div key={r} className={`rg-row${r === bestM ? " want-a" : ""}${r === bestO ? " want-b" : ""}`}>
             <span className="rg-k" title={RANGE_DESC[r]}>
               {RANGE_NAMES[r]}
-              {(r === bestM || r === bestO) && <small>{r === bestM && r === bestO ? "Both want it here" : r === bestM ? "Where you want it" : `Where ${opp.surname} wants it`}</small>}
+              {(r === bestM || r === bestO) && (
+                <small className="rg-want">
+                  {r === bestM && <i className="a">You</i>}
+                  {r === bestO && <i className="b">{opp.surname}</i>}
+                  <span>{r === bestM && r === bestO ? "both want it here" : r === bestM ? "want it here" : "wants it here"}</span>
+                </small>
+              )}
             </span>
             <span className="a"><Dots v={rpM[r]} label={`${me.surname}, ${RANGE_NAMES[r]}`} /></span>
             <span className={`m rg-edge${even ? "" : mine ? " me" : " them"}`}>{even ? "Even" : `+${pctText(v)} ${mine ? "you" : opp.surname}`}</span>
@@ -183,20 +190,23 @@ export function RangeBattle({ me, opp, plan, onPlan, am }: { me: Fighter; opp: F
                 : "Little to choose between them anywhere: it comes down to the attributes."}
         </p>
         {plan && planAt && (
-          <p className={`small ${fix ? "warn" : "good"}`} style={{ marginTop: 4 }}>
-            {fix ? `! The game plan fights ${where(planAt)}, where you're ${signed(eM[planAt])}; ${where(bestM)} you're ${signed(eM[bestM])}.` : `✔ The game plan fights ${where(planAt)}.`}
-            {fix && (
-              <button
-                className="btn sm"
-                style={{ marginLeft: 8 }}
-                onClick={() => {
-                  const d = rangeDials(eM, plan.range, plan.clinch);
-                  onPlan!({ ...plan, range: dialFor(bestM, reach), clinch: d.clinch });
-                }}
-              >
-                Fight it {bestM === "inside" ? "inside" : bestM === "mid" ? "at boxing range" : "long"}
-              </button>
-            )}
+          <p className={`small rg-check ${fix ? "warn" : "good"}`}>
+            <span className="note-i">{fix ? <Icons.alert /> : <Icons.check />}</span>
+            <span>
+              {fix ? `The game plan fights ${where(planAt)}, where you're ${signed(eM[planAt])}; ${where(bestM)} you're ${signed(eM[bestM])}.` : `The game plan fights ${where(planAt)}.`}
+              {fix && (
+                <button
+                  className="btn sm"
+                  style={{ marginLeft: 8 }}
+                  onClick={() => {
+                    const d = rangeDials(eM, plan.range, plan.clinch);
+                    onPlan!({ ...plan, range: dialFor(bestM, reach), clinch: d.clinch });
+                  }}
+                >
+                  Fight it {bestM === "inside" ? "inside" : bestM === "mid" ? "at boxing range" : "long"}
+                </button>
+              )}
+            </span>
           </p>
         )}
       </div>

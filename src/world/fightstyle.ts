@@ -155,7 +155,7 @@ export function traitsOf(f: Fighter): Traits {
 export const TRAIT_KEYS: TraitKey[] = [
   "jab", "headMove", "range", "cage", "body", "volume", "counter", "power", "lowKick", "blitz", "flash", "clinch", "teep",
   "read", "mix", "chain", "shot", "fence", "scramble", "gnp", "pass", "guard", "back", "legs", "throw", "sprawl",
-  "elbow", "kick", "catch",
+  "elbow", "kick", "catch", "inside",
 ];
 
 /** Change one of a fighter's styles. What they knew is kept, in case they come back to it. */

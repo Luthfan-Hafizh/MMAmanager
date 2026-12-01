@@ -11,6 +11,8 @@ import {
   FIGHT_STYLES, GRAPPLE_GROUPS, STRIKE_GROUPS, TRAIT_NAMES, styleFit, stylesForArt,
   type StyleGroup, type StyleId, type TraitKey,
 } from "../data/fightstyles";
+import { styleRangeProfile } from "../engine/range";
+import { RangeStrip } from "./range";
 
 type Tab = "own" | StyleGroup;
 
@@ -106,6 +108,8 @@ export function StylePicker({ kind, art, value, attrs, onChange, label }: { kind
           <dd>{cur.tech.map((t) => TECHNIQUES[t].name).join(", ")}</dd>
           <dt>Built on</dt>
           <dd>{cur.keys.map((k) => ATTR_INFO[k].name.toLowerCase()).join(", ")}</dd>
+          <dt>Range</dt>
+          <dd><RangeStrip rp={styleRangeProfile(cur.id)} compact /></dd>
         </dl>
       </div>
     </div>

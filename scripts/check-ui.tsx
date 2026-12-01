@@ -1595,8 +1595,10 @@ let yearDone: World | null = null;
     else {
       if (extra.length) {
         setWorld(y);
-        const page = renderToString(<EventPage id={extra[0].ev} />);
-        if (!page.includes("after an extra round")) fail("the event page doesn't say a bracket fight went to an extra round");
+        // A decision says "after an extra round"; a finish in it is timed in the "Extra round".
+        const ex = extra.find((b) => b.res!.method === "DEC") ?? extra[0];
+        const page = renderToString(<EventPage id={ex.ev} />);
+        if (!page.includes(ex.res!.method === "DEC" ? "after an extra round" : "Extra round")) fail("the event page doesn't say a bracket fight went to an extra round");
       }
       // The Road to UFC bracket marks a fight that went to an extra round (one is marked here:
       // an extra round is rare enough that a year may have none).

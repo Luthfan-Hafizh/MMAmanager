@@ -23,6 +23,7 @@ import { Logo } from "../icons";
 import { SIGNATURES, SIGNATURE_PICKS, type SignatureId } from "../../world/traits";
 import { fullName, recordText } from "../../world/core";
 import { FIGHT_STYLES, stylesForArt, type GrappleStyle, type StrikeStyle, type StyleId } from "../../data/fightstyles";
+import { RANGE_K, jamOf, styleRangeProfile } from "../../engine/range";
 
 /** The styles a background offers first: its own, then the common ones. The first is the default. */
 function styleChoices(art: BaseArt, kind: "strike" | "grapple"): StyleId[] {
@@ -399,6 +400,10 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
   // What the frame does, as the generator applies it, biggest first.
   const fx = (Object.entries(bodyEffects(cf.div, cf.height, walk, build)) as [AttrKey, number][]).filter(([, v]) => Math.abs(v) >= 0.15).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
   const reachEdge = cf.reach - d.reach;
+  // Inside, long arms get jammed; a striking style built for close range folds them (at full mastery).
+  const insideStyle = FIGHT_STYLES[cf.strike ?? styleChoices(cf.art, "strike")[0]];
+  const jamRaw = clamp(reachEdge, 0, 8) * (0.45 * RANGE_K.jamShort + 0.55 * RANGE_K.jamLong);
+  const jamStyle = jamOf({ rp: styleRangeProfile(insideStyle.id), reach: cf.reach, height: cf.height }, { rp: styleRangeProfile(insideStyle.id), reach: d.reach, height: d.height });
   // The fighter as the background and the body would make them: what the style fit is read from.
   const preview = previewAttrs(cf.art, cf.div, cf.height, walk, build);
   const regions = Object.values(REGIONS);
@@ -514,7 +519,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
               <label className="field">
                 <span className="body-h"><span>Reach</span><b>{inches(cf.reach)} · {Math.round(cf.reach * 2.54)} cm</b></span>
                 <input type="range" min={cf.height - 5} max={cf.height + 9} step={0.5} value={cf.reach} onChange={(e) => set("reach", Number(e.target.value))} />
-                <span className="field-note">{band.note} Long arms win at range and give a little back in the pocket, where the shorter man wants to be.</span>
+                <span className="field-note">{band.note} Long arms win at long range and get jammed inside, where the shorter fighter wants to be, unless the style is built for close range: elbows and knees need no reach.</span>
               </label>
               <label className="field">
                 <span className="body-h"><span>Walking weight</span><b>{walk} lb · {Math.round(walk * 0.4536)} kg</b></span>
@@ -540,11 +545,13 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
                     <span key={k} className={`fx ${v > 0 ? "gain" : "cost"}`}>{ATTR_INFO[k].name} {v > 0 ? "+" : "−"}{Math.abs(v).toFixed(1)}</span>
                   ))}
                   {Math.abs(reachEdge) >= 1 && (
-                    <span className={`fx ${reachEdge > 0 ? "gain" : "cost"}`}>At range {reachEdge > 0 ? "+" : "−"}{(Math.min(8, Math.abs(reachEdge)) * 1.2).toFixed(1)}% accuracy</span>
+                    <span className={`fx ${reachEdge > 0 ? "gain" : "cost"}`}>Long range {reachEdge > 0 ? "+" : "−"}{(Math.min(8, Math.abs(reachEdge)) * RANGE_K.reachLong * 100).toFixed(1)}% accuracy</span>
                   )}
-                  {Math.abs(reachEdge) >= 1 && (
-                    <span className={`fx ${reachEdge > 0 ? "cost" : "gain"}`}>In the pocket {reachEdge > 0 ? "−" : "+"}{(Math.min(8, Math.abs(reachEdge)) * 0.5).toFixed(1)}%</span>
+                  {reachEdge >= 1 && <span className="fx cost">Inside −{(jamRaw * 100).toFixed(1)}%: long arms jammed</span>}
+                  {reachEdge >= 1 && jamRaw - jamStyle > 0.004 && (
+                    <span className="fx gain" title="At full mastery: the style folds the long arms">{insideStyle.name}: only −{(jamStyle * 100).toFixed(1)}% inside</span>
                   )}
+                  {reachEdge <= -1 && <span className="fx gain">Inside: the longer arms are the other one's problem</span>}
                   {fx.length === 0 && Math.abs(reachEdge) < 1 && <span className="fx">A standard frame: nothing given up, nothing extra</span>}
                 </div>
                 <p className="tiny dim" style={{ marginTop: 8 }}>

@@ -26,6 +26,8 @@ import { Band } from "../art";
 import { BoutPreview } from "./Events";
 import { oddsOf } from "../../world/odds";
 import { topGymFor, SITE_NAMES } from "../../career/staff";
+import { RangeBattle } from "../range";
+import { bestRange, craftWords, edgesFor, planRange, rangeEdges, rangeSide, RANGE_NAMES } from "../../engine/range";
 
 export function NextFight({ id }: { id?: string }) {
   const w = useWorld();
@@ -57,11 +59,14 @@ export function NextFight({ id }: { id?: string }) {
         <div className="grid">
           <div className="c5 stack">
             <TaleOfTheTape w={w} f={f} opp={opp} b={b} />
+            <Panel title="The range battle" hint="Where each one is at their best, and the edge there">
+              <RangeBattle me={f} opp={opp} plan={camp.plan} onPlan={(p) => { camp.plan = p; changed(); }} am={PROMOTIONS[b.promo].tier === "amateur"} />
+            </Panel>
             <Scouting w={w} opp={opp} me={f} />
           </div>
           <div className="c7 stack">
             <CampPanel w={w} f={f} b={b} camp={camp} />
-            <PlanEditor plan={camp.plan} onChange={(p) => { camp.plan = p; changed(); }} suggest={() => suggestPlan(f.attrs, opp.attrs, f.reach - opp.reach)} me={f} opp={opp} />
+            <PlanEditor plan={camp.plan} onChange={(p) => { camp.plan = p; changed(); }} suggest={() => suggestPlan(f.attrs, opp.attrs, f.reach - opp.reach, edgesFor(f, opp, PROMOTIONS[b.promo].tier === "amateur"))} me={f} opp={opp} />
             <Odds w={w} b={b} f={f} />
           </div>
         </div>
@@ -286,7 +291,17 @@ function PlanAdvice({ plan, me, opp }: { plan: FightPlan; me: Fighter; opp: Figh
   if (plan.takedowns >= 3 && wrestleEdge < -2) notes.push({ t: `${opp.surname}'s takedown defence (${Math.round(opp.attrs.tdd)}) will stuff a lot of shots.`, good: false });
   if (plan.takedowns >= 3 && wrestleEdge > 2) notes.push({ t: `Your wrestling is well ahead of ${opp.surname}'s defence: the shot is there.`, good: true });
   if (plan.range >= 1 && opp.attrs.power > 15 && opp.attrs.boxing > 13) notes.push({ t: `In the pocket with a puncher like ${opp.surname} is dangerous.`, good: false });
-  if (plan.range <= -1 && me.reach - opp.reach >= 3) notes.push({ t: `A ${me.reach - opp.reach}" reach edge: staying long suits you.`, good: true });
+  // The range battle: where the plan takes the fight, against where the edge is.
+  const edge = rangeEdges(rangeSide(me), rangeSide(opp));
+  const best = bestRange(edge);
+  const at = planRange(plan.range, me.reach - opp.reach, !!plan.inside);
+  const where = (r: "long" | "mid" | "inside") => (r === "inside" ? "inside" : r === "mid" ? "at boxing range" : "at long range");
+  if (at === best && edge[at] >= 0.05) {
+    const tools = craftWords(me, at);
+    notes.push({ t: `The plan fights ${where(at)}, where the edge is yours: +${Math.round(edge[at] * 100)}%${tools.length ? ` (${tools.join(" and ")})` : me.reach - opp.reach >= 2 && at === "long" ? ` (${me.reach - opp.reach}" more reach)` : ""}.`, good: true });
+  } else if (at !== best && edge[at] <= -0.03) {
+    notes.push({ t: `${where(at).replace(/^./, (c) => c.toUpperCase())} is ${opp.surname}'s range (${Math.round(-edge[at] * 100)}% less accurate there): ${RANGE_NAMES[best].toLowerCase()} suits you better.`, good: false });
+  }
   if (plan.tempo >= 1 && me.attrs.cardio < 11) notes.push({ t: "A high pace with your cardio could empty the tank by round three.", good: false });
   if (plan.tempo >= 1 && opp.attrs.cardio < 10 && me.attrs.cardio > 13) notes.push({ t: `${opp.surname} fades: pace will break them late.`, good: true });
   if (plan.target === "legs" && opp.tech.checkKicks) notes.push({ t: `${opp.surname} checks kicks: the legs are a hard target.`, good: false });

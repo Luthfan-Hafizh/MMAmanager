@@ -52,6 +52,7 @@ export interface Traits {
   elbow: number; // elbows in the pocket and the clinch
   kick: number; // heavy roundhouse kicks to the body and the head
   catch: number; // catches kicks: sweeps the standing leg or punishes
+  inside: number; // works inside the reach: short hooks, uppercuts and body shots in the pocket
 }
 export type TraitKey = keyof Traits;
 
@@ -62,7 +63,7 @@ export const TRAIT_NAMES: Record<TraitKey, string> = {
   flash: "Head kicks and spinning", clinch: "Clinch knees", teep: "Teeps", read: "Reading the opponent", mix: "Mixing it up",
   chain: "Chain wrestling", shot: "Explosive shots", fence: "Fence work", scramble: "Scrambles", gnp: "Ground and pound",
   pass: "Top pressure", guard: "Guard attacks", back: "Back takes", legs: "Leg locks", throw: "Throws", sprawl: "Sprawl",
-  elbow: "Elbows", kick: "Roundhouse kicks", catch: "Catching kicks",
+  elbow: "Elbows", kick: "Roundhouse kicks", catch: "Catching kicks", inside: "Inside fighting",
 };
 
 export type StyleGroup = "Boxing" | "Kickboxing" | "Muay Thai" | "Karate" | "Taekwondo" | "Sanda" | "MMA" | "Wrestling" | "Brazilian jiu-jitsu" | "Sambo" | "Judo" | "Striking";
@@ -108,7 +109,7 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     desc: "Walks opponents down, cuts off the cage and breaks them with volume and body shots.",
     how: ["Cuts off the cage", "Long combinations, high pace", "Invests in the body early"],
     keys: ["aggression", "workRate", "cardio", "boxing", "chin"], tech: ["liverShot", "uppercut", "jab"], plan: "pressure",
-    t: { cage: 0.75, volume: 0.5, body: 0.5 },
+    t: { cage: 0.75, volume: 0.5, body: 0.5, inside: 0.25 },
   }),
   counter: D({
     id: "counter", kind: "strike", group: "Boxing", name: "Counter-puncher", from: "Boxing", arts: ["boxing", "karate", "kickboxing"],
@@ -122,14 +123,14 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     desc: "Every punch thrown to hurt: fewer shots, but any one of them can end it.",
     how: ["Loads up on power shots", "A knockout threat in every exchange", "Gives up some accuracy for it"],
     keys: ["power", "boxing", "chin", "aggression"], tech: ["overhand", "uppercut"], plan: "brawler",
-    t: { power: 0.85 },
+    t: { power: 0.85, inside: 0.15 },
   }),
   dutch: D({
     id: "dutch", kind: "strike", group: "Kickboxing", name: "Dutch kickboxer", from: "Kickboxing", arts: ["kickboxing", "muaythai"],
     desc: "Punching combinations that finish with a hard low kick, thrown going forward.",
     how: ["Every combination ends with a low kick", "Chops the legs round after round", "Comes forward behind the hands"],
     keys: ["kicks", "boxing", "workRate", "power"], tech: ["legKick", "liverShot", "bodyKick"], plan: "kickboxer",
-    t: { lowKick: 0.85, volume: 0.25, cage: 0.25 },
+    t: { lowKick: 0.85, volume: 0.25, cage: 0.25, inside: 0.2 },
   }),
   point: D({
     id: "point", kind: "strike", group: "Karate", name: "Point fighter", from: "Karate", arts: ["karate", "taekwondo"],
@@ -143,14 +144,14 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     desc: "Spinning attacks and head kicks from every angle: unpredictable and dangerous at range.",
     how: ["Head kicks and spinning attacks", "Fast, flashy, unpredictable", "Uncomfortable in the clinch"],
     keys: ["kicks", "speed", "footwork"], tech: ["headKick", "spinningBackKick", "questionMark", "switchKick"], plan: "kickboxer",
-    t: { flash: 1, mix: 0.5, range: 0.3 },
+    t: { flash: 1, mix: 0.5, range: 0.4 },
   }),
   khao: D({
     id: "khao", kind: "strike", group: "Muay Thai", name: "Muay Khao (knee fighter)", from: "Muay Thai", arts: ["muaythai"],
     desc: "Grabs the plum and knees the body and the head: breaks opponents in the clinch.",
     how: ["Seeks the plum clinch", "Knees and elbows in close", "Wears opponents down on the fence"],
     keys: ["clinchStrikes", "clinchControl", "strength", "cardio"], tech: ["plumKnees", "elbows"], plan: "muaythai",
-    t: { clinch: 0.9, body: 0.3 },
+    t: { clinch: 0.9, body: 0.3, inside: 0.2 },
   }),
   femur: D({
     id: "femur", kind: "strike", group: "Muay Thai", name: "Muay Femur (technician)", from: "Muay Thai", arts: ["muaythai", "kickboxing"],
@@ -171,7 +172,7 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     desc: "Wild, durable and hard to discourage: trades in the pocket and dares the opponent to stay.",
     how: ["Swings big in the pocket", "Walks through shots", "Defence is an afterthought"],
     keys: ["power", "chin", "heart", "aggression"], tech: ["overhand"], plan: "brawler",
-    t: { power: 0.55, cage: 0.35, volume: 0.25 },
+    t: { power: 0.55, cage: 0.35, volume: 0.25, inside: 0.35 },
   }),
   basic: D({
     id: "basic", kind: "strike", group: "MMA", name: "Functional striker", from: "MMA", arts: ["wrestling", "greco", "sambo", "judo", "bjj"],
@@ -186,21 +187,21 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     desc: "High guard, constant head movement and explosive hooks: slips inside and does the damage in the pocket.",
     how: ["Bobs and weaves behind a high guard", "Explodes inside with hooks and uppercuts", "Hard to hit clean, dangerous up close"],
     keys: ["strikeDef", "speed", "power", "boxing"], tech: ["checkHook", "uppercut", "liverShot"], plan: "pressure",
-    t: { headMove: 0.6, power: 0.4, cage: 0.35, counter: 0.2 },
+    t: { headMove: 0.6, power: 0.4, cage: 0.35, counter: 0.2, inside: 0.4 },
   }),
   boxerPuncher: D({
     id: "boxerPuncher", kind: "strike", group: "Boxing", name: "Boxer-puncher", from: "Boxing", arts: ["boxing", "mma", "kickboxing"],
     desc: "The complete boxer: a sharp jab to set the range, and the power to end it when the opening comes.",
     how: ["Jabs to set up the right hand", "Sits down on the power shots", "Comfortable at any range"],
     keys: ["boxing", "power", "footwork", "fightIQ"], tech: ["jab", "counterRight", "checkHook"], plan: "boxer",
-    t: { jab: 0.45, power: 0.45, counter: 0.3, range: 0.2 },
+    t: { jab: 0.45, power: 0.45, counter: 0.3, range: 0.2, inside: 0.15 },
   }),
   k1: D({
     id: "k1", kind: "strike", group: "Kickboxing", name: "K-1 kickboxer", from: "Kickboxing", arts: ["kickboxing", "karate", "muaythai"],
     desc: "Fast, flowing punch-kick combinations and knees up the middle: no wasted time, always attacking.",
     how: ["Long punch-kick combinations", "Knees up the middle", "A relentless pace in the pocket"],
     keys: ["kicks", "boxing", "speed", "workRate"], tech: ["legKick", "headKick", "liverShot", "flyingKnee"], plan: "kickboxer",
-    t: { volume: 0.55, mix: 0.4, kick: 0.3, lowKick: 0.25 },
+    t: { volume: 0.55, mix: 0.4, kick: 0.3, lowKick: 0.25, inside: 0.2 },
   }),
   sniper: D({
     id: "sniper", kind: "strike", group: "Kickboxing", name: "Leg-kick sniper", from: "Kickboxing", arts: ["kickboxing", "muaythai", "mma"],
@@ -221,7 +222,7 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     desc: "The puncher: walks through the kicks with heavy hands, hooks to the body and the head, and a low kick to close the combination.",
     how: ["Heavy punches behind a tight guard", "Hooks to the body and the head", "A low kick to close every combination"],
     keys: ["boxing", "power", "chin", "aggression"], tech: ["liverShot", "checkHook", "legKick", "overhand"], plan: "pressure",
-    t: { power: 0.55, body: 0.4, lowKick: 0.3, cage: 0.3 },
+    t: { power: 0.55, body: 0.4, lowKick: 0.3, cage: 0.3, inside: 0.35 },
   }),
   sok: D({
     id: "sok", kind: "strike", group: "Muay Thai", name: "Muay Sok (elbow fighter)", from: "Muay Thai", arts: ["muaythai"],
@@ -235,7 +236,7 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     desc: "The aggressor: marches forward, takes a shot to give one and drags the fight into a war against the fence and in the clinch.",
     how: ["Always walking forward", "Trades to land the heavier shot", "Knees and punches against the fence"],
     keys: ["aggression", "chin", "cardio", "power"], tech: ["plumKnees", "legKick", "overhand"], plan: "pressure",
-    t: { cage: 0.7, power: 0.3, clinch: 0.3, volume: 0.2 },
+    t: { cage: 0.7, power: 0.3, clinch: 0.3, volume: 0.2, inside: 0.3 },
   }),
   lak: D({
     id: "lak", kind: "strike", group: "Muay Thai", name: "Muay Lak (the wall)", from: "Muay Thai", arts: ["muaythai", "kickboxing"],
@@ -249,7 +250,7 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     desc: "Full-contact karate: hammering punches to the body, low kicks in close, and a body hardened to take the same back.",
     how: ["Punches to the body, round after round", "Low kicks in close", "Stands in the pocket and grinds"],
     keys: ["kicks", "boxing", "toughness", "cardio"], tech: ["liverShot", "legKick", "bodyKick"], plan: "kickboxer",
-    t: { body: 0.65, lowKick: 0.45, cage: 0.3, volume: 0.25 },
+    t: { body: 0.65, lowKick: 0.45, cage: 0.3, volume: 0.25, inside: 0.4 },
   }),
   sanda: D({
     id: "sanda", kind: "strike", group: "Sanda", name: "Sanda (kick, catch, throw)", from: "Sanda", arts: ["kickboxing"],
@@ -356,7 +357,7 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     desc: "Ties up, pins the opponent on the fence and punches, elbows and knees from the underhooks: the clinch as a weapon, not a rest.",
     how: ["Underhooks and the fence", "Short punches, elbows and knees inside", "Trips when the opponent pushes back"],
     keys: ["clinchControl", "clinchStrikes", "strength", "cardio"], tech: ["cageWrestling", "elbows", "trip"], plan: "grinder",
-    t: { fence: 0.55, clinch: 0.45, elbow: 0.2 },
+    t: { fence: 0.55, clinch: 0.45, elbow: 0.2, inside: 0.35 },
   }),
   catchWrestler: D({
     id: "catchWrestler", kind: "grapple", group: "Wrestling", name: "Catch wrestler", from: "Catch wrestling", arts: ["wrestling", "sambo"],

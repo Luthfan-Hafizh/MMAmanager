@@ -54,6 +54,7 @@ const PARTS: Part[] = [
     lines: [
       ["A signed fight starts the camp. Set the fight plan (the style, the instructions, a plan B) on ", "Next fight", "/fight"],
       "Bring in partners who fight like the opponent (their striking, or their wrestling and grappling): what they copy is no surprise on the night. The coaches say which, from the game plan they expect.",
+      "The range battle: a fight on the feet happens at long range (kicks, the jab, the teep), boxing range, inside (elbows, uppercuts, short hooks) or in the clinch (knees). Reach wins at long range and gets jammed inside, unless the style is built for close range: an elbow or knee fighter doesn't need reach in there, and in the clinch the taller fighter drives the knees up. The Next fight page shows each side's edge at every range and who's likelier to get the fight there; the plan's Range dial and the corner's \"Get inside!\" take it where you want it, and the way in can cost a teep to the chest.",
       "Fight week brings media day and, for big fights, a press conference: what you say changes the hype, the rivalry and a little of the preparation. Miss weight at the scale and you lose part of the purse; a champion who misses is stripped.",
     ],
   },

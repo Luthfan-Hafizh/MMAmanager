@@ -7,6 +7,7 @@ import { ageAt } from "../core/time";
 import { groupScore, ovrOf, ATTR_INFO, type AttrKey } from "../model/attributes";
 import type { Bout, Fighter, World } from "../model/types";
 import { ringRust, fullName } from "./core";
+import { bestRange, craftWords, rangeEdges, rangeProfile, rangeSide } from "../engine/range";
 
 /** Probability that A beats B. */
 export function winProb(w: World, a: Fighter, b: Fighter, day = w.day): number {
@@ -15,7 +16,9 @@ export function winProb(w: World, a: Fighter, b: Fighter, day = w.day): number {
   const wrestleA = (a.attrs.takedowns + a.attrs.clinchControl) / 2 - b.attrs.tdd;
   const wrestleB = (b.attrs.takedowns + b.attrs.clinchControl) / 2 - a.attrs.tdd;
   d += clamp(wrestleA - wrestleB, -6, 6) * 6;
-  d += clamp(a.reach - b.reach, -6, 6) * 3;
+  // Reach, less what a shorter fighter built for close range minds it.
+  const shorter = a.reach < b.reach ? a : b;
+  d += clamp(a.reach - b.reach, -6, 6) * 3 * (1 - 0.6 * rangeProfile(shorter).inside);
   // Momentum and ring rust.
   d += clamp(a.streak - b.streak, -5, 5) * 6;
   const layA = a.lastFight === null ? 0 : day - a.lastFight;
@@ -74,7 +77,18 @@ export function preview(w: World, b: Bout): Preview {
     if (me.attrs.power - op.attrs.chin > 3) k.push(`Land the big one: power ${Math.round(me.attrs.power)} against a chin of ${Math.round(op.attrs.chin)}.`);
     if (me.attrs.cardio - op.attrs.cardio > 3) k.push(`Drag ${op.surname} into deep water: the better gas tank.`);
     if (me.attrs.subs - op.attrs.subDef > 3) k.push(`Hunt the neck: submissions ${Math.round(me.attrs.subs)} against ${NAME("subDef")} ${Math.round(op.attrs.subDef)}.`);
-    if (me.reach - op.reach >= 3) k.push(`Use the ${me.reach - op.reach}" reach advantage at range.`);
+    // The range battle: where this one has the edge, and the way to get it there.
+    const e = rangeEdges(rangeSide(me), rangeSide(op));
+    const best = bestRange(e);
+    const tools = (r: "long" | "inside" | "clinch") => craftWords(me, r).join(" and ");
+    if (best === "inside" && e.inside >= 0.05) {
+      const t = tools("inside");
+      k.push(op.reach - me.reach >= 2 ? `Get inside: ${op.surname}'s ${op.reach - me.reach}" of reach counts for nothing in close${t ? `, where the ${t} land` : ""}.` : `Win it in close${t ? `: the ${t}` : ""}.`);
+    } else if (best === "long" && e.long >= 0.05) {
+      const t = tools("long");
+      k.push(me.reach - op.reach >= 2 ? `Use the ${me.reach - op.reach}" reach advantage at range${t ? `, behind ${t}` : ""}.` : `Keep it long${t ? `: ${t}` : ""}.`);
+    }
+    if (e.clinch >= 0.08 && k.length < 3) k.push(`Tie ${op.surname} up${tools("clinch") ? `: ${tools("clinch")} in the clinch` : " in the clinch"}.`);
     if (me.attrs.kicks - op.attrs.strikeDef > 3) k.push(`Chop the legs and kick the body.`);
     if (me.attrs.fightIQ - op.attrs.fightIQ > 3) k.push(`Out-think ${op.surname}: the smarter, more experienced fighter.`);
     if (k.length === 0) k.push(`Stay disciplined and win the minutes: little separates them on paper.`);

@@ -17,6 +17,7 @@ import { Band } from "../art";
 import { PlanEditor } from "./NextFight";
 import { stakeFor, stakeLabel } from "../../world/belts";
 import { FightReport, StatTable } from "../report";
+import { RangeLive } from "../range";
 import { roundSummary, totals } from "../../world/report";
 
 /** The player's fights on a card. */
@@ -594,7 +595,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
                     </div>
                   </>
                 )}
-                {sideTab === "stats" && <LiveStats a={sim.s[0].f} b={sim.s[1].f} rounds={rounds} />}
+                {sideTab === "stats" && <LiveStats a={sim.s[0].f} b={sim.s[1].f} rounds={rounds} sim={sim} />}
                 {sideTab === "read" && <ReadBody sim={sim} mine={mine} />}
               </div>
             </div>
@@ -715,7 +716,7 @@ function PlayByPlay({ log, live, roundSec }: { log: FightLogLine[]; live: boolea
 }
 
 /** The numbers while they fight: this round or the whole fight. */
-function LiveStats({ a, b, rounds }: { a: Fighter; b: Fighter; rounds: [RoundStat, RoundStat][] }) {
+function LiveStats({ a, b, rounds, sim }: { a: Fighter; b: Fighter; rounds: [RoundStat, RoundStat][]; sim: FightSim }) {
   const [scope, setScope] = useState<"round" | "fight">("round");
   if (!rounds.length) return <p className="small dim">The numbers start with the first exchange.</p>;
   const cur = scope === "round" ? rounds[rounds.length - 1] : totals(rounds);
@@ -727,6 +728,7 @@ function LiveStats({ a, b, rounds }: { a: Fighter; b: Fighter; rounds: [RoundSta
         <span className="b">{b.surname}</span>
       </div>
       <StatTable A={cur[0]} B={cur[1]} />
+      <RangeLive sim={sim} round={scope === "round" ? rounds.length : undefined} a={cur[0]} b={cur[1]} />
     </div>
   );
 }

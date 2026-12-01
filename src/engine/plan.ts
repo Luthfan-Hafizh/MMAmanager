@@ -4,6 +4,7 @@
 import type { Attrs } from "../model/types";
 import { groupScore, styleOf } from "../model/attributes";
 import { clamp } from "../core/util";
+import { rangeDials, type RangeEdges } from "./range";
 
 /**
  * The corner's words, about the opponent: "Take him down!" against a man, "Take her
@@ -56,9 +57,10 @@ export interface FightPlan {
   bottom: BottomMode;
   finish: boolean;
   defense: DefMode;
-  /** Corner shouts only: lead with the jab, and lift the shin on the kicks. */
+  /** Corner shouts only: lead with the jab, lift the shin on the kicks, get inside and stay there. */
   jab?: boolean;
   checkLegs?: boolean;
+  inside?: boolean;
 }
 
 export const STYLE_NAMES: Record<PlanStyle, string> = {
@@ -145,8 +147,12 @@ export function samePlan(a: FightPlan, b: FightPlan): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** The plan a fighter's own camp would pick against this opponent. */
-export function suggestPlan(me: Attrs, opp: Attrs, reachDiff: number): FightPlan {
+/**
+ * The plan a fighter's own camp would pick against this opponent. With the range
+ * edges (engine/range.ts) the camp picks the range where the styles and the reach
+ * favour them; without, the reach alone decides.
+ */
+export function suggestPlan(me: Attrs, opp: Attrs, reachDiff: number, edges?: RangeEdges): FightPlan {
   const myS = groupScore(me, "striking");
   const myG = groupScore(me, "grappling");
   const opS = groupScore(opp, "striking");
@@ -180,8 +186,15 @@ export function suggestPlan(me: Attrs, opp: Attrs, reachDiff: number): FightPlan
     p.bottom = me.bottomGame > 13 ? "balanced" : "getup";
     if (p.clinch > -1) p.clinch -= 1;
   }
-  if (reachDiff >= 3 && p.range > -1 && myS >= opS - 1) p.range -= 1;
-  if (reachDiff <= -3 && p.range < 2) p.range += 1;
+  if (edges) {
+    // Fight where the edge is: long with the reach and the teep, inside with the elbows.
+    const d = rangeDials(edges, p.range, p.clinch);
+    p.range = d.range;
+    p.clinch = d.clinch;
+  } else {
+    if (reachDiff >= 3 && p.range > -1 && myS >= opS - 1) p.range -= 1;
+    if (reachDiff <= -3 && p.range < 2) p.range += 1;
+  }
   if (opp.power > 15 && opp.boxing > 14) p.defense = p.defense === "tdd" ? "tdd" : "guard";
   if (opp.cardio < 10 && me.cardio > 13) p.tempo = clamp(p.tempo + 1, -2, 2);
   if (me.cardio < 10) p.tempo = clamp(p.tempo - 1, -2, 2);
@@ -229,6 +242,8 @@ export interface Dials {
   exploit: boolean;
   jab: boolean;
   checkLegs: boolean;
+  /** Told to get inside: commits to the entry and throws the short shots in close. */
+  inside: boolean;
 }
 
 const TD_RATE = [0, 0.13, 0.4, 0.78, 1.25];
@@ -262,6 +277,7 @@ export function dialsOf(p: FightPlan): Dials {
     exploit: target === "opening",
     jab: !!p.jab,
     checkLegs: !!p.checkLegs,
+    inside: !!p.inside,
   };
 }
 
@@ -269,7 +285,7 @@ export function dialsOf(p: FightPlan): Dials {
 export type Shout =
   | "push" | "calm"
   | "head" | "body" | "legs" | "mix" | "opening"
-  | "jab" | "pressure" | "circle" | "counter" | "clinch"
+  | "jab" | "inside" | "pressure" | "circle" | "counter" | "clinch"
   | "takedown" | "stand" | "getup" | "control" | "gnp" | "subs"
   | "power" | "finish" | "defend" | "check";
 
@@ -292,6 +308,7 @@ export const SHOUTS: { id: Shout; group: ShoutGroup; label: string; desc: string
   { id: "mix", group: "target", label: "Mix it up", desc: "Head, body, legs in turn: the defence can't settle on one." },
   { id: "opening", group: "target", label: "Find the opening", desc: "Read the defence and hit whatever it leaves open." },
   { id: "jab", group: "range", label: "Use the jab, stay long", desc: "Long range, jab first, take no risks." },
+  { id: "inside", group: "range", label: "Get inside!", desc: "Slip the jab, close the distance and work in the pocket: elbows, uppercuts, short hooks. Long arms get jammed in there." },
   { id: "pressure", group: "range", label: "Walk him down", desc: "Close the distance, cut off the cage, pin him on the fence." },
   { id: "circle", group: "range", label: "Circle off the fence", desc: "Move, take angles, don't get pinned." },
   { id: "counter", group: "range", label: "Make him miss, counter", desc: "Let him lead and punish the misses." },
@@ -321,6 +338,7 @@ export function applyShout(p: FightPlan, s: Shout): FightPlan {
     case "mix": q.target = "mix"; break;
     case "opening": q.target = "opening"; break;
     case "jab": q.range = -2; q.risk = clamp(q.risk - 1, -2, 2); q.jab = true; q.clinch = Math.min(q.clinch, -1); break;
+    case "inside": q.range = 2; q.counter = clamp(q.counter - 1, -2, 2); q.inside = true; q.clinch = Math.max(q.clinch, 0); break;
     case "pressure": q.range = clamp(q.range + 1, -2, 2); q.cage = true; q.tempo = clamp(q.tempo + 1, -2, 2); q.counter = clamp(q.counter - 1, -2, 2); break;
     case "circle": q.defense = "move"; q.range = clamp(q.range - 1, -2, 2); q.cage = false; break;
     case "counter": q.counter = 2; q.tempo = clamp(q.tempo - 1, -2, 2); break;

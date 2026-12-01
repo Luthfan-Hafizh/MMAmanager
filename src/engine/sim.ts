@@ -20,6 +20,10 @@ import { signatureFlags, type SignatureFlags } from "../world/traits";
 import { traitsOf } from "../world/fightstyle";
 import type { Traits } from "../data/fightstyles";
 import { CLINCH_STRIKES, GROUND_STRIKES, STRIKE_LIST, STRIKES, type StrikeDef, type StrikeId, type Zone } from "./strikes";
+import {
+  LONG_WEAPONS, RANGE_K, SHORT_WEAPONS, STANDING, WANT, bestRange, closerWins, distanceScore, rangeEdges, rangeProfile, rangeSide, stopChance,
+  type RangeEdges, type RangeProfile, type RangeSide,
+} from "./range";
 
 export interface Condition {
   rust: number; // 0..1, ring rust
@@ -133,6 +137,16 @@ export interface Side {
   night: number;
   /** The fighter's traits that change a fight (world/traits.ts). */
   sig: SignatureFlags;
+  /** The craft at each range (engine/range.ts), with the reach and height, and where this fighter has the edge here. */
+  rp: RangeProfile;
+  at: RangeSide;
+  edge: RangeEdges;
+  /** The standing range that suits this fighter against this opponent: 0 long, 1 boxing range, 2 inside. */
+  best: Range;
+  /** Significant strikes landed on the feet, by round: at long range, boxing range and inside. */
+  rg: [number, number, number][];
+  /** How far the reach pulls this fighter's range preference (the longer one drifts long). */
+  drift: number;
   /** Average attribute level, so choices follow a fighter's own strengths at any level. */
   lvl: number;
   /** Fouls committed this fight, and points taken away by round. */
@@ -158,6 +172,7 @@ interface Hit {
 const NUM = ["no", "one", "two", "three", "four", "five", "six"];
 const MISS_TEXT: Record<string, string> = {
   slipped: "is slipped", blocked: "is blocked", parried: "is parried", short: "falls short", checked: "is checked", evaded: "misses", missed: "misses",
+  jammed: "is smothered",
 };
 const FLASHY = new Set(["headKick", "spinKick", "questionMark", "spinFist"]);
 
@@ -195,6 +210,9 @@ function landedOf(hits: Hit[]): string {
   return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
+/** Each strike in STRIKE_LIST's order: 1 a long weapon, 2 a short one, 0 neither (engine/range.ts). */
+const REACH_CLASS = STRIKE_LIST.map((sd) => (LONG_WEAPONS.has(sd.id) ? 1 : SHORT_WEAPONS.has(sd.id) ? 2 : 0));
+
 /** The counted statistics, without the end-of-round condition. */
 type StatKey = Exclude<keyof RoundStat, "hd" | "bd" | "lg" | "st" | "gd">;
 
@@ -209,6 +227,14 @@ function norm(v: number): number {
 
 function techOf(f: Fighter, id: TechId): number {
   return f.tech[id] ?? 0;
+}
+
+/** What works for a fighter in close, for the corner's words. */
+function insideTools(s: Side): string {
+  if (s.tr.elbow > 0.3) return "that's where the elbows land";
+  if (s.tr.clinch > 0.45) return "grab the neck and knee";
+  if (s.tr.inside > 0.3) return "short hooks and uppercuts";
+  return "the reach doesn't count in there";
 }
 
 const SUB_BASE: Record<string, number> = {
@@ -313,15 +339,15 @@ export interface Tape {
   ops: TapeEntry[];
 }
 
-const AGGRESSIVE = new Set<Shout>(["push", "finish", "power", "pressure", "takedown", "gnp", "head"]);
+const AGGRESSIVE = new Set<Shout>(["push", "finish", "power", "pressure", "takedown", "gnp", "head", "inside"]);
 /** Calls a fighter acts on in the very next exchange. */
-const IMMEDIATE = new Set<Shout>(["finish", "power", "push", "pressure", "takedown", "clinch", "circle", "getup", "gnp", "subs"]);
+const IMMEDIATE = new Set<Shout>(["finish", "power", "push", "pressure", "takedown", "clinch", "circle", "getup", "gnp", "subs", "inside"]);
 const CAREFUL = new Set<Shout>(["calm", "defend", "clinch", "jab", "circle", "counter", "control", "stand", "check"]);
-const FOLLOW_UP = new Set<Shout>(["legs", "body", "head", "opening", "mix", "push", "pressure", "takedown", "finish", "jab", "circle", "defend", "counter", "subs", "gnp"]);
+const FOLLOW_UP = new Set<Shout>(["legs", "body", "head", "opening", "mix", "push", "pressure", "takedown", "finish", "jab", "circle", "defend", "counter", "subs", "gnp", "inside"]);
 /** "Velasquez ___." */
 const ACTION_3RD: Record<Shout, string> = {
   push: "ups the pace", calm: "slows it down to breathe", head: "starts head hunting", body: "goes to the body", legs: "goes after the legs",
-  mix: "mixes up the levels", opening: "looks for the opening", jab: "goes back to the jab and stays long", pressure: "walks {him} down",
+  mix: "mixes up the levels", opening: "looks for the opening", jab: "goes back to the jab and stays long", inside: "slips inside to work in close", pressure: "walks {him} down",
   circle: "circles off the fence", counter: "sits back to counter", clinch: "ties {him} up", takedown: "changes levels, looking for the takedown",
   stand: "keeps it standing", getup: "fights to get back up", control: "settles in on top", gnp: "postures up to ground and pound",
   subs: "hunts for a submission", power: "loads up on the power shots", finish: "goes for the finish", defend: "puts the hands up to survive",
@@ -330,7 +356,7 @@ const ACTION_3RD: Record<Shout, string> = {
 /** "...wants to ___, but..." */
 const ACTION_INF: Record<Shout, string> = {
   push: "push the pace", calm: "slow it down", head: "go upstairs", body: "go to the body", legs: "chop the legs", mix: "mix it up",
-  opening: "find the opening", jab: "use the jab", pressure: "walk {him} down", circle: "circle off the fence", counter: "counter",
+  opening: "find the opening", jab: "use the jab", inside: "get inside", pressure: "walk {him} down", circle: "circle off the fence", counter: "counter",
   clinch: "tie {him} up", takedown: "shoot", stand: "keep it standing", getup: "get up", control: "hold {him} down", gnp: "ground and pound",
   subs: "hunt the submission", power: "load up", finish: "finish it", defend: "cover up", check: "check the kicks",
 };
@@ -381,6 +407,10 @@ export class FightSim {
   endTime = 0;
   log: FightLogLine[] = [];
   cards: [number, number][][] = []; // [round][judge] scores
+  /** Seconds fought at long range, boxing range, inside, in the clinch and on the ground, by round. */
+  place: number[][] = [];
+  /** Where the exchange under way is fought, as an index into `place`. */
+  private where = 0;
   private aiCorner: [boolean, boolean];
   /** Live corner calls: when each kind was last given, the calls made, and the follow-ups waiting. */
   private adviceAt: [Record<string, number>, Record<string, number>] = [{}, {}];
@@ -414,9 +444,20 @@ export class FightSim {
     this.logOn = !!input.log;
     this.aiCorner = input.aiCorner ?? [true, true];
     const reachDiff = input.a.reach - input.b.reach;
-    const planA = input.planA ?? suggestPlan(input.a.attrs, input.b.attrs, reachDiff);
-    const planB = input.planB ?? suggestPlan(input.b.attrs, input.a.attrs, -reachDiff);
-    this.s = [this.side(input.a, 0, planA, input.condA), this.side(input.b, 1, planB, input.condB)];
+    // The range battle: each side's craft at each range, and where each has the edge.
+    const trA = traitsOf(input.a);
+    const trB = traitsOf(input.b);
+    const rpA = rangeProfile(input.a, trA, this.am);
+    const rpB = rangeProfile(input.b, trB, this.am);
+    const atA = rangeSide(input.a, rpA);
+    const atB = rangeSide(input.b, rpB);
+    const edgeA = rangeEdges(atA, atB);
+    const edgeB = rangeEdges(atB, atA);
+    const planA = input.planA ?? suggestPlan(input.a.attrs, input.b.attrs, reachDiff, edgeA);
+    const planB = input.planB ?? suggestPlan(input.b.attrs, input.a.attrs, -reachDiff, edgeB);
+    this.s = [this.side(input.a, 0, planA, input.condA, trA, atA, edgeA), this.side(input.b, 1, planB, input.condB, trB, atB, edgeB)];
+    this.s[0].drift = reachDiff * WANT.perInch;
+    this.s[1].drift = -reachDiff * WANT.perInch;
     if (this.s[0].name === this.s[1].name) {
       this.s[0].name = input.a.fam ? `${input.a.surname} ${input.a.first}` : `${input.a.first} ${input.a.surname}`;
       this.s[1].name = input.b.fam ? `${input.b.surname} ${input.b.first}` : `${input.b.first} ${input.b.surname}`;
@@ -427,7 +468,7 @@ export class FightSim {
     this.startRoundStats();
   }
 
-  private side(f: Fighter, i: 0 | 1, plan: FightPlan, c?: Partial<Condition>): Side {
+  private side(f: Fighter, i: 0 | 1, plan: FightPlan, c: Partial<Condition> | undefined, tr: Traits, at: RangeSide, edge: RangeEdges): Side {
     const n = {} as Record<AttrKey, number>;
     for (const k of ATTRS) n[k] = norm(f.attrs[k]);
     const cond: Condition = { rust: 0, cut: 0, injury: 0, prep: 0, home: false, shortNotice: false, ...c };
@@ -438,11 +479,17 @@ export class FightSim {
     // A short camp: the gas tank isn't built, more so the later the call.
     const cap = 100 - cond.cut * 22 - (cond.shortNotice ? 1 + 3 * snHurt(cond.notice) : 0) + cond.prep * 3 - tired * 14;
     return {
-      f, i, name: f.surname, n, plan, base: plan, d: dialsOf(plan), shouts: {}, tr: traitsOf(f), read: [...BASE_READ] as [number, number, number], noted: {},
+      f, i, name: f.surname, n, plan, base: plan, d: dialsOf(plan), shouts: {}, tr, read: [...BASE_READ] as [number, number, number], noted: {},
       sta: cap, cap, head: 100, body: 100, legs: 100, stun: 0, cut: 0, kd: 0, cond, chinRes,
       rs: [], imp: [], gimp: [], agg: [], ctl: [], dmgDealt: [], unanswered: 0, lastLanded: 0, wobbled: 0,
       night: 1 + this.rng.normal(0, 0.08 * (1.45 - f.hid.consistency / 20)),
       sig: signatureFlags(f),
+      rp: at.rp,
+      at,
+      edge,
+      best: STANDING.indexOf(bestRange(edge)) as Range,
+      rg: [],
+      drift: 0,
       lvl: Math.max(0.15, ATTRS.reduce((a, k) => a + n[k], 0) / ATTRS.length),
       fouls: 0,
       ded: [],
@@ -451,7 +498,9 @@ export class FightSim {
   }
 
   private startRoundStats() {
+    this.place.push([0, 0, 0, 0, 0]);
     for (const s of this.s) {
+      s.rg.push([0, 0, 0]);
       s.rs.push(blankRound());
       s.imp.push(0);
       s.gimp.push(0);
@@ -574,6 +623,7 @@ export class FightSim {
 
   private exchange(): number {
     let dt: number;
+    this.where = this.pos === "clinch" ? 3 : this.pos === "ground" ? 4 : this.range;
     const urgent = this.s.find((x) => x.now);
     const forced = urgent ? this.immediate(urgent) : null;
     if (forced !== null) dt = forced;
@@ -593,6 +643,7 @@ export class FightSim {
     }
     const left = this.roundSec - this.t;
     if (dt > left) dt = left;
+    this.place[this.round - 1][this.where] += dt;
     this.t += dt;
     this.recover(dt);
     this.maybeFoul();
@@ -857,6 +908,14 @@ export class FightSim {
     if (behind && s.n.takedowns > o.n.tdd + 0.08) p.takedowns = clamp(p.takedowns + 1, 0, 4);
     // Legs chopped: stop kicking, move in.
     if (s.legs < 55 && p.range < 1) p.range += 1;
+    // The range battle: beaten where it was fought, go where the edge is.
+    const myR = s.rg[this.round - 1] ?? [0, 0, 0];
+    const hisR = o.rg[this.round - 1] ?? [0, 0, 0];
+    if (s.best === 2 && hisR[0] + hisR[1] >= myR[0] + myR[1] + 5 && p.range < 2) p.range += 1;
+    if (s.best === 0 && hisR[2] >= myR[2] + 4 && p.range > -2) {
+      p.range -= 1;
+      p.clinch = Math.min(p.clinch, 0);
+    }
     if (o.legs < 60 && s.n.kicks > 0.55) p.target = "legs";
     // A smart corner sees where the guard has gone and sends the shots elsewhere.
     const open = this.openness(o);
@@ -885,6 +944,14 @@ export class FightSim {
     if (me.sta < 40) notes.push({ text: `You're running on fumes. Slow it down and pick your shots.`, shout: "calm" });
     if (me.head < 55) notes.push({ text: `You're getting hit clean too often. Hands up, move the head.`, shout: "defend" });
     if (me.legs < 60 && o.rs.reduce((a, r) => a + r.leg, 0) >= 8) notes.push({ text: `${he.charAt(0).toUpperCase() + he.slice(1)}'s chopping your leg. Check the kicks.`, shout: "check" });
+    // The range battle, from the round just fought.
+    const myR = me.rg[this.round - 1] ?? [0, 0, 0];
+    const hisR = o.rg[this.round - 1] ?? [0, 0, 0];
+    const He = he.charAt(0).toUpperCase() + he.slice(1);
+    const him = o.f.sex === "F" ? "her" : "him";
+    if (me.best === 2 && myR[2] >= hisR[2] + 4) notes.push({ text: `Inside you won it ${myR[2]} to ${hisR[2]}. Get back in there.`, shout: "inside" });
+    else if (me.best === 2 && hisR[0] + hisR[1] >= myR[0] + myR[1] + 5) notes.push({ text: `${o.name} won it at range, ${hisR[0] + hisR[1]} to ${myR[0] + myR[1]}. Close the distance: inside, ${insideTools(me)}.`, shout: "inside" });
+    if (me.best === 0 && hisR[2] >= myR[2] + 4) notes.push({ text: `${He} keeps getting inside (${hisR[2]} landed in close). Jab and move: keep ${him} long.`, shout: "jab" });
     const tdAgainst = o.rs.reduce((a, r) => a + r.tdL, 0);
     const myTd = me.rs.reduce((a, r) => a + r.tdL, 0);
     if (tdAgainst >= 2) notes.push({ text: `${he.charAt(0).toUpperCase() + he.slice(1)}'s taking you down. Stay off the fence and keep it standing.`, shout: "stand" });
@@ -1021,6 +1088,21 @@ export class FightSim {
     if (me.legs < 75 && (oRound?.leg ?? 0) >= 4) return make("myLeg", 80, false, 30, `${He}'s chopping your leg. Check the kicks!`, [
       { label: "Check the kicks", shout: "check" }, { label: `Walk ${him} down`, shout: "pressure" },
     ]);
+    // The range battle: kept on the outside, swarmed inside, or winning in close.
+    if (this.pos === "dist") {
+      const myR = me.rg[r] ?? [0, 0, 0];
+      const hisR = o.rg[r] ?? [0, 0, 0];
+      const tool = o.tr.teep > 0.3 && techOf(o.f, "teep") > 0 ? "teep" : "jab";
+      if (me.best === 2 && hisR[0] + hisR[1] >= myR[0] + myR[1] + 4 && myR[2] <= hisR[2] + 1) return make("getInside", 80, false, 30, `${He}'s keeping you on the end of the ${tool}. Get inside: ${insideTools(me)}!`, [
+        { label: "Get inside!", shout: "inside" }, { label: `Walk ${him} down`, shout: "pressure" }, { label: `Tie ${him} up`, shout: "clinch" },
+      ]);
+      if (me.best === 0 && hisR[2] >= myR[2] + 4) return make("keepOut", 80, false, 30, `${He}'s doing ${his} damage inside. Keep ${him} on the end of the ${me.tr.teep > 0.3 && techOf(me.f, "teep") > 0 ? "teep" : "jab"}!`, [
+        { label: "Use the jab, stay long", shout: "jab" }, { label: "Circle out", shout: "circle" }, { label: `Tie ${him} up`, shout: "clinch" },
+      ]);
+      if (me.best === 2 && myR[2] >= hisR[2] + 5 && myR[2] >= 6) return make("stayInside", 150, false, 30, `It's working in close: ${myR[2]} landed inside this round. Stay in the pocket!`, [
+        { label: "Stay inside", shout: "inside" }, { label: "Keep mixing it up", shout: null },
+      ]);
+    }
     // The wrestling and the range.
     if ((oRound?.tdL ?? 0) >= 2) return make("tdAgainst", 90, false, 30, `${He}'s taking you down at will. Keep it standing!`, [
       { label: "Keep it standing", shout: "stand" }, { label: "Circle off the fence", shout: "circle" },
@@ -1107,6 +1189,7 @@ export class FightSim {
       }
       if (sh === "takedown") return this.shoot(s, o, false);
       if (sh === "clinch") return this.enterClinch(s, o);
+      if (sh === "inside") return this.goInside(s, o);
       if (sh === "finish" || sh === "power" || sh === "push" || sh === "pressure") return this.combo(s, o);
       return null;
     }
@@ -1132,6 +1215,7 @@ export class FightSim {
     return {
       head: sum(me, "head"), body: sum(me, "body"), leg: sum(me, "leg"), sig: sum(me, "sigL"), abs: sum(o, "sigL"),
       tdL: sum(me, "tdL"), tdA: sum(me, "tdA"), subA: sum(me, "subA"), kd: sum(me, "kd"), oStun: o.stun > 0 ? 1 : 0,
+      ins: me.rg.reduce((a, x) => a + x[2], 0),
     };
   }
 
@@ -1187,6 +1271,10 @@ export class FightSim {
         case "subs": case "gnp":
           out = d("subA") > 0 || d("sig") >= 4 ? { text: "Good work on top. Keep the pressure on.", good: true } : null;
           break;
+        case "inside":
+          out = d("ins") >= 3 ? { text: `It's working in close: ${d("ins")} landed inside since.`, good: true }
+            : d("abs") >= d("sig") + 3 ? { text: `You're getting picked off on the way in. Move the head first, then go!`, good: false } : null;
+          break;
       }
       if (out) {
         this.say(`${me.name}'s corner: "${out.text}"`, me.i, false, "corner");
@@ -1209,6 +1297,18 @@ export class FightSim {
       const op = adv.options[adv.instinct];
       this.act(s.i, op.shout, { key: adv.key, text: adv.text, label: op.label, by: adv.instinct === 0 ? "corner" : "instinct" });
     }
+  }
+
+  /** Where the fight has been, in seconds: long range, boxing range, inside, the clinch, the ground (one round, or all of it). */
+  placeOf(round?: number): number[] {
+    const rows = round ? [this.place[round - 1] ?? [0, 0, 0, 0, 0]] : this.place;
+    return [0, 1, 2, 3, 4].map((k) => rows.reduce((a, x) => a + x[k], 0));
+  }
+
+  /** Significant strikes a side landed on the feet at long range, boxing range and inside (one round, or all of them). */
+  landedAt(i: 0 | 1, round?: number): [number, number, number] {
+    const rows = round ? [this.s[i].rg[round - 1] ?? [0, 0, 0]] : this.s[i].rg;
+    return [0, 1, 2].map((k) => rows.reduce((a, x) => a + x[k], 0)) as [number, number, number];
   }
 
   /** Rough round-by-round lead from this side's view, in rounds. */
@@ -1235,17 +1335,55 @@ export class FightSim {
     return Math.max(0.05, v);
   }
 
+  /** Where a plan wants the fight on the feet: -1 long .. 1 in the pocket; the longer fighter drifts long. */
+  private wantRange(s: Side): number {
+    return s.d.rangePref + s.drift + (s.d.inside ? WANT.inside : 0);
+  }
+
   private distance(): number {
     const [A, B] = this.s;
-    // Range: each side pulls the fight to its range; footwork and reach decide.
-    const prefA = A.d.rangePref + (A.f.reach - B.f.reach) * -0.04;
-    const prefB = B.d.rangePref + (B.f.reach - A.f.reach) * -0.04;
-    const fwA = this.e(A, "footwork") + A.d.defMove * 0.08 + A.tr.range * 0.08;
-    const fwB = this.e(B, "footwork") + B.d.defMove * 0.08 + B.tr.range * 0.08;
-    const winA = this.rng.chance(clamp(0.5 + (fwA - fwB) * 1.2, 0.15, 0.85));
+    const before = this.range;
+    // The range battle (engine/range.ts): each side pulls the fight to where it wants it.
+    // When one wants it closer than the other, it's the craft of getting in (cutting off the
+    // cage, slipping the jab) against the craft of keeping it long (the jab, the teep, the
+    // reach); otherwise footwork and range control decide, as ever.
+    const prefA = this.wantRange(A);
+    const prefB = this.wantRange(B);
+    const fwA = this.e(A, "footwork") + A.d.defMove * 0.08;
+    const fwB = this.e(B, "footwork") + B.d.defMove * 0.08;
+    const split = Math.abs(prefA - prefB) >= 0.3;
+    const closer = prefA > prefB ? A : B;
+    let pA: number;
+    if (split) {
+      const keeper = this.other(closer);
+      const push = (closer.d.inside ? 0.04 : 0) + RANGE_K.tempoPush * (closer.d.tempo - 1) + (this.fence === keeper.i ? 0.1 : 0);
+      const hold = this.wantRange(keeper) < WANT.long ? "long" : "mid";
+      const pc = closerWins(distanceScore(closer === A ? fwA : fwB, closer === A ? fwB : fwA, closer.at, keeper.at, hold) + push);
+      pA = closer === A ? pc : 1 - pc;
+    } else pA = clamp(0.5 + (fwA + A.tr.range * 0.08 - fwB - B.tr.range * 0.08) * 1.2, 0.15, 0.85);
+    const winA = this.rng.chance(pA);
     const pref = winA ? prefA : prefB;
-    this.range = pref < -0.35 ? 0 : pref > 0.45 ? 2 : 1;
-    if (this.rng.chance(0.25)) this.range = this.rng.int(0, 2) as Range;
+    this.range = pref < WANT.long ? 0 : pref > WANT.close ? 2 : 1;
+    const drift = this.rng.chance(0.25);
+    if (drift) this.range = this.rng.int(0, 2) as Range;
+    this.where = this.range;
+    // Coming in closer than the other one wants: the teep or the jab may be waiting.
+    let first: Side | null = null;
+    if (split && !drift && this.range > before && (winA ? A : B) === closer) {
+      const keeper = this.other(closer);
+      const target = this.range;
+      if (keeper.stun <= 0 && this.rng.chance(stopChance(closer.at, keeper.at) * (closer.d.inside ? 0.85 : 1))) {
+        const dt = this.stopHit(keeper, closer, before, target);
+        if (dt !== null) return dt;
+      } else if (target === 2 && this.logOn && this.crng.chance(0.3)) this.say(this.pickText([
+        `${closer.name} slips inside the jab.`, `${closer.name} gets past the jab and into the pocket.`, `${closer.name} closes the distance; they're in close now.`,
+      ]), closer.i);
+      // Getting in is often the moment to throw first.
+      if (this.rng.chance(RANGE_K.first)) first = closer;
+    } else if (split && !drift && (winA ? A : B) !== closer && this.rng.chance(RANGE_K.keepFirst)) {
+      // Kept at the range wanted: set, and picking the shots as the other one comes in.
+      first = this.other(closer);
+    }
 
     // The fence: a pressure fighter walks the other one back.
     if (this.fence === -1) {
@@ -1265,13 +1403,14 @@ export class FightSim {
     const iB = this.initiative(B);
     const pace = (iA + iB) / 2;
     const idle = clamp(0.19 - 0.3 * (pace - 0.9), 0.04, 0.42);
-    if (this.rng.chance(idle)) {
+    if (!first && this.rng.chance(idle)) {
       this.quiet += 1;
       if (this.logOn && this.crng.chance(0.6)) this.idleText();
       return this.rng.range(2.2, 5.6) / Math.max(0.6, pace);
     }
     this.quiet = 0;
-    const att = this.rng.chance(iA / (iA + iB)) ? A : B;
+    // Whoever just got in throws first.
+    const att = first ?? (this.rng.chance(iA / (iA + iB)) ? A : B);
     const def = this.other(att);
     this.agg(att, 0.06);
 
@@ -1288,7 +1427,7 @@ export class FightSim {
     let wClinch = att.d.clinchRate * 0.3 * (0.4 + this.ce(att, "clinchControl"));
     wClinch *= Math.max(0.3, 1 + 0.8 * att.tr.clinch - 0.3 * att.tr.flash + (att.d.jab ? -0.4 : 0));
     if (this.fence === def.i) wClinch *= 1.6;
-    if (this.range === 2) wClinch *= 1.5;
+    if (this.range === 2) wClinch *= 1.5 * (1 + 0.4 * att.rp.clinch);
     if (att.sta < 35 && att.n.clinchControl > 0.5) wClinch *= 1.6;
     const r = this.rng.next() * (wStrike + wTd + wClinch);
     let dt: number;
@@ -1302,12 +1441,66 @@ export class FightSim {
     s.agg[this.round - 1] += v;
   }
 
+  /**
+   * The keeper meets the closer on the way in: a teep to the chest, a jab, a counter
+   * right hand or a calf kick, thrown from the range the keeper wanted. Landed, the
+   * closer has to reset (the seconds it took); missed, the closer is in (null).
+   */
+  private stopHit(k: Side, c: Side, from: number, to: number): number | null {
+    const t = k.tr;
+    const w: Partial<Record<StrikeId, number>> = { jab: 1 + 1.2 * t.jab, cross: 0.45 + 1.2 * t.counter, calfKick: 0.25 + 0.8 * t.lowKick };
+    if (techOf(k.f, "teep") > 0) w.teep = 0.6 + 1.6 * t.teep;
+    const sd = STRIKES[this.rng.choose(w)];
+    this.range = from as Range;
+    this.where = from;
+    const log = this.logOn;
+    const hits: Hit[] = [];
+    if (log) {
+      this.buf = [];
+      this.hits = hits;
+    }
+    const landed = this.throwStrike(k, c, sd, 0, false, true);
+    const held = this.buf ?? [];
+    this.buf = null;
+    this.hits = null;
+    if (landed) this.agg(k, 0.04);
+    if (log) {
+      const what = sd.id === "teep" ? "a teep to the chest" : sd.id === "jab" ? "a stiff jab" : sd.id === "cross" ? "a counter right hand" : "a calf kick";
+      if (this.over) {
+        /* the finish says it */
+      } else if (landed) this.say(this.pickText([
+        `${k.name} meets ${c.name} coming in with ${what}, and ${c.name} has to reset.`,
+        `${c.name} walks onto ${what} from ${k.name} and is sent back out.`,
+      ]), k.i, false, "land");
+      else this.say(sd.id === "teep" ? `${c.name} slips past the teep and gets inside.` : `${c.name} slips the ${sd.id === "jab" ? "jab" : sd.id === "cross" ? "right hand" : "kick"} and gets inside.`, c.i, false, "miss");
+      for (const l of held) this.log.push(l);
+    }
+    if (this.over) return 1.5;
+    if (landed) return 2 + this.rng.range(0.5, 1.6);
+    this.range = to as Range;
+    this.where = to;
+    return null;
+  }
+
+  /** Told to get inside: past whatever the other one has waiting, then the work in close. */
+  private goInside(s: Side, o: Side): number {
+    const before = this.range;
+    this.where = 2;
+    if (before < 2 && o.stun <= 0 && this.wantRange(o) < this.wantRange(s) - 0.3 && this.rng.chance(stopChance(s.at, o.at))) {
+      const dt = this.stopHit(o, s, before, 2);
+      if (dt !== null) return dt;
+    }
+    this.range = 2;
+    return this.combo(s, o);
+  }
+
   private pickStrike(att: Side, def: Side, counter: boolean, k = 0): StrikeDef {
     const kickShare = att.d.kickShare * (0.55 + att.n.kicks) / (0.55 + att.n.boxing * 0.9);
     let best: StrikeDef = STRIKES.jab;
     let total = 0;
     const weights: number[] = [];
-    for (const sd of STRIKE_LIST) {
+    for (let si = 0; si < STRIKE_LIST.length; si++) {
+      const sd = STRIKE_LIST[si];
       let w = sd.w * sd.range[this.range];
       if (sd.exclusive) {
         const m = techOf(att.f, sd.tech!);
@@ -1343,6 +1536,13 @@ export class FightSim {
       if (sd.id === "superman") w *= 1 + t.blitz;
       if (sd.id === "bodyKick" || sd.id === "switchKick") w *= 1 + 1.0 * t.kick;
       else if (sd.id === "headKick") w *= 1 + 0.6 * t.kick;
+      // The range battle: a fighter built for close range throws the short shots in
+      // there; at long range the range fighters stay with the long weapons.
+      const cls = REACH_CLASS[si];
+      if (this.range === 2) {
+        if (cls === 2) w *= 1 + RANGE_K.pickShort * att.rp.inside + (att.d.inside ? 0.25 : 0);
+        else if (cls === 1) w *= 1 - RANGE_K.pickLongInside * att.rp.inside;
+      } else if (this.range === 0 && cls === 1) w *= 1 + RANGE_K.pickLong * att.rp.long;
       // No elbows to the head under amateur rules.
       if (sd.id === "elbow") w *= this.am ? 0 : 1 + 8 * t.elbow;
       // The guard: a smart fighter hits what's left open, and told to, anyone tries.
@@ -1525,7 +1725,9 @@ export class FightSim {
     this.say(this.pickText(
       this.range === 0
         ? [`They circle at long range, both looking for the distance.`, `${x.name} flicks out a feint; ${y.name} doesn't bite.`, `${x.name} pumps the lead hand, measuring the distance.`, `A quiet moment: ${x.name} and ${y.name} reset in the centre.`]
-        : [`${x.name} feints, ${y.name} flinches. Nothing thrown.`, `They're standing in range, both waiting for the other to commit.`, `${x.name} changes levels with a feint.`, `${x.name} switches stance to give a different look.`],
+        : this.range === 2
+          ? [`They're head to head in the pocket, both looking for the short shot.`, `${x.name} hand-fights in close, looking for an angle.`, `${x.name} rolls under, still in the pocket.`]
+          : [`${x.name} feints, ${y.name} flinches. Nothing thrown.`, `They're standing in range, both waiting for the other to commit.`, `${x.name} changes levels with a feint.`, `${x.name} switches stance to give a different look.`],
     ));
   }
 
@@ -1573,12 +1775,22 @@ export class FightSim {
     if (this.range === 0 && !sd.kick) p *= 1 + 0.1 * t.blitz;
     if (FLASHY.has(sd.id)) p *= 1 + 0.08 * t.flash;
     if (counter) p *= 1 + 0.08 * t.counter;
-    // Reach wins at range for the straight shots and the kicks; inside, in the
-    // pocket, the shorter arms throw the tighter punches and the longer fighter
-    // gives some of it back, which is why the shorter man wants to close the gap.
-    const reach = att.f.reach - def.f.reach;
-    if (this.range === 0) p *= 1 + clamp(reach, -8, 8) * 0.012;
-    else if (this.range === 1) p *= 1 - clamp(reach, -8, 8) * 0.005;
+    // The range battle (engine/range.ts). Reach wins at long range; at boxing range the
+    // straight shots keep a little of it and the hooks give it back; inside, the longer
+    // fighter's punches and kicks get jammed, unless the style folds the arms (elbows,
+    // uppercuts, short hooks). Then the craft of the range: a fighter built for it.
+    const reach = clamp(att.f.reach - def.f.reach, -8, 8);
+    const longW = LONG_WEAPONS.has(sd.id);
+    let jam = 0;
+    if (this.range === 0) p *= 1 + reach * RANGE_K.reachLong;
+    else if (this.range === 1) p *= 1 + (longW ? reach : SHORT_WEAPONS.has(sd.id) ? -reach : 0) * RANGE_K.reachMid;
+    else if (reach > 0) {
+      jam = reach * (longW ? RANGE_K.jamLong : RANGE_K.jamShort) * (1 - RANGE_K.fold * att.rp.inside);
+      p *= 1 - jam;
+    }
+    const ar = att.rp;
+    const dr = def.rp;
+    p *= 1 + (this.range === 0 ? RANGE_K.style.long * (ar.long - dr.long) : this.range === 1 ? RANGE_K.style.mid * (ar.mid - dr.mid) : RANGE_K.style.inside * (ar.inside - dr.inside));
     if (sd.tech && !sd.exclusive) p *= 1 + techOf(att.f, sd.tech) * 0.035;
     if (sd.exclusive) p *= 0.85 + techOf(att.f, sd.tech!) * 0.07;
     if (def.d.defGuard) p *= sd.zone === "head" ? 0.84 : 1.1;
@@ -1597,9 +1809,16 @@ export class FightSim {
         how = "checked";
       }
       this.adapt(def, att, sd.zone, false);
-      if (this.hits) this.hits.push({ name: sd.name, zone: sd.zone, landed: false, how: how || this.missWhy(def, sd) });
+      // Jammed inside: the long punches have no room.
+      const jammed = !how && longW && jam > 0.05 && this.crng.chance(0.6);
+      if (this.hits) this.hits.push({ name: sd.name, zone: sd.zone, landed: false, how: how || (jammed ? "jammed" : this.missWhy(def, sd)) });
+      if (jammed && this.logOn && !att.noted.jammed && this.crng.chance(0.5)) {
+        att.noted.jammed = true;
+        this.say(`${att.name}'s long arms are getting smothered in close: no room for the straight shots.`, def.i, false, "read");
+      }
       return false;
     }
+    att.rg[this.round - 1][this.range]++;
     this.adapt(def, att, sd.zone, true);
     if (this.hits) this.hits.push({ name: sd.name, zone: sd.zone, landed: true, how: "" });
     this.landed(att, def, sd.zone, sd.dmg, sd.ko, sd.name, counter, "dist");
@@ -1918,7 +2137,10 @@ export class FightSim {
         this.spend(actor, cs.cost);
         const off = 0.6 * this.e(actor, "clinchStrikes") + 0.25 * this.e(actor, "clinchControl") + 0.15 * this.e(actor, "fightIQ");
         const dfn = 0.45 * this.e(foe, "clinchControl") + 0.35 * this.e(foe, "strikeDef") + 0.2 * this.e(foe, "strength");
-        const p = clamp(cs.acc * Math.exp(1.4 * (off - dfn)) * (actor === c ? 1.08 : 0.9) * (1 + 0.06 * actor.tr.clinch) * this.sloppy, 0.08, 0.9);
+        // The clinch fighter's craft, and the taller one drives the knees up.
+        const craft = (1 + RANGE_K.style.clinch * (actor.rp.clinch - foe.rp.clinch))
+          * (kind === "kneeBody" || kind === "kneeHead" ? 1 + RANGE_K.kneeHeight * clamp(actor.f.height - foe.f.height, -8, 8) : 1);
+        const p = clamp(cs.acc * Math.exp(1.4 * (off - dfn)) * (actor === c ? 1.08 : 0.9) * (1 + 0.06 * actor.tr.clinch) * craft * this.sloppy, 0.08, 0.9);
         if (this.rng.chance(p)) {
           this.hits?.push({ name: cs.name, zone: cs.zone, landed: true, how: "" });
           this.landed(actor, foe, cs.zone, cs.dmg, cs.ko, cs.name, false, "clinch");

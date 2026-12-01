@@ -26,6 +26,7 @@ import { goatRank, legacyText } from "../../world/legacy";
 import { headToHead } from "../../world/odds";
 import { FIGHT_STYLES, masteryName, styleFit, TRAIT_NAMES, type StyleId, type TraitKey } from "../../data/fightstyles";
 import { fightStyle } from "../../world/fightstyle";
+import { FighterRange } from "../range";
 import { useHistory, realTitleWin, farewellPast, type FighterHistory } from "../../state/history";
 import { pastDate, pastReignsOf, useLineage } from "../../state/lineage";
 import { amRankLabel, bestMedal, medalTitle } from "../../world/amateur";
@@ -783,6 +784,7 @@ function StyleSection({ f }: { f: Fighter }) {
       <div className="grid">
         <div className="c6"><StyleCard f={f} id={st.s} m={st.sm} kind="Striking" /></div>
         <div className="c6"><StyleCard f={f} id={st.g} m={st.gm} kind="Grappling" /></div>
+        <div className="c12"><FighterRange f={f} /></div>
       </div>
       {known.length > 0 && (
         <p className="small dim" style={{ marginTop: 10 }}>Also knows: {known.map(([id, m]) => `${FIGHT_STYLES[id].name} (${Math.round(m)})`).join(", ")}.</p>

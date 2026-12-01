@@ -2001,3 +2001,53 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .flow-2 { columns: 2; column-gap: 18px; }
 .flow-2 > * { break-inside: avoid; margin-bottom: 18px; }
 @media (max-width: 860px) { .flow-2 { columns: 1; } }
+
+/* The range battle (ui/range.tsx): ratings as dots, a fighter's range strip, two
+   fighters face to face at each range, and where a live fight is being fought. */
+.rg-dots { display: inline-flex; gap: 3px; vertical-align: middle; }
+.rg-dots em { width: 7px; height: 7px; border-radius: 50%; background: var(--line-2); }
+.rg-dots em.on { background: var(--ink); }
+.rg-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.rg-cell { padding: 6px 8px 7px; background: var(--sheet-2); border-top: 2px solid transparent; border-radius: 2px; min-width: 0; }
+.rg-cell span { display: block; font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rg-cell.home { border-top-color: var(--red); }
+.rg-cell.home span { color: var(--ink); }
+.rg-cell.home .rg-dots em.on { background: var(--red); }
+.rg-strip.compact { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.rg-strip.compact .rg-cell { display: inline-flex; align-items: center; gap: 6px; padding: 0; background: none; border: 0; }
+.rg-strip.compact .rg-cell span { display: inline; margin: 0; font-size: 10px; }
+.rg-strip.compact .rg-dots em { width: 6px; height: 6px; }
+.rg-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 16px; align-items: end; }
+.rg-best { font-stretch: 62%; font-weight: 900; font-size: 30px; line-height: 1; text-transform: uppercase; margin-top: 6px; }
+@media (max-width: 640px) { .rg-head { grid-template-columns: 1fr; gap: 10px; } }
+.rg-row { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr) auto minmax(0, 1fr); gap: 2px 12px; align-items: center; padding: 7px 0 6px; border-top: 1px solid var(--line); }
+.rg-row .a { text-align: right; }
+.rg-row .m { text-align: center; min-width: 7.5em; }
+.rg-row.rg-top { border-top: 0; padding: 0 0 4px; }
+.rg-row.rg-top span { font-stretch: 75%; font-weight: 800; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rg-row.rg-top .a, .rg-row.rg-top .b { color: var(--ink); font-size: 12.5px; }
+.rg-k { font-stretch: 75%; font-weight: 800; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; }
+.rg-k small { display: block; font-stretch: 100%; font-weight: 700; font-size: 10px; letter-spacing: 0.04em; text-transform: none; color: var(--ink-3); margin-top: 1px; }
+.rg-row.want-a .rg-k { box-shadow: inset 3px 0 0 var(--red); padding-left: 8px; }
+.rg-edge { font-weight: 800; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-3); }
+.rg-edge.me { color: var(--win); }
+.rg-edge.them { color: var(--loss); }
+.rg-why { grid-column: 1 / -1; font-size: 11.5px; color: var(--ink-2); }
+.rg-verdict { margin-top: 6px; padding-top: 9px; border-top: 1px solid var(--line); }
+@media (max-width: 520px) {
+  .rg-row { grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 2px 8px; }
+  .rg-row .m { min-width: 0; }
+  .rg-edge { font-size: 11.5px; }
+}
+.rg-live { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+.rg-bar { display: flex; height: 10px; gap: 2px; margin: 6px 0 6px; border-radius: 2px; overflow: hidden; }
+.rg-bar i, .rg-legend i { display: block; background: var(--ink-3); }
+.rg-bar i { flex-basis: 0; min-width: 3px; }
+.rg-legend { display: flex; flex-wrap: wrap; gap: 3px 12px; font-size: 11.5px; color: var(--ink-2); }
+.rg-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.rg-legend i { width: 9px; height: 9px; border-radius: 2px; }
+.rg-bar .p0, .rg-legend .p0 { background: var(--blue); }
+.rg-bar .p1, .rg-legend .p1 { background: var(--gold); }
+.rg-bar .p2, .rg-legend .p2 { background: var(--red); }
+.rg-bar .p3, .rg-legend .p3 { background: var(--win); }
+.rg-bar .p4, .rg-legend .p4 { background: var(--ink-3); }

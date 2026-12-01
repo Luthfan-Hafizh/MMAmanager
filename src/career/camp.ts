@@ -9,6 +9,7 @@ import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Camp, Drill, Fighter, World } from "../model/types";
 import { STYLE_NAMES, suggestPlan, TAKEDOWN_TEXT } from "../engine/plan";
+import { edgesFor } from "../engine/range";
 import { fullName } from "../world/core";
 import { notify } from "./inbox";
 import { ledger } from "./money";
@@ -49,7 +50,7 @@ export function startCamp(w: World, f: Fighter, b: Bout): Camp {
   const opp = w.fighters[b.a === f.id ? b.b : b.a];
   const weeks = clamp(Math.round((b.day - w.day) / 7), 1, 12);
   const tier = PROMOTIONS[b.promo].tier;
-  const plan = suggestPlan(f.attrs, opp.attrs, f.reach - opp.reach);
+  const plan = suggestPlan(f.attrs, opp.attrs, f.reach - opp.reach, edgesFor(f, opp, tier === "amateur"));
   const camp: Camp = {
     bout: b.id,
     start: w.day,

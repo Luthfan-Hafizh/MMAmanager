@@ -18,6 +18,15 @@ import { PlanEditor } from "./NextFight";
 import { stakeFor, stakeLabel } from "../../world/belts";
 import { FightReport, StatTable } from "../report";
 import { RangeLive } from "../range";
+import { WinChart } from "../charts";
+
+/** The watched fight's chance-to-win line, with the knockdowns marked. */
+function FightWin({ sim, height }: { sim: FightSim; height?: number }) {
+  const marks = sim.log
+    .filter((l) => l.kind === "kd" && l.side !== undefined)
+    .map((l) => ({ at: (l.r - 1) * sim.roundSec + l.t, side: l.side as 0 | 1, label: `Knockdown: ${l.text}` }));
+  return <WinChart series={sim.wp} total={sim.rounds * sim.roundSec} roundSec={sim.roundSec} names={[sim.s[0].name, sim.s[1].name]} marks={marks} height={height} />;
+}
 import { roundSummary, totals } from "../../world/report";
 
 /** The player's fights on a card. */
@@ -511,6 +520,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
               <div className="edge" title="Who is winning this round, as the corners see it">
                 <div className="edge-bar"><i style={{ width: `${50 + edge0 * 50}%` }} /></div>
                 <div className="edge-t">{Math.abs(edge0) < 0.15 ? "Round even" : `${sim.s[edge0 > 0 ? 0 : 1].name} winning the round`}</div>
+                <div className="edge-t wp-t" title="The chance to win from here, from the line, the cards and the state of both fighters">Chance to win {Math.round(sim.winNow() * 100)}–{100 - Math.round(sim.winNow() * 100)}</div>
               </div>
             )}
           </div>
@@ -595,7 +605,12 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
                     </div>
                   </>
                 )}
-                {sideTab === "stats" && <LiveStats a={sim.s[0].f} b={sim.s[1].f} rounds={rounds} sim={sim} />}
+                {sideTab === "stats" && (
+                  <>
+                    <FightWin sim={sim} height={90} />
+                    <LiveStats a={sim.s[0].f} b={sim.s[1].f} rounds={rounds} sim={sim} />
+                  </>
+                )}
                 {sideTab === "read" && <ReadBody sim={sim} mine={mine} />}
               </div>
             </div>
@@ -611,6 +626,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
               <p>
                 {roundLead > 0.5 ? "The corner thinks you're ahead on the cards." : roundLead < -0.5 ? "The corner thinks you're behind on the cards." : "It's close on the cards."} Gas tank {Math.round(me.sta)}%, head {Math.round(me.head)}%, body {Math.round(me.body)}%, legs {Math.round(me.legs)}%{me.cut ? `, cut level ${me.cut}` : ""}.
               </p>
+              <FightWin sim={sim} height={80} />
               <div className="label" style={{ margin: "12px 0 6px" }}>What the corner sees</div>
               <ul className="corner-notes">
                 {notes.map((n, i) => (
@@ -646,6 +662,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
             {out.method !== "DEC" && out.method !== "DRAW" ? `, round ${out.round} at ${clock(out.time)} (${clock(Math.max(0, sim.roundSec - out.time))} left on the clock)` : ""}
             {out.cards ? `. ${out.method === "DEC" || out.method === "DRAW" ? "Judges" : "Cards at the stoppage"}: ${out.cards.map(([x, y]) => `${x}-${y}`).join(", ")}` : ""}.
           </p>
+          <FightWin sim={sim} height={100} />
           <div className="row" style={{ marginTop: 12 }}>
             <button className="btn primary lg" onClick={onDone}>Continue</button>
             <span className="small dim">The result is in the books.</span>

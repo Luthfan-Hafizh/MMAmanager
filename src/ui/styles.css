@@ -2071,3 +2071,22 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 
 /* The books' year on the Past events tab. */
 .books-line { margin: 0; padding: 9px 12px; background: var(--sheet-2); border-left: 3px solid var(--gold); border-radius: 2px; }
+
+/* Charts (ui/charts.tsx): the chance to win over a fight, and lines over a career. */
+.chart { margin: 8px 0 4px; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .mid { stroke: var(--line-2); stroke-width: 1; stroke-dasharray: 4 4; }
+.chart .line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+.chart .line.second { stroke: var(--ink-3); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.chart .fill-a { fill: var(--corner-red); opacity: 0.22; }
+.chart .fill-b { fill: var(--corner-blue); opacity: 0.22; }
+.chart .mark { stroke: var(--sheet); stroke-width: 1.5; }
+.chart .mark.s0 { fill: var(--corner-red); }
+.chart .mark.s1 { fill: var(--corner-blue); }
+.chart figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; font-size: 11.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.chart figcaption .a { color: var(--corner-red); font-weight: 700; }
+.chart figcaption .b { color: var(--corner-blue); font-weight: 700; }
+.chart figcaption .rds { display: flex; flex: 1; justify-content: space-around; min-width: 0; }
+.chart figcaption .rds i { font-style: normal; font-stretch: 75%; font-weight: 800; font-size: 10px; letter-spacing: 0.08em; color: var(--ink-3); }
+.wp-t { margin-top: 2px; }

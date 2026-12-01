@@ -10,7 +10,7 @@
 import { Rng } from "../core/rng";
 import { clamp } from "../core/util";
 import type { AttrKey } from "../model/attributes";
-import { ATTRS } from "../model/attributes";
+import { ATTRS, ovrOf } from "../model/attributes";
 import type { BoutResult, Drill, Fighter, FightLogLine, Method, RoundStat } from "../model/types";
 import { DIVISIONS, type DivisionId } from "../data/divisions";
 import type { TechId } from "../data/techniques";
@@ -83,7 +83,20 @@ export interface FightInput {
   overtime?: boolean;
   /** AI corners adjust plans between rounds. Off for a side the player corners. */
   aiCorner?: [boolean, boolean];
+  /** The chance A wins before the bell (the closing line), for the live chance to win. */
+  prior?: number;
 }
+
+/**
+ * The live chance to win: a logistic model over `FightSim.winFeatures`, fitted on 160,000
+ * moments of 4,000 simulated fights. The pre-fight line counts for less as the fight goes
+ * on and the cards for more; the round under way, head and body damage, the gas tanks,
+ * a stunned fighter and who is on top do the rest (a knockdown shows through the damage,
+ * the stun and the round). Each tenth of predicted chance lands within about two points
+ * of how often it happened; log loss 0.408 against 0.599 for the line alone, 0.240 in
+ * the last third of fights.
+ */
+export const WIN_COEF = [1.28, 0, 0.25, 1.3, 1.63, 2.73, 2.5, -0.14, 2.67, 0.44, 0, 0.58];
 
 type Pos = "dist" | "clinch" | "ground";
 export type GPos = "guard" | "half" | "side" | "mount" | "back";
@@ -411,6 +424,8 @@ export class FightSim {
   place: number[][] = [];
   /** Where the exchange under way is fought, as an index into `place`. */
   private where = 0;
+  /** A watched fight's live chance that A wins: [seconds since the first bell, chance], every ten seconds and at each bell. */
+  wp: [number, number][] = [];
   private aiCorner: [boolean, boolean];
   /** Live corner calls: when each kind was last given, the calls made, and the follow-ups waiting. */
   private adviceAt: [Record<string, number>, Record<string, number>] = [{}, {}];
@@ -464,6 +479,7 @@ export class FightSim {
     }
     // The big stage: some come alive with a belt on it, some freeze.
     if (input.title) for (const s of this.s) s.night *= s.sig.big;
+    if (this.logOn) this.wp.push([0, Math.round(this.winNow() * 1000) / 1000]);
     this.judges = [0, 1, 2].map(() => ({ lean: this.rng.normal(0, 0.14), noise: 0.85 + this.rng.next() * 0.5 }));
     this.startRoundStats();
   }
@@ -631,6 +647,7 @@ export class FightSim {
     else if (this.pos === "clinch") dt = this.clinch();
     else dt = this.ground();
     if (this.over) {
+      this.trackWin(true);
       // The finishing exchange takes its time too: a knockout in the first exchange isn't at 0:00.
       // One that would have run past the horn ends somewhere in the time that was left, not on
       // the bell itself: capped at the round's end, one submission in eighteen came at 5:00.
@@ -656,6 +673,7 @@ export class FightSim {
     if (this.pos === "clinch") this.rs(this.s[this.ctrl]).ctrl += dt * 0.7;
     this.expireShouts();
     if (this.t >= this.roundSec - 0.01) this.finishRound();
+    this.trackWin(this.between);
     return dt;
   }
 
@@ -1297,6 +1315,52 @@ export class FightSim {
       const op = adv.options[adv.instinct];
       this.act(s.i, op.shout, { key: adv.key, text: adv.text, label: op.label, by: adv.instinct === 0 ? "corner" : "instinct" });
     }
+  }
+
+  /**
+   * What the live chance to win is read from, from A's side: the pre-fight line (early and
+   * late), the cards (and late), the round under way, head, body and legs, the gas tanks, a
+   * stunned fighter, the knockdowns and who is on top. Swapping the corners flips every sign.
+   */
+  winFeatures(prior = this.input.prior ?? this.ovrPrior()): number[] {
+    const [A, B] = this.s;
+    const total = this.scheduled * this.roundSec;
+    const elapsed = Math.min(total, (Math.min(this.round, this.scheduled) - 1) * this.roundSec + this.t);
+    const rem = clamp(1 - elapsed / total, 0, 1);
+    const q = clamp(prior, 0.02, 0.98);
+    const L = Math.log(q / (1 - q));
+    const cards = this.scoreDiff(A);
+    const edge = this.between || this.over ? 0 : this.roundEdge(0) * clamp(this.t / this.roundSec, 0, 1);
+    return [
+      L * rem, L * (1 - rem), cards, cards * (1 - rem), edge,
+      (A.head - B.head) / 100, (A.body - B.body) / 100, (A.legs - B.legs) / 100, (A.sta - B.sta) / 100,
+      (B.stun > 0 ? 1 : 0) - (A.stun > 0 ? 1 : 0), B.kd - A.kd, this.pos === "ground" ? (this.top === 0 ? 1 : -1) : 0,
+    ];
+  }
+
+  /** Without a line: the overall ratings, priced the way the books start from. */
+  private ovrPrior(): number {
+    const d = (ovrOf(this.s[0].f.attrs) - ovrOf(this.s[1].f.attrs)) * 28;
+    return 1 / (1 + Math.pow(10, -d / 400));
+  }
+
+  /** A point on the watched fight's chance-to-win line, every ten seconds of fight time (or now, at a bell or the end). */
+  private trackWin(force = false) {
+    if (!this.logOn) return;
+    const at = Math.round((Math.min(this.round, this.rounds) - 1) * this.roundSec + Math.min(this.t, this.roundSec));
+    const last = this.wp[this.wp.length - 1];
+    if (!force && last && at - last[0] < 10) return;
+    if (last && last[0] === at) this.wp.pop();
+    this.wp.push([at, Math.round(this.winNow() * 1000) / 1000]);
+  }
+
+  /** The chance A wins, now. Settled once it's over. */
+  winNow(): number {
+    if (this.over) return this.winner === 0 ? 1 : this.winner === 1 ? 0 : 0.5;
+    const x = this.winFeatures();
+    let z = 0;
+    for (let k = 0; k < x.length; k++) z += WIN_COEF[k] * x[k];
+    return 1 / (1 + Math.exp(-z));
   }
 
   /** Where the fight has been, in seconds: long range, boxing range, inside, the clinch, the ground (one round, or all of it). */

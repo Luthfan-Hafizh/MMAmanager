@@ -123,6 +123,8 @@ export function fightInputFor(w: World, b: Bout, rng: Rng, seed: number, log: bo
     amateur: tierRank === 0,
     // A bracket (an amateur championship, Road to UFC): someone has to go through, so a draw goes to an extra round.
     overtime: !!b.am || !!b.rtu,
+    // The closing line, for the live chance to win.
+    prior: b.odds,
   };
 }
 

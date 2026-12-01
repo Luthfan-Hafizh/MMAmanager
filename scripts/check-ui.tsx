@@ -1526,7 +1526,8 @@ if (yearDone) {
         else if (kept !== `${ob.method} R${ob.round} ${ob.time}`) fail(`the result changed after it was in the books: ${kept} instead of ${ob.method} R${ob.round} ${ob.time}`);
         else if (!tapeKept || tapes()) fail(`the tape ${tapeKept ? "outlived its save" : "went before the save"}`);
         else if (fightNight(lw) || !back.includes("In the books") || !back.includes(methodText(ob.method, ob.detail))) fail("back on the fight-night page, the card isn't in the books with the watched result");
-        else console.log(`Live fight: left in round 2 and rebuilt from a ${tapeKb} KB tape at the same exchange (${B.steps} exchanges, ${B.log.length} lines); finished the same either way (${res(ob)}), in the books once, a second simulation refused`);
+        else if (JSON.stringify(A.wp) !== JSON.stringify(B.wp) || A.wp.length < 5 || A.wp.some(([, q]) => q < 0 || q > 1) || ![0, 0.5, 1].includes(A.wp[A.wp.length - 1][1])) fail(`the chance-to-win line: ${A.wp.length} points, rebuilt ${JSON.stringify(A.wp) === JSON.stringify(B.wp) ? "the same" : "differently"}, ending at ${A.wp[A.wp.length - 1]?.[1]}`);
+        else console.log(`Live fight: left in round 2 and rebuilt from a ${tapeKb} KB tape at the same exchange (${B.steps} exchanges, ${B.log.length} lines); chance-to-win line of ${A.wp.length} points, the same rebuilt; finished the same either way (${res(ob)}), in the books once, a second simulation refused`);
       }
     }
   }

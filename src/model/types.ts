@@ -414,6 +414,8 @@ export interface MMAEvent {
   rtu?: { year: number; round: number; divs: DivisionId[] };
   /** An amateur championship's day: which championship, the round (0 the first). */
   champ?: { year: number; kind: ChampKind; circuit?: PromoId; round: number; rounds: number };
+  /** A real card from the world's first months (world/realcards.ts): its real fights are booked when both fighters are free. */
+  real?: boolean;
 }
 
 /** The amateur championships: a circuit's own, IMMAF's world championships, GAMMA's. */

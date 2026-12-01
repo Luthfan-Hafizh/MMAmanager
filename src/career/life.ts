@@ -176,7 +176,8 @@ function homeEvent(w: World, c: Ctx): MMAEvent | null {
   if (!c.f.promo) return null;
   for (const id of w.upcoming) {
     const ev = w.events[id];
-    if (!ev || ev.promo !== c.f.promo || ev.status !== "planned" || ev.kind === "fightnight") continue;
+    // A real card stays where it really is.
+    if (!ev || ev.promo !== c.f.promo || ev.status !== "planned" || ev.kind === "fightnight" || ev.real) continue;
     const d = ev.day - w.day;
     if (d >= 90 && d <= 220 && ev.country !== c.f.country) return ev;
   }

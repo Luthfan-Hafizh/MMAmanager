@@ -6,6 +6,7 @@
 // The steps, and what each writes:
 //   history  scripts/build-history.mjs --search -> public/data/history.json (Wikipedia record tables; requests)
 //   events   scripts/build-events.mjs   -> public/data/history.json   (adds records from event pages; requests)
+//   cards    scripts/build-cards.mjs    -> src/data/real-cards.json   (the real cards from the world's first day; requests)
 //   lineage  scripts/build-lineage.mjs  -> public/data/lineage.json   (Wikipedia champions lists; requests)
 //   teams    scripts/build-teams.mjs    -> src/data/teams.json        (from the cache)
 //   amateur  scripts/build-amateur.mjs  -> src/data/amateur-real.json (from the cache)
@@ -19,6 +20,7 @@ import { spawnSync } from "node:child_process";
 const STEPS = [
   { id: "history", script: "scripts/build-history.mjs", args: ["--search"], out: "public/data/history.json", net: true },
   { id: "events", script: "scripts/build-events.mjs", out: "public/data/history.json", net: true },
+  { id: "cards", script: "scripts/build-cards.mjs", out: "src/data/real-cards.json", net: true },
   { id: "lineage", script: "scripts/build-lineage.mjs", out: "public/data/lineage.json", net: true },
   { id: "teams", script: "scripts/build-teams.mjs", out: "src/data/teams.json" },
   { id: "amateur", script: "scripts/build-amateur.mjs", out: "src/data/amateur-real.json" },
@@ -38,6 +40,7 @@ const say = (s) => {
 /** What each file holds, in a few numbers and a set of keys to compare. */
 const views = {
   events: (j) => ({ n: Object.values(j?.f ?? {}).filter((x) => x.ev).length, rows: Object.values(j?.f ?? {}).filter((x) => x.ev).reduce((a, x) => a + (x.h?.length ?? 0), 0), keys: new Set(Object.entries(j?.f ?? {}).filter(([, x]) => x.ev).map(([k, x]) => `${k}:${x.h.length}`)) }),
+  cards: (j) => ({ n: j?.events?.length ?? 0, rows: (j?.events ?? []).reduce((a, e) => a + e.bouts.length, 0), keys: new Set((j?.events ?? []).map((e) => `${e.promo} ${e.date} ${e.name}:${e.bouts.map((b) => `${b.a}/${b.b}`).join(",")}`)) }),
   history: (j) => ({ n: Object.keys(j?.f ?? {}).length, rows: Object.values(j?.f ?? {}).reduce((a, x) => a + (x.h?.length ?? 0), 0), keys: new Set(Object.keys(j?.f ?? {})) }),
   lineage: (j) => {
     const keys = new Set();
@@ -76,7 +79,7 @@ for (const s of STEPS) {
   const after = views[s.id](read(s.out));
   const added = [...after.keys].filter((k) => !before.keys.has(k));
   const gone = [...before.keys].filter((k) => !after.keys.has(k));
-  const extra = s.id === "roster" ? `; ${before.gyms} -> ${after.gyms} gyms; snapshot ${after.date}` : s.id === "history" || s.id === "events" ? `; ${before.rows} -> ${after.rows} fights` : "";
+  const extra = s.id === "roster" ? `; ${before.gyms} -> ${after.gyms} gyms; snapshot ${after.date}` : s.id === "history" || s.id === "events" || s.id === "cards" ? `; ${before.rows} -> ${after.rows} fights` : "";
   say(`- ${s.id}: ${before.n} -> ${after.n}${extra}; ${added.length} new or changed, ${gone.length} gone or changed (${((Date.now() - t) / 1000).toFixed(1)} s)${last ? `\n    ${last.slice(0, 200)}` : ""}`);
   if (added.length && added.length <= 12) say(`    new: ${added.map((k) => k.split(":")[0]).join(", ")}`);
   if (gone.length && gone.length <= 12) say(`    gone: ${gone.map((k) => k.split(":")[0]).join(", ")}`);

@@ -98,7 +98,7 @@ function EventRow({ w, e }: { w: World; e: MMAEvent }) {
     return b.status !== "cancelled" && (w.fighters[b.a]?.ctrl || w.fighters[b.b]?.ctrl);
   });
   const stake = main ? stakeLabel(main) : null;
-  if (e.status === "planned") {
+  if (e.status === "planned" && !main) {
     // No card yet: one quiet line, so the cards that are made stand out.
     return (
       <div className={`ev-row tba${mine ? " mine" : ""}`} onClick={() => go(`/event/${e.id}`)}>
@@ -117,7 +117,7 @@ function EventRow({ w, e }: { w: World; e: MMAEvent }) {
       <div style={{ minWidth: 0 }}>
         <div className="nm">{e.name}{stake && stake !== "Title eliminator" ? ` · ${stake}` : ""}</div>
         <div className="headline">{main ? `${w.fighters[main.a]?.surname} vs ${w.fighters[main.b]?.surname}` : e.status === "done" ? "No fights" : "Card to be announced"}</div>
-        <div className="where">{e.venue}, {e.city} · {p.name}</div>
+        <div className="where">{e.venue}, {e.city} · {p.name}{e.status === "planned" ? ` · ${e.day - w.day > p.lead ? `the rest of the card about ${Math.round(p.lead / 7)} weeks out` : "more fights to be added"}` : ""}</div>
       </div>
       <div className="acts"><span className="btn sm">{e.status === "done" ? "Results" : "Fight card"}</span></div>
     </div>
@@ -152,7 +152,7 @@ export function EventPage({ id }: { id: string }) {
         eyebrow={<><span>{p.name}</span><span className="dim">·</span><span>{fmtDate(e.day, { dow: true })}</span></>}
         first={e.name}
         title={main ? `${w.fighters[main.a]?.surname} vs ${w.fighters[main.b]?.surname}` : "Card to be announced"}
-        sub={`${e.venue}, ${e.city}${e.status === "done" ? " · Final results" : e.status === "planned" ? ` · The card is made about ${Math.round(p.lead / 7)} weeks out` : ""}`}
+        sub={`${e.venue}, ${e.city}${e.status === "done" ? " · Final results" : e.status === "planned" ? (e.day - w.day > p.lead ? ` · ${main ? "The rest of the card is" : "The card is"} made about ${Math.round(p.lead / 7)} weeks out` : ` · ${main ? "More fights are" : "The card is"} being added`) : ""}`}
         right={
           main && odds && main.status !== "done" ? (
             <div className="duo">
@@ -175,7 +175,7 @@ export function EventPage({ id }: { id: string }) {
       />
       <div className="wrap page-body">
         <div className="panel">
-          {e.status === "planned" && <Empty title="The card is not announced yet">Promotions book about {Math.round(p.lead / 7)} weeks ahead.</Empty>}
+          {e.status === "planned" && !main && <Empty title="The card is not announced yet">Promotions book about {Math.round(p.lead / 7)} weeks ahead.</Empty>}
           {shown.map(({ b, s }) => {
             const head = s !== last ? <div className="section-h">{s}</div> : null;
             last = s;
@@ -188,6 +188,7 @@ export function EventPage({ id }: { id: string }) {
           })}
         </div>
         <p className="tiny dim" style={{ marginTop: 10 }}>Click a fight for the tale of the tape and the keys to victory. Odds are moneylines with the bookmaker's margin.</p>
+        {e.real && <p className="tiny dim">The real card: its date, venue and fights as announced, from Wikipedia's event pages (CC BY-SA 4.0). Who wins is the game's, and a fight that falls through here is replaced here.</p>}
       </div>
     </>
   );

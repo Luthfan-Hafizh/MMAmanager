@@ -27,6 +27,7 @@ import { pruneAllReports } from "./report";
 import { slimRetired } from "./market";
 import { applyPick, type SignatureId } from "./traits";
 import { refreshCard } from "./matchmaking";
+import { seedRealCards } from "./realcards";
 import { grantStyleTech, pickStyles, switchStyle } from "./fightstyle";
 import { dayOfIso, familyFirst, realSignals, realStance } from "./real";
 import { styleFit, type GrappleStyle, type StrikeStyle } from "../data/fightstyles";
@@ -817,6 +818,8 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
   w.rng = rng.s;
 
   setupCareer(w, roster, o);
+  // The first months on the UFC's and the PFL's real calendars, with the real fights booked.
+  seedRealCards(w);
   updateP4P(w);
   initBmf(w);
   // The amateur rankings, the other agencies and what the promotions need, from a draw of

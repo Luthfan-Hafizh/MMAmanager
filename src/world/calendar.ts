@@ -67,7 +67,7 @@ export function fixVenues(w: World): void {
   }
 }
 
-function addEvent(w: World, ev: Omit<MMAEvent, "id" | "bouts" | "status">): MMAEvent {
+export function addEvent(w: World, ev: Omit<MMAEvent, "id" | "bouts" | "status">): MMAEvent {
   const e: MMAEvent = { ...ev, id: nextId(w, "evt"), bouts: [], status: "planned" };
   w.events[e.id] = e;
   w.upcoming.push(e.id);

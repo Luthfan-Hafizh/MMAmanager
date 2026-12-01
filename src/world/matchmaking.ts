@@ -31,6 +31,7 @@ import { debutBand, waitingForTitle, type DebutBand } from "../career/standing";
 import { bookTryouts, tryoutHold } from "../career/tryout";
 import { heldByRtu, rtuReplacement } from "./roadtoufc";
 import { champReplacement, heldByChamp } from "./championships";
+import { bookRealBouts, pairOf, realBilling } from "./realcards";
 
 const DEFENCE_GAP: Record<string, number> = { major: 140, league: 125, regional: 105, local: 95, amateur: 80, tryout: 0 };
 
@@ -235,12 +236,38 @@ function importance(w: World, b: Bout): number {
   return s;
 }
 
+/**
+ * A real card keeps its real billing: its real fights in their real order, and the fights
+ * the matchmaker added go in among them by importance, above a real fight only when they
+ * matter more than it and every real fight below it. Cancelled fights go last as ever.
+ * The list comes in ordered by importance.
+ */
+function realOrder(w: World, list: Bout[], billing: Map<string, number>): Bout[] {
+  const live = list.filter((b) => b.status !== "cancelled");
+  const placeOf = (b: Bout) => billing.get(pairOf(b.a, b.b));
+  const real = live.filter((b) => placeOf(b) !== undefined).sort((x, y) => placeOf(x)! - placeOf(y)!);
+  const added = live.filter((b) => placeOf(b) === undefined);
+  // What each real fight stands for: the most important real fight from it down.
+  const floor: number[] = [];
+  for (let i = real.length - 1; i >= 0; i--) floor[i] = Math.max(importance(w, real[i]), floor[i + 1] ?? -Infinity);
+  const out: Bout[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < real.length || j < added.length) {
+    if (j < added.length && (i >= real.length || importance(w, added[j]) > floor[i])) out.push(added[j++]);
+    else out.push(real[i++]);
+  }
+  return [...out, ...list.filter((b) => b.status === "cancelled")];
+}
+
 /** Order a card: title fights head it, cancelled fights go last; five rounds for main events at the top. */
 export function orderCard(w: World, ev: MMAEvent): void {
   const done = ev.bouts.some((id) => w.bouts[id]?.status === "done");
   if (done) return;
-  const list = ev.bouts.map((id) => w.bouts[id]).filter(Boolean);
+  let list = ev.bouts.map((id) => w.bouts[id]).filter(Boolean);
   list.sort((x, y) => importance(w, y) - importance(w, x));
+  const billing = realBilling(ev);
+  if (billing) list = realOrder(w, list, billing);
   ev.bouts = list.map((b) => b.id);
   const p = PROMOTIONS[ev.promo];
   list.forEach((b, i) => {
@@ -427,6 +454,8 @@ export function buildCard(w: World, rng: Rng, ev: MMAEvent): void {
     return;
   }
   const size = ev.kind === "numbered" ? 13 : p.cardSize;
+  // A real card: its real fights still to make come first (world/realcards.ts).
+  if (ev.real) bookRealBouts(w, ev);
   // Offers to the player's fighters first (on poor terms with the matchmaker, not on every card).
   for (const id of w.career.fighters) {
     const f = w.fighters[id];

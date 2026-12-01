@@ -44,6 +44,7 @@ const PARTS: Part[] = [
       ["The amateur rankings, the brackets and the medal tables are on ", "Amateur", "/amateur"],
       "Medals and a background at the top of another sport (an Olympic wrestler, a world sambo champion) open doors: the local shows call sooner, a world medallist goes straight to a pro debut at the regional promotion, and the first deal pays more.",
       "Retired fighters sometimes come back: a few a year, older for the time away.",
+      "The world's first months follow the real calendar: the UFC's and the PFL's real events to February 2027 on their real dates and in their real venues, with their real fights booked between the roster's fighters (who wins is the game's). Your own fighter's real fight isn't booked for you: the matchmaker offers fights as usual.",
       "The matchmaker offers fights; turning them down has reasons and costs a little goodwill. When someone pulls out late the phone may ring with a short-notice call: less camp, more money, and the matchmaker remembers who said yes.",
       ["Call out a name or talk about a fight on ", "Media", "/media"],
     ],

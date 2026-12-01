@@ -169,7 +169,16 @@ export const COUNTRY_LIST: CountryDef[] = [
   C("PG", "Papua New Guinea", "oc", "polynesian", 0.2, "Port Moresby"),
 ];
 
-export const COUNTRIES: Record<string, CountryDef> = Object.fromEntries(COUNTRY_LIST.map((c) => [c.code, c]));
+/**
+ * Countries that host shows but aren't a scene of their own in the game: no gyms, no
+ * fighters drawn from them, not offered as a home. They give an event's place its name.
+ */
+const HOSTS: CountryDef[] = [
+  C("QA", "Qatar", "wa", "arabic", 0, "Doha|Al Rayyan"),
+  C("RW", "Rwanda", "af", "eastafrican", 0, "Kigali"),
+];
+
+export const COUNTRIES: Record<string, CountryDef> = Object.fromEntries([...COUNTRY_LIST, ...HOSTS].map((c) => [c.code, c]));
 
 const FALLBACK_REGION: Record<string, RegionId> = {};
 

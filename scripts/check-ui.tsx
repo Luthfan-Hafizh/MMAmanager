@@ -36,7 +36,8 @@ import { scoutReport } from "../src/world/scouting";
 import { booksYear } from "../src/world/odds";
 import { arcOf, movers } from "../src/world/arc";
 import REAL_STANCES from "../src/data/stances.json";
-import { yearOf } from "../src/core/time";
+import { dayOf, yearOf } from "../src/core/time";
+import REAL_CARDS from "../src/data/real-cards.json";
 import { Titles } from "../src/ui/pages/Titles";
 import lineageJson from "../public/data/lineage.json";
 import { primeLineage, type Lineage } from "../src/state/lineage";
@@ -46,6 +47,7 @@ import { askFarewell, callOffFarewell, farewellBout, farewellCase, farewellOf } 
 import { farewellPay } from "../src/career/money";
 import { acceptFight } from "../src/career/offers";
 import { readyFor } from "../src/world/matchmaking";
+import { markDone } from "../src/world/calendar";
 import { BoutPreview } from "../src/ui/pages/Events";
 import { FightReport, reportOf } from "../src/ui/report";
 import { FightSim, methodText, simulate } from "../src/engine/sim";
@@ -131,6 +133,24 @@ function check(name: string, el: JSX.Element) {
   } catch (e) {
     failures++;
     console.log(`  FAIL ${name}: ${(e as Error).message}`);
+  }
+}
+
+/**
+ * A world moved on by hand: the cards in the days skipped never happen, so their fights are
+ * called off and their fighters are free (a new world's first cards are booked from the
+ * real calendar).
+ */
+function skipDays(w: World, days: number): void {
+  w.day += days;
+  for (const id of [...w.upcoming]) {
+    const ev = w.events[id];
+    if (ev.day >= w.day) continue;
+    for (const bid of ev.bouts) {
+      const b = w.bouts[bid];
+      if (b.status === "booked") cancelBout(w, b, "skipped in the check");
+    }
+    markDone(w, ev);
   }
 }
 
@@ -407,7 +427,8 @@ pages(tw, "Retired fighter turned manager");
   const notes: string[] = [];
   // Dustin Poirier, a former interim champion: the yes, a pick, the fight, the end.
   {
-    const { fw, me, past } = career("ufc-dustin-poirier", 96);
+    // (Seed 97: on 96 the farewell is postponed for an injury and the opponent then withdraws.)
+    const { fw, me, past } = career("ufc-dustin-poirier", 97);
     const c = farewellCase(fw, me, past);
     const r = askFarewell(fw, me, past);
     const opts = picks(fw, r.msg);
@@ -1381,7 +1402,7 @@ if (yearDone) {
   const base = { first: "Arr", surname: "Ival", sex: "M" as const, country: "BR", div: "LW" as const, age: 24, height: 70, reach: 72, stance: "orthodox" as const, art: "bjj" as const, talent: "prospect" as const, start: "debut" as const };
   {
     const w = createWorld(roster, { name: "UI", seed: 21, mode: "fighter", difficulty: "normal", created: base });
-    w.day += 30;
+    skipDays(w, 30);
     const f = w.fighters[w.promos.ufc.champs.WFLY!];
     const r = [...w.promos.ufc.reigns].reverse().find((x) => x.fighter === f.id && x.lost === undefined);
     if (r) r.defenses = 12;
@@ -1413,7 +1434,7 @@ if (yearDone) {
     const probe = createWorld(roster, { name: "UI", seed: 22, mode: "fighter", difficulty: "normal", created: base });
     const w = createWorld(roster, { name: "UI", seed: 22, mode: "fighter", difficulty: "normal", takeover: probe.promos.ufc.champs.WFLY! });
     const f = w.fighters[w.career.fighters[0]];
-    w.day += 30;
+    skipDays(w, 30);
     const r = [...w.promos.ufc.reigns].reverse().find((x) => x.fighter === f.id && x.lost === undefined);
     if (r) r.defenses = 12;
     f.booked = null;
@@ -1972,6 +1993,57 @@ if (yearDone) {
   if (!solo.includes("The title picture") || !solo.includes("Recent title fights") || !solo.includes("rk-col wide")) fail("one division's rankings page has no title picture");
   const home = renderToString(<Home />).replace(/<!-- -->/g, "");
   if (/ · (result|title|signing|booking) · /.test(home)) fail("Home's top stories show the raw kind");
+}
+
+// The real cards: a new world's first months on the UFC's and the PFL's real calendars,
+// the real fights booked in their real billing, none for the player's own fighter.
+{
+  const fail = (what: string) => { failures++; console.log(`  FAIL ${what}`); };
+  const rw = createWorld(roster, { name: "UI", seed: 99, mode: "fighter", difficulty: "normal", takeover: "ufc-alexander-volkanovski" });
+  setWorld(rw);
+  const dayOfIso = (iso: string) => { const [y, m, d] = iso.split("-").map(Number); return dayOf(y, m - 1, d); };
+  const real = REAL_CARDS.events.filter((e) => dayOfIso(e.date) >= rw.day + 3);
+  const evs = rw.upcoming.map((id) => rw.events[id]).filter((e) => e.real);
+  const ufc333 = evs.find((e) => e.promo === "ufc" && e.number === 333);
+  const ufc334 = evs.find((e) => e.promo === "ufc" && e.number === 334);
+  const live = (e: MMAEvent) => e.bouts.map((id) => rw.bouts[id]).filter((b) => b.status !== "cancelled");
+  const pair = (b: Bout | undefined, x: string, y: string) => !!b && ((b.a === x && b.b === y) || (b.a === y && b.b === x));
+  if (evs.length !== real.length) fail(`${evs.length} real events in a new world, the file has ${real.length}`);
+  if (!ufc333 || ufc333.day !== dayOfIso("2026-10-24") || ufc333.venue !== "Etihad Arena" || ufc333.country !== "AE" || ufc333.kind !== "numbered") fail(`UFC 333 isn't on 24 October at the Etihad Arena (${ufc333 ? `${ufc333.day} ${ufc333.venue} ${ufc333.country} ${ufc333.kind}` : "missing"})`);
+  // Volkanovski is the player's: no booking from the real card, Evloev free for the matchmaker,
+  // and the real co-main event heads the card.
+  const volk = rw.fighters["ufc-alexander-volkanovski"];
+  if (volk.booked) fail("the player's own fighter was booked from the real card");
+  if (ufc333 && !pair(live(ufc333)[0], "ufc-petr-yan", "ufc-merab-dvalishvili")) fail(`UFC 333 isn't headed by Yan vs Dvalishvili with Volkanovski the player's (${live(ufc333)[0]?.a} vs ${live(ufc333)[0]?.b})`);
+  if (ufc333 && live(ufc333).some((b) => b.a === "ufc-movsar-evloev" || b.b === "ufc-movsar-evloev")) fail("Evloev is on UFC 333 without his opponent");
+  if (!ufc334 || !pair(live(ufc334)[0], "ufc-ciryl-gane", "ufc-josh-hokit")) fail(`UFC 334 isn't headed by Gane vs Hokit (${ufc334 ? live(ufc334)[0]?.a + " vs " + live(ufc334)[0]?.b : "missing"})`);
+  // Nobody on two cards, and the world's own events gone from the real stretch.
+  const seen = new Set<string>();
+  for (const b of Object.values(rw.bouts)) {
+    if (b.status !== "booked") continue;
+    for (const id of [b.a, b.b]) {
+      if (seen.has(id)) fail(`${id} is booked twice`);
+      seen.add(id);
+    }
+  }
+  for (const promo of ["ufc", "pfl"] as const) {
+    const last = Math.max(...evs.filter((e) => e.promo === promo).map((e) => e.day));
+    const own = rw.upcoming.map((id) => rw.events[id]).filter((e) => e.promo === promo && !e.real && e.day <= last);
+    if (own.length) fail(`${promo}: the world's own events left in the real stretch: ${own.map((e) => e.name).join(", ")}`);
+  }
+  // The numbering carries on from UFC 337.
+  const nextNum = rw.upcoming.map((id) => rw.events[id]).find((e) => e.promo === "ufc" && !e.real && e.kind === "numbered");
+  if (nextNum && nextNum.number !== 338) fail(`the first numbered card after the real ones is UFC ${nextNum.number}, not 338`);
+  if (rw.promos.ufc.counter !== (nextNum ? 339 : 338)) fail(`the UFC's counter is ${rw.promos.ufc.counter}`);
+  const booked = evs.reduce((a, e) => a + live(e).length, 0);
+  if (booked < 120) fail(`only ${booked} real fights booked at the start`);
+  // A real card made months out shows its fights, not "to be announced".
+  const ufc335 = evs.find((e) => e.promo === "ufc" && e.number === 335)!;
+  const card = renderToString(<EventPage id={ufc335.id} />).replace(/<!-- -->/g, "");
+  if (!card.includes("Oliveira") || card.includes("The card is not announced yet") || !card.includes("The real card")) fail("UFC 335's page doesn't show its real fights");
+  const list = renderToString(<Events />).replace(/<!-- -->/g, "");
+  if (!list.includes("Etihad Arena") || !list.includes("Al Rayyan")) fail("the events list doesn't show the real venues");
+  console.log(`Real cards: ${evs.length} events, ${booked} fights booked at the start; UFC 333 headed by ${rw.fighters[live(ufc333!)[0].a].surname} vs ${rw.fighters[live(ufc333!)[0].b].surname}; next numbered UFC ${nextNum?.number}`);
 }
 
 const mw = createWorld(roster, { name: "UI", seed: 79, mode: "manager", difficulty: "normal", agency: "Check Management" });

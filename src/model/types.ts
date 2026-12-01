@@ -214,6 +214,8 @@ export interface Fighter {
   peakRank?: number;
   legacy?: number;
   bestStreak?: number;
+  /** The career's arc, monthly, as numbers in threes: day, overall times ten, place (world/arc.ts). */
+  hx?: number[];
   /** Fights on a promotion's stage before the world began (real fighters). */
   prior?: { promo: PromoId; n: number };
   /** Fights at another weight: who was beaten there, for a place in that division's rankings too. */

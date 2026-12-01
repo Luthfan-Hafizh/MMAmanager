@@ -3,6 +3,7 @@
 
 import { staffWeekly } from "../career/staff";
 import { moveLines } from "../world/odds";
+import { arcMonthly } from "../world/arc";
 import { testingMonthly } from "../world/testing";
 import { storiesMonthly } from "../world/stories";
 import { gymMonthly, investMonthly } from "../career/business";
@@ -154,6 +155,7 @@ function* monthlySteps(w: World, rng: Rng): Steps<void> {
   yield;
   for (const id of PROMO_IDS) if (PROMOTIONS[id].rankSize) updateRankings(w, id);
   updateAmRanks(w);
+  arcMonthly(w);
   yield;
   updateP4P(w);
   monthlyMoney(w);

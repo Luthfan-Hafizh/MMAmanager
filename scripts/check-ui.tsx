@@ -34,6 +34,7 @@ import { LEADER_MIN, statLeaders } from "../src/world/statleaders";
 import { fightersCsv, rankingsCsv, resultsCsv, statsCsv } from "../src/world/export";
 import { scoutReport } from "../src/world/scouting";
 import { booksYear } from "../src/world/odds";
+import { arcOf, movers } from "../src/world/arc";
 import { yearOf } from "../src/core/time";
 import { Titles } from "../src/ui/pages/Titles";
 import lineageJson from "../public/data/lineage.json";
@@ -620,6 +621,30 @@ if (yearDone) {
       failures++;
       console.log(`  FAIL scouting: ${sbad.slice(0, 3).join("; ")}`);
     } else console.log(`Scouting: ${pool.length} reports, ${withNotes} with notes, ${official} from official UFC numbers, ${rounds} with round-by-round output`);
+  }
+  // The career arc (world/arc.ts): a point a month for the UFC's and the PFL's fighters, in
+  // order; the fighter page charts it and the rankings name who moved.
+  {
+    const tracked = Object.values(yw.fighters).filter((f) => f.status === "active" && (f.promo === "ufc" || f.promo === "pfl"));
+    const withArc = tracked.filter((f) => arcOf(f).length >= 6);
+    const abad: string[] = [];
+    if (withArc.length < tracked.length * 0.8) abad.push(`only ${withArc.length} of ${tracked.length} UFC and PFL fighters have six months of arc`);
+    for (const f of withArc) {
+      const a = arcOf(f);
+      if (a.some((p, i) => i > 0 && p.day <= a[i - 1].day)) { abad.push(`${f.surname}'s arc is out of order`); break; }
+      if (a.some((p) => !(p.ovr > 0 && p.ovr <= 100))) { abad.push(`${f.surname}'s arc has an odd overall`); break; }
+    }
+    const champ = withArc.find((f) => yw.promos.ufc.champs[f.div] === f.id) ?? withArc[0];
+    const page = champ ? renderToString(<FighterPage id={champ.id} tab="stats" />).replace(/<!-- -->/g, "") : "";
+    if (champ && !page.includes("Career arc")) abad.push("the fighter's stats don't chart the career arc");
+    const mv = (["LW", "WW", "FW", "BW", "MW"] as const).map((d) => movers(yw, "ufc", d));
+    const ups = mv.reduce((a, m) => a + m.up.length, 0);
+    const downs = mv.reduce((a, m) => a + m.down.length, 0);
+    if (ups + downs === 0) abad.push("nobody moved in five UFC divisions over half a year");
+    if (abad.length) {
+      failures++;
+      console.log(`  FAIL career arc: ${abad.join("; ")}`);
+    } else console.log(`Career arc: ${withArc.length} of ${tracked.length} UFC and PFL fighters charted (${champ ? `${champ.surname}: ${arcOf(champ).length} months` : ""}); movers in five UFC divisions: ${ups} up, ${downs} down`);
   }
   // The books (world/odds.ts): lines move in fight week and keep the opening price; the year's
   // favourites win about as often as real UFC favourites do, and the upsets are the long shots.

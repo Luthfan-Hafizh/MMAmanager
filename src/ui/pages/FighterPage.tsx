@@ -27,6 +27,8 @@ import { headToHead } from "../../world/odds";
 import { FIGHT_STYLES, masteryName, styleFit, TRAIT_NAMES, type StyleId, type TraitKey } from "../../data/fightstyles";
 import { fightStyle } from "../../world/fightstyle";
 import { FighterRange } from "../range";
+import { LineChart } from "../charts";
+import { arcOf } from "../../world/arc";
 import { useHistory, realTitleWin, farewellPast, type FighterHistory } from "../../state/history";
 import { pastDate, pastReignsOf, useLineage } from "../../state/lineage";
 import { amRankLabel, bestMedal, medalTitle } from "../../world/amateur";
@@ -697,6 +699,7 @@ function Stats({ w, f }: { w: World; f: Fighter }) {
               <BodyTarget head={Tg.head} body={Tg.body} leg={Tg.leg} />
               {useOfficial && <p className="tiny dim" style={{ marginTop: 8 }}>Official UFC shares, in percent</p>}
             </div>
+            <CareerArc f={f} />
             <div className="c4 statcard">
               <h4>Win by method</h4>
               <MethodRow label="KO/TKO" n={r.koW} total={wins} />
@@ -708,6 +711,36 @@ function Stats({ w, f }: { w: World; f: Fighter }) {
       </div>
       <div className="wrap" style={{ paddingBottom: 48 }} />
     </>
+  );
+}
+
+/** The overall and the place in the rankings, month by month, since the world began (UFC, PFL and your own fighters). */
+function CareerArc({ f }: { f: Fighter }) {
+  const arc = arcOf(f);
+  if (arc.length < 3) return null;
+  const size = f.promo ? PROMOTIONS[f.promo].rankSize || 15 : 15;
+  const ranked = arc.some((p) => p.rank !== null);
+  const years = [...new Set(arc.map((p) => yearOf(p.day)))];
+  const xl = years.map((y) => [0, String(y)] as [number, string]);
+  const place = (v: number) => (v <= 0.01 ? "Belt" : v > size + 0.5 ? "Unranked" : `#${Math.round(v)}`);
+  return (
+    <div className="c12 statcard arc-card">
+      <h4>Career arc</h4>
+      <div className="pair-grid arc-grid">
+        <div>
+          <div className="k-lbl">Overall</div>
+          <LineChart label="Overall" points={arc.map((p) => [p.day, p.ovr] as [number, number])} format={(v) => v.toFixed(1)} xLabels={xl} height={110} />
+        </div>
+        {ranked ? (
+          <div>
+            <div className="k-lbl">Ranking</div>
+            <LineChart label="Ranking" points={arc.map((p) => [p.day, p.rank === null ? size + 1 : p.rank] as [number, number])} min={0} max={size + 1} invert format={place} xLabels={xl} height={110} />
+          </div>
+        ) : (
+          <p className="small dim" style={{ alignSelf: "center" }}>Not ranked in this world yet.</p>
+        )}
+      </div>
+    </div>
   );
 }
 

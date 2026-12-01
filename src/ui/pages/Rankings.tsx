@@ -3,6 +3,7 @@ import { DIVISIONS, type DivisionId } from "../../data/divisions";
 import { PROMOTIONS, PROMO_IDS, rankSizeOf, type PromoId } from "../../data/promotions";
 import type { Bout, World } from "../../model/types";
 import { rankMove } from "../../world/rankings";
+import { movers } from "../../world/arc";
 import { fightsInPromo, rankNumber, recordText, fullName } from "../../world/core";
 import { beltNote, isTitleKind, stakeLabel } from "../../world/belts";
 import { methodText, roundShort } from "../../engine/sim";
@@ -175,6 +176,29 @@ function recentTitleFights(w: World, promo: PromoId, d: DivisionId, n: number): 
 }
 
 /** Beside one division's list: the next title fight, who is next in line, the last belt fights, the division's best pound for pound. */
+/** Who rose and who fell over the last six months (world/arc.ts): up or down three places or more, new to the list or out of it. */
+function Movers({ w, promo, d, rankText }: { w: World; promo: PromoId; d: DivisionId; rankText: (id: string) => string }) {
+  const m = movers(w, promo, d);
+  if (!m.up.length && !m.down.length) return null;
+  const at = (v: number | null) => (v === null ? "unranked" : `#${v}`);
+  return (
+    <Panel title="Movers" hint="The last six months" flush>
+      {m.up.map((x) => (
+        <Link key={x.f.id} to={`/fighter/${x.f.id}`} className="list-row rk-tf">
+          <span className="mv up" aria-label="Up">▲</span>
+          <span className="ellip">{fullName(x.f)} <span className="tiny dim">{at(x.from)} → {rankText(x.f.id) || at(x.to)}</span></span>
+        </Link>
+      ))}
+      {m.down.map((x) => (
+        <Link key={x.f.id} to={`/fighter/${x.f.id}`} className="list-row rk-tf">
+          <span className="mv down" aria-label="Down">▼</span>
+          <span className="ellip">{fullName(x.f)} <span className="tiny dim">{at(x.from)} → {at(x.to)}</span></span>
+        </Link>
+      ))}
+    </Panel>
+  );
+}
+
 function TitlePicture({ w, promo, d }: { w: World; promo: PromoId; d: DivisionId }) {
   const ps = w.promos[promo];
   const champ = ps.champs[d] ? w.fighters[ps.champs[d]!] : null;
@@ -243,6 +267,7 @@ function TitlePicture({ w, promo, d }: { w: World; promo: PromoId; d: DivisionId
           );
         })}
       </Panel>
+      <Movers w={w} promo={promo} d={d} rankText={rankText} />
       {p4p.length > 0 && (
         <Panel title="Pound for pound" hint={`From the ${DIVISIONS[d].name.toLowerCase()} division`} flush>
           {p4p.map(({ f, i }) => (

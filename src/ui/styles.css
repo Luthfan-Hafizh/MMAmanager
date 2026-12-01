@@ -2090,3 +2090,11 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .chart figcaption .rds { display: flex; flex: 1; justify-content: space-around; min-width: 0; }
 .chart figcaption .rds i { font-style: normal; font-stretch: 75%; font-weight: 800; font-size: 10px; letter-spacing: 0.08em; color: var(--ink-3); }
 .wp-t { margin-top: 2px; }
+
+/* The career arc on the fighter's stats, and the rankings' movers. */
+.arc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+@media (max-width: 640px) { .arc-grid { grid-template-columns: 1fr; } }
+.arc-card .k-lbl { font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.13em; text-transform: uppercase; color: var(--ink-3); }
+.mv { font-size: 11px; width: 14px; text-align: center; }
+.mv.up { color: var(--win); }
+.mv.down { color: var(--loss); }

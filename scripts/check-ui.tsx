@@ -28,6 +28,8 @@ import { FightNight } from "../src/ui/pages/FightNight";
 import { Legacy } from "../src/ui/pages/Legacy";
 import { Help } from "../src/ui/pages/Help";
 import { Compare } from "../src/ui/pages/Compare";
+import { Editor } from "../src/ui/pages/Editor";
+import { applyEdit, loadPack, packOf } from "../src/world/editor";
 import { AWARD_NAME, yearEndAwards } from "../src/world/awards";
 import { records } from "../src/world/legacy";
 import { LEADER_MIN, statLeaders } from "../src/world/statleaders";
@@ -2044,6 +2046,43 @@ if (yearDone) {
   const list = renderToString(<Events />).replace(/<!-- -->/g, "");
   if (!list.includes("Etihad Arena") || !list.includes("Al Rayyan")) fail("the events list doesn't show the real venues");
   console.log(`Real cards: ${evs.length} events, ${booked} fights booked at the start; UFC 333 headed by ${rw.fighters[live(ufc333!)[0].a].surname} vs ${rw.fighters[live(ufc333!)[0].b].surname}; next numbered UFC ${nextNum?.number}`);
+}
+
+// The data editor: a change made, kept and bounded, saved as a data pack and loaded into
+// another career (the real fighter and the real gym are there, the made-up gym isn't).
+{
+  const fail = (what: string) => { failures++; console.log(`  FAIL ${what}`); };
+  const ew = createWorld(roster, { name: "UI", seed: 100, mode: "fighter", difficulty: "normal", takeover: "ufc-ilia-topuria" });
+  setWorld(ew);
+  const id = "ufc-alex-pereira";
+  const f = ew.fighters[id];
+  const gym = Object.values(ew.gyms).find((g) => g.real && g.id !== f.gym)!;
+  const made = Object.values(ew.gyms).find((g) => !g.real)!;
+  const done = applyEdit(ew, { k: "fighter", id, set: { nick: "The Test", hometown: "  São   Bernardo do Campo ", power: 2, chin: -5, gym: gym.id, stance: "lefty", surname: "" } });
+  if (f.attrs.power !== 2 || f.attrs.chin !== 1 || f.gym !== gym.id || f.nick !== "The Test" || f.hometown !== "São Bernardo do Campo" || f.stance === ("lefty" as never) || f.surname !== "Pereira") fail(`the fighter edit wasn't applied within bounds: ${JSON.stringify(done)}`);
+  if (!gymMembers(ew, gym.id).some((x) => x.id === id)) fail("the new gym doesn't list the fighter");
+  applyEdit(ew, { k: "gym", id: gym.id, set: { headCoach: "Test Coach", "coaches.striking": 140 } });
+  applyEdit(ew, { k: "gym", id: made.id, set: { name: "Made-Up Gym Renamed" } });
+  if (gym.headCoach !== "Test Coach" || gym.coaches.striking !== 100) fail("the gym edit wasn't applied within bounds");
+  if ((ew.edits ?? []).length !== 3) fail(`${ew.edits?.length} edits kept, not 3`);
+  for (const [tab, x] of [["fighters", id], ["gyms", gym.id], ["pack", undefined]] as const) {
+    const html = renderToString(<Editor tab={tab} id={x} />).replace(/<!-- -->/g, "");
+    if (html.length < 400 || (tab === "fighters" && !html.includes("Pereira")) || (tab === "pack" && !html.includes("Save data pack"))) fail(`the editor's ${tab} tab doesn't render`);
+  }
+  // Into another career: the real fighter and gym change, the made-up gym isn't there.
+  const pack = JSON.parse(JSON.stringify(packOf(ew)));
+  const ow = createWorld(roster, { name: "UI", seed: 101, mode: "fighter", difficulty: "normal", takeover: "ufc-ilia-topuria" });
+  const r = loadPack(ow, pack);
+  const g2 = ow.gyms[gym.id];
+  if (ow.fighters[id].attrs.power !== 2 || ow.fighters[id].attrs.chin !== 1 || ow.fighters[id].gym !== gym.id || g2?.headCoach !== "Test Coach" || r.applied !== 2 || r.missing !== 1) fail(`the data pack didn't load into another career: ${JSON.stringify(r)}`);
+  let threw = false;
+  try {
+    loadPack(ow, { hello: 1 });
+  } catch {
+    threw = true;
+  }
+  if (!threw) fail("a file that isn't a data pack was taken");
+  console.log(`Data editor: ${Object.keys(done).length} fighter fields changed (out-of-bounds ones clamped or refused), pack loaded into another career: ${r.applied} applied, ${r.missing} not there`);
 }
 
 const mw = createWorld(roster, { name: "UI", seed: 79, mode: "manager", difficulty: "normal", agency: "Check Management" });

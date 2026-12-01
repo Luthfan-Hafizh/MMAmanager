@@ -39,6 +39,12 @@ export function Settings() {
             <button className="btn danger" onClick={() => { void save().then(() => { setWorld(null); go("/"); }); }}>Save and quit to the title screen</button>
           </div>
         </Panel>
+        <Panel title="Data editor" hint="Names, nationalities, gyms, coaches, attributes">
+          <p className="muted">Change any fighter's or gym's details in this world, as in Football Manager's in-game editor, and save the changes as a data pack to load into another career.{w.edits?.length ? ` ${w.edits.length} changed so far.` : ""}</p>
+          <div className="row">
+            <button className="btn" onClick={() => go("/editor")}>Open the data editor</button>
+          </div>
+        </Panel>
         <Panel title="The world as spreadsheets" hint="CSV files for Excel, Google Sheets or Numbers">
           <p className="muted">Everything the game shows, as tables: every fighter with the attributes, the rankings, every result and the career statistics in this world.</p>
           <div className="row wrap">

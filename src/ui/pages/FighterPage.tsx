@@ -183,7 +183,7 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
           <div className="sec-h"><h2>Attributes</h2><span className="hint">1 to 20, as management games rate them</span></div>
           <div className="panel"><div className="panel-b"><AttrGrid f={f} /></div></div>
         </section>
-        <Panel title="Record" acts={<Link to={`/compare/${w.career.fighters[0] && w.career.fighters[0] !== f.id && w.fighters[w.career.fighters[0]] ? `${w.career.fighters[0]}/${f.id}` : `${f.id}/-`}`} className="btn sm">Compare</Link>}>
+        <Panel title="Record" acts={<span className="row tight"><Link to={`/compare/${w.career.fighters[0] && w.career.fighters[0] !== f.id && w.fighters[w.career.fighters[0]] ? `${w.career.fighters[0]}/${f.id}` : `${f.id}/-`}`} className="btn sm">Compare</Link><Link to={`/editor/fighters/${f.id}`} className="btn sm ghost" title="Change this fighter's details in the data editor">Edit</Link></span>}>
           <div className="recbox" style={{ borderColor: "var(--line)", background: "var(--sheet-2)" }}>
             <div style={{ borderColor: "var(--line)" }}><div className="label">W-L-D</div><div className="num" style={{ fontSize: 26 }}>{recordText(f)}</div></div>
             <div style={{ borderColor: "var(--line)" }}><div className="label">(T)KO</div><div className="num" style={{ fontSize: 26 }}>{r.koW}-{r.koL}</div></div>

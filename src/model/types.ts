@@ -1046,6 +1046,13 @@ export interface Award {
   why: string;
 }
 
+/** A change made in the data editor (world/editor.ts): a fighter's or a gym's fields and their new values. */
+export interface Edit {
+  k: "fighter" | "gym";
+  id: string;
+  set: Record<string, string | number>;
+}
+
 export interface World {
   v: number;
   id: string;
@@ -1081,6 +1088,8 @@ export interface World {
   amRankV?: number;
   /** The archiving rules the old bouts were trimmed by (1: lines, ranks and leanings off ordinary fights after two years). */
   arch?: number;
+  /** The data editor's changes in this career, for saving as a data pack (world/editor.ts). */
+  edits?: Edit[];
   /** What the promotions are looking for (world/needs.ts). */
   needs?: PromoNeed[];
   /** The other agencies (world/agencies.ts). */

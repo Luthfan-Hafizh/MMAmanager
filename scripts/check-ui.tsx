@@ -32,6 +32,7 @@ import { AWARD_NAME, yearEndAwards } from "../src/world/awards";
 import { records } from "../src/world/legacy";
 import { LEADER_MIN, statLeaders } from "../src/world/statleaders";
 import { fightersCsv, rankingsCsv, resultsCsv, statsCsv } from "../src/world/export";
+import { scoutReport } from "../src/world/scouting";
 import { Titles } from "../src/ui/pages/Titles";
 import lineageJson from "../public/data/lineage.json";
 import { primeLineage, type Lineage } from "../src/state/lineage";
@@ -593,6 +594,30 @@ if (yearDone) {
   } else {
     const top = (l: typeof inWorld, id: string) => { const x = l.find((y) => y.id === id)?.rows[0]; return x ? `${x.f.surname} ${x.text}` : "none"; };
     console.log(`Stats leaders: ${inWorld.length} lists in this world (strikes per minute: ${top(inWorld, "slpm")}, takedowns: ${top(inWorld, "tdL")}), ${official.length} official (${top(official, "slpm")}); CSV rows: ${sizes.join(", ")}`);
+  }
+  // The scouting report (world/scouting.ts): the method split as on the books, the numbers from
+  // a named source (the UFC career or this world), a few notes, and no NaN or undefined in them.
+  {
+    const sbad: string[] = [];
+    const pool = Object.values(yw.fighters).filter((f) => f.status === "active" && f.stats.fights >= 1);
+    let withNotes = 0;
+    let official = 0;
+    let rounds = 0;
+    for (const f of pool) {
+      const r = scoutReport(yw, f, null, null);
+      if (r.wins.ko !== f.rec.koW || r.wins.sub !== f.rec.subW || r.wins.dec !== f.rec.decW) sbad.push(`${f.surname}'s wins split differs from the record`);
+      if (r.numbers && !/^(UFC career, \d+ fights|this world, \d+ fights?)$/.test(r.numbers.source)) sbad.push(`odd source "${r.numbers.source}"`);
+      if (r.numbers && Object.values(r.numbers).some((v) => typeof v === "number" && !Number.isFinite(v))) sbad.push(`${f.surname}'s numbers aren't all numbers`);
+      if (r.notes.length > 5 || r.notes.some((x) => /NaN|undefined|Infinity/.test(x.t))) sbad.push(`${f.surname}'s notes: ${r.notes.map((x) => x.t).join(" / ")}`);
+      if (r.notes.length) withNotes++;
+      if (r.numbers?.source.startsWith("UFC")) official++;
+      if (r.byRound) rounds++;
+    }
+    if (withNotes < pool.length * 0.3) sbad.push(`only ${withNotes} of ${pool.length} reports have notes`);
+    if (sbad.length) {
+      failures++;
+      console.log(`  FAIL scouting: ${sbad.slice(0, 3).join("; ")}`);
+    } else console.log(`Scouting: ${pool.length} reports, ${withNotes} with notes, ${official} from official UFC numbers, ${rounds} with round-by-round output`);
   }
 }
 

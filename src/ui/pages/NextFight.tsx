@@ -28,6 +28,9 @@ import { oddsOf } from "../../world/odds";
 import { topGymFor, SITE_NAMES } from "../../career/staff";
 import { RangeBattle } from "../range";
 import { bestRange, craftWords, edgesFor, planRange, rangeEdges, rangeSide, RANGE_NAMES } from "../../engine/range";
+import { scoutReport, type MethodSplit } from "../../world/scouting";
+import { useHistory } from "../../state/history";
+import { clock } from "../../core/time";
 
 export function NextFight({ id }: { id?: string }) {
   const w = useWorld();
@@ -140,17 +143,63 @@ function TaleOfTheTape({ w, f, opp, b }: { w: World; f: Fighter; opp: Fighter; b
   );
 }
 
+/** A record's methods as one bar: KO/TKO, submissions, decisions. */
+function MethodBar({ label, s }: { label: string; s: MethodSplit }) {
+  const total = s.ko + s.sub + s.dec;
+  return (
+    <div className="sc-split">
+      <span className="k">{label}</span>
+      <div className="sc-bar" role="img" aria-label={`${label}: ${s.ko} by KO or TKO, ${s.sub} by submission, ${s.dec} by decision`}>
+        {total === 0 ? <i className="none" style={{ flexGrow: 1 }} /> : (["ko", "sub", "dec"] as const).map((k) => (s[k] > 0 ? <i key={k} className={k} style={{ flexGrow: s[k] }} /> : null))}
+      </div>
+      <span className="v">{total === 0 ? "none" : `${s.ko} KO · ${s.sub} SUB · ${s.dec} DEC`}</span>
+    </div>
+  );
+}
+
 function Scouting({ w, opp, me }: { w: World; opp: Fighter; me: Fighter }) {
   const sorted = (Object.entries(opp.attrs) as [AttrKey, number][]).sort((a, b) => b[1] - a[1]);
-  const likely = suggestPlan(opp.attrs, me.attrs, opp.reach - me.reach);
+  const likely = suggestPlan(opp.attrs, me.attrs, opp.reach - me.reach, edgesFor(opp, me));
+  const hist = useHistory(opp.id, opp.real);
+  const rep = scoutReport(w, opp, me, hist ?? null);
+  const n = rep.numbers;
   const r = opp.rec;
   const fin = r.w ? Math.round(((r.koW + r.subW) / r.w) * 100) : 0;
+  const rounds = (xs: number[]) => xs.map((v, i) => (v > 0 ? `R${i + 1} ${v}` : null)).filter(Boolean).join(" · ");
+  const share = (v?: number) => (v === undefined ? "–" : `${Math.round(v * 100)}%`);
   return (
-    <Panel title="Scouting report" acts={<Link to={`/fighter/${opp.id}`} className="btn sm">Profile</Link>}>
+    <Panel title="Scouting report" hint={n ? n.source : "no fight numbers yet"} acts={<Link to={`/fighter/${opp.id}`} className="btn sm">Profile</Link>}>
       <p>
-        <b>{styleOf(opp.attrs)}</b> out of {w.gyms[opp.gym]?.name ?? "an unknown gym"}. Finishes {fin}% of wins ({r.koW} by KO/TKO, {r.subW} by submission); lost {r.koL} by KO and {r.subL} by submission.
+        <b>{styleOf(opp.attrs)}</b> out of {w.gyms[opp.gym]?.name ?? "an unknown gym"}. Finishes {fin}% of wins.
       </p>
-      <div className="grid" style={{ gap: 8 }}>
+      <MethodBar label="Wins" s={rep.wins} />
+      <MethodBar label="Losses" s={rep.losses} />
+      {rep.finishedIn.some((v) => v > 0) && <p className="small" style={{ marginTop: 6 }}><span className="dim">Finishes by round:</span> {rounds(rep.finishedIn)}{rep.stoppedIn.some((v) => v > 0) ? <><span className="dim"> · stopped:</span> {rounds(rep.stoppedIn)}</> : null}</p>}
+      {n && (
+        <div className="sc-nums">
+          <div><b>{n.slpm.toFixed(2)}</b><span>Lands a minute</span></div>
+          <div><b>{n.sapm.toFixed(2)}</b><span>Absorbs a minute</span></div>
+          <div><b>{share(n.acc)}</b><span>Accuracy</span></div>
+          <div><b>{share(n.def)}</b><span>Defence</span></div>
+          <div><b>{n.td15.toFixed(2)}</b><span>Takedowns /15 min</span></div>
+          <div><b>{share(n.tdDef)}</b><span>Takedown defence</span></div>
+          <div><b>{n.sub15.toFixed(2)}</b><span>Sub attempts /15</span></div>
+          <div><b>{n.ctrl !== undefined ? clock(n.ctrl) : n.tdAcc !== undefined ? share(n.tdAcc) : "–"}</b><span>{n.ctrl !== undefined ? "Control a fight" : "Takedown accuracy"}</span></div>
+        </div>
+      )}
+      {n && n.head !== undefined && (
+        <p className="small" style={{ marginTop: 6 }}>
+          <span className="dim">Lands to the</span> head {share(n.head)}, body {share(n.body)}, legs {share(n.leg)}{n.dist !== undefined ? <><span className="dim">; at distance</span> {share(n.dist)}, <span className="dim">clinch</span> {share(n.clinch)}, <span className="dim">ground</span> {share(n.ground)}</> : null}.
+        </p>
+      )}
+      {rep.byRound && <p className="small"><span className="dim">Significant strikes by round, last {rep.byRound.fights} fights:</span> {rep.byRound.r.map((v, i) => `R${i + 1} ${v}`).join(" · ")}</p>}
+      {rep.notes.length > 0 && (
+        <div className="stack" style={{ margin: "10px 0", gap: 4 }}>
+          {rep.notes.map((x) => <div key={x.t} className={`small ${x.good ? "good" : "warn"}`}>{x.good ? "✔" : "!"} {x.t}</div>)}
+        </div>
+      )}
+      {rep.recentLosses.length > 0 && <p className="tiny dim">Last beaten by: {rep.recentLosses.map((x) => `${x.opp} (${x.how}${x.year ? `, ${x.year}` : ""})`).join("; ")}.</p>}
+      <div className="grid" style={{ gap: 8, marginTop: 8 }}>
         <div className="c6">
           <div className="tiny up disp good">Dangerous</div>
           {sorted.slice(0, 4).map(([k, v]) => (

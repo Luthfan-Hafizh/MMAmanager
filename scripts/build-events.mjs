@@ -7,7 +7,7 @@
 //   node scripts/build-events.mjs --peek="UFC 300" (print a page's results wikitext)
 // Requests go through scripts/build-history.mjs (cached on disk, one every 1.2 seconds).
 import { readFileSync, writeFileSync } from "node:fs";
-import { clean, contents, linkOf, parseDate, splitTop } from "./build-history.mjs";
+import { clean, contents, linkOf, namesMatch, parseDate, splitTop } from "./build-history.mjs";
 
 const SNAP = "2026-10-01";
 const FROM = "2005-01-01";
@@ -84,6 +84,32 @@ async function main() {
   const hist = JSON.parse(readFileSync("public/data/history.json", "utf8"));
   const src = JSON.parse(readFileSync("data-src/roster-2026-10.json", "utf8"));
   const roster = [...src.fighters, ...src.pfl.fighters];
+  // An article given to a fighter it doesn't name (a search that found an opponent's or a
+  // namesake's page, with a record a fight or so apart: Tom Nolan's for Luke Trainer) is
+  // dropped, so the fighter's record comes from the event pages below; the opponents linked
+  // through it are linked again by name. build-history.mjs no longer makes such matches.
+  const nameOf = new Map(roster.map((f) => [f.id, f.name]));
+  const dropped = new Set();
+  for (const [id, h] of Object.entries(hist.f)) {
+    if (h.ev || !h.t || !nameOf.has(id) || namesMatch(nameOf.get(id), id, h.t)) continue;
+    dropped.add(id);
+    delete hist.f[id];
+  }
+  if (dropped.size) {
+    const plain = new Map();
+    for (const f of roster) plain.set(norm(f.name), plain.has(norm(f.name)) ? null : f.id);
+    let relinked = 0;
+    for (const h of Object.values(hist.f)) {
+      for (const row of h.h ?? []) {
+        const oid = row[8];
+        if (!oid || !dropped.has(oid) || norm(String(row[1])) === norm(nameOf.get(oid))) continue;
+        row[8] = plain.get(norm(String(row[1]))) ?? null;
+        while (row.length && (row[row.length - 1] === null || row[row.length - 1] === "")) row.pop();
+        relinked++;
+      }
+    }
+    console.log(`${dropped.size} records from articles about someone else dropped (${[...dropped].join(", ")}); ${relinked} opponents linked again by name`);
+  }
   const byTitle = new Map(Object.entries(hist.f).map(([id, h]) => [h.t?.toLowerCase(), id]).filter(([t]) => t));
   const byName = new Map();
   for (const f of roster) {

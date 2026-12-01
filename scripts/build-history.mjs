@@ -1,7 +1,7 @@
 // Real fight histories for the real fighters, read from the "Mixed martial arts
 // record" tables on English Wikipedia (CC BY-SA 4.0). Only fights before the
 // snapshot date are kept: everything after it is the game's own world.
-//   node scripts/build-history.mjs            -> public/data/history.json
+//   node scripts/build-history.mjs --search   -> public/data/history.json (as built; --search finds the pages not under the fighter's name)
 //   node scripts/build-history.mjs --only=ufc-valentina-shevchenko,pfl-linton-vassell
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -245,6 +245,44 @@ export function parseTable(text) {
   return fights;
 }
 
+/** A name or a page title for comparing: Latin letters only, no accents, no brackets, "Jr." for "Júnior". */
+function flat(s) {
+  return s
+    .replace(/[łŁ]/g, "l")
+    .replace(/[øØ]/g, "o")
+    .replace(/[đĐ]/g, "d")
+    .replace(/ß/g, "ss")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/\(.*?\)/g, "")
+    .replace(/\bjunior\b/g, "jr")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/**
+ * Whether a page is about this fighter by its title: the same name (spaces aside), or the
+ * surname with the given name (or its initial). A record a fight or so from the fighter's is no proof by
+ * itself: a search finds opponents and namesakes with records like that (Tom Nolan's
+ * page for Luke Trainer, Lone'er Kavanagh's for Jose Ochoa). The roster id's name counts
+ * too (Tina Black's id is valesca-machado).
+ */
+export function namesMatch(name, id, title) {
+  const t = flat(title);
+  const ts = t.replace(/ /g, "");
+  const tw = t.split(" ");
+  for (const n of [flat(name), id.replace(/^[a-z]+-/, "").replace(/-/g, " ")]) {
+    if (n.replace(/ /g, "") === ts) return true;
+    const w = n.split(" ");
+    if (w.length < 2) continue;
+    const sur = w[w.length - 1];
+    // The given name, or a short form of it with the same initial (Bia for Beatriz Mesquita).
+    if ((tw.includes(sur) || ts.startsWith(sur) || ts.endsWith(sur)) && (ts.includes(w[0]) || tw[0][0] === w[0][0])) return true;
+  }
+  return false;
+}
+
 /** Wins, losses and draws up to the snapshot, against the roster's record. */
 export function check(fights, rec) {
   const pre = fights.filter((f) => !f.date || f.date <= SNAP);
@@ -273,6 +311,7 @@ async function tryBatch(list, toTitle, maxOff = 3) {
     for (const { p, title } of chunk) {
       const page = res.get(title);
       if (!page?.text) continue;
+      if (!namesMatch(p.name, p.id, page.title)) continue;
       const fights = parseTable(page.text);
       if (!fights?.length) continue;
       const c = check(fights, p.rec);

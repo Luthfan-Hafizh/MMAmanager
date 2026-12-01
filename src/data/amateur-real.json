@@ -678,14 +678,6 @@
     "note": "Nogi World Jiu-Jitsu Championship 2009, silver"
    }
   },
-  "ufc-stephanie-bruna-luciano": {
-   "ped": {
-    "sport": "bjj",
-    "level": "world",
-    "medal": "gold",
-    "note": "World Championship 2017, gold"
-   }
-  },
   "ufc-chase-hooper": {
    "am": [
     5,
@@ -1069,14 +1061,6 @@
    }
   },
   "pfl-mohsen-mohammadseifi": {
-   "ped": {
-    "sport": "kickboxing",
-    "level": "world",
-    "medal": "gold",
-    "note": "World Championships 2011, gold"
-   }
-  },
-  "pfl-ahmed-el-sisy": {
    "ped": {
     "sport": "kickboxing",
     "level": "world",

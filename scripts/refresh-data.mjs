@@ -4,7 +4,7 @@
 //   npm run data:refresh -- --only=teams,roster
 //
 // The steps, and what each writes:
-//   history  scripts/build-history.mjs  -> public/data/history.json   (Wikipedia record tables; requests)
+//   history  scripts/build-history.mjs --search -> public/data/history.json (Wikipedia record tables; requests)
 //   events   scripts/build-events.mjs   -> public/data/history.json   (adds records from event pages; requests)
 //   lineage  scripts/build-lineage.mjs  -> public/data/lineage.json   (Wikipedia champions lists; requests)
 //   teams    scripts/build-teams.mjs    -> src/data/teams.json        (from the cache)
@@ -17,7 +17,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
 const STEPS = [
-  { id: "history", script: "scripts/build-history.mjs", out: "public/data/history.json", net: true },
+  { id: "history", script: "scripts/build-history.mjs", args: ["--search"], out: "public/data/history.json", net: true },
   { id: "events", script: "scripts/build-events.mjs", out: "public/data/history.json", net: true },
   { id: "lineage", script: "scripts/build-lineage.mjs", out: "public/data/lineage.json", net: true },
   { id: "teams", script: "scripts/build-teams.mjs", out: "src/data/teams.json" },
@@ -66,7 +66,7 @@ for (const s of STEPS) {
   }
   const before = views[s.id](read(s.out));
   const t = Date.now();
-  const r = spawnSync(process.execPath, [s.script], { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
+  const r = spawnSync(process.execPath, [s.script, ...(s.args ?? [])], { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
   const last = `${r.stdout ?? ""}`.trim().split("\n").filter(Boolean).pop() ?? "";
   if (r.status !== 0) {
     say(`- ${s.id}: FAILED (${(r.stderr || last).trim().split("\n").pop()})`);

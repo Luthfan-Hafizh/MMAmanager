@@ -354,7 +354,10 @@ export interface Bout {
   res?: BoutResult;
   rankA?: number | null;
   rankB?: number | null;
+  /** The line: the probability that A wins, as the books price it (the closing line once the fight is done). */
   odds?: number;
+  /** The opening line, kept once the price moves in fight week. */
+  open?: number;
   purses?: { a?: Purse; b?: Purse };
   why?: string;
   replaced?: string;

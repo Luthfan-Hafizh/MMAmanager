@@ -2068,3 +2068,6 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .sc-nums b { display: block; font-stretch: 62%; font-weight: 900; font-size: 24px; line-height: 1; font-variant-numeric: tabular-nums; }
 .sc-nums span { display: block; font-stretch: 75%; font-weight: 800; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); margin-top: 3px; }
 @media (max-width: 520px) { .sc-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sc-split { grid-template-columns: 4em minmax(0, 1fr); } .sc-split .v { grid-column: 2; } }
+
+/* The books' year on the Past events tab. */
+.books-line { margin: 0; padding: 9px 12px; background: var(--sheet-2); border-left: 3px solid var(--gold); border-radius: 2px; }

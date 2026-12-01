@@ -3,6 +3,8 @@
 // layoffs and age, with the bookmaker's margin added to the moneylines.
 
 import { clamp } from "../core/util";
+import { yearOf } from "../core/time";
+import { PROMOTIONS, type Tier } from "../data/promotions";
 import { ageAt } from "../core/time";
 import { groupScore, ovrOf, ATTR_INFO, type AttrKey } from "../model/attributes";
 import type { Bout, Fighter, World } from "../model/types";
@@ -43,10 +45,73 @@ export function oddsOf(b: Bout): { a: string; b: string } | null {
   return { a: moneyline(b.odds), b: moneyline(1 - b.odds) };
 }
 
-export function setOdds(w: World, b: Bout): void {
+/**
+ * How much surer of the favourite the books are than the plain estimate, by level.
+ * Measured over two simulated years: the lines were about right in the UFC and the PFL
+ * and on the regional scene, and too shy of the favourites on the local shows (who won
+ * 71.6% at a 67.6% line), where the gaps in skill are wider.
+ */
+const SHARP: Record<Tier, number> = { major: 1.05, league: 1.05, tryout: 1.05, regional: 1, local: 1.25, amateur: 1.1 };
+
+/** The books' price on a fight: the estimate, sharpened for the level. */
+export function lineFor(w: World, b: Bout): number | undefined {
   const a = w.fighters[b.a];
   const c = w.fighters[b.b];
-  if (a && c) b.odds = Math.round(winProb(w, a, c, b.day) * 1000) / 1000;
+  if (!a || !c) return undefined;
+  const p = winProb(w, a, c, b.day);
+  const k = SHARP[PROMOTIONS[b.promo]?.tier ?? "regional"] ?? 1;
+  return clamp(1 / (1 + Math.exp(-k * Math.log(p / (1 - p)))), 0.03, 0.97);
+}
+
+/** A fresh line for a fight just made (or remade with a new opponent or date). */
+export function setOdds(w: World, b: Bout): void {
+  const p = lineFor(w, b);
+  if (p === undefined) return;
+  b.odds = Math.round(p * 1000) / 1000;
+  delete b.open;
+}
+
+/** Fight week and fight night: the line moves with what's changed since it opened, and the opening price is kept. */
+export function moveLine(w: World, b: Bout): void {
+  if (b.status !== "booked" || b.odds === undefined || b.pending) return;
+  const open = b.open ?? b.odds;
+  setOdds(w, b);
+  if (b.odds !== undefined && Math.abs(b.odds - open) >= 0.005) b.open = open;
+}
+
+/** Every line on the cards of the next `within` days. */
+export function moveLines(w: World, within = 10): void {
+  for (const id of w.upcoming) {
+    const ev = w.events[id];
+    if (!ev || ev.day - w.day > within) continue;
+    for (const bid of ev.bouts) {
+      const b = w.bouts[bid];
+      if (b) moveLine(w, b);
+    }
+  }
+}
+
+/** How the books did in a year: the favourites' record and the biggest upsets, by the closing line. */
+export interface BooksYear {
+  year: number;
+  fights: number;
+  favWins: number;
+  upsets: { b: Bout; p: number }[];
+}
+
+export function booksYear(w: World, year: number, tiers: Tier[] = ["major", "league"]): BooksYear {
+  const out: BooksYear = { year, fights: 0, favWins: 0, upsets: [] };
+  for (const b of Object.values(w.bouts)) {
+    if (b.status !== "done" || !b.res?.winner || b.odds === undefined || b.res.method === "NC" || Math.abs(b.odds - 0.5) < 0.01) continue;
+    if (yearOf(b.day) !== year || !tiers.includes(PROMOTIONS[b.promo].tier)) continue;
+    out.fights++;
+    const p = b.res.winner === "a" ? b.odds : 1 - b.odds;
+    if (p > 0.5) out.favWins++;
+    else out.upsets.push({ b, p });
+  }
+  out.upsets.sort((x, y) => x.p - y.p);
+  out.upsets = out.upsets.slice(0, 3);
+  return out;
 }
 
 export interface Preview {

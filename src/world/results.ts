@@ -2,6 +2,7 @@
 // records, ratings, belts, rankings, suspensions, injuries, bonuses and news.
 
 import { storyAfterBout } from "./stories";
+import { moveLine } from "./odds";
 import type { Rng } from "../core/rng";
 import { clamp, nth } from "../core/util";
 import { fmtDate, ymd } from "../core/time";
@@ -240,6 +241,11 @@ export function* runEventSteps(w: World, rng: Rng, ev: MMAEvent): Steps<{ awaiti
   // What each fight is for, as the belts stand tonight.
   refreshCard(w, ev);
   weighIns(w, rng, ev);
+  // The closing lines, as the fighters stand on the night.
+  for (const id of ev.bouts) {
+    const b = w.bouts[id];
+    if (b) moveLine(w, b);
+  }
   const awaiting: Bout[] = [];
   // Early prelims first, main event last. The card stops at the player's fight: what comes after
   // it (the co-main, the main event) is fought after it, not in the results while it waits.

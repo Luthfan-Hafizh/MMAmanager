@@ -9,7 +9,8 @@ import { methodText, roundShort } from "../../engine/sim";
 import { cardSection } from "../../world/calendar";
 import { beltNote, isBeltFight, stakeLabel } from "../../world/belts";
 import { rankLabel, recordText } from "../../world/core";
-import { headToHead, moneyline, oddsOf, preview } from "../../world/odds";
+import { booksYear, headToHead, moneyline, oddsOf, preview } from "../../world/odds";
+import { yearOf } from "../../core/time";
 import { useWorld } from "../../state/store";
 import { go, Link } from "../router";
 import { Empty, Flag, Seg, Tabs, TraitsVersus, Versus, ScrollRow } from "../components";
@@ -48,6 +49,7 @@ export function Events({ promo }: { promo?: string }) {
     <div className="stack">
       <Tabs value={tab} onChange={setTab} tabs={[{ id: "upcoming", label: "Upcoming" }, { id: "results", label: "Past events" }]} />
       {!promo && <Seg value={tier} onChange={setTier} options={TIERS.map((t) => ({ v: t, label: t === "mine" ? "My promotions" : t === "all" ? "All" : TIER_NAME[t as Tier] }))} />}
+      {tab === "results" && <BooksLine w={w} />}
       <div className="panel">
         {list.length === 0 ? (
           <Empty title="No events" />
@@ -67,6 +69,23 @@ export function Events({ promo }: { promo?: string }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** How the books did this year in the UFC and the PFL: the favourites' record and the biggest upset, by the closing line. */
+function BooksLine({ w }: { w: World }) {
+  const y = yearOf(w.day);
+  const now = booksYear(w, y);
+  const bk = now.fights >= 15 ? now : booksYear(w, y - 1);
+  if (bk.fights < 15) return null;
+  const up = bk.upsets[0];
+  const winner = up ? w.fighters[up.b.res!.winner === "a" ? up.b.a : up.b.b] : null;
+  const loser = up ? w.fighters[up.b.res!.winner === "a" ? up.b.b : up.b.a] : null;
+  return (
+    <p className="small books-line">
+      <b>The books in {bk.year}{bk.year === y ? " so far" : ""}:</b> favourites won {Math.round((bk.favWins / bk.fights) * 100)}% of UFC and PFL fights ({bk.favWins} of {bk.fights}).
+      {up && winner && loser ? <> The biggest upset: {winner.first} {winner.surname} at {moneyline(up.p)} over {loser.surname} ({w.events[up.b.ev]?.name ?? "?"}).</> : null}
+    </p>
   );
 }
 
@@ -249,7 +268,7 @@ function BoutRow({ w, b }: { w: World; b: Bout }) {
           {odds ? (
             <>
               <span className={`ml${b.odds! >= 0.5 ? " fav" : ""}`}>{odds.a}</span>
-              <span className="label">{done ? "Closing odds" : "Odds"}</span>
+              <span className="label" title={b.open !== undefined ? `Opened at ${moneyline(b.open)} / ${moneyline(1 - b.open)}` : undefined}>{done ? "Closing odds" : "Odds"}</span>
               <span className={`ml${b.odds! < 0.5 ? " fav" : ""}`}>{odds.b}</span>
             </>
           ) : null}
@@ -297,7 +316,7 @@ export function BoutPreview({ w, b, tape = true }: { w: World; b: Bout; tape?: b
         </div>}
         <div className={tape ? "c6" : "c12"}>
           <div className="label" style={{ marginBottom: 6 }}>Preview</div>
-          <p className="small"><b>{pv.summary}</b>{b.odds !== undefined ? ` Implied chances ${Math.round(b.odds * 100)}% to ${Math.round((1 - b.odds) * 100)}%.` : ""}</p>
+          <p className="small"><b>{pv.summary}</b>{b.odds !== undefined ? ` Implied chances ${Math.round(b.odds * 100)}% to ${Math.round((1 - b.odds) * 100)}%.` : ""}{b.odds !== undefined && b.open !== undefined && Math.abs(b.open - b.odds) >= 0.01 ? ` The line opened at ${moneyline(b.open)} for ${w.fighters[b.a]?.surname} and is now at ${moneyline(b.odds)}.` : ""}</p>
           <div className="keys">
             <div><h5>Keys for {A.surname}</h5><ul>{pv.keys[0].map((k, i) => <li key={i}>{k}</li>)}</ul></div>
             <div><h5>Keys for {B.surname}</h5><ul>{pv.keys[1].map((k, i) => <li key={i}>{k}</li>)}</ul></div>

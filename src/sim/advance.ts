@@ -2,6 +2,7 @@
 // player: a decision in the inbox, a fight night, or the end of the week.
 
 import { staffWeekly } from "../career/staff";
+import { moveLines } from "../world/odds";
 import { testingMonthly } from "../world/testing";
 import { storiesMonthly } from "../world/stories";
 import { gymMonthly, investMonthly } from "../career/business";
@@ -77,6 +78,8 @@ function heal(w: World): void {
 
 function weekly(w: World, rng: Rng): void {
   staffWeekly(w);
+  // Fight week: the lines move.
+  moveLines(w);
   for (const id of w.career.fighters) {
     const f = w.fighters[id];
     const fc = w.career.fc[id];

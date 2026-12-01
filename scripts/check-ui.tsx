@@ -33,6 +33,8 @@ import { records } from "../src/world/legacy";
 import { LEADER_MIN, statLeaders } from "../src/world/statleaders";
 import { fightersCsv, rankingsCsv, resultsCsv, statsCsv } from "../src/world/export";
 import { scoutReport } from "../src/world/scouting";
+import { booksYear } from "../src/world/odds";
+import { yearOf } from "../src/core/time";
 import { Titles } from "../src/ui/pages/Titles";
 import lineageJson from "../public/data/lineage.json";
 import { primeLineage, type Lineage } from "../src/state/lineage";
@@ -618,6 +620,22 @@ if (yearDone) {
       failures++;
       console.log(`  FAIL scouting: ${sbad.slice(0, 3).join("; ")}`);
     } else console.log(`Scouting: ${pool.length} reports, ${withNotes} with notes, ${official} from official UFC numbers, ${rounds} with round-by-round output`);
+  }
+  // The books (world/odds.ts): lines move in fight week and keep the opening price; the year's
+  // favourites win about as often as real UFC favourites do, and the upsets are the long shots.
+  {
+    const done = Object.values(yw.bouts).filter((b) => b.status === "done" && b.odds !== undefined);
+    const moved = done.filter((b) => b.open !== undefined).length;
+    const bk = booksYear(yw, yearOf(yw.day) - 1);
+    const rate = bk.fights ? bk.favWins / bk.fights : 0;
+    const obad: string[] = [];
+    if (!moved) obad.push("no line moved between booking and the fight");
+    if (bk.fights < 100 || rate < 0.55 || rate > 0.75) obad.push(`the books' ${bk.year}: favourites ${bk.favWins} of ${bk.fights}`);
+    if (bk.upsets.some((u) => u.p >= 0.5)) obad.push("an upset with the winner as the favourite");
+    if (obad.length) {
+      failures++;
+      console.log(`  FAIL the books: ${obad.join("; ")}`);
+    } else console.log(`The books: ${moved} of ${done.length} lines moved before the fight; in ${bk.year} UFC and PFL favourites won ${Math.round(rate * 100)}% (${bk.favWins} of ${bk.fights}), the longest winning price ${bk.upsets[0] ? `${Math.round(bk.upsets[0].p * 100)}%` : "none"}`);
   }
 }
 

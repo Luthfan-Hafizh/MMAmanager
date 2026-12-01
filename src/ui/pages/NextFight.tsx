@@ -24,7 +24,7 @@ import { FighterSwitch } from "./Training";
 import { NextFightCard } from "./Home";
 import { Band } from "../art";
 import { BoutPreview } from "./Events";
-import { oddsOf } from "../../world/odds";
+import { moneyline, oddsOf } from "../../world/odds";
 import { topGymFor, SITE_NAMES } from "../../career/staff";
 import { RangeBattle } from "../range";
 import { bestRange, craftWords, edgesFor, planRange, rangeEdges, rangeSide, RANGE_NAMES } from "../../engine/range";
@@ -97,7 +97,7 @@ function FightHeader({ w, b, f, opp }: { w: World; b: Bout; f: Fighter; opp: Fig
       right={
         odds ? (
           <div className="duo">
-            <div><div className={`odds ${myP >= 0.5 ? "fav" : "dog"}`}>{mine === "a" ? odds.a : odds.b}</div><div className="k">{f.surname}</div></div>
+            <div><div className={`odds ${myP >= 0.5 ? "fav" : "dog"}`}>{mine === "a" ? odds.a : odds.b}</div><div className="k">{f.surname}{b.open !== undefined && b.odds !== undefined && Math.abs(b.open - b.odds) >= 0.01 ? ` · opened ${moneyline(mine === "a" ? b.open : 1 - b.open)}` : ""}</div></div>
             <div className="vs">VS</div>
             <div><div className={`odds ${myP < 0.5 ? "fav" : "dog"}`}>{mine === "a" ? odds.b : odds.a}</div><div className="k">{opp.surname}</div></div>
           </div>

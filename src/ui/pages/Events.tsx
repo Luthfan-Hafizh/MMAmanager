@@ -295,7 +295,7 @@ export function BoutPreview({ w, b, tape = true }: { w: World; b: Bout; tape?: b
           <p className="small dim">
             {b.res?.rcards?.length ? <>Scorecards: {b.res.rcards.map((r, i) => `R${i + 1} ${r.join(", ")}`).join(" · ")}. </> : null}
             {b.res?.jt ? <>The judges leaned to {b.res.jt.split("").map((k) => (k === "v" ? "volume" : k === "g" ? "grappling" : "damage")).join(", ")}. </> : null}
-            Round-by-round numbers are kept for six months for small shows, and for good on the big stages, in title fights and in your own fights.
+            Round-by-round numbers are kept for six months for small shows, a year on the big stages, and for good for their main events, in title fights and in your own fights.
           </p>
         )}
       </div>

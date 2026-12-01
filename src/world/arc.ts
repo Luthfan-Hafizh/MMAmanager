@@ -28,9 +28,13 @@ function tracked(f: Fighter): boolean {
   return tier === "major" || tier === "league";
 }
 
-/** Once a month, after the rankings are updated. */
+/** Once a month, after the rankings are updated. Two years after an unremarkable fighter retires, the arc goes. */
 export function arcMonthly(w: World): void {
   for (const f of Object.values(w.fighters)) {
+    if (f.hx && f.status === "retired" && w.day - (f.retired ?? w.day) > 730 && !f.ctrl && !f.real && f.reigns === 0 && (f.legacy ?? 0) < 20 && !arcOf(f).some((p) => p.rank !== null)) {
+      delete f.hx;
+      continue;
+    }
     if (!tracked(f)) continue;
     const r = rankOf(w, f);
     const place = r === 0 || isInterim(w, f) ? 0 : r ?? UNRANKED;

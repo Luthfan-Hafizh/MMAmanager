@@ -336,11 +336,21 @@ export function isAvailable(f: Fighter, day: number): boolean {
   return f.status === "active" && !f.booked && availableFrom(f) <= day;
 }
 
+/** Fights per promotion, kept per fighter until the next result (a new bout or a new last fight changes the key). */
+const promoFights = new WeakMap<Fighter, { key: string; n: Map<PromoId, number> }>();
+
 export function fightsInPromo(w: World, f: Fighter, promo: PromoId): number {
-  let n = 0;
-  for (const id of f.bouts) {
-    const b = w.bouts[id];
-    if (b && b.status === "done" && b.promo === promo) n++;
+  const key = `${f.bouts.length}:${f.lastFight}`;
+  let c = promoFights.get(f);
+  if (!c || c.key !== key) promoFights.set(f, (c = { key, n: new Map() }));
+  let n = c.n.get(promo);
+  if (n === undefined) {
+    n = 0;
+    for (const id of f.bouts) {
+      const b = w.bouts[id];
+      if (b && b.status === "done" && b.promo === promo) n++;
+    }
+    c.n.set(promo, n);
   }
   return n;
 }

@@ -311,6 +311,11 @@ export function repair(w: World): World {
     f.gym = fx.gym;
     touchRoster(w, f);
   }
+  // A long career saved before the archiving rules: every old bout trimmed once.
+  if ((w.arch ?? 0) < 1) {
+    pruneAllReports(w);
+    w.arch = 1;
+  }
   // Real fighters' real stances (Wikipedia infoboxes, scripts/build-stance.mjs): most used to be drawn at random.
   for (const f of Object.values(w.fighters)) {
     if (!f.real) continue;

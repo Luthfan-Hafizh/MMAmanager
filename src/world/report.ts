@@ -139,13 +139,36 @@ export function keepsReport(w: World, b: Bout, age = 0): boolean {
   if (isBeltFight(b) || !!w.fighters[b.a]?.ctrl || !!w.fighters[b.b]?.ctrl) return true;
   const tier = PROMOTIONS[b.promo]?.tier;
   if (tier !== "major" && tier !== "league" && tier !== "tryout") return false;
-  // The big stage keeps its round by round for two years; after that, only the main events.
-  return age < 730 || b.order === 0;
+  // The big stage keeps its round by round for a year; after that, only the main events.
+  return age < 365 || b.order === 0;
 }
 
-/** What a finished bout no longer needs once it is old: the round-by-round numbers and cards, an ordinary weigh-in. */
+/**
+ * What a bout no longer needs once it is old: the round-by-round numbers and cards, an
+ * ordinary weigh-in; after two years an ordinary fight's line, the ranks it was fought at
+ * and the judges' leanings (title fights and the player's keep everything); a year after a
+ * fight fell through, the reason and the line.
+ */
 function pruneBout(w: World, b: Bout): void {
   const age = w.day - b.day;
+  if (b.status === "cancelled") {
+    if (age > 365) {
+      delete b.why;
+      delete b.odds;
+      delete b.open;
+    }
+    return;
+  }
+  if (age > 730 && !isBeltFight(b) && !w.fighters[b.a]?.ctrl && !w.fighters[b.b]?.ctrl) {
+    delete b.odds;
+    delete b.open;
+    delete b.rankA;
+    delete b.rankB;
+    if (b.res) {
+      delete b.res.jt;
+      delete (b.res as { exc?: number }).exc;
+    }
+  }
   if (b.weighIn && age > 365 && !w.fighters[b.a]?.ctrl && !w.fighters[b.b]?.ctrl && !b.weighIn.missA && !b.weighIn.missB) delete b.weighIn;
   if (b.res && age > 182 && (b.res.rx || b.res.rcards) && !keepsReport(w, b, age)) {
     delete b.res.rx;
@@ -164,12 +187,12 @@ export function pruneReports(w: World): void {
     if (!((age > 182 && age <= 215) || (age > 365 && age <= 398) || (age > 730 && age <= 763))) continue;
     for (const id of ev.bouts) {
       const b = w.bouts[id];
-      if (b?.status === "done") pruneBout(w, b);
+      if (b?.status === "done" || b?.status === "cancelled") pruneBout(w, b);
     }
   }
 }
 
 /** Every finished bout at once: for a save made before the monthly pass looked only at the latest. */
 export function pruneAllReports(w: World): void {
-  for (const b of Object.values(w.bouts)) if (b.status === "done") pruneBout(w, b);
+  for (const b of Object.values(w.bouts)) if (b.status === "done" || b.status === "cancelled") pruneBout(w, b);
 }

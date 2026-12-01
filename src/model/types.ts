@@ -1077,6 +1077,8 @@ export interface World {
   amPrev?: Partial<Record<PromoId, Partial<Record<DivisionId, string[]>>>>;
   /** The amateur ranking rules the lists were made by (3: the record first, with the professional head to head). */
   amRankV?: number;
+  /** The archiving rules the old bouts were trimmed by (1: lines, ranks and leanings off ordinary fights after two years). */
+  arch?: number;
   /** What the promotions are looking for (world/needs.ts). */
   needs?: PromoNeed[];
   /** The other agencies (world/agencies.ts). */

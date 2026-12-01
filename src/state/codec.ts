@@ -6,6 +6,10 @@
 //
 // The writing goes a chunk of records at a time, so a save made in the browser's quiet
 // moments can stop between chunks and let the page get on with things (packSliced).
+//
+// The fields go in order of how many records have them, and a row stops after its last
+// value: a field most records lack (a cancelled bout's reason, a short-notice flag)
+// costs nothing in the rows without it. A shorter row reads as the missing fields.
 
 import type { World } from "../model/types";
 
@@ -67,7 +71,9 @@ function* shapeOf(rows: Rec[], nest: string[]): Generator<void, Shape, void> {
     }
     if (i % CHUNK === CHUNK - 1) yield;
   }
-  const common = (c: Map<string, number>, n: number) => [...c.entries()].filter(([, m]) => m >= n * COMMON).map(([key]) => key);
+  // The most common first (a stable sort keeps first-seen order among equals), so rows can stop early.
+  const common = (c: Map<string, number>, n: number) =>
+    [...c.entries()].filter(([, m]) => m >= n * COMMON).sort((a, b) => b[1] - a[1]).map(([key]) => key);
   const s: Shape = { k: common(count, rows.length) };
   for (const f of nest) {
     const c = inner.get(f);
@@ -105,12 +111,16 @@ function packRow(r: Rec, s: Shape): unknown[] {
     (extra ??= {})[key] = r[key];
   }
   if (extra) row.push(extra);
+  // No extras: the missing fields at the end needn't be written at all.
+  else while (row.length && row[row.length - 1] === NONE) row.pop();
   return row;
 }
 
 function unpackRow(row: unknown[], s: Shape): Rec {
   const r: Rec = {};
-  for (let i = 0; i < s.k.length; i++) {
+  // A row that stops early (fewer values than fields) is missing the rest.
+  const n = Math.min(row.length, s.k.length);
+  for (let i = 0; i < n; i++) {
     const v = row[i];
     if (v === NONE) continue;
     const inner = s.n?.[s.k[i]];

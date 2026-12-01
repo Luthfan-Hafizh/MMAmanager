@@ -3,6 +3,8 @@ import { exportWorld } from "../../state/persist";
 import { save, setWorld, toast, useWorld } from "../../state/store";
 import { go } from "../router";
 import { Panel, Seg } from "../components";
+import { EXPORTS } from "../../world/export";
+import { downloadText } from "../download";
 
 export function Settings() {
   const w = useWorld();
@@ -35,6 +37,14 @@ export function Settings() {
             <button className="btn" onClick={() => { void save().then(() => toast("Saved.", "good")); }}>Save now</button>
             <button className="btn" onClick={() => exportWorld(w)}>Export save file</button>
             <button className="btn danger" onClick={() => { void save().then(() => { setWorld(null); go("/"); }); }}>Save and quit to the title screen</button>
+          </div>
+        </Panel>
+        <Panel title="The world as spreadsheets" hint="CSV files for Excel, Google Sheets or Numbers">
+          <p className="muted">Everything the game shows, as tables: every fighter with the attributes, the rankings, every result and the career statistics in this world.</p>
+          <div className="row wrap">
+            {EXPORTS.map((x) => (
+              <button key={x.id} className="btn" onClick={() => { downloadText(`mma-manager-${x.file}-day${w.day}.csv`, x.make(w)); toast(`${x.label} saved as a CSV file.`, "good"); }}>{x.label}</button>
+            ))}
           </div>
         </Panel>
       </div>

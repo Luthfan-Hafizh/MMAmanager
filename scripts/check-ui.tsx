@@ -30,6 +30,8 @@ import { Help } from "../src/ui/pages/Help";
 import { Compare } from "../src/ui/pages/Compare";
 import { AWARD_NAME, yearEndAwards } from "../src/world/awards";
 import { records } from "../src/world/legacy";
+import { LEADER_MIN, statLeaders } from "../src/world/statleaders";
+import { fightersCsv, rankingsCsv, resultsCsv, statsCsv } from "../src/world/export";
 import { Titles } from "../src/ui/pages/Titles";
 import lineageJson from "../public/data/lineage.json";
 import { primeLineage, type Lineage } from "../src/state/lineage";
@@ -157,6 +159,8 @@ function pages(w: World, label: string) {
   check("Legacy", <Legacy />);
   check("Legacy awards", <Legacy tab="awards" />);
   check("Legacy amateur honours", <Legacy tab="amateur" />);
+  check("Legacy stats leaders", <Legacy tab="stats" promo="ufc" />);
+  check("Legacy stats leaders, everyone", <Legacy tab="stats" promo="all" />);
   check("Amateur rankings", <Amateur tab="rankings" />);
   check("Amateur championships", <Amateur tab="championships" />);
   check("Amateur medals", <Amateur tab="medals" />);
@@ -535,6 +539,61 @@ let yearDone: World | null = null;
   setWorld(xw);
   check("Title history (stripped)", <Titles promo="ufc" div={div} />);
   check("Fighter (stripped champion)", <FighterPage id={champ.id} tab="fights" />);
+}
+
+// Stats leaders (world/statleaders.ts) and the CSV files (world/export.ts), from the world that
+// played a year: every list in order, rates only for fighters past the minimum, nobody off the
+// roster; every CSV row as wide as its header, one row per fighter and per finished fight.
+if (yearDone) {
+  const yw: World = yearDone;
+  setWorld(yw);
+  const inWorld = statLeaders(yw, { promo: "ufc", div: "all", scope: "world" });
+  const official = statLeaders(yw, { promo: "ufc", div: "all", scope: "official" });
+  const bad: string[] = [];
+  const rates = new Set(["slpm", "acc", "sapm", "def", "td15", "tdAcc", "tdDef"]);
+  for (const l of inWorld) {
+    const low = l.id === "sapm";
+    for (let i = 1; i < l.rows.length; i++) if (low ? l.rows[i].v < l.rows[i - 1].v : l.rows[i].v > l.rows[i - 1].v) bad.push(`${l.label} out of order`);
+    if (rates.has(l.id) && l.rows.some((r) => r.f.stats.fights < LEADER_MIN.fights)) bad.push(`${l.label} names a fighter under the minimum`);
+    if (l.rows.some((r) => r.f.promo !== "ufc" || r.f.status !== "active")) bad.push(`${l.label} names someone off the UFC roster`);
+  }
+  if (inWorld.length < 10 || official.length < 6) bad.push(`only ${inWorld.length} lists in this world and ${official.length} official`);
+  const parse = (csv: string): string[][] => {
+    const out: string[][] = [];
+    let row: string[] = [];
+    let cur = "";
+    let q = false;
+    for (let i = 0; i < csv.length; i++) {
+      const c = csv[i];
+      if (q) {
+        if (c === '"' && csv[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c;
+      } else if (c === '"') q = true;
+      else if (c === ",") { row.push(cur); cur = ""; }
+      else if (c === "\n") { row.push(cur); out.push(row); row = []; cur = ""; }
+      else if (c !== "\r") cur += c;
+    }
+    return out;
+  };
+  const files = { fighters: fightersCsv(yw), rankings: rankingsCsv(yw), results: resultsCsv(yw), stats: statsCsv(yw) };
+  const sizes: string[] = [];
+  for (const [name, csv] of Object.entries(files)) {
+    const rows = parse(csv);
+    const uneven = rows.filter((r) => r.length !== rows[0].length).length;
+    if (uneven) bad.push(`${name}.csv has ${uneven} rows of another width`);
+    sizes.push(`${name} ${rows.length - 1}`);
+  }
+  const done = Object.values(yw.bouts).filter((b) => b.status === "done" && b.res).length;
+  if (parse(files.fighters).length - 1 !== Object.keys(yw.fighters).length) bad.push("fighters.csv is not one row per fighter");
+  if (parse(files.results).length - 1 !== done) bad.push("results.csv is not one row per finished fight");
+  const page = renderToString(<Legacy tab="stats" promo="ufc" />).replace(/<!-- -->/g, "");
+  if (!page.includes("Strikes landed per minute")) bad.push("the Stats leaders tab doesn't list strikes per minute");
+  if (bad.length) {
+    failures++;
+    console.log(`  FAIL stats leaders and CSV: ${bad.slice(0, 4).join("; ")}`);
+  } else {
+    const top = (l: typeof inWorld, id: string) => { const x = l.find((y) => y.id === id)?.rows[0]; return x ? `${x.f.surname} ${x.text}` : "none"; };
+    console.log(`Stats leaders: ${inWorld.length} lists in this world (strikes per minute: ${top(inWorld, "slpm")}, takedowns: ${top(inWorld, "tdL")}), ${official.length} official (${top(official, "slpm")}); CSV rows: ${sizes.join(", ")}`);
+  }
 }
 
 // The spotlight: call-outs, fight talk, a press conference, both kinds of weight miss, every life event, the BMF call.

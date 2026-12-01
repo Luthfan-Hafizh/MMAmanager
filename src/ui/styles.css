@@ -2051,3 +2051,5 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .rg-bar .p2, .rg-legend .p2 { background: var(--red); }
 .rg-bar .p3, .rg-legend .p3 { background: var(--win); }
 .rg-bar .p4, .rg-legend .p4 { background: var(--ink-3); }
+/* A table cell that only shows where there's room (the stats leaders' sample sizes). */
+@media (max-width: 640px) { .wide-only { display: none; } }

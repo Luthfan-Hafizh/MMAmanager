@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DIVISIONS } from "../../data/divisions";
+import { DIVISIONS, DIVISION_IDS, type DivisionId } from "../../data/divisions";
 import { PROMOTIONS, PROMO_IDS, type PromoId } from "../../data/promotions";
 import type { AwardKind, Fighter, Medal, World } from "../../model/types";
 import { countryOf } from "../../data/countries";
@@ -11,11 +11,12 @@ import { careerRecap } from "../../career/retire";
 import { recordText, fullName } from "../../world/core";
 import { useWorld } from "../../state/store";
 import { Link } from "../router";
-import { Empty, Flag, ScrollRow, Tabs } from "../components";
+import { Empty, Flag, ScrollRow, Seg, Tabs } from "../components";
+import { LEADER_MIN, statLeaders, type LeaderScope } from "../../world/statleaders";
 import { Band } from "../art";
 
-type Tab = "goat" | "hof" | "awards" | "records" | "amateur";
-const TABS: Tab[] = ["goat", "hof", "awards", "records", "amateur"];
+type Tab = "goat" | "hof" | "awards" | "records" | "stats" | "amateur";
+const TABS: Tab[] = ["goat", "hof", "awards", "records", "stats", "amateur"];
 
 export function Legacy({ tab, promo }: { tab?: string; promo?: string }) {
   const w = useWorld();
@@ -27,13 +28,14 @@ export function Legacy({ tab, promo }: { tab?: string; promo?: string }) {
         eyebrow="All-time"
         title="Legacy"
         sub="Belts and defences at the top count most, then wins over the best, finishes, and time at the top of the pound-for-pound list. The Hall of Fame inducts a class every July at International Fight Week."
-        tabs={<Tabs<Tab> value={t} onChange={setT} tabs={[{ id: "goat", label: "Greatest of all time" }, { id: "hof", label: "Hall of Fame" }, { id: "awards", label: "Awards" }, { id: "records", label: "Records" }, { id: "amateur", label: "Amateur honours" }]} />}
+        tabs={<Tabs<Tab> value={t} onChange={setT} tabs={[{ id: "goat", label: "Greatest of all time" }, { id: "hof", label: "Hall of Fame" }, { id: "awards", label: "Awards" }, { id: "records", label: "Records" }, { id: "stats", label: "Stats leaders" }, { id: "amateur", label: "Amateur honours" }]} />}
       />
       <div className="wrap page-body">
         {t === "goat" && <Goat w={w} />}
         {t === "hof" && <Hof w={w} />}
         {t === "awards" && <Awards w={w} />}
         {t === "records" && <Records w={w} promo={promo} />}
+        {t === "stats" && <StatLeaders w={w} promo={promo} />}
         {t === "amateur" && <AmateurHonours w={w} />}
       </div>
     </>
@@ -197,6 +199,65 @@ function Records({ w, promo }: { w: World; promo?: string }) {
           </div>
         ))}
       </div>
+    </>
+  );
+}
+
+/**
+ * Statistics leaders, UFC.com style: the totals, the rates and the percentages, with
+ * the minimum each needs. In this world (every fight since day one), or the official
+ * UFC career numbers the real fighters brought into it.
+ */
+function StatLeaders({ w, promo }: { w: World; promo?: string }) {
+  const ranked = PROMO_IDS.filter((p) => PROMOTIONS[p].rankSize > 0);
+  const pick: PromoId | "all" = promo === "all" ? "all" : ranked.includes(promo as PromoId) ? (promo as PromoId) : "ufc";
+  const [scope, setScope] = useState<LeaderScope>("world");
+  const [div, setDiv] = useState<DivisionId | "all">("all");
+  const lists = statLeaders(w, { promo: pick, div, scope });
+  const divs = DIVISION_IDS.filter((d) => pick === "all" || Object.values(w.fighters).some((f) => f.promo === pick && f.div === d && f.status === "active"));
+  return (
+    <>
+      <ScrollRow className="rk-divs" active={pick} label="Leaders at">
+        {ranked.map((p) => (
+          <button key={p} type="button" className={`btn sm${pick === p ? " on" : ""}`} onClick={() => go(`/legacy/stats/${p}`)}>{PROMOTIONS[p].short}</button>
+        ))}
+        <button type="button" className={`btn sm${pick === "all" ? " on" : ""}`} onClick={() => go("/legacy/stats/all")}>Everyone</button>
+      </ScrollRow>
+      <div className="row wrap" style={{ margin: "0 0 12px", gap: 10 }}>
+        <Seg value={scope} onChange={setScope} options={[{ v: "world", label: "In this world" }, { v: "official", label: "Official UFC career" }]} />
+        <select className="input" value={div} onChange={(e) => setDiv(e.target.value as DivisionId | "all")} aria-label="Division">
+          <option value="all">Every division</option>
+          {divs.map((d) => <option key={d} value={d}>{DIVISIONS[d].name}</option>)}
+        </select>
+      </div>
+      <p className="small dim" style={{ margin: "0 0 14px" }}>
+        {scope === "world"
+          ? `Active fighters ${pick === "all" ? "anywhere" : `on the ${PROMOTIONS[pick].short} roster`}, with every fight they've had since the world began. Rates need ${LEADER_MIN.fights} fights and ${LEADER_MIN.minutes} minutes.`
+          : `The UFC's official career statistics at the start of the world (1 October 2026), for fighters with ${LEADER_MIN.officialFights} UFC fights or more${pick !== "all" && pick !== "ufc" ? `, now on the ${PROMOTIONS[pick].short} roster` : ""}.`}
+      </p>
+      {lists.length === 0 ? (
+        <Empty title="Nothing to list yet">{scope === "official" ? "No fighter here has official UFC numbers." : "The lists fill as the fights go by."}</Empty>
+      ) : (
+        <div className="flow-2">
+          {lists.map((l) => (
+            <div key={l.id} className="panel">
+              <div className="panel-h"><h3>{l.label}</h3><span className="hint">{l.hint}</span></div>
+              <table className="tbl compact">
+                <tbody>
+                  {l.rows.map((x, i) => (
+                    <tr key={x.f.id} className={x.f.ctrl ? "me" : ""}>
+                      <td className="c" style={{ width: 40 }}><span className="rank">{i + 1}</span></td>
+                      <td><Link to={`/fighter/${x.f.id}`} className="flink"><Flag code={x.f.country} /><span className="nm">{fullName(x.f)}</span></Link></td>
+                      <td className="r small dim wide-only">{x.sub}</td>
+                      <td className="r"><b>{x.text}</b></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
+        </div>
+      )}
     </>
   );
 }

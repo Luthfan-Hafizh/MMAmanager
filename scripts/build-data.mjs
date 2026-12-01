@@ -1,10 +1,29 @@
 // Build the compact real-world roster the game loads, from the snapshot in
 // data-src/ (the UFC's official roster, rankings and statistics of 1 October
-// 2026 and the PFL's roster of 15 November 2026).
+// 2026 and the PFL's roster of 15 November 2026) with the update laid over it
+// (scripts/build-ufc.mjs: the UFC as it stands at scripts/snapshot.mjs's date).
 //   npm run data
 import { readFileSync, writeFileSync } from "node:fs";
+import { loadSource, SNAP } from "./snapshot.mjs";
 
-const src = JSON.parse(readFileSync("data-src/roster-2026-10.json", "utf8"));
+const src = loadSource();
+// The fight histories (scripts/build-history.mjs and build-events.mjs): each real fighter's
+// last fight before the world, where they have one, and the champions' reigns below.
+let hist = {};
+try {
+  hist = JSON.parse(readFileSync("public/data/history.json", "utf8")).f ?? {};
+} catch {
+  console.log("No history.json yet: last fights are guessed and champions keep an estimated reign start.");
+}
+/** The day of a fighter's last real fight up to the snapshot (YYYY-MM-DD), or undefined. */
+function lastFightOf(f) {
+  let last = f.lastFight && f.lastFight <= SNAP ? f.lastFight : "";
+  for (const row of hist[f.id]?.h ?? []) {
+    const d = String(row[4] ?? "");
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d <= SNAP && d > last) last = d;
+  }
+  return last || undefined;
+}
 // Gyms the source lists twice (City Kickboxing, and "The Fight Centre & City Kickboxing"
 // for one fighter who names both) are merged, and names and places cleaned: src/data/gym-fixes.json.
 const GYM_FIX = JSON.parse(readFileSync("src/data/gym-fixes.json", "utf8"));
@@ -32,6 +51,19 @@ const T_KEYS = ["pressure", "counter", "range", "pocket", "kicking", "clinch", "
 const P_KEYS = ["discipline", "temper", "ego", "charisma", "legacy", "money", "loyalty"];
 
 const replaced = new Set(Object.keys(src.pfl.replaces ?? {}));
+
+/** A gym of the source's by the name UFC.com gives a signing ("Teixeira MMA & Fitness-Bethel, CT"). */
+const gymKey = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const GYM_BY_NAME = new Map();
+for (const g of src.gyms) {
+  const id = gymOf(g.id);
+  for (const n of [g.name, GYM_FIX.fix[id]?.n]) if (n && !GYM_BY_NAME.has(gymKey(n))) GYM_BY_NAME.set(gymKey(n), id);
+}
+function gymNamed(trainsAt) {
+  if (!trainsAt) return undefined;
+  const name = /,\s*[A-Za-z .]+$/.test(trainsAt) ? trainsAt.replace(/\s*-\s*[^-]*$/, "") : trainsAt;
+  return GYM_BY_NAME.get(gymKey(name)) ?? GYM_BY_NAME.get(gymKey(trainsAt));
+}
 
 /** The background the snapshot names ("Muay Thai", "Wrestler", "Striker"...), as the game's arts. */
 const BASES = {
@@ -86,9 +118,12 @@ function compact(f, promo) {
     dv: [f.development?.peakAge ?? 29, round(f.development?.growth ?? 1), round(f.development?.decline ?? 1)],
     pot: f.potential ?? null,
     pop: f.popularity ?? 20,
-    g: gymOf(FIGHTER_FIX[f.id]?.gym ?? f.gymId) || TEAMS.gym[f.id] || undefined,
+    g: gymOf(FIGHTER_FIX[f.id]?.gym ?? f.gymId) || TEAMS.gym[f.id] || gymNamed(f.trainsAt) || undefined,
     td: f.titleDefenses ?? 0,
     tr: f.titleReigns ?? 0,
+    lf: lastFightOf(f),
+    // Left the promotion since the source: released (a free agent) or retired.
+    ...(f.left === "retired" ? { ret: 1 } : f.left ? { rel: 1 } : {}),
     s: st
       ? [round(st.slpm), round(st.sapm), round(st.acc, 0), round(st.def, 0), round(st.td), round(st.tdDef, 0), round(st.sub), round(st.kd),
          st.target?.head ?? 64, st.target?.body ?? 21, st.target?.leg ?? 15, st.position?.standing ?? 76, st.position?.clinch ?? 11, st.position?.ground ?? 13]
@@ -129,7 +164,13 @@ const gyms = src.gyms.filter((g) => !GYM_FIX.merge[g.id]).map((g) => {
   .filter((g) => fighters.some((f) => f.g === g.id)); // a placeholder nobody trains at any more drops out
 
 const ranks = {};
-for (const r of src.rankings) ranks[DIV[r.divisionId]] = { c: r.championId, e: r.entries };
+// A fighter who now fights at another weight is left out of this one's list (the official
+// rankings keep a fighter where they were until they fight at the new weight).
+const divOfId = new Map(src.fighters.map((f) => [f.id, DIV[f.divisionId]]));
+for (const r of src.rankings) {
+  const d = DIV[r.divisionId];
+  ranks[d] = { c: r.championId, e: r.entries.filter((id) => !divOfId.has(id) || divOfId.get(id) === d) };
+}
 const pflRanks = {};
 for (const [d, list] of Object.entries(src.pfl.rankings ?? {})) pflRanks[DIV[d]] = list;
 const pflChamps = {};
@@ -140,12 +181,6 @@ for (const [d, id] of Object.entries(src.pfl.interim ?? {})) pflInterim[DIV[d]] 
 // The real date each champion won the belt, and the defences since: from the
 // fight histories (scripts/build-history.mjs), when they have been built.
 const titles = {};
-let hist = {};
-try {
-  hist = JSON.parse(readFileSync("public/data/history.json", "utf8")).f ?? {};
-} catch {
-  console.log("No history.json yet: champions keep an estimated reign start.");
-}
 function titleWin(rows, promo) {
   let won = null;
   for (const h of [...rows].reverse()) {
@@ -185,6 +220,7 @@ const out = {
   date: src.meta.snapshotDate,
   sources: [
     "UFC official rankings and athlete profiles (ufc.com), 1 October 2026",
+    ...(src.meta.update ? [`UFC official rankings and the profiles of everyone who fought or joined since (ufc.com), and Wikipedia's results and roster (CC BY-SA 4.0), ${src.meta.update.snapshotDate}`] : []),
     "Wikipedia: List of current PFL fighters (CC BY-SA 4.0), 15 November 2026",
   ],
   fighters,
@@ -195,4 +231,4 @@ const out = {
 };
 writeFileSync("public/data/roster.json", JSON.stringify(out));
 console.log(`champions with a real reign start: ${Object.keys(titles).length}`);
-console.log(`roster.json: ${fighters.length} fighters (${fighters.filter((f) => f.p === "ufc").length} UFC, ${fighters.filter((f) => f.p === "pfl").length} PFL), ${gyms.length} gyms, ${(JSON.stringify(out).length / 1024).toFixed(0)} KB`);
+console.log(`roster.json: ${fighters.length} fighters (${fighters.filter((f) => f.p === "ufc" && !f.rel && !f.ret).length} UFC, ${fighters.filter((f) => f.p === "pfl").length} PFL, ${fighters.filter((f) => f.rel).length} released, ${fighters.filter((f) => f.ret).length} retired), ${gyms.length} gyms, last fights known for ${fighters.filter((f) => f.lf).length}, snapshot ${out.date}, ${(JSON.stringify(out).length / 1024).toFixed(0)} KB`);

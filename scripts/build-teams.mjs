@@ -12,6 +12,7 @@
 // game's gyms becomes a new gym, placed where the fighter fights out of when that is in
 // the same country, with no head coach named.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { loadSource } from "./snapshot.mjs";
 
 const CACHE = "node_modules/.cache/wiki";
 const pages = new Map();
@@ -28,7 +29,7 @@ for (const f of readdirSync(CACHE)) {
   }
 }
 const hist = JSON.parse(readFileSync("public/data/history.json", "utf8")).f;
-const src = JSON.parse(readFileSync("data-src/roster-2026-10.json", "utf8"));
+const src = loadSource();
 const GYM_FIX = JSON.parse(readFileSync("src/data/gym-fixes.json", "utf8"));
 const FIGHTER_FIX = JSON.parse(readFileSync("src/data/fighter-fixes.json", "utf8"));
 const COUNTRIES = (() => {

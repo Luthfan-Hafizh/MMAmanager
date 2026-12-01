@@ -3,29 +3,36 @@
 //   npm run data:refresh -- --offline     (only the steps that read caches: no requests at all)
 //   npm run data:refresh -- --only=teams,roster
 //
-// The steps, and what each writes:
+// The steps, and what each writes (the dates come from scripts/snapshot.mjs):
+//   ufc      scripts/build-ufc.mjs      -> data-src/update-<date>.json (UFC.com rankings and profiles, one page
+//                                          every 15 seconds; Wikipedia's results and roster; requests)
 //   history  scripts/build-history.mjs --search -> public/data/history.json (Wikipedia record tables; requests)
 //   events   scripts/build-events.mjs   -> public/data/history.json   (adds records from event pages; requests)
 //   cards    scripts/build-cards.mjs    -> src/data/real-cards.json   (the real cards from the world's first day; requests)
-//   lineage  scripts/build-lineage.mjs  -> public/data/lineage.json   (Wikipedia champions lists; requests)
 //   teams    scripts/build-teams.mjs    -> src/data/teams.json        (from the cache)
 //   amateur  scripts/build-amateur.mjs  -> src/data/amateur-real.json (from the cache)
 //   stances  scripts/build-stance.mjs   -> src/data/stances.json      (from the cache)
 //   roster   scripts/build-data.mjs     -> public/data/roster.json    (from data-src/ and the files above)
+//   lineage  scripts/build-lineage.mjs --refresh -> public/data/lineage.json (Wikipedia champions lists, cut
+//                                          at the roster's champions; requests)
+//   titles   scripts/build-data.mjs     -> public/data/roster.json    (again, with the reigns' real dates)
 // The report compares each file before and after and is also written to
 // node_modules/.cache/refresh-report.txt.
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { UPDATE } from "./snapshot.mjs";
 
 const STEPS = [
+  { id: "ufc", script: "scripts/build-ufc.mjs", out: UPDATE, net: true },
   { id: "history", script: "scripts/build-history.mjs", args: ["--search"], out: "public/data/history.json", net: true },
   { id: "events", script: "scripts/build-events.mjs", out: "public/data/history.json", net: true },
   { id: "cards", script: "scripts/build-cards.mjs", out: "src/data/real-cards.json", net: true },
-  { id: "lineage", script: "scripts/build-lineage.mjs", out: "public/data/lineage.json", net: true },
   { id: "teams", script: "scripts/build-teams.mjs", out: "src/data/teams.json" },
   { id: "amateur", script: "scripts/build-amateur.mjs", out: "src/data/amateur-real.json" },
   { id: "stances", script: "scripts/build-stance.mjs", out: "src/data/stances.json" },
   { id: "roster", script: "scripts/build-data.mjs", out: "public/data/roster.json" },
+  { id: "lineage", script: "scripts/build-lineage.mjs", args: ["--refresh"], out: "public/data/lineage.json", net: true },
+  { id: "titles", script: "scripts/build-data.mjs", out: "public/data/roster.json" },
 ];
 
 const offline = process.argv.includes("--offline");
@@ -39,6 +46,7 @@ const say = (s) => {
 
 /** What each file holds, in a few numbers and a set of keys to compare. */
 const views = {
+  ufc: (j) => ({ n: Object.keys(j?.fighters ?? {}).length + (j?.added?.length ?? 0), keys: new Set([...Object.keys(j?.fighters ?? {}).map((k) => `changed ${k}`), ...(j?.added ?? []).map((f) => `added ${f.id}`), ...Object.entries(j?.left ?? {}).map(([k, v]) => `left ${k}:${v}`)]) }),
   events: (j) => ({ n: Object.values(j?.f ?? {}).filter((x) => x.ev).length, rows: Object.values(j?.f ?? {}).filter((x) => x.ev).reduce((a, x) => a + (x.h?.length ?? 0), 0), keys: new Set(Object.entries(j?.f ?? {}).filter(([, x]) => x.ev).map(([k, x]) => `${k}:${x.h.length}`)) }),
   cards: (j) => ({ n: j?.events?.length ?? 0, rows: (j?.events ?? []).reduce((a, e) => a + e.bouts.length, 0), keys: new Set((j?.events ?? []).map((e) => `${e.promo} ${e.date} ${e.name}:${e.bouts.map((b) => `${b.a}/${b.b}`).join(",")}`)) }),
   history: (j) => ({ n: Object.keys(j?.f ?? {}).length, rows: Object.values(j?.f ?? {}).reduce((a, x) => a + (x.h?.length ?? 0), 0), keys: new Set(Object.keys(j?.f ?? {})) }),
@@ -57,6 +65,7 @@ const views = {
   amateur: (j) => ({ n: Object.keys(j?.f ?? {}).length, keys: new Set(Object.entries(j?.f ?? {}).map(([k, v]) => `${k}:${JSON.stringify(v).slice(0, 60)}`)) }),
   stances: (j) => ({ n: Object.keys(j ?? {}).length, keys: new Set(Object.entries(j ?? {}).map(([k, v]) => `${k}:${v}`)) }),
   roster: (j) => ({ n: j?.fighters?.length ?? 0, gyms: (j?.gyms ?? []).length, keys: new Set((j?.fighters ?? []).map((f) => f.id)), date: j?.date }),
+  titles: (j) => ({ n: Object.keys(j?.titles ?? {}).length, keys: new Set(Object.entries(j?.titles ?? {}).map(([k, v]) => `${k}:${JSON.stringify(v)}`)) }),
 };
 
 const t0 = Date.now();

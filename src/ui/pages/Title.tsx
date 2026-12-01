@@ -87,7 +87,7 @@ export function Title() {
             Take a fighter from the amateur circuit to a UFC belt, or build a management stable. Real promotions, the real UFC and PFL rosters, an engine tuned to the UFC's own numbers, and camps, cuts and contracts that work the way the sport does.
           </p>
           <div className="title-facts">
-            <div><b>968</b><span>Real UFC and PFL fighters</span></div>
+            <div><b>1,007</b><span>Real UFC and PFL fighters</span></div>
             <div><b>27</b><span>Promotions in eight regions</span></div>
             <div><b>30 / 19 / 50</b><span>KO, sub and decision %, as in the UFC</span></div>
           </div>

@@ -2,7 +2,7 @@
 // reign began and ended, and the defences; and the UFC's BMF title.
 
 import { useState } from "react";
-import { fmtDate } from "../../core/time";
+import { fmtDate, fmtMonth } from "../../core/time";
 import { DIVISIONS, type DivisionId } from "../../data/divisions";
 import { PROMOTIONS, PROMO_IDS, type PromoId } from "../../data/promotions";
 import type { Reign, World } from "../../model/types";
@@ -31,7 +31,7 @@ export function Titles({ promo, div }: { promo?: string; div?: string }) {
       <Band
         eyebrow="Lineage"
         title="Title history"
-        sub="Every reign since the first champion: the real lineage up to October 2026, then this world's. How each began and ended, interim belts and their defences, unifications and strippings."
+        sub={`Every reign since the first champion: the real lineage up to ${fmtMonth(w.start)}, then this world's. How each began and ended, interim belts and their defences, unifications and strippings.`}
         tabs={
           <ScrollRow className="tabs" active={pid} label="Promotions" style={{ marginBottom: -34 }}>
             {ranked.map((x) => (
@@ -219,7 +219,7 @@ function Lineage({ w, promo, d }: { w: World; promo: PromoId; d: DivisionId }) {
                   <tr className="era">
                     <td colSpan={7}>
                       <b>Before this world</b>
-                      <span>The real {PROMOTIONS[promo].short} lineage to October 2026, from Wikipedia&apos;s list of {PROMOTIONS[promo].short} champions</span>
+                      <span>The real {PROMOTIONS[promo].short} lineage to {fmtMonth(w.start)}, from Wikipedia&apos;s list of {PROMOTIONS[promo].short} champions</span>
                     </td>
                   </tr>
                 ) : null}

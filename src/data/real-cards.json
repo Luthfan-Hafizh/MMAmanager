@@ -1,423 +1,6 @@
 {
- "_": "Written by scripts/build-cards.mjs from English Wikipedia's event lists and pages (CC BY-SA 4.0): the real cards from 5 October 2026, bouts between the roster's fighters only.",
+ "_": "Written by scripts/build-cards.mjs from English Wikipedia's event lists and pages (CC BY-SA 4.0): the real cards from 2026-11-30, bouts between the roster's fighters only.",
  "events": [
-  {
-   "promo": "ufc",
-   "name": "UFC Fight Night",
-   "date": "2026-10-10",
-   "venue": "Meta APEX",
-   "city": "Las Vegas",
-   "country": "US",
-   "bouts": [
-    {
-     "a": "ufc-brendan-allen",
-     "b": "ufc-christian-leroy-duncan",
-     "div": "MW"
-    },
-    {
-     "a": "ufc-jai-herbert",
-     "b": "ufc-matheus-camilo",
-     "div": "LW"
-    },
-    {
-     "a": "ufc-loopy-godinez",
-     "b": "ufc-ketlen-souza"
-    },
-    {
-     "a": "ufc-andre-fili",
-     "b": "ufc-kai-kamaka",
-     "div": "FW"
-    },
-    {
-     "a": "ufc-otari-tanzilovi",
-     "b": "ufc-malcolm-wellmaker",
-     "div": "BW"
-    },
-    {
-     "a": "ufc-julius-walker",
-     "b": "ufc-gerald-meerschaert",
-     "div": "LHW"
-    },
-    {
-     "a": "ufc-francisco-prado",
-     "b": "ufc-ismael-bonfim"
-    },
-    {
-     "a": "ufc-niko-price",
-     "b": "ufc-leon-shahbazyan",
-     "div": "WW"
-    },
-    {
-     "a": "ufc-brendson-ribeiro",
-     "b": "ufc-felipe-franco"
-    },
-    {
-     "a": "ufc-allen-frye-jr",
-     "b": "ufc-rj-harris",
-     "div": "HW"
-    },
-    {
-     "a": "ufc-melissa-gatto",
-     "b": "ufc-ernesta-kareckaite",
-     "div": "WFLY"
-    }
-   ]
-  },
-  {
-   "promo": "ufc",
-   "name": "UFC Fight Night",
-   "date": "2026-10-17",
-   "venue": "Rogers Place",
-   "city": "Edmonton",
-   "country": "CA",
-   "bouts": [
-    {
-     "a": "ufc-mike-malott",
-     "b": "ufc-joaquin-buckley",
-     "div": "WW"
-    },
-    {
-     "a": "ufc-jasmine-jasudavicius",
-     "b": "ufc-erin-blanchfield",
-     "div": "WFLY"
-    },
-    {
-     "a": "ufc-mandel-nallo",
-     "b": "ufc-nate-landwehr",
-     "div": "LW"
-    },
-    {
-     "a": "ufc-tanner-boser",
-     "b": "ufc-jhonata-diniz",
-     "div": "HW"
-    },
-    {
-     "a": "ufc-steven-koslow",
-     "b": "ufc-meyson-dzhons-0",
-     "div": "BW"
-    },
-    {
-     "a": "ufc-chelsea-chandler",
-     "b": "ufc-melissa-croden",
-     "div": "WBW"
-    }
-   ]
-  },
-  {
-   "promo": "ufc",
-   "name": "UFC 333",
-   "date": "2026-10-24",
-   "venue": "Etihad Arena",
-   "city": "Abu Dhabi",
-   "country": "AE",
-   "number": 333,
-   "bouts": [
-    {
-     "a": "ufc-alexander-volkanovski",
-     "b": "ufc-movsar-evloev",
-     "div": "FW",
-     "title": true
-    },
-    {
-     "a": "ufc-petr-yan",
-     "b": "ufc-merab-dvalishvili",
-     "div": "BW",
-     "title": true
-    },
-    {
-     "a": "ufc-loneer-kavanagh",
-     "b": "ufc-ramazan-temirov",
-     "div": "FLY"
-    },
-    {
-     "a": "ufc-alexander-volkov",
-     "b": "ufc-rizvan-kuniev",
-     "div": "HW"
-    },
-    {
-     "a": "ufc-aaron-pico",
-     "b": "ufc-losene-keita",
-     "div": "FW"
-    },
-    {
-     "a": "ufc-dominick-reyes",
-     "b": "ufc-azamat-murzakanov",
-     "div": "LHW"
-    },
-    {
-     "a": "ufc-abdulrakhman-yakhyaev",
-     "b": "ufc-nikita-krylov",
-     "div": "LHW"
-    },
-    {
-     "a": "ufc-grant-dawson",
-     "b": "ufc-nurullo-aliev",
-     "div": "LW"
-    },
-    {
-     "a": "ufc-abubakar-vagaev",
-     "b": "ufc-jacob-malkoun",
-     "div": "MW"
-    },
-    {
-     "a": "ufc-daniel-santos",
-     "b": "ufc-bolaji-oki",
-     "div": "FW"
-    },
-    {
-     "a": "ufc-kody-steele",
-     "b": "ufc-noah-gugnon",
-     "div": "LW"
-    },
-    {
-     "a": "ufc-iasmin-lucindo",
-     "b": "ufc-nicolle-caliari"
-    }
-   ]
-  },
-  {
-   "promo": "ufc",
-   "name": "UFC Fight Night",
-   "date": "2026-10-31",
-   "venue": "Meta APEX",
-   "city": "Las Vegas",
-   "country": "US",
-   "bouts": [
-    {
-     "a": "ufc-tom-nolan",
-     "b": "ufc-renato-moicano",
-     "div": "LW"
-    },
-    {
-     "a": "ufc-jacobe-smith",
-     "b": "ufc-randy-brown",
-     "div": "WW"
-    },
-    {
-     "a": "ufc-cody-durden",
-     "b": "ufc-ode-osbourne",
-     "div": "FLY"
-    },
-    {
-     "a": "ufc-luana-santos",
-     "b": "ufc-yana-santos",
-     "div": "WBW"
-    },
-    {
-     "a": "ufc-jean-paul-lebosnoyani",
-     "b": "ufc-farman-hasanov",
-     "div": "WW"
-    },
-    {
-     "a": "ufc-dakota-hope",
-     "b": "ufc-francis-marshall"
-    },
-    {
-     "a": "ufc-rodrigo-sezinando",
-     "b": "ufc-theodor-berggren",
-     "div": "WW"
-    },
-    {
-     "a": "ufc-zachary-reese",
-     "b": "ufc-mickey-gall",
-     "div": "MW"
-    },
-    {
-     "a": "ufc-joseph-kropschot",
-     "b": "ufc-nick-klein",
-     "div": "MW"
-    },
-    {
-     "a": "ufc-piera-rodriguez",
-     "b": "ufc-talita-alencar",
-     "div": "WSW"
-    },
-    {
-     "a": "ufc-lucia-szabova",
-     "b": "ufc-tainara-lisboa",
-     "div": "WFLY"
-    }
-   ]
-  },
-  {
-   "promo": "ufc",
-   "name": "UFC Fight Night",
-   "date": "2026-11-07",
-   "venue": "Meta APEX",
-   "city": "Las Vegas",
-   "country": "US",
-   "bouts": [
-    {
-     "a": "ufc-johnny-walker",
-     "b": "ufc-waldo-cortes-acosta",
-     "div": "HW"
-    },
-    {
-     "a": "ufc-tatiana-suarez",
-     "b": "ufc-virna-jandiroba",
-     "div": "WSW"
-    },
-    {
-     "a": "ufc-elijah-smith",
-     "b": "ufc-davey-grant",
-     "div": "BW"
-    },
-    {
-     "a": "ufc-lucas-fernando",
-     "b": "ufc-billy-elekana",
-     "div": "LHW"
-    },
-    {
-     "a": "ufc-ollie-schmid",
-     "b": "ufc-keiichiro-nakamura-0",
-     "div": "FW"
-    },
-    {
-     "a": "ufc-thomas-petersen",
-     "b": "ufc-gabriel-lorenco",
-     "div": "HW"
-    },
-    {
-     "a": "ufc-karine-silva",
-     "b": "ufc-gabriella-fernandes",
-     "div": "WFLY"
-    },
-    {
-     "a": "ufc-andre-petroski",
-     "b": "ufc-mantas-kondratavicius",
-     "div": "MW"
-    }
-   ]
-  },
-  {
-   "promo": "ufc",
-   "name": "UFC 334",
-   "date": "2026-11-14",
-   "venue": "Madison Square Garden",
-   "city": "New York City",
-   "country": "US",
-   "number": 334,
-   "bouts": [
-    {
-     "a": "ufc-ciryl-gane",
-     "b": "ufc-josh-hokit",
-     "div": "HW",
-     "title": true
-    },
-    {
-     "a": "ufc-kayla-harrison",
-     "b": "ufc-amanda-nunes",
-     "div": "WBW",
-     "title": true
-    },
-    {
-     "a": "ufc-caio-borralho",
-     "b": "ufc-yousri-belgaroui",
-     "div": "MW"
-    },
-    {
-     "a": "ufc-uros-medic",
-     "b": "ufc-kevin-holland",
-     "div": "WW"
-    },
-    {
-     "a": "ufc-luis-gurule",
-     "b": "ufc-bilal-hasan",
-     "div": "FLY"
-    },
-    {
-     "a": "ufc-stephen-thompson",
-     "b": "ufc-charles-radtke",
-     "div": "WW"
-    },
-    {
-     "a": "ufc-chris-duncan",
-     "b": "ufc-drew-dober",
-     "div": "LW"
-    },
-    {
-     "a": "ufc-terrance-mckinney",
-     "b": "ufc-jim-miller"
-    },
-    {
-     "a": "ufc-cesar-almeida",
-     "b": "ufc-donte-johnson"
-    },
-    {
-     "a": "ufc-melquizael-costa",
-     "b": "ufc-jared-gordon",
-     "div": "LW"
-    },
-    {
-     "a": "ufc-bia-mesquita",
-     "b": "ufc-macy-chiasson",
-     "div": "WBW"
-    },
-    {
-     "a": "ufc-juan-diaz",
-     "b": "ufc-heili-alateng"
-    }
-   ]
-  },
-  {
-   "promo": "ufc",
-   "name": "UFC Fight Night",
-   "date": "2026-11-21",
-   "venue": "Ali Bin Hamad al-Attiyah Arena",
-   "city": "Al Rayyan",
-   "country": "QA",
-   "bouts": [
-    {
-     "a": "ufc-navajo-stirling",
-     "b": "ufc-jiri-prochazka",
-     "div": "LHW"
-    },
-    {
-     "a": "ufc-kevin-vallejos",
-     "b": "ufc-aljamain-sterling",
-     "div": "FW"
-    },
-    {
-     "a": "ufc-dan-hooker",
-     "b": "ufc-brian-ortega",
-     "div": "LW"
-    },
-    {
-     "a": "ufc-kyoji-horiguchi",
-     "b": "ufc-asu-almabayev",
-     "div": "FLY"
-    },
-    {
-     "a": "ufc-ikram-aliskerov",
-     "b": "ufc-jared-cannonier",
-     "div": "MW"
-    },
-    {
-     "a": "ufc-santiago-luna",
-     "b": "ufc-aleksandre-topuria",
-     "div": "BW"
-    },
-    {
-     "a": "ufc-tallison-teixeira",
-     "b": "ufc-shamil-gaziev",
-     "div": "HW"
-    },
-    {
-     "a": "ufc-amir-albazi",
-     "b": "ufc-alessandro-costa",
-     "div": "FLY"
-    },
-    {
-     "a": "ufc-tahir-abdullayev",
-     "b": "ufc-jake-matthews"
-    },
-    {
-     "a": "ufc-dom-mar-fan",
-     "b": "ufc-nikolas-motta",
-     "div": "LW"
-    }
-   ]
-  },
   {
    "promo": "ufc",
    "name": "UFC Fight Night",
@@ -447,8 +30,18 @@
      "div": "WW"
     },
     {
+     "a": "ufc-mairon-santos-alves",
+     "b": "ufc-akbar-abdullaev",
+     "div": "LW"
+    },
+    {
      "a": "ufc-magomed-tuchalov",
      "b": "ufc-ion-cutelaba",
+     "div": "LHW"
+    },
+    {
+     "a": "ufc-uran-satybaldiev",
+     "b": "ufc-ivan-gnizditskiy",
      "div": "LHW"
     },
     {
@@ -467,8 +60,18 @@
      "div": "FLY"
     },
     {
+     "a": "ufc-pavel-andrusca",
+     "b": "ufc-mahammadali-osmanli",
+     "div": "BW"
+    },
+    {
      "a": "ufc-marco-tulio",
      "b": "ufc-jun-yong-park",
+     "div": "MW"
+    },
+    {
+     "a": "ufc-anvarbek-daniyalbekov",
+     "b": "ufc-robert-bryczek",
      "div": "MW"
     }
    ]
@@ -506,6 +109,11 @@
      "a": "ufc-jacqueline-cavalcanti",
      "b": "ufc-michelle-montague",
      "div": "WBW"
+    },
+    {
+     "a": "ufc-quentin-pasley",
+     "b": "ufc-shiyunia-tafua",
+     "div": "LHW"
     }
    ]
   },
@@ -563,6 +171,11 @@
      "div": "LW"
     },
     {
+     "a": "ufc-magomed-zaynukov",
+     "b": "ufc-piero-guaylupo",
+     "div": "LW"
+    },
+    {
      "a": "ufc-john-garza",
      "b": "ufc-toshiomi-kazama",
      "div": "BW"
@@ -608,9 +221,39 @@
      "div": "MW"
     },
     {
+     "a": "ufc-yadier-del-valle",
+     "b": "ufc-ezra-elliot",
+     "div": "FW"
+    },
+    {
+     "a": "ufc-trent-miller",
+     "b": "ufc-nick-klein",
+     "div": "MW"
+    },
+    {
+     "a": "ufc-ramon-taveras",
+     "b": "ufc-roman-puga",
+     "div": "FW"
+    },
+    {
+     "a": "ufc-jamall-emmers",
+     "b": "ufc-ramiro-jimenez",
+     "div": "FW"
+    },
+    {
      "a": "ufc-anna-melisano",
      "b": "ufc-marina-spasic",
      "div": "WSW"
+    },
+    {
+     "a": "ufc-ty-miller",
+     "b": "ufc-christopher-alvidrez",
+     "div": "WW"
+    },
+    {
+     "a": "ufc-smilla-sundell",
+     "b": "ufc-melissa-mullins",
+     "div": "WBW"
     }
    ]
   },
@@ -654,6 +297,16 @@
      "a": "ufc-gable-steveson",
      "b": "ufc-terrance-chatman",
      "div": "HW"
+    },
+    {
+     "a": "ufc-serhiy-sidey",
+     "b": "ufc-louis-lee-scott",
+     "div": "BW"
+    },
+    {
+     "a": "ufc-cam-nelson",
+     "b": "ufc-sean-clancy-jr",
+     "div": "WW"
     },
     {
      "a": "ufc-julien-leblanc",
@@ -716,148 +369,6 @@
    "country": "US",
    "number": 337,
    "bouts": []
-  },
-  {
-   "promo": "pfl",
-   "name": "PFL Africa 3",
-   "date": "2026-10-10",
-   "venue": "Mohammed V Sports Complex",
-   "city": "Casablanca",
-   "country": "MA",
-   "bouts": [
-    {
-     "a": "pfl-yanis-ghemmouri",
-     "b": "pfl-taha-bendaoud",
-     "div": "FW"
-    },
-    {
-     "a": "pfl-shido-boris-esperanca",
-     "b": "pfl-peace-nguphane",
-     "div": "WW"
-    },
-    {
-     "a": "pfl-patrick-ocheme",
-     "b": "pfl-cornel-thompson",
-     "div": "LW"
-    },
-    {
-     "a": "pfl-david-samuel",
-     "b": "pfl-rivaldo-pereira",
-     "div": "WW"
-    },
-    {
-     "a": "pfl-mouhamed-ba",
-     "b": "pfl-yabna-n-tchala",
-     "div": "WW"
-    },
-    {
-     "a": "pfl-dwight-joseph",
-     "b": "pfl-boule-godogo",
-     "div": "BW"
-    },
-    {
-     "a": "pfl-demba-seck",
-     "b": "pfl-hussain-al-kurdi",
-     "div": "LW"
-    }
-   ]
-  },
-  {
-   "promo": "pfl",
-   "name": "PFL Chicago",
-   "date": "2026-10-16",
-   "venue": "Wintrust Arena",
-   "city": "Chicago",
-   "country": "US",
-   "bouts": [
-    {
-     "a": "pfl-jena-bishop",
-     "b": "pfl-liz-carmouche",
-     "div": "WFLY",
-     "title": true
-    },
-    {
-     "a": "pfl-sarvarjon-khamidov",
-     "b": "pfl-rafael-do-nascimento",
-     "div": "BW"
-    },
-    {
-     "a": "pfl-eliezer-kubanza",
-     "b": "pfl-trey-waters",
-     "div": "WW"
-    },
-    {
-     "a": "pfl-emiliano-sordi",
-     "b": "pfl-abraham-bably",
-     "div": "LHW"
-    },
-    {
-     "a": "pfl-shannon-clark",
-     "b": "pfl-lucero-acosta",
-     "div": "WFLY"
-    },
-    {
-     "a": "pfl-gamid-khizriev",
-     "b": "pfl-michael-boylan",
-     "div": "LW"
-    }
-   ]
-  },
-  {
-   "promo": "pfl",
-   "name": "PFL Dubai",
-   "date": "2026-11-14",
-   "venue": "Coca-Cola Arena",
-   "city": "Dubai",
-   "country": "AE",
-   "bouts": [
-    {
-     "a": "pfl-sergey-bilostenniy",
-     "b": "pfl-vadim-nemkov",
-     "div": "HW",
-     "title": true
-    },
-    {
-     "a": "pfl-patrick-habirora",
-     "b": "pfl-omar-el-dafrawy",
-     "div": "WW"
-    },
-    {
-     "a": "pfl-oleg-popov",
-     "b": "pfl-pouya-rahmani",
-     "div": "HW"
-    },
-    {
-     "a": "pfl-connor-hughes",
-     "b": "pfl-shaqueme-rock",
-     "div": "LW"
-    },
-    {
-     "a": "pfl-akhmed-magomedov",
-     "b": "pfl-alexei-pergande",
-     "div": "LW"
-    },
-    {
-     "a": "pfl-adam-borics",
-     "b": "pfl-khasan-magomedsharipov",
-     "div": "FW"
-    },
-    {
-     "a": "pfl-denis-goltsov",
-     "b": "pfl-maxwell-djantou-nana",
-     "div": "HW"
-    },
-    {
-     "a": "pfl-ernesto-rodriguez",
-     "b": "pfl-rhys-mckee",
-     "div": "WW"
-    },
-    {
-     "a": "pfl-aleksandra-savicheva",
-     "b": "pfl-jacinta-austin",
-     "div": "WSW"
-    }
-   ]
   },
   {
    "promo": "pfl",

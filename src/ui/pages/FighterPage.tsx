@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AWARD_NAME, awardsOf } from "../../world/awards";
-import { ageYears, fmtDate, clock, yearOf } from "../../core/time";
+import { ageYears, fmtDate, fmtLong, fmtMonth, clock, yearOf } from "../../core/time";
 import { cmOf, heightText, plural } from "../../core/util";
 import { countryOf } from "../../data/countries";
 import { DIVISIONS } from "../../data/divisions";
@@ -168,7 +168,7 @@ function cameThrough(w: World, f: Fighter): string | null {
 
 function Overview({ w, f }: { w: World; f: Fighter }) {
   const bouts = boutsOf(w, f).filter((b) => b.status === "done").slice(-5).reverse();
-  const hist = useHistory(f.id, f.real);
+  const hist = useHistory(f.id, f.real, w.start);
   const before = hist ? hist.rows.slice(0, Math.max(0, 5 - bouts.length)) : [];
   const nextB = f.booked ? w.bouts[f.booked] : null;
   const r = f.rec;
@@ -199,7 +199,7 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
           <div className="row" style={{ marginTop: 8 }}><Form w={w} f={f} n={8} /></div>
         </Panel>
         <section className="sec">
-          <div className="sec-h"><h2>Last fights</h2><div className="acts"><span className="dim small">{f.real ? (hist ? "Real fights before 5 Oct 2026 from Wikipedia" : hist === undefined ? "Loading the real record…" : "No itemised real record found") : ""}</span></div></div>
+          <div className="sec-h"><h2>Last fights</h2><div className="acts"><span className="dim small">{f.real ? (hist ? `Real fights before ${fmtDate(w.start)} from Wikipedia` : hist === undefined ? "Loading the real record…" : "No itemised real record found") : ""}</span></div></div>
           <div className="panel">
             {bouts.map((b) => <MiniBout key={b.id} w={w} b={b} f={f} />)}
             {before.map((r, i) => <RealMini key={`h${i}`} w={w} r={r} />)}
@@ -269,7 +269,7 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
 
 /** The end of a career: retire whenever, or ask the promotion for a farewell fight first (career/farewell.ts). */
 function TheEnd({ w, f }: { w: World; f: Fighter }) {
-  const hist = useHistory(f.id, f.real);
+  const hist = useHistory(f.id, f.real, w.start);
   const lin = useLineage();
   // A real fighter's record before the world counts too: it loads with the page.
   const loading = !!f.real && (hist === undefined || lin === undefined);
@@ -517,7 +517,7 @@ function Medals({ f }: { f: Fighter }) {
 
 function History({ w, f }: { w: World; f: Fighter }) {
   const bouts = boutsOf(w, f).filter((b) => b.status === "done").reverse();
-  const hist = useHistory(f.id, f.real);
+  const hist = useHistory(f.id, f.real, w.start);
   return (
     <>
     <Belts w={w} f={f} hist={hist ?? null} />
@@ -588,7 +588,7 @@ function RealHistory({ w, f, hist }: { w: World; f: Fighter; hist: FighterHistor
     return (
       <section className="sec">
         <div className="sec-h"><h2>Before this world</h2><span className="hint">Real record {f.rec.w + f.rec.l + f.rec.d > 0 ? `${recordBefore(w, f)}` : ""}</span></div>
-        <div className="panel"><div className="panel-b small muted">The fight-by-fight record isn't available for {fullName(f)}. The totals above are the real ones as of 1 October 2026.</div></div>
+        <div className="panel"><div className="panel-b small muted">The fight-by-fight record isn't available for {fullName(f)}. The totals above are the real ones as of {fmtLong(w.start)}.</div></div>
       </section>
     );
   }
@@ -656,7 +656,7 @@ function Stats({ w, f }: { w: World; f: Fighter }) {
     <>
       <div className="statsband">
         <div className="wrap">
-          <div className="sec-h"><h2>Stats &amp; records</h2><span className="hint" style={{ color: "var(--band-ink-3)" }}>{has ? `${plural(s.fights, "fight")} and ${plural(Math.round(mins), "minute")} in this world` : o ? "Official UFC numbers before October 2026" : "No fights recorded yet"}</span></div>
+          <div className="sec-h"><h2>Stats &amp; records</h2><span className="hint" style={{ color: "var(--band-ink-3)" }}>{has ? `${plural(s.fights, "fight")} and ${plural(Math.round(mins), "minute")} in this world` : o ? `Official UFC numbers before ${fmtMonth(w.start)}` : "No fights recorded yet"}</span></div>
           <div className="grid">
             <div className="c6 statcard">
               <h4>Striking accuracy</h4>

@@ -3,7 +3,7 @@
 //   node scripts/build-lineage.mjs            -> public/data/lineage.json
 //   node scripts/build-lineage.mjs --refresh  (fetch the pages again instead of using the cache)
 //
-// The cut is the roster's own view of October 2026: in each division the reign of the
+// The cut is the roster's own view at its snapshot: in each division the reign of the
 // roster's champion is the one the world begins with, so it and everything after it
 // on Wikipedia (the real world going on without the game) are left out. That reign's
 // real start, defences and how it began go in "cur" for scripts/build-data.mjs, so
@@ -12,8 +12,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const UA = "MMA-Manager-data-build/1.0 (game data from public Wikipedia pages)";
 const CACHE = "node_modules/.cache/lineage";
-const START = "2026-10-05"; // day 0 of the world
-const LAST = "2026-10-04"; // the last day before it
+import { LAST, START } from "./snapshot.mjs"; // the world's first day, and the last before it
 const refresh = process.argv.includes("--refresh");
 mkdirSync(CACHE, { recursive: true });
 
@@ -21,11 +20,21 @@ async function page(title, file) {
   const path = `${CACHE}/${file}`;
   if (!refresh && existsSync(path)) return JSON.parse(readFileSync(path, "utf8"));
   const url = `https://en.wikipedia.org/w/api.php?${new URLSearchParams({ action: "parse", page: title, prop: "wikitext", format: "json", formatversion: "2", redirects: "1" })}`;
-  const r = await fetch(url, { headers: { "User-Agent": UA } });
-  if (!r.ok) throw new Error(`${title}: HTTP ${r.status}`);
-  const j = await r.json();
-  writeFileSync(path, JSON.stringify(j));
-  return j;
+  // Asked to slow down (429) or a server error: wait as told (or a while longer each time) and ask again.
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const r = await fetch(url, { headers: { "User-Agent": UA } });
+    if (r.status === 429 || r.status >= 500) {
+      const wait = Number(r.headers.get("retry-after")) || 30 * (attempt + 1);
+      console.log(`  ${title}: HTTP ${r.status}, waiting ${wait}s`);
+      await new Promise((res) => setTimeout(res, wait * 1000));
+      continue;
+    }
+    if (!r.ok) throw new Error(`${title}: HTTP ${r.status}`);
+    const j = await r.json();
+    writeFileSync(path, JSON.stringify(j));
+    return j;
+  }
+  throw new Error(`${title}: Wikipedia did not answer`);
 }
 const textOf = (j) => {
   const t = j.parse?.wikitext;

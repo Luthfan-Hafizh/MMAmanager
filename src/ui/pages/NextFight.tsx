@@ -164,7 +164,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 function Scouting({ w, opp, me }: { w: World; opp: Fighter; me: Fighter }) {
   const sorted = (Object.entries(opp.attrs) as [AttrKey, number][]).sort((a, b) => b[1] - a[1]);
   const likely = suggestPlan(opp.attrs, me.attrs, opp.reach - me.reach, edgesFor(opp, me));
-  const hist = useHistory(opp.id, opp.real);
+  const hist = useHistory(opp.id, opp.real, w.start);
   const rep = scoutReport(w, opp, me, hist ?? null);
   const n = rep.numbers;
   const r = opp.rec;

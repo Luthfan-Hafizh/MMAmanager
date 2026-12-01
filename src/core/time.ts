@@ -1,4 +1,5 @@
-// The calendar. Day 0 is Monday 5 October 2026, the date of the roster snapshot.
+// The calendar. Day 0 is Monday 5 October 2026, where the first roster snapshot began; a new
+// world begins on its own snapshot's Monday (world/real.ts startDayOf).
 // Days are plain integers so the world never depends on the player's time zone.
 
 export const EPOCH_UTC = Date.UTC(2026, 9, 5); // months count from 0
@@ -33,6 +34,17 @@ export function fmtDate(day: number, opts: { dow?: boolean; year?: boolean } = {
   parts.push(`${t.d} ${MONTHS[t.m]}`);
   if (opts.year !== false) parts.push(String(t.y));
   return parts.join(" ");
+}
+
+/** The ISO date (YYYY-MM-DD) of a day. */
+export function isoOf(day: number): string {
+  return new Date(EPOCH_UTC + day * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** "30 November 2026". */
+export function fmtLong(day: number): string {
+  const t = ymd(day);
+  return `${t.d} ${MONTHS_LONG[t.m]} ${t.y}`;
 }
 
 export function fmtShort(day: number): string {

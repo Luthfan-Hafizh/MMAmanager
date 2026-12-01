@@ -4,7 +4,7 @@
 import { renderToString } from "react-dom/server";
 import rosterJson from "../public/data/roster.json";
 import { createWorld, starterClients, addControlled } from "../src/world/create";
-import type { RosterFile } from "../src/world/real";
+import { startDayOf, type RosterFile } from "../src/world/real";
 import { setWorld } from "../src/state/store";
 import { advance, fightNight, openFightNight, quickSim, resolvePlayerBout } from "../src/sim/advance";
 import { answer, autoAnswer } from "../src/career/actions";
@@ -38,7 +38,7 @@ import { scoutReport } from "../src/world/scouting";
 import { booksYear } from "../src/world/odds";
 import { arcOf, movers } from "../src/world/arc";
 import REAL_STANCES from "../src/data/stances.json";
-import { dayOf, yearOf } from "../src/core/time";
+import { dayOf, fmtDate, yearOf, ymd } from "../src/core/time";
 import REAL_CARDS from "../src/data/real-cards.json";
 import { Titles } from "../src/ui/pages/Titles";
 import lineageJson from "../public/data/lineage.json";
@@ -427,15 +427,14 @@ pages(tw, "Retired fighter turned manager");
   };
   const picks = (fw: World, msg?: string) => fw.inbox.find((x) => x.id === msg)?.actions?.filter((a) => a.id.startsWith("farewell:") && a.id !== "farewell:later" && a.id !== "farewell:this") ?? [];
   const notes: string[] = [];
-  // Dustin Poirier, a former interim champion: the yes, a pick, the fight, the end.
+  // Robert Whittaker, a former champion: the yes, a pick, the fight, the end.
   {
-    // (Seed 97: on 96 the farewell is postponed for an injury and the opponent then withdraws.)
-    const { fw, me, past } = career("ufc-dustin-poirier", 97);
+    const { fw, me, past } = career("ufc-robert-whittaker", 97);
     const c = farewellCase(fw, me, past);
     const r = askFarewell(fw, me, past);
     const opts = picks(fw, r.msg);
-    if (!c?.ok || !c.bars[0].met) fail(`Dustin Poirier, a former interim champion, was refused a farewell (${c?.why})`);
-    else if (opts.length < 2) fail(`Poirier's yes offered ${opts.length} opponents`);
+    if (!c?.ok || !c.bars[0].met) fail(`Robert Whittaker, a former champion, was refused a farewell (${c?.why})`);
+    else if (opts.length < 2) fail(`Whittaker's yes offered ${opts.length} opponents`);
     else {
       setWorld(fw);
       check("Inbox (farewell choice)", <Inbox id={r.msg} />);
@@ -467,23 +466,23 @@ pages(tw, "Retired fighter turned manager");
         }
         // The fight he retired after: his last.
         const last = fw.bouts[me.bouts[me.bouts.length - 1]];
-        if (me.status !== "retired" || fw.career.retiredFighter !== me.id) fail("Poirier didn't retire after the farewell");
-        else if (!last?.farewell || last.status !== "done") fail("the fight Poirier retired after isn't the farewell");
+        if (me.status !== "retired" || fw.career.retiredFighter !== me.id) fail("Whittaker didn't retire after the farewell");
+        else if (!last?.farewell || last.status !== "done") fail("the fight Whittaker retired after isn't the farewell");
         else if (!fw.news.some((n) => n.text.includes("leaves the gloves in the cage"))) fail("no news of the farewell");
         else if (!books.includes("The farewell")) fail("fight night's results don't show the farewell");
-        else notes.push(`Poirier yes (${c.bars.filter((x) => x.met).map((x) => x.k.toLowerCase()).join(", ")}), ${opts.length} choices (${opts.map((a) => a.label.replace("Fight ", "")).join(", ")}), ${ev.name} ${b.order === 0 ? "main event" : "co-main"} vs ${opp.surname}, retired ${recordText(me)}`);
+        else notes.push(`Whittaker yes (${c.bars.filter((x) => x.met).map((x) => x.k.toLowerCase()).join(", ")}), ${opts.length} choices (${opts.map((a) => a.label.replace("Fight ", "")).join(", ")}), ${ev.name} ${b.order === 0 ? "main event" : "co-main"} vs ${opp.surname}, retired ${recordText(me)}`);
         check("Home (after the farewell)", <Home />);
       }
     }
   }
-  // Stephen Thompson, twice a title challenger: the yes; the farewell called off.
+  // Cory Sandhagen, twice a title challenger: the yes; the farewell called off.
   {
-    const { fw, me, past } = career("ufc-stephen-thompson", 97);
+    const { fw, me, past } = career("ufc-cory-sandhagen", 97);
     const c = farewellCase(fw, me, past);
     const r = askFarewell(fw, me, past);
     const opts = picks(fw, r.msg);
-    if (!c?.ok || !c.bars[1].met) fail(`Stephen Thompson, twice a title challenger, was refused (${c?.why})`);
-    else if (!opts.length) fail("Thompson's yes offered no opponent");
+    if (!c?.ok || !c.bars[1].met) fail(`Cory Sandhagen, twice a title challenger, was refused (${c?.why})`);
+    else if (!opts.length) fail("Sandhagen's yes offered no opponent");
     else {
       answer(fw, r.msg!, opts[0].id);
       const b = farewellBout(fw, me);
@@ -492,11 +491,11 @@ pages(tw, "Retired fighter turned manager");
       const usual = st?.was?.show;
       callOffFarewell(fw, me);
       const again = askFarewell(fw, me, past);
-      if (!b) fail("Thompson's pick booked no farewell");
+      if (!b) fail("Sandhagen's pick booked no farewell");
       else if (b.farewell || b.status !== "booked") fail("calling the farewell off didn't leave a normal fight");
       else if (b.purses?.[side]?.show !== usual) fail("calling the farewell off kept the farewell purse");
       else if (!farewellOf(fw, me)?.called || again.msg) fail("after calling it off, the promotion billed another farewell at once");
-      else notes.push(`Thompson yes (title challenger), booked and called off (the usual ${usual} back, no new farewell for six months)`);
+      else notes.push(`Sandhagen yes (title challenger), booked and called off (the usual ${usual} back, no new farewell for six months)`);
     }
   }
   // Jim Miller, 40 fights on UFC cards: a fight signed first, made the farewell.
@@ -529,9 +528,9 @@ pages(tw, "Retired fighter turned manager");
     if (!b || b.kind !== "title" || ev?.kind !== "numbered") fail(`the champion's farewell isn't a title defence on a numbered card (${b?.kind ?? "no fight"}, ${ev?.name ?? "no card"})`);
     else notes.push(`Gaethje (champion) a last defence against ${fw.fighters[b.a === me.id ? b.b : b.a].surname} at ${ev.name}`);
   }
-  // Court McGee, a long career short of every bar: no, and no again for six months.
+  // Neil Magny, a long career short of every bar: no, and no again for six months.
   {
-    const { fw, me, past } = career("ufc-court-mcgee", 100);
+    const { fw, me, past } = career("ufc-neil-magny", 100);
     const c = farewellCase(fw, me, past);
     const n0 = fw.inbox.length;
     askFarewell(fw, me, past);
@@ -539,10 +538,10 @@ pages(tw, "Retired fighter turned manager");
     const st = farewellOf(fw, me);
     setWorld(fw);
     check("Fighter (farewell refused)", <FighterPage id={me.id} />);
-    if (!c || c.ok) fail(`Court McGee (${c?.bars.map((x) => x.v).join("; ")}) was given a farewell`);
+    if (!c || c.ok) fail(`Neil Magny (${c?.bars.map((x) => x.v).join("; ")}) was given a farewell`);
     else if (!st || st.ok || st.until !== fw.day + 180) fail("the no wasn't kept for six months");
     else if (fw.inbox.length !== n0 + 1 || again.msg) fail("asking again within the six months got another answer");
-    else notes.push(`Court McGee no (${c.bars[2].v})`);
+    else notes.push(`Neil Magny no (${c.bars[2].v})`);
   }
   console.log(`Farewell fights: ${notes.join("; ")}`);
 }
@@ -571,6 +570,8 @@ let yearDone: World | null = null;
   const xw = createWorld(roster, { name: "UI", seed: 83, mode: "fighter", difficulty: "normal", takeover: "ufc-joshua-van" });
   const champ = xw.fighters[xw.career.fighters[0]];
   const div = champ.div;
+  // Out a while already: the real last fight may be weeks before the world began.
+  champ.lastFight = xw.day - 150;
   withRng(xw, (rng) => playerInjured(xw, rng, champ, INJURY["leg-break"], "training"));
   const belt = xw.inbox.find((m) => m.kind === "injury" && m.needs && m.actions?.some((a) => a.id === "hold"));
   if (belt) answer(xw, belt.id, "hold");
@@ -580,7 +581,7 @@ let yearDone: World | null = null;
   const stripped = ps.reigns.some((r) => r.fighter === champ.id && r.ended === "stripped");
   const promoted = ps.reigns.some((r) => r.div === div && r.how === "promoted");
   const warned = xw.inbox.some((m) => m.subject === "The belt is at risk");
-  console.log(`Champion out ${Math.round(((champ.injury?.until ?? xw.day) - 0) / 30.4)} months: warned ${warned}, stripped ${stripped}, interim promoted ${promoted}, champion now ${ps.champs[div] ? xw.fighters[ps.champs[div]!].surname : "vacant"}`);
+  console.log(`Champion out ${Math.round(((champ.injury?.until ?? xw.day) - xw.start) / 30.4)} months: warned ${warned}, stripped ${stripped}, interim promoted ${promoted}, champion now ${ps.champs[div] ? xw.fighters[ps.champs[div]!].surname : "vacant"}`);
   if (!stripped) { failures++; console.log("  FAIL a champion out well over a year was not stripped"); }
   setWorld(xw);
   check("Title history (stripped)", <Titles promo="ufc" div={div} />);
@@ -1780,11 +1781,18 @@ if (yearDone) {
       }
       // The Road to UFC bracket marks a fight that went to an extra round (one is marked here:
       // an extra round is rare enough that a year may have none).
-      const rb = Object.values(y.bouts).filter((b) => b.rtu && b.status === "done" && b.res && !b.res.ot).sort((p, q) => q.day - p.day)[0];
+      // The page shows the latest season: a season drawn but not yet fought is set aside.
+      const seasons = y.rtu ?? [];
+      const yearOfBout = (b: Bout) => seasons.find((t) => t.id === b.rtu?.id)?.year ?? -1;
+      const rbs = Object.values(y.bouts).filter((b) => b.rtu && b.status === "done" && b.res && !b.res.ot);
+      const lastYear = Math.max(-1, ...rbs.map(yearOfBout));
+      const rb = rbs.filter((b) => yearOfBout(b) === lastYear).sort((p, q) => q.day - p.day)[0];
       if (rb) {
         rb.res!.ot = true;
+        y.rtu = seasons.filter((t) => t.year <= lastYear);
         setWorld(y);
         const html = renderToString(<PromotionPage id="rtu" />);
+        y.rtu = seasons;
         delete rb.res!.ot;
         if (!html.includes("extra round")) fail("the Road to UFC bracket doesn't mark a fight that went to an extra round");
       }
@@ -1916,6 +1924,9 @@ if (yearDone) {
     return { b, msgs: tw.inbox.slice(0, tw.inbox.length - inbox0), stories: tw.news.slice(0, tw.news.length - news0).filter((n) => n.ev === b.ev && (n.fighters ?? []).includes(a.id)) };
   };
   const contender = tw.fighters[(ps.ranks[d] ?? []).find((id) => tw.fighters[id].gym !== me.gym)!];
+  // A first defence: the reign set back to none (Yan's real one already has a defence).
+  const reign = [...ps.reigns].reverse().find((r) => r.fighter === me.id && r.div === d && r.lost === undefined);
+  if (reign) reign.defenses = 0;
   const f1 = fight(evs[0], me, contender, me);
   const r1 = f1.msgs.find((m) => m.kind === "result" && m.ref === f1.b.id);
   if (f1.b.kind !== "title") fail(`the champion's fight was made as a ${f1.b.kind} fight, not for the belt`);
@@ -1997,28 +2008,29 @@ if (yearDone) {
   if (/ · (result|title|signing|booking) · /.test(home)) fail("Home's top stories show the raw kind");
 }
 
-// The real cards: a new world's first months on the UFC's and the PFL's real calendars,
-// the real fights booked in their real billing, none for the player's own fighter.
+// The real cards: a new world begins on its snapshot's Monday and its first months follow the
+// UFC's and the PFL's real calendars, the real fights booked in their real billing, none for
+// the player's own fighter.
 {
   const fail = (what: string) => { failures++; console.log(`  FAIL ${what}`); };
-  const rw = createWorld(roster, { name: "UI", seed: 99, mode: "fighter", difficulty: "normal", takeover: "ufc-alexander-volkanovski" });
+  const rw = createWorld(roster, { name: "UI", seed: 99, mode: "fighter", difficulty: "normal", takeover: "ufc-charles-oliveira" });
   setWorld(rw);
   const dayOfIso = (iso: string) => { const [y, m, d] = iso.split("-").map(Number); return dayOf(y, m - 1, d); };
   const real = REAL_CARDS.events.filter((e) => dayOfIso(e.date) >= rw.day + 3);
   const evs = rw.upcoming.map((id) => rw.events[id]).filter((e) => e.real);
-  const ufc333 = evs.find((e) => e.promo === "ufc" && e.number === 333);
-  const ufc334 = evs.find((e) => e.promo === "ufc" && e.number === 334);
+  const ufc335 = evs.find((e) => e.promo === "ufc" && e.number === 335);
+  const ufc336 = evs.find((e) => e.promo === "ufc" && e.number === 336);
   const live = (e: MMAEvent) => e.bouts.map((id) => rw.bouts[id]).filter((b) => b.status !== "cancelled");
   const pair = (b: Bout | undefined, x: string, y: string) => !!b && ((b.a === x && b.b === y) || (b.a === y && b.b === x));
+  if (rw.day !== startDayOf(roster) || ymd(rw.day).dow !== 0) fail(`the world begins on day ${rw.day}, not the snapshot's Monday (${roster.date})`);
   if (evs.length !== real.length) fail(`${evs.length} real events in a new world, the file has ${real.length}`);
-  if (!ufc333 || ufc333.day !== dayOfIso("2026-10-24") || ufc333.venue !== "Etihad Arena" || ufc333.country !== "AE" || ufc333.kind !== "numbered") fail(`UFC 333 isn't on 24 October at the Etihad Arena (${ufc333 ? `${ufc333.day} ${ufc333.venue} ${ufc333.country} ${ufc333.kind}` : "missing"})`);
-  // Volkanovski is the player's: no booking from the real card, Evloev free for the matchmaker,
+  if (!ufc335 || ufc335.day !== dayOfIso("2026-12-12") || ufc335.venue !== "T-Mobile Arena" || ufc335.country !== "US" || ufc335.kind !== "numbered") fail(`UFC 335 isn't on 12 December at the T-Mobile Arena (${ufc335 ? `${ufc335.day} ${ufc335.venue} ${ufc335.country} ${ufc335.kind}` : "missing"})`);
+  // Oliveira is the player's: no booking from the real card, Lopes left to the matchmaker,
   // and the real co-main event heads the card.
-  const volk = rw.fighters["ufc-alexander-volkanovski"];
-  if (volk.booked) fail("the player's own fighter was booked from the real card");
-  if (ufc333 && !pair(live(ufc333)[0], "ufc-petr-yan", "ufc-merab-dvalishvili")) fail(`UFC 333 isn't headed by Yan vs Dvalishvili with Volkanovski the player's (${live(ufc333)[0]?.a} vs ${live(ufc333)[0]?.b})`);
-  if (ufc333 && live(ufc333).some((b) => b.a === "ufc-movsar-evloev" || b.b === "ufc-movsar-evloev")) fail("Evloev is on UFC 333 without his opponent");
-  if (!ufc334 || !pair(live(ufc334)[0], "ufc-ciryl-gane", "ufc-josh-hokit")) fail(`UFC 334 isn't headed by Gane vs Hokit (${ufc334 ? live(ufc334)[0]?.a + " vs " + live(ufc334)[0]?.b : "missing"})`);
+  if (rw.fighters["ufc-charles-oliveira"].booked) fail("the player's own fighter was booked from the real card");
+  if (ufc335 && !pair(live(ufc335)[0], "ufc-alex-pereira", "ufc-sergei-pavlovich")) fail(`UFC 335 isn't headed by Pereira vs Pavlovich with Oliveira the player's (${live(ufc335)[0]?.a} vs ${live(ufc335)[0]?.b})`);
+  if (ufc335 && live(ufc335).some((b) => b.a === "ufc-diego-lopes" || b.b === "ufc-diego-lopes")) fail("Lopes is on UFC 335 without his opponent");
+  if (!ufc336 || !pair(live(ufc336)[0], "ufc-joshua-van", "ufc-manel-kape") || live(ufc336)[0].kind !== "title") fail(`UFC 336 isn't headed by Van vs Kape for the title (${ufc336 ? `${live(ufc336)[0]?.a} vs ${live(ufc336)[0]?.b} ${live(ufc336)[0]?.kind}` : "missing"})`);
   // Nobody on two cards, and the world's own events gone from the real stretch.
   const seen = new Set<string>();
   for (const b of Object.values(rw.bouts)) {
@@ -2036,16 +2048,20 @@ if (yearDone) {
   // The numbering carries on from UFC 337.
   const nextNum = rw.upcoming.map((id) => rw.events[id]).find((e) => e.promo === "ufc" && !e.real && e.kind === "numbered");
   if (nextNum && nextNum.number !== 338) fail(`the first numbered card after the real ones is UFC ${nextNum.number}, not 338`);
-  if (rw.promos.ufc.counter !== (nextNum ? 339 : 338)) fail(`the UFC's counter is ${rw.promos.ufc.counter}`);
+  const topNum = Math.max(...rw.upcoming.map((id) => rw.events[id]).filter((e) => e.promo === "ufc" && e.number).map((e) => e.number!));
+  if (rw.promos.ufc.counter !== topNum + 1) fail(`the UFC's counter is ${rw.promos.ufc.counter}, its calendar goes to UFC ${topNum}`);
   const booked = evs.reduce((a, e) => a + live(e).length, 0);
-  if (booked < 120) fail(`only ${booked} real fights booked at the start`);
+  const wanted = real.reduce((a, e) => a + e.bouts.length, 0);
+  if (booked < wanted - 12) fail(`only ${booked} of ${wanted} real fights booked at the start`);
+  // Released and retired real fighters are in the world, off the rosters.
+  const gone = roster.fighters.filter((f) => f.rel || f.ret).map((f) => rw.fighters[f.id]);
+  if (!gone.length || gone.some((f) => !f || f.promo || f.contract || (roster.fighters.find((r) => r.id === f.id)?.ret ? f.status !== "retired" : f.status !== "active"))) fail("the fighters released or retired since the source aren't free agents and retired in the new world");
   // A real card made months out shows its fights, not "to be announced".
-  const ufc335 = evs.find((e) => e.promo === "ufc" && e.number === 335)!;
-  const card = renderToString(<EventPage id={ufc335.id} />).replace(/<!-- -->/g, "");
-  if (!card.includes("Oliveira") || card.includes("The card is not announced yet") || !card.includes("The real card")) fail("UFC 335's page doesn't show its real fights");
+  const card = renderToString(<EventPage id={ufc335!.id} />).replace(/<!-- -->/g, "");
+  if (!card.includes("Pereira") || card.includes("The card is not announced yet") || !card.includes("The real card")) fail("UFC 335's page doesn't show its real fights");
   const list = renderToString(<Events />).replace(/<!-- -->/g, "");
-  if (!list.includes("Etihad Arena") || !list.includes("Al Rayyan")) fail("the events list doesn't show the real venues");
-  console.log(`Real cards: ${evs.length} events, ${booked} fights booked at the start; UFC 333 headed by ${rw.fighters[live(ufc333!)[0].a].surname} vs ${rw.fighters[live(ufc333!)[0].b].surname}; next numbered UFC ${nextNum?.number}`);
+  if (!list.includes("anb Arena") || !list.includes("Kigali")) fail("the events list doesn't show the real venues");
+  console.log(`Real cards: the world begins ${fmtDate(rw.day, { dow: true })}; ${evs.length} events, ${booked} of ${wanted} real fights booked at the start; UFC 335 headed by ${rw.fighters[live(ufc335!)[0].a].surname} vs ${rw.fighters[live(ufc335!)[0].b].surname}; next numbered UFC ${nextNum?.number}; ${gone.length} released or retired since the source`);
 }
 
 // The data editor: a change made, kept and bounded, saved as a data pack and loaded into

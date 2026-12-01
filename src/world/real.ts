@@ -64,6 +64,12 @@ export interface RealFighter {
   td: number;
   tr: number;
   s?: number[];
+  /** The last real fight before the world (YYYY-MM-DD), where it's known. */
+  lf?: string;
+  /** Released by the promotion since the source: a free agent when the world begins. */
+  rel?: 1;
+  /** Retired since the source. */
+  ret?: 1;
 }
 
 export interface RealGym {
@@ -97,6 +103,16 @@ export interface RosterFile {
 export function dayOfIso(iso: string): number {
   const [y, m, d] = iso.split("-").map(Number);
   return dayOf(y, (m || 1) - 1, d || 1);
+}
+
+/**
+ * A new world's first day: the Monday on or after the roster's snapshot date (the game's
+ * weeks run Monday to Sunday). The 1 October 2026 snapshot began on day 0, 5 October.
+ */
+export function startDayOf(roster: Pick<RosterFile, "date">): number {
+  let d = roster.date ? dayOfIso(roster.date) : 0;
+  while (((d % 7) + 7) % 7 !== 0) d++;
+  return d;
 }
 
 const SOUTHPAWS = new Set(["ufc-islam-makhachev", "ufc-leon-edwards", "ufc-valentina-shevchenko", "ufc-magomed-ankalaev", "ufc-dustin-poirier", "ufc-brandon-royval"]);

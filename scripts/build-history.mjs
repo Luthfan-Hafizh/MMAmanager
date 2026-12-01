@@ -3,10 +3,10 @@
 // snapshot date are kept: everything after it is the game's own world.
 //   node scripts/build-history.mjs --search   -> public/data/history.json (as built; --search finds the pages not under the fighter's name)
 //   node scripts/build-history.mjs --only=ufc-valentina-shevchenko,pfl-linton-vassell
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
-const SNAP = "2026-10-01";
+import { loadSource, SNAP } from "./snapshot.mjs";
 const UA = "game-data-builder/1.0 (hobby use)";
 const API = "https://en.wikipedia.org/w/api.php";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -16,15 +16,18 @@ const CACHE = "node_modules/.cache/wiki";
 mkdirSync(CACHE, { recursive: true });
 const keyOf = (s) => `${CACHE}/${createHash("sha1").update(s).digest("hex")}.json`;
 
-const src = JSON.parse(readFileSync("data-src/roster-2026-10.json", "utf8"));
+const src = loadSource();
 let people = [...src.fighters, ...src.pfl.fighters].map((f) => ({ id: f.id, name: f.name, rec: f.record, nick: f.nickname }));
 if (only.length) people = people.filter((p) => only.includes(p.id));
 
 let lastCall = 0;
+// WIKI_FRESH=2026-12-02 (an ISO date): answers cached before that day are asked for again,
+// for the pages that change (event lists, cards, the current roster).
+const FRESH = process.env.WIKI_FRESH ? Date.parse(process.env.WIKI_FRESH) : 0;
 export async function api(params) {
   const url = `${API}?${new URLSearchParams({ format: "json", formatversion: "2", maxlag: "5", ...params })}`;
   const file = keyOf(url);
-  if (existsSync(file)) return JSON.parse(readFileSync(file, "utf8"));
+  if (existsSync(file) && (!FRESH || statSync(file).mtimeMs >= FRESH)) return JSON.parse(readFileSync(file, "utf8"));
   for (let attempt = 0; attempt < 10; attempt++) {
     // Polite spacing: at most one request every 1.2 seconds.
     const wait = lastCall + 1200 - Date.now();

@@ -1,4 +1,4 @@
-// The real cards. A new world begins on 5 October 2026, and its first months follow the
+// The real cards. A new world begins on its snapshot's Monday (world/real.ts startDayOf), and its first months follow the
 // UFC's and the PFL's real calendars (data/real-cards.json, from Wikipedia's event lists
 // and event pages; scripts/build-cards.mjs): the real events on their real dates and in
 // their real venues, with the real fights between the roster's fighters booked. Who wins

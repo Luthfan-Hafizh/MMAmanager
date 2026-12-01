@@ -5,6 +5,7 @@ import { go } from "../router";
 import { Panel, Seg } from "../components";
 import { EXPORTS } from "../../world/export";
 import { downloadText } from "../download";
+import { fmtLong } from "../../core/time";
 
 export function Settings() {
   const w = useWorld();
@@ -57,7 +58,7 @@ export function Settings() {
       <div className="c6">
         <Panel title="About the game">
           <div className="prose">
-            <p>MMA Manager 4 is a rebuild from zero. The real UFC roster, rankings and official statistics come from a snapshot of 1 October 2026, the PFL's roster from 15 November 2026; everything after day one is simulated.</p>
+            <p>MMA Manager 4 is a rebuild from zero. The real UFC roster, rankings and official statistics come from UFC.com: the official roster of 1 October 2026, brought up to 30 November 2026 with the rankings and the profiles of everyone who has fought or signed since, and Wikipedia's results and roster. The PFL's roster is of 15 November 2026. This career began on {fmtLong(w.start)}; everything after its first day is simulated.</p>
             <p>The engine is calibrated to the UFC: about 30% of fights end by KO or TKO, 19% by submission and 50% go to the judges, with heavyweights finishing far more often than the women's strawweights. Pay follows the 2026 numbers: $12,000 to show and $12,000 to win for a UFC newcomer, $100,000 Fight and Performance of the Night bonuses and $25,000 for every finish.</p>
             <p className="small dim">Keyboard: Ctrl+Space continues.</p>
             <p className="small dim">An unofficial fan game, not affiliated with or endorsed by any promotion named.</p>

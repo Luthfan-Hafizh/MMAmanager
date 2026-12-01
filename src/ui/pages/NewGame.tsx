@@ -12,7 +12,8 @@ import { PROMOTIONS, promoFor } from "../../data/promotions";
 import { ovr } from "../../model/attributes";
 import type { Stance, World } from "../../model/types";
 import { createWorld, starterClients, addControlled, type CreatedFighter, type NewGameOptions, type StartLevel, type Talent } from "../../world/create";
-import { realFighter, type RosterFile } from "../../world/real";
+import { realFighter, startDayOf, type RosterFile } from "../../world/real";
+import { fmtLong } from "../../core/time";
 import { potentialText } from "../../world/development";
 import { loadRoster, newGame, setBusy, setWorld, toast } from "../../state/store";
 import { saveWorld } from "../../state/persist";
@@ -280,7 +281,7 @@ export function NewGame() {
           <div className="prose" style={{ maxWidth: 760 }}>
             {takeover && roster ? (
               <p>
-                You take over <b>{roster.fighters.find((f) => f.id === takeover)?.n}</b> on the {roster.fighters.find((f) => f.id === takeover)?.p.toUpperCase()} roster, on 5 October 2026.
+                You take over <b>{roster.fighters.find((f) => f.id === takeover)?.n}</b> on the {roster.fighters.find((f) => f.id === takeover)?.p.toUpperCase()} roster, on {fmtLong(startDayOf(roster))}.
               </p>
             ) : (
               <p>
@@ -656,9 +657,10 @@ function RealPicker({ roster, seed, value, onPick, onBack, onNext }: { roster: R
     for (const id of Object.values(roster.pfl.champs)) if (id) rank.set(id, 0);
     for (const l of Object.values(roster.pfl.ranks)) l?.forEach((id, i) => rank.set(id, i + 1));
     const p4p = new Map(roster.ufc.p4p.map((id, i) => [id, i + 1] as const));
-    const ctx = { rankOf: (id: string) => rank.get(id) ?? null, p4p: (id: string) => p4p.get(id) ?? null, day: 0 };
+    const ctx = { rankOf: (id: string) => rank.get(id) ?? null, p4p: (id: string) => p4p.get(id) ?? null, day: startDayOf(roster) };
+    // Fighters released or retired since the source aren't on a roster to take over.
     return roster.fighters
-      .filter((f) => f.p === promo && (div === "all" || f.d === div) && (!q || f.n.toLowerCase().includes(q.toLowerCase())))
+      .filter((f) => f.p === promo && !f.rel && !f.ret && (div === "all" || f.d === div) && (!q || f.n.toLowerCase().includes(q.toLowerCase())))
       .map((rf) => ({ rf, f: realFighter(rf, ctx, seed), rank: rank.get(rf.id) ?? null }))
       .sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || ovr(b.f.attrs) - ovr(a.f.attrs));
   }, [roster, seed, promo, div, q]);

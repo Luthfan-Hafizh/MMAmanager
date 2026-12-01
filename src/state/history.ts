@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { PROMOTIONS, type PromoId } from "../data/promotions";
 import type { FarewellPast } from "../model/types";
 import { pastReignsOf, type Lineage } from "./lineage";
+import { isoOf } from "../core/time";
 
 export interface HistoryRow {
   r: "W" | "L" | "D" | "NC";
@@ -63,8 +64,12 @@ export function rowsOf(raw: Raw): FighterHistory {
   };
 }
 
-/** undefined while loading, null when there is none. */
-export function useHistory(id: string, real: boolean | undefined): FighterHistory | null | undefined {
+/**
+ * undefined while loading, null when there is none. `start`: the world's first day; a fight
+ * on or after it isn't this world's past (a career begun before the data was brought up to
+ * date had those weeks itself).
+ */
+export function useHistory(id: string, real: boolean | undefined, start?: number): FighterHistory | null | undefined {
   const [h, setH] = useState<FighterHistory | null | undefined>(real ? undefined : null);
   useEffect(() => {
     if (!real) {
@@ -74,12 +79,15 @@ export function useHistory(id: string, real: boolean | undefined): FighterHistor
     let live = true;
     setH(undefined);
     loadHistory().then((all) => {
-      if (live) setH(all[id] ? rowsOf(all[id]) : null);
+      if (!live) return;
+      const h = all[id] ? rowsOf(all[id]) : null;
+      const cut = start === undefined ? null : isoOf(start);
+      setH(h && cut ? { ...h, rows: h.rows.filter((r) => !r.date || r.date < cut) } : h);
     });
     return () => {
       live = false;
     };
-  }, [id, real]);
+  }, [id, real, start]);
   return h;
 }
 

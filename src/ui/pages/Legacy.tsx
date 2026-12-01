@@ -14,6 +14,7 @@ import { Link } from "../router";
 import { Empty, Flag, ScrollRow, Seg, Tabs } from "../components";
 import { LEADER_MIN, statLeaders, type LeaderScope } from "../../world/statleaders";
 import { Band } from "../art";
+import { fmtLong } from "../../core/time";
 
 type Tab = "goat" | "hof" | "awards" | "records" | "stats" | "amateur";
 const TABS: Tab[] = ["goat", "hof", "awards", "records", "stats", "amateur"];
@@ -233,7 +234,7 @@ function StatLeaders({ w, promo }: { w: World; promo?: string }) {
       <p className="small dim" style={{ margin: "0 0 14px" }}>
         {scope === "world"
           ? `Active fighters ${pick === "all" ? "anywhere" : `on the ${PROMOTIONS[pick].short} roster`}, with every fight they've had since the world began. Rates need ${LEADER_MIN.fights} fights and ${LEADER_MIN.minutes} minutes.`
-          : `The UFC's official career statistics at the start of the world (1 October 2026), for fighters with ${LEADER_MIN.officialFights} UFC fights or more${pick !== "all" && pick !== "ufc" ? `, now on the ${PROMOTIONS[pick].short} roster` : ""}.`}
+          : `The UFC's official career statistics at the start of the world (${fmtLong(w.start)}), for fighters with ${LEADER_MIN.officialFights} UFC fights or more${pick !== "all" && pick !== "ufc" ? `, now on the ${PROMOTIONS[pick].short} roster` : ""}.`}
       </p>
       {lists.length === 0 ? (
         <Empty title="Nothing to list yet">{scope === "official" ? "No fighter here has official UFC numbers." : "The lists fill as the fights go by."}</Empty>

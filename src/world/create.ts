@@ -29,7 +29,7 @@ import { applyPick, type SignatureId } from "./traits";
 import { refreshCard } from "./matchmaking";
 import { seedRealCards } from "./realcards";
 import { grantStyleTech, pickStyles, switchStyle } from "./fightstyle";
-import { dayOfIso, familyFirst, realSignals, realStance } from "./real";
+import { dayOfIso, familyFirst, realSignals, realStance, startDayOf } from "./real";
 import { styleFit, type GrappleStyle, type StrikeStyle } from "../data/fightstyles";
 import type { Build } from "../data/body";
 import GYM_FIXES from "../data/gym-fixes.json";
@@ -646,7 +646,8 @@ function freeAgentPool(w: World, rng: Rng): void {
 export function createWorld(roster: RosterFile, o: NewGameOptions): World {
   const seed = o.seed >>> 0;
   const rng = new Rng(seed);
-  const day = 0;
+  // The world begins on the snapshot's Monday (day 0 is 5 October 2026, the first snapshot's).
+  const day = startDayOf(roster);
   const career: Career = {
     mode: o.mode,
     name: o.managerName ?? o.name,
@@ -719,12 +720,22 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
     if (f.promo === "pfl" && !PROMOTIONS.pfl.divisions.includes(f.div)) {
       f.promo = null; // the PFL runs no women's strawweight division
     }
+    // Released since the source: a free agent; retired: out of the sport, the record kept.
+    if (rf.rel || rf.ret) f.promo = null;
+    if (rf.ret) {
+      f.status = "retired";
+      f.retired = day;
+    }
     if (!f.gym || !w.gyms[f.gym]) f.gym = pickGym(w, rng, f.country, ovrOf(f.attrs), true).id;
     const rank = f.promo ? ctx.rankOf(f.id) : null;
     if (f.promo) f.contract = contractFor(f.promo, f, day, rng, { rank });
     f.joined = day;
     const gap = f.promo === "ufc" ? 200 : 170;
-    f.lastFight = day - rng.int(rank === 0 ? 60 : 21, gap);
+    const guess = day - rng.int(rank === 0 ? 60 : 21, gap);
+    // The real last fight where the histories know it (the dice still fall as they did). A
+    // long lay-off counts at most 450 days: the market lets an idle fighter go after 540, and
+    // the promotion that still has them should get a few months to book them first.
+    f.lastFight = rf.lf ? Math.min(day - 1, Math.max(day - 450, dayOfIso(rf.lf))) : guess;
     w.fighters[f.id] = f;
     touchRoster(w, f);
   }
@@ -810,7 +821,7 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
     // The championships have no cards of their own (world/champdates.ts).
     if (!p.eventsPerYear) continue;
     const first = id === "ufc" ? 5 : Math.round(rng.range(3, Math.max(8, 365 / p.eventsPerYear)));
-    let d0 = first;
+    let d0 = day + first;
     while (((d0 % 7) + 7) % 7 !== p.day) d0++;
     ps.nextEvent = d0;
   }

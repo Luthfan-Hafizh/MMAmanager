@@ -40,6 +40,7 @@ if (mode === "manager") {
 console.log(`World created in ${Date.now() - t0} ms: ${Object.keys(w.fighters).length} fighters, ${Object.keys(w.events).length} events scheduled, ${(JSON.stringify(w).length / 1e6).toFixed(2)} MB`);
 
 const errors: string[] = [];
+const ufcStart = Object.values(w.fighters).filter((f) => f.promo === "ufc" && f.status === "active").length;
 
 // The PFL's real fighters, matched as the matchmaker matches them, end fights the way
 // real PFL seasons do (26-36% by knockout): built from the source as it stands they
@@ -167,7 +168,7 @@ for (const [t, v] of Object.entries(byTier)) {
 }
 const ufcRoster = Object.values(w.fighters).filter((f) => f.promo === "ufc" && f.status === "active");
 const ufcFights = Object.values(w.bouts).filter((b) => b.promo === "ufc" && b.status === "done").length;
-console.log(`  UFC roster ${ufcRoster.length} (start 663); ${(ufcFights * 2 / ufcRoster.length / span).toFixed(2)} fights per fighter a year; mean overall ${(ufcRoster.reduce((a, f) => a + ovrOf(f.attrs), 0) / ufcRoster.length).toFixed(1)}; mean age ${(ufcRoster.reduce((a, f) => a + ageAt(f.birth, w.day), 0) / ufcRoster.length).toFixed(1)}`);
+console.log(`  UFC roster ${ufcRoster.length} (start ${ufcStart}); ${(ufcFights * 2 / ufcRoster.length / span).toFixed(2)} fights per fighter a year; mean overall ${(ufcRoster.reduce((a, f) => a + ovrOf(f.attrs), 0) / ufcRoster.length).toFixed(1)}; mean age ${(ufcRoster.reduce((a, f) => a + ageAt(f.birth, w.day), 0) / ufcRoster.length).toFixed(1)}`);
 console.log(`  Active fighters ${Object.values(w.fighters).filter((f) => f.status === "active").length}, retired ${Object.values(w.fighters).filter((f) => f.status === "retired").length}`);
 const champs = Object.entries(w.promos.ufc.champs).map(([d, id]) => `${DIVISIONS[d as keyof typeof DIVISIONS].short}: ${id ? `${w.fighters[id].first} ${w.fighters[id].surname}` : "vacant"}`);
 console.log(`  UFC champions on ${fmtDate(w.day)}: ${champs.join("; ")}`);

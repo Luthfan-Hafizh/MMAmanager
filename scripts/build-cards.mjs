@@ -1,4 +1,4 @@
-// The real UFC and PFL cards from the world's first day (5 October 2026) on, from English
+// The real UFC and PFL cards from the world's first day (scripts/snapshot.mjs) on, from English
 // Wikipedia's event lists and event pages (CC BY-SA 4.0): each event's name, date, venue
 // and place, and its bouts between real fighters of the roster, main event first. The
 // world books them in place of its own first events (world/realcards.ts); who wins is
@@ -7,8 +7,7 @@
 // Requests go through scripts/build-history.mjs (cached on disk, one every 1.2 seconds).
 import { readFileSync, writeFileSync } from "node:fs";
 import { clean, contents, linkOf, parseDate, splitTop } from "./build-history.mjs";
-
-const START = "2026-10-05";
+import { loadSource, START } from "./snapshot.mjs";
 const LISTS = [
   { promo: "ufc", title: "List of UFC events" },
   { promo: "pfl", title: "List of Professional Fighters League events" },
@@ -81,7 +80,7 @@ function boutsOn(text) {
 }
 
 const hist = JSON.parse(readFileSync("public/data/history.json", "utf8")).f;
-const src = JSON.parse(readFileSync("data-src/roster-2026-10.json", "utf8"));
+const src = loadSource();
 const roster = [...src.fighters, ...src.pfl.fighters];
 const byTitle = new Map(Object.entries(hist).map(([id, h]) => [h.t?.toLowerCase(), id]).filter(([t]) => t));
 const byName = new Map();
@@ -89,6 +88,7 @@ for (const f of roster) {
   const k = norm(f.name);
   byName.set(k, byName.has(k) ? null : f.id);
 }
+for (const [name, id] of Object.entries(src.aliases ?? {})) byName.set(norm(name), id);
 const idOf = (cell) => {
   const link = linkOf(cell);
   if (link && byTitle.has(link.toLowerCase())) return byTitle.get(link.toLowerCase());
@@ -129,6 +129,6 @@ for (const list of LISTS) {
     events.push({ promo: list.promo, name, date: e.date, venue, city: parts[0] ?? "", country, number, bouts: real });
   }
 }
-writeFileSync("src/data/real-cards.json", JSON.stringify({ _: "Written by scripts/build-cards.mjs from English Wikipedia's event lists and pages (CC BY-SA 4.0): the real cards from 5 October 2026, bouts between the roster's fighters only.", events }, null, 1) + "\n");
+writeFileSync("src/data/real-cards.json", JSON.stringify({ _: `Written by scripts/build-cards.mjs from English Wikipedia's event lists and pages (CC BY-SA 4.0): the real cards from ${START}, bouts between the roster's fighters only.`, events }, null, 1) + "\n");
 console.log(`${events.length} events from ${START} (${events.filter((e) => e.promo === "ufc").length} UFC, ${events.filter((e) => e.promo === "pfl").length} PFL), ${bouts} bouts on their pages, ${kept} between the roster's fighters -> src/data/real-cards.json`);
 for (const e of events.slice(0, 6)) console.log(`  ${e.date} ${e.name} · ${e.venue}, ${e.city} ${e.country ?? "?"} · ${e.bouts.length} bouts`);

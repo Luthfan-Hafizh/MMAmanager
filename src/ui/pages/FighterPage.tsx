@@ -598,7 +598,7 @@ function RealHistory({ w, f, hist }: { w: World; f: Fighter; hist: FighterHistor
     <section className="sec">
       <div className="sec-h">
         <h2>Before this world</h2>
-        <span className="hint">{n.w}-{n.l}{n.d ? `-${n.d}` : ""}{n.nc ? ` (${n.nc} NC)` : ""} in {hist.rows.length} real fights · from <a href={`https://en.wikipedia.org/wiki/${encodeURIComponent(hist.title.replace(/ /g, "_"))}`} target="_blank" rel="noreferrer">Wikipedia</a> (CC BY-SA 4.0){hist.off ? " · a few fights may be missing" : ""}</span>
+        <span className="hint">{n.w}-{n.l}{n.d ? `-${n.d}` : ""}{n.nc ? ` (${n.nc} NC)` : ""} in {hist.rows.length} real fights{hist.ev ? <> in the {hist.ev.split(",").map((p) => (p === "ufc" ? "UFC" : p === "pfl" ? "PFL" : "Bellator")).join(" and ")} · from Wikipedia's event pages (CC BY-SA 4.0) · fights elsewhere aren't listed</> : <> · from <a href={`https://en.wikipedia.org/wiki/${encodeURIComponent(hist.title.replace(/ /g, "_"))}`} target="_blank" rel="noreferrer">Wikipedia</a> (CC BY-SA 4.0){hist.off ? " · a few fights may be missing" : ""}</>}</span>
       </div>
       <div className="panel">
         <div className="tbl-wrap">

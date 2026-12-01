@@ -21,7 +21,7 @@ let people = [...src.fighters, ...src.pfl.fighters].map((f) => ({ id: f.id, name
 if (only.length) people = people.filter((p) => only.includes(p.id));
 
 let lastCall = 0;
-async function api(params) {
+export async function api(params) {
   const url = `${API}?${new URLSearchParams({ format: "json", formatversion: "2", maxlag: "5", ...params })}`;
   const file = keyOf(url);
   if (existsSync(file)) return JSON.parse(readFileSync(file, "utf8"));
@@ -54,7 +54,7 @@ async function api(params) {
 }
 
 /** Page text for several titles at once, following redirects. */
-async function contents(titles) {
+export async function contents(titles) {
   const out = new Map();
   if (!titles.length) return out;
   const j = await api({ action: "query", prop: "revisions", rvprop: "content", rvslots: "main", redirects: "1", titles: titles.join("|") });
@@ -83,7 +83,7 @@ async function search(q) {
 // ---------- wikitext ----------
 
 /** Split on a separator only at the top level (outside [[ ]], {{ }} and tags). */
-function splitTop(s, sep) {
+export function splitTop(s, sep) {
   const parts = [];
   let depthL = 0;
   let depthT = 0;
@@ -114,7 +114,7 @@ function monthOf(m) {
 }
 const pad = (n) => String(n).padStart(2, "0");
 
-function parseDate(raw) {
+export function parseDate(raw) {
   const s = raw.replace(/\{\{\s*(dts|start date|date|dtsort)\s*\|/i, "{{dts|");
   let m = /\{\{dts\|([^}]*)\}\}/i.exec(s);
   if (m) {
@@ -160,13 +160,13 @@ export function clean(s) {
   return t.replace(/\s+/g, " ").trim();
 }
 
-function linkOf(s) {
+export function linkOf(s) {
   const m = /\[\[([^\]|#]+)/.exec(s);
   return m ? m[1].trim() : null;
 }
 
 const STD = ["res", "record", "opp", "method", "event", "date", "round", "time", "loc", "notes"];
-function headerCols(text) {
+export function headerCols(text) {
   const names = text.split(/\n/).flatMap((l) => (l.startsWith("!") ? splitTop(l.slice(1), "!!") : [])).map((c) => clean(splitTop(c, "|").pop() ?? "").toLowerCase());
   if (names.length < 6) return null;
   return names.map((n) =>

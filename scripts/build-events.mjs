@@ -1,0 +1,159 @@
+// Real UFC, PFL and Bellator results from English Wikipedia's event pages (CC BY-SA 4.0),
+// for the real fighters whose own article has no record table (or who have no article):
+// their fights at those promotions before the snapshot, added to public/data/history.json
+// with `ev` naming the promotions they came from (the fights elsewhere aren't listed).
+// The entries built from articles are left as they are.
+//   node scripts/build-events.mjs                  -> public/data/history.json (adds)
+//   node scripts/build-events.mjs --peek="UFC 300" (print a page's results wikitext)
+// Requests go through scripts/build-history.mjs (cached on disk, one every 1.2 seconds).
+import { readFileSync, writeFileSync } from "node:fs";
+import { clean, contents, linkOf, parseDate, splitTop } from "./build-history.mjs";
+
+const SNAP = "2026-10-01";
+const FROM = "2005-01-01";
+const LISTS = [
+  { promo: "ufc", title: "List of UFC events" },
+  { promo: "pfl", title: "List of Professional Fighters League events" },
+  { promo: "bellator", title: "List of Bellator MMA events" },
+];
+
+const peek = process.argv.find((a) => a.startsWith("--peek="))?.slice(7);
+if (peek) {
+  const m = await contents([peek]);
+  const t = m.get(peek)?.text ?? "";
+  const i = t.search(/==+\s*Results\s*==+/i);
+  console.log(`${m.get(peek)?.title}: ${t.length} chars, results at ${i}`);
+  console.log(t.slice(Math.max(0, i), i + 2600));
+} else {
+  await main();
+}
+
+/** The past events of a list page: each event's page title and date. */
+async function eventsOf(listTitle) {
+  const m = await contents([listTitle]);
+  const t = m.get(listTitle)?.text ?? "";
+  // "Past events" on the UFC's and the PFL's lists, plain "Events" on Bellator's.
+  let i = t.search(/==+\s*Past events\s*==+/i);
+  if (i < 0) i = t.search(/\n==+\s*Events\s*==+/i);
+  if (i < 0) return [];
+  const end = t.indexOf("\n|}", i);
+  const body = t.slice(i, end < 0 ? t.length : end);
+  const out = [];
+  for (const row of body.split(/\n\|-/).slice(1)) {
+    const link = /\[\[([^\]|#]+)(?:[^\]]*)?\]\]/.exec(row);
+    const dts = /\{\{\s*dts\s*\|[^}]*\}\}/i.exec(row);
+    const date = dts ? parseDate(dts[0]) : splitTop(row, "\n|").map((c) => parseDate(c.replace(/^\|/, ""))).find(Boolean) ?? "";
+    if (link && date && date >= FROM && date < SNAP) out.push({ title: link[1].trim(), date });
+  }
+  return out;
+}
+
+/** Every {{MMAevent bout}} on a page: weight, the two fighters, def. or vs., method, round, time, notes. */
+function boutsOn(text) {
+  const out = [];
+  const re = /\{\{\s*MMAevent bout\s*\|/gi;
+  let m;
+  while ((m = re.exec(text))) {
+    let depth = 0;
+    let j = m.index;
+    for (; j < text.length; j++) {
+      if (text.startsWith("{{", j)) {
+        depth++;
+        j++;
+      } else if (text.startsWith("}}", j)) {
+        depth--;
+        j++;
+        if (depth === 0) break;
+      }
+    }
+    const inner = text.slice(m.index + 2, j - 1);
+    const parts = splitTop(inner, "|").slice(1).map((s) => s.trim()).filter((s) => !/^[a-z_]+\s*=/i.test(s));
+    if (parts.length < 5) continue;
+    const [weight, a, how, b, method, round, time, notes] = parts;
+    out.push({ weight: clean(weight), a, how: clean(how).toLowerCase(), b, method: clean(method).replace(/\s*\((\d+[–-]\d+[,\s]*)+\)\s*$/, "").trim(), round: Number(clean(round ?? "")) || 0, time: clean(time ?? ""), notes: clean(notes ?? "").slice(0, 160) });
+  }
+  return out;
+}
+
+/** A name for matching: no accents, no brackets, lower case, single spaces. */
+function norm(s) {
+  return s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+async function main() {
+  const hist = JSON.parse(readFileSync("public/data/history.json", "utf8"));
+  const src = JSON.parse(readFileSync("data-src/roster-2026-10.json", "utf8"));
+  const roster = [...src.fighters, ...src.pfl.fighters];
+  const byTitle = new Map(Object.entries(hist.f).map(([id, h]) => [h.t?.toLowerCase(), id]).filter(([t]) => t));
+  const byName = new Map();
+  for (const f of roster) {
+    const k = norm(f.name);
+    byName.set(k, byName.has(k) ? null : f.id); // two fighters of one name: neither is matched by name
+  }
+  const idOf = (cell) => {
+    const link = linkOf(cell);
+    if (link && byTitle.has(link.toLowerCase())) return byTitle.get(link.toLowerCase());
+    const name = clean(cell).replace(/\s*\((c|ic|uc)\)\s*$/i, "");
+    return byName.get(norm(link ?? name)) ?? byName.get(norm(name)) ?? null;
+  };
+  // Fighters with no record from their own article; the ones built from event pages before are built again.
+  const want = new Set(roster.map((f) => f.id).filter((id) => !hist.f[id] || hist.f[id].ev));
+  console.log(`${roster.length} real fighters, ${want.size} without a record from their own article`);
+  const rows = new Map();
+  const seen = new Set();
+  let pages = 0;
+  let bouts = 0;
+  let shared = 0;
+  for (const list of LISTS) {
+    const all = await eventsOf(list.title);
+    // A page several events link to (a season's page) holds many nights: its bouts can't
+    // be given a date, so it's left out.
+    const linked = new Map();
+    for (const e of all) linked.set(e.title, (linked.get(e.title) ?? 0) + 1);
+    const events = all.filter((e) => linked.get(e.title) === 1);
+    shared += all.length - events.length;
+    console.log(`${list.title}: ${all.length} past events since ${FROM}, ${all.length - events.length} on shared pages left out`);
+    for (let i = 0; i < events.length; i += 20) {
+      const batch = events.slice(i, i + 20);
+      const got = await contents(batch.map((e) => e.title));
+      for (const e of batch) {
+        const text = got.get(e.title)?.text;
+        const page = got.get(e.title)?.title ?? e.title;
+        if (!text || seen.has(page)) continue;
+        seen.add(page);
+        pages++;
+        for (const x of boutsOn(text)) {
+          bouts++;
+          const ia = idOf(x.a);
+          const ib = idOf(x.b);
+          const won = x.how.startsWith("def");
+          const draw = /^draw/i.test(x.method);
+          const nc = /no contest|^nc/i.test(x.method);
+          if (!won && !draw && !nc) continue;
+          for (const [me, them, themCell, first] of [[ia, ib, x.b, true], [ib, ia, x.a, false]]) {
+            if (!me || !want.has(me)) continue;
+            const r = nc ? "NC" : draw ? "D" : first ? "W" : "L";
+            const opp = clean(themCell).replace(/\s*\((c|ic|uc)\)\s*$/i, "");
+            const list2 = rows.get(me) ?? rows.set(me, { promos: new Set(), h: [] }).get(me);
+            list2.promos.add(list.promo);
+            const row = [r, opp, x.method, got.get(e.title)?.title ?? e.title, e.date, x.round, x.time, x.notes, them ?? null];
+            while (row.length && (row[row.length - 1] === null || row[row.length - 1] === "")) row.pop();
+            list2.h.push(row);
+          }
+        }
+      }
+      process.stdout.write(`\r  ${Math.min(i + 20, events.length)} of ${events.length} pages`);
+    }
+    process.stdout.write("\n");
+  }
+  let added = 0;
+  let fights = 0;
+  for (const [id, v] of rows) {
+    v.h.sort((p, q) => String(q[4]).localeCompare(String(p[4])));
+    hist.f[id] = { t: "", ev: [...v.promos].sort().join(","), h: v.h };
+    added++;
+    fights += v.h.length;
+  }
+  writeFileSync("public/data/history.json", JSON.stringify(hist));
+  console.log(`${pages} event pages (${shared} events on shared pages left out), ${bouts} bouts read; ${added} of ${want.size} fighters given their fights there (${fights} fights) -> public/data/history.json`);
+}

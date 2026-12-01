@@ -134,9 +134,13 @@ function RtuBrackets({ w }: { w: World }) {
         ) : (
           <span className="dim">TBA</span>
         );
+      // A fight level after three rounds went to an extra round.
+      const evId = t.evs[r];
+      const bout = evId ? w.events[evId]?.bouts.map((id) => w.bouts[id]).find((x) => x?.rtu?.id === t.id && x.rtu.round === r && x.rtu.slot === p) : undefined;
       out.push(
         <div key={p} className="br-pair">
           {who(slots[2 * p])} <span className="dim">v</span> {who(slots[2 * p + 1])}
+          {bout?.res?.ot && <span className="tiny dim"> · extra round</span>}
         </div>,
       );
     }

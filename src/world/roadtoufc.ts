@@ -274,7 +274,12 @@ function book(w: World, rng: Rng, t: RtuBracket, ev: MMAEvent, r: number, p: num
   makeBout(w, ev, a, b, "regular").rtu = tag;
 }
 
-/** Who goes through from a fight: the winner; after a draw or a no contest, the one who did more; called off, whoever can still fight. */
+/**
+ * Who goes through from a fight: the winner (a fight level after three rounds goes to an
+ * extra round, so there always is one at the end); after a fight stopped early with no
+ * winner (a technical draw, a no contest), the one who did more; called off, whoever can
+ * still fight.
+ */
 function through(w: World, b: Bout, ev: MMAEvent): string | null {
   if (b.status === "done" && b.res) {
     if (b.res.winner) return b.res.winner === "a" ? b.a : b.b;

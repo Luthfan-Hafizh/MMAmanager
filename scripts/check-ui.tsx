@@ -1545,49 +1545,71 @@ let yearDone: World | null = null;
     else console.log(`Amateur lists: ${lists} lists, every ranked amateur with a win, and in all ${last} last meetings between ranked amateurs the winner is above the loser`);
   }
 
-  // A championship fight can't end level (IMMAF's rules): a draw after three rounds goes to
-  // an extra round, scored on its own, and someone always goes through. Every bracket fight
-  // of the year either has a winner or ended early (a technical draw, a no contest); and
-  // straight from the engine, amateur fights under tournament rules never go to the cards
-  // a draw, while the same fights under ordinary rules still can.
+  // A bracket fight can't end level: at the amateur championships (IMMAF's rules) and at
+  // Road to UFC, a draw after three rounds goes to an extra round, scored on its own, and
+  // someone always goes through. Every bracket fight of the year either has a winner or
+  // ended early (a technical draw, a no contest); straight from the engine, fights under
+  // tournament rules never go to the cards a draw (amateur rules, and three five-minute
+  // rounds as at Road to UFC), while the same fights under ordinary rules still can. Title
+  // fights and every other fight keep the draw.
   {
-    const done = Object.values(y.bouts).filter((b) => b.am && b.status === "done" && b.res);
+    const done = Object.values(y.bouts).filter((b) => (b.am || b.rtu) && b.status === "done" && b.res);
     const level = done.filter((b) => b.res!.method === "DRAW" && !b.res!.detail.startsWith("Technical"));
     const extra = done.filter((b) => b.res!.ot);
-    const pool = Object.values(y.fighters).filter((f) => f.amateur && f.status === "active");
-    const pairs: [Fighter, Fighter][] = [];
-    for (const d of new Set(pool.map((f) => f.div))) {
-      const list = pool.filter((f) => f.div === d);
-      for (let k = 0; k + 1 < list.length; k += 2) pairs.push([list[k], list[k + 1]]);
-    }
+    const outside = Object.values(y.bouts).filter((b) => !b.am && !b.rtu && b.res?.ot).length;
+    const pairsOf = (pool: Fighter[]) => {
+      const out: [Fighter, Fighter][] = [];
+      for (const d of new Set(pool.map((f) => f.div))) {
+        const list = pool.filter((f) => f.div === d);
+        for (let k = 0; k + 1 < list.length; k += 2) out.push([list[k], list[k + 1]]);
+      }
+      return out.slice(0, 500);
+    };
+    const amPairs = pairsOf(Object.values(y.fighters).filter((f) => f.amateur && f.status === "active"));
+    const proPairs = pairsOf(Object.values(y.fighters).filter((f) => !f.amateur && f.status === "active" && f.promo && PROMOTIONS[f.promo].tier === "regional"));
     let draws = 0;
     let tied = 0;
     let ot = 0;
     let badOt = 0;
     let text = "";
-    pairs.slice(0, 600).forEach(([a, b], i) => {
-      const input = { a, b, rounds: 3, roundSec: 180, div: a.div, seed: 7000 + i, tier: 0, amateur: true };
-      const plain = simulate(input);
-      const cup = simulate({ ...input, overtime: true });
-      if (plain.method === "DRAW") draws++;
-      if (cup.method === "DRAW" && !cup.detail.startsWith("Technical")) tied++;
-      if (cup.ot) {
-        ot++;
-        if (!cup.winner || cup.round !== 4) badOt++;
-        if (cup.method === "DEC" && !text) text = methodText(cup.method, cup.detail);
-      }
-    });
-    if (level.length) fail(`${level.length} championship fights ended a draw (${level.map((b) => `${y.fighters[b.a].surname} v ${y.fighters[b.b].surname}`).slice(0, 2).join(", ")})`);
-    else if (tied) fail(`${tied} amateur fights under tournament rules ended a draw`);
-    else if (!ot || badOt) fail(`tournament rules gave ${ot} extra rounds (${badOt} without a winner in round 4) for ${draws} ordinary draws`);
+    const run = (pairs: [Fighter, Fighter][], base: { rounds: number; roundSec: number; tier: number; amateur: boolean }, seed: number) =>
+      pairs.forEach(([a, b], i) => {
+        const input = { a, b, div: a.div, seed: seed + i, ...base };
+        const plain = simulate(input);
+        const cup = simulate({ ...input, overtime: true });
+        if (plain.method === "DRAW") draws++;
+        if (cup.method === "DRAW" && !cup.detail.startsWith("Technical")) tied++;
+        if (cup.ot) {
+          ot++;
+          if (!cup.winner || cup.round !== base.rounds + 1) badOt++;
+          if (cup.method === "DEC" && !text) text = methodText(cup.method, cup.detail);
+        }
+      });
+    run(amPairs, { rounds: 3, roundSec: 180, tier: 0, amateur: true }, 7000);
+    run(proPairs, { rounds: 3, roundSec: 300, tier: 3, amateur: false }, 9000);
+    if (level.length) fail(`${level.length} bracket fights ended a draw (${level.map((b) => `${y.fighters[b.a].surname} v ${y.fighters[b.b].surname}`).slice(0, 2).join(", ")})`);
+    else if (outside) fail(`${outside} fights outside a bracket went to an extra round`);
+    else if (tied) fail(`${tied} fights under tournament rules ended a draw`);
+    else if (!ot || badOt) fail(`tournament rules gave ${ot} extra rounds (${badOt} without a winner in the extra round) for ${draws} ordinary draws`);
     else if (!text.endsWith("decision after an extra round")) fail(`an extra-round decision reads "${text}"`);
     else {
       if (extra.length) {
         setWorld(y);
         const page = renderToString(<EventPage id={extra[0].ev} />);
-        if (!page.includes("after an extra round")) fail("the event page doesn't say a championship fight went to an extra round");
+        if (!page.includes("after an extra round")) fail("the event page doesn't say a bracket fight went to an extra round");
       }
-      console.log(`Championship draws: none in ${done.length} bracket fights of the year (${extra.length} went to an extra round); in ${Math.min(600, pairs.length)} amateur fights, ${draws} ordinary draws became ${ot} extra rounds under tournament rules ("${text}")`);
+      // The Road to UFC bracket marks a fight that went to an extra round (one is marked here:
+      // an extra round is rare enough that a year may have none).
+      const rb = Object.values(y.bouts).filter((b) => b.rtu && b.status === "done" && b.res && !b.res.ot).sort((p, q) => q.day - p.day)[0];
+      if (rb) {
+        rb.res!.ot = true;
+        setWorld(y);
+        const html = renderToString(<PromotionPage id="rtu" />);
+        delete rb.res!.ot;
+        if (!html.includes("extra round")) fail("the Road to UFC bracket doesn't mark a fight that went to an extra round");
+      }
+      const am = done.filter((b) => b.am).length;
+      console.log(`Bracket draws: none in ${done.length} bracket fights of the year (${am} at the amateur championships, ${done.length - am} at Road to UFC; ${extra.length} went to an extra round), and no extra round anywhere else; in ${amPairs.length + proPairs.length} amateur and pro fights, ${draws} ordinary draws became ${ot} extra rounds under tournament rules ("${text}")`);
     }
   }
 

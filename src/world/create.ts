@@ -28,7 +28,7 @@ import { slimRetired } from "./market";
 import { applyPick, type SignatureId } from "./traits";
 import { refreshCard } from "./matchmaking";
 import { grantStyleTech, pickStyles, switchStyle } from "./fightstyle";
-import { dayOfIso, familyFirst, realSignals } from "./real";
+import { dayOfIso, familyFirst, realSignals, realStance } from "./real";
 import { styleFit, type GrappleStyle, type StrikeStyle } from "../data/fightstyles";
 import type { Build } from "../data/body";
 import GYM_FIXES from "../data/gym-fixes.json";
@@ -310,6 +310,12 @@ export function repair(w: World): World {
     if (fx.from && !(Array.isArray(fx.from) ? fx.from : [fx.from]).includes(f.gym)) continue;
     f.gym = fx.gym;
     touchRoster(w, f);
+  }
+  // Real fighters' real stances (Wikipedia infoboxes, scripts/build-stance.mjs): most used to be drawn at random.
+  for (const f of Object.values(w.fighters)) {
+    if (!f.real) continue;
+    const st = realStance(f.id);
+    if (st && f.stance !== st) f.stance = st;
   }
   // Real fighters the source got wrong (Shaqueme Rock was 833 years old).
   for (const [id, fx] of Object.entries(FIGHTER_FIXES as Record<string, { born?: string }>)) {

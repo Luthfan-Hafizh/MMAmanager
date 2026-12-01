@@ -426,6 +426,14 @@ export class FightSim {
   private where = 0;
   /** A watched fight's live chance that A wins: [seconds since the first bell, chance], every ten seconds and at each bell. */
   wp: [number, number][] = [];
+  /**
+   * Open stance: a southpaw against an orthodox fighter, or a switch hitter who takes it
+   * when it suits. The rear straight and the body kick to the open side land more for
+   * both, the jab and the lead hook less. Real fights say neither stance wins more: in
+   * 114 between a known southpaw and a known orthodox fighter (Wikipedia records,
+   * scripts/build-stance.mjs), each side won 57.
+   */
+  private open = false;
   private aiCorner: [boolean, boolean];
   /** Live corner calls: when each kind was last given, the calls made, and the follow-ups waiting. */
   private adviceAt: [Record<string, number>, Record<string, number>] = [{}, {}];
@@ -482,6 +490,22 @@ export class FightSim {
     if (this.logOn) this.wp.push([0, Math.round(this.winNow() * 1000) / 1000]);
     this.judges = [0, 1, 2].map(() => ({ lean: this.rng.normal(0, 0.14), noise: 0.85 + this.rng.next() * 0.5 }));
     this.startRoundStats();
+    const sa = input.a.stance;
+    const sb = input.b.stance;
+    this.open = sa !== sb || sa === "switch";
+    this.opening();
+  }
+
+  /** What the commentary says before the first exchange: the stances, and the partners a camp brought in. */
+  private opening() {
+    if (!this.logOn) return;
+    const sw = this.s.find((s) => s.f.stance === "switch");
+    if (sw) this.say(`${sw.name} switches stances: it'll be open stance whenever it suits, the rear hand and the kick to the open side.`, sw.i, false, "read");
+    else if (this.open) this.say(`Southpaw against orthodox: an open-stance fight, the rear straight and the kick to the liver side there for both.`, undefined, false, "read");
+    for (const s of this.s) {
+      const d = s.cond.drill;
+      if (d) this.say(`${s.name}'s camp brought in partners who ${d === "strike" ? "strike" : "wrestle"} like ${this.other(s).name}.`, s.i, false, "corner");
+    }
   }
 
   private side(f: Fighter, i: 0 | 1, plan: FightPlan, c: Partial<Condition> | undefined, tr: Traits, at: RangeSide, edge: RangeEdges): Side {
@@ -808,12 +832,6 @@ export class FightSim {
     this.quiet = 0;
     this.startRoundStats();
     this.say(`Round ${this.round} begins.`, undefined, true, "round");
-    if (this.round === 1) {
-      for (const s of this.s) {
-        const d = s.cond.drill;
-        if (d) this.say(`${s.name}'s camp brought in partners who ${d === "strike" ? "strike" : "wrestle"} like ${this.other(s).name}.`, s.i, false, "corner");
-      }
-    }
   }
 
   setPlan(i: 0 | 1, plan: FightPlan) {
@@ -870,6 +888,8 @@ export class FightSim {
   private adapt(def: Side, att: Side, zone: Zone, landed: boolean) {
     const z = ZI[zone];
     let a = (0.02 + 0.045 * this.e(def, "fightIQ")) * (1 + 0.8 * def.tr.read) * (1 - 0.45 * att.tr.mix) * (landed ? 1.6 : 1);
+    // A switch hitter changes the look: harder to read.
+    if (att.f.stance === "switch") a *= 0.92;
     if (att.d.mix) a *= 0.55;
     if (def.d.checkLegs && z === 2) a *= 1.3;
     const r = def.read;
@@ -1607,6 +1627,8 @@ export class FightSim {
         if (cls === 2) w *= 1 + RANGE_K.pickShort * att.rp.inside + (att.d.inside ? 0.25 : 0);
         else if (cls === 1) w *= 1 - RANGE_K.pickLongInside * att.rp.inside;
       } else if (this.range === 0 && cls === 1) w *= 1 + RANGE_K.pickLong * att.rp.long;
+      // Open stance: the rear straight and the kick to the open side, less of the jab.
+      if (this.open) w *= sd.id === "cross" ? 1.08 : sd.id === "bodyKick" ? 1.1 : sd.id === "jab" ? 0.92 : 1;
       // No elbows to the head under amateur rules.
       if (sd.id === "elbow") w *= this.am ? 0 : 1 + 8 * t.elbow;
       // The guard: a smart fighter hits what's left open, and told to, anyone tries.
@@ -1852,6 +1874,7 @@ export class FightSim {
       jam = reach * (longW ? RANGE_K.jamLong : RANGE_K.jamShort) * (1 - RANGE_K.fold * att.rp.inside);
       p *= 1 - jam;
     }
+    if (this.open) p *= sd.id === "cross" ? 1.05 : sd.id === "bodyKick" ? 1.06 : sd.id === "jab" ? 0.95 : sd.id === "hook" ? 0.97 : 1;
     const ar = att.rp;
     const dr = def.rp;
     p *= 1 + (this.range === 0 ? RANGE_K.style.long * (ar.long - dr.long) : this.range === 1 ? RANGE_K.style.mid * (ar.mid - dr.mid) : RANGE_K.style.inside * (ar.inside - dr.inside));

@@ -35,6 +35,7 @@ import { fightersCsv, rankingsCsv, resultsCsv, statsCsv } from "../src/world/exp
 import { scoutReport } from "../src/world/scouting";
 import { booksYear } from "../src/world/odds";
 import { arcOf, movers } from "../src/world/arc";
+import REAL_STANCES from "../src/data/stances.json";
 import { yearOf } from "../src/core/time";
 import { Titles } from "../src/ui/pages/Titles";
 import lineageJson from "../public/data/lineage.json";
@@ -519,6 +520,22 @@ pages(tw, "Retired fighter turned manager");
     else notes.push(`Court McGee no (${c.bars[2].v})`);
   }
   console.log(`Farewell fights: ${notes.join("; ")}`);
+}
+
+// Real stances (scripts/build-stance.mjs): a new world gives every real fighter with a known
+// stance that stance, and loading an older career puts it right.
+{
+  const sw = createWorld(roster, { name: "UI", seed: 61, mode: "fighter", difficulty: "normal", takeover: "ufc-joshua-van" });
+  const known = Object.entries(REAL_STANCES as Record<string, string>).filter(([id]) => sw.fighters[id]);
+  const word = (s: string) => (s === "s" ? "southpaw" : s === "w" ? "switch" : "orthodox");
+  const wrong = known.filter(([id, s]) => sw.fighters[id].stance !== word(s));
+  // An older career: the stances drawn at random, then a load.
+  for (const [id] of known) sw.fighters[id].stance = "orthodox";
+  repair(sw);
+  const after = known.filter(([id, s]) => sw.fighters[id].stance !== word(s));
+  const lefties = known.filter(([, s]) => s === "s").length;
+  if (wrong.length || after.length || known.length < 150) { failures++; console.log(`  FAIL stances: ${wrong.length} wrong in a new world, ${after.length} after a load, ${known.length} known`); }
+  else console.log(`Stances: ${known.length} real stances (${lefties} southpaws) in a new world and put right on load; Makhachev ${sw.fighters["ufc-islam-makhachev"]?.stance}`);
 }
 
 // A world that has played a whole year (2027), for the year-end awards below.

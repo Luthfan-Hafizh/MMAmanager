@@ -127,6 +127,7 @@ function TaleOfTheTape({ w, f, opp, b }: { w: World; f: Fighter; opp: Fighter; b
       <Versus label="Age" a={age(f)} b={age(opp)} fmt={(v) => v.toFixed(0)} higher="bad" />
       <Versus label="Height" a={f.height} b={opp.height} fmt={heightText} higher="none" />
       <Versus label="Reach (in)" a={f.reach} b={opp.reach} />
+      <div className="versus"><div className="l">{cap(f.stance)}</div><div className="m">Stance</div><div className="r">{cap(opp.stance)}</div></div>
       <Versus label="Wins" a={f.rec.w} b={opp.rec.w} />
       <Versus label="Losses" a={f.rec.l} b={opp.rec.l} higher="bad" />
       <Versus label="Finish rate" a={f.rec.w ? (f.rec.koW + f.rec.subW) / f.rec.w : 0} b={opp.rec.w ? (opp.rec.koW + opp.rec.subW) / opp.rec.w : 0} fmt={(v) => pct(v)} />
@@ -138,6 +139,7 @@ function TaleOfTheTape({ w, f, opp, b }: { w: World; f: Fighter; opp: Fighter; b
       <Versus label="Takedown defence" a={f.attrs.tdd} b={opp.attrs.tdd} fmt={(v) => v.toFixed(0)} />
       <Versus label="Since last fight" a={layoff(f)} b={layoff(opp)} fmt={(v) => (v ? durationText(v) : "debut")} higher="none" />
       <TraitsVersus a={f} b={opp} />
+      {(f.stance !== opp.stance || f.stance === "switch") && <p className="small dim" style={{ marginTop: 8 }}>{f.stance === "switch" || opp.stance === "switch" ? "A switch hitter takes open stance when it suits" : "Southpaw against orthodox: an open-stance fight"}: the rear straight and the body kick to the open side land more for both, the jab less. In real fights neither stance wins more.</p>}
       {(ringRust(layoff(f)) > 0 || ringRust(layoff(opp)) > 0) && <p className="small warn" style={{ marginTop: 8 }}>Ring rust: a fighter back after nine months or more has the timing off early, worst in round one.</p>}
     </Panel>
   );
@@ -156,6 +158,8 @@ function MethodBar({ label, s }: { label: string; s: MethodSplit }) {
     </div>
   );
 }
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function Scouting({ w, opp, me }: { w: World; opp: Fighter; me: Fighter }) {
   const sorted = (Object.entries(opp.attrs) as [AttrKey, number][]).sort((a, b) => b[1] - a[1]);

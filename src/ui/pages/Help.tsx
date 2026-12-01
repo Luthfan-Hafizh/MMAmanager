@@ -64,6 +64,7 @@ const PARTS: Part[] = [
     lines: [
       "Watch it live or simulate it. Live, the corner calls what it sees (answer with keys 1 to 3, or let the corner or instinct decide), you change what your fighter does round by round, and between rounds you use the minute and adjust the plan.",
       "The scorebug shows each side's chance to win from here: the betting line at first, then more and more the cards, the round under way and the state of both fighters (a model fitted on thousands of simulated fights). The Stats tab and the minute between rounds chart it over the fight, knockdowns marked.",
+      "Stance: a southpaw against an orthodox fighter (or a switch hitter who takes it when it suits) makes an open-stance fight, where the rear straight and the body kick to the open side land more for both and the jab less. In real fights neither stance wins more, and in the game neither does: real fighters carry their real stance.",
       "Fouls happen: a warning first, then a point off every card; an accidental foul that ends a fight early is a no contest, a deliberate one a disqualification.",
       "Leave the fight screen and the fight waits, paused, where you left it, even after a reload. The result is saved the moment the fight ends.",
     ],

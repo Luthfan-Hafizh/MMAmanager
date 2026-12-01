@@ -18,6 +18,7 @@ import { grantStyleTech, pickStyles, type RealSignals } from "./fightstyle";
 import { realClock } from "./bodyclock";
 import FIGHTER_FIXES from "../data/fighter-fixes.json";
 import AMATEUR_REAL from "../data/amateur-real.json";
+import REAL_STANCES from "../data/stances.json";
 import type { FightRecord, Medal, Pedigree } from "../model/types";
 
 const FAMILY_FIRST = new Set(Object.entries(FIGHTER_FIXES as Record<string, { fam?: boolean }>).filter(([, x]) => x?.fam).map(([id]) => id));
@@ -100,6 +101,13 @@ export function dayOfIso(iso: string): number {
 
 const SOUTHPAWS = new Set(["ufc-islam-makhachev", "ufc-leon-edwards", "ufc-valentina-shevchenko", "ufc-magomed-ankalaev", "ufc-dustin-poirier", "ufc-brandon-royval"]);
 const SWITCH = new Set(["ufc-sean-omalley", "ufc-israel-adesanya", "ufc-petr-yan", "ufc-dricus-du-plessis"]);
+
+/** A real fighter's stance from the Wikipedia infobox (scripts/build-stance.mjs), or the hand-made lists, or none known. */
+export function realStance(id: string): Stance | null {
+  const s = (REAL_STANCES as Record<string, string>)[id];
+  if (s) return s === "s" ? "southpaw" : s === "w" ? "switch" : "orthodox";
+  return SOUTHPAWS.has(id) ? "southpaw" : SWITCH.has(id) ? "switch" : null;
+}
 
 const A = (r: number) => clamp(1 + ((r - 30) * 19) / 68, 1, 20);
 
@@ -346,7 +354,11 @@ export function realFighter(rf: RealFighter, ctx: RealContext, seed: number): Fi
   const first = parts.length > 1 ? (fam ? parts.slice(1).join(" ") : parts[0]) : "";
   const surname = parts.length > 1 ? (fam ? parts[0] : parts.slice(1).join(" ")) : parts[0];
   const def0 = DIVISIONS[rf.d];
-  const stance: Stance = SOUTHPAWS.has(rf.id) ? "southpaw" : SWITCH.has(rf.id) ? "switch" : rng.chance(0.06) ? "switch" : rng.chance(0.21) ? "southpaw" : "orthodox";
+  // The same draws as ever (none for the hand-made lists), so the rest of the fighter comes out
+  // the same; the real stance wins where it's known.
+  const listed = SOUTHPAWS.has(rf.id) || SWITCH.has(rf.id);
+  const rolled: Stance | null = listed ? null : rng.chance(0.06) ? "switch" : rng.chance(0.21) ? "southpaw" : "orthodox";
+  const stance: Stance = realStance(rf.id) ?? rolled ?? "orthodox";
   const decline = rf.dv[2];
   const aging: AgingType = realClock(rf.a, rank, decline);
   const view: ScoutView = { age: rf.a, w: rf.r[0], l: rf.r[1], d: rf.r[2], finishes: koW + subW, pop: rf.pop, rank, top: rf.p === "ufc" || (rf.lg !== "africa" && rf.lg !== "mena"), growth: rf.dv[1] };

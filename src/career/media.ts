@@ -13,7 +13,7 @@ import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import { FIGHT_STYLES } from "../data/fightstyles";
 import { methodPhrase, roundWords } from "../engine/sim";
-import { groupScore } from "../model/attributes";
+import { groundScore, groupScore } from "../model/attributes";
 import type { AnswerTone, Bout, Fighter, MediaKind, MediaQuestion, MediaSession, Message, World } from "../model/types";
 import { addNews, fullName, isChampion, nextId, rankOf, recordText, touch, withRng } from "../world/core";
 import { fightStyle } from "../world/fightstyle";
@@ -223,11 +223,11 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
       ],
     });
   // The styles.
-  const os = FIGHT_STYLES[fightStyle(opp).s];
-  const og = FIGHT_STYLES[fightStyle(opp).g];
-  const grappler = groupScore(f.attrs, "grappling") > groupScore(f.attrs, "striking");
+  const ost = fightStyle(opp);
+  const asked = FIGHT_STYLES[rng.pick([ost.s, ost.w, ost.g])];
+  const grappler = groundScore(f.attrs) > groupScore(f.attrs, "striking");
   out.push({
-    q: `${opp.surname} is a ${(rng.chance(0.5) ? os : og).name.toLowerCase()}. Where does this fight go?`,
+    q: `${opp.surname} is a ${asked.name.toLowerCase()}. Where does this fight go?`,
     answers: [
       { tone: "respect", text: "Wherever it goes, I'm ready for it." },
       { tone: "confident", text: "Wherever I want it to go." },

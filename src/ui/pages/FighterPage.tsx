@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { AWARD_NAME, awardsOf } from "../../world/awards";
 import { ageYears, fmtDate, fmtLong, fmtMonth, clock, yearOf } from "../../core/time";
 import { cmOf, heightText, plural } from "../../core/util";
@@ -8,7 +8,7 @@ import { BUILDS } from "../../data/body";
 import { PROMOTIONS, PROMO_IDS } from "../../data/promotions";
 import { ARTS } from "../../data/styles";
 import { MASTERY_NAMES, TECHNIQUES, TECH_IDS, type TechId } from "../../data/techniques";
-import { ATTR_INFO, groupScore, ovr, ovrBand, styleOf } from "../../model/attributes";
+import { ATTR_GROUPS, ATTR_INFO, GROUP_NAMES, PILLARS, groupScore, ovr, ovrBand, pillarRating, type AttrGroup, type Pillar } from "../../model/attributes";
 import type { Bout, Fighter, World } from "../../model/types";
 import { methodText, roundShort } from "../../engine/sim";
 import { beltNote, heldBelt, isBeltFight, reignLine, stakeLabel } from "../../world/belts";
@@ -24,8 +24,8 @@ import { AttrGrid, Empty, FighterLink, Flag, Form, Panel, Stars, Tabs, confirmBo
 import { Band, BodyTarget, Donut, Mark } from "../art";
 import { goatRank, legacyText } from "../../world/legacy";
 import { headToHead } from "../../world/odds";
-import { FIGHT_STYLES, masteryName, styleFit, TRAIT_NAMES, type StyleId, type TraitKey } from "../../data/fightstyles";
-import { fightStyle } from "../../world/fightstyle";
+import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, masteryName, slotOf, styleFit, TRAIT_NAMES, type StyleId, type StyleKind, type TraitKey } from "../../data/fightstyles";
+import { fightStyle, gameTag } from "../../world/fightstyle";
 import { FighterRange } from "../range";
 import { LineChart } from "../charts";
 import { arcOf } from "../../world/arc";
@@ -132,15 +132,14 @@ function Hero({ w, f, tabs }: { w: World; f: Fighter; tabs: React.ReactNode }) {
         <li>{heightText(f.height)} · {f.reach}" reach</li>
         <li>{f.stance.replace(/^./, (c) => c.toUpperCase())}</li>
       </ul>
-      <div className="bio-styles" aria-label="Fighting styles">
-        <span className="tag" title="Striking style">{FIGHT_STYLES[fightStyle(f).s].name}</span>
-        <span className="tag" title="Grappling style">{FIGHT_STYLES[fightStyle(f).g].name}</span>
+      <div className="bio-styles" aria-label="Traits and honours">
         {topSignatures(f).map((t) => (
           <span key={t.id} className={`tag sig${t.good ? "" : " weak"}`} title={`${t.desc}${t.effect ? ` ${t.effect}` : ""}`}>{t.name}</span>
         ))}
         {amRankLabel(w, f) && <Link to={`/amateur/rankings/${f.promo}`} className="tag am">{amRankLabel(w, f)}</Link>}
         {bestMedal(f) && bestMedal(f)!.kind !== "other" && <span className={`tag medal ${bestMedal(f)!.color}`} title={(f.medals ?? []).map(medalTitle).join(", ")}>{medalTitle(bestMedal(f)!)}</span>}
       </div>
+      <div className="hero-stats">
       <div className="bignums">
         <div>
           <div className="n">{r.w}-{r.l}{r.d ? `-${r.d}` : ""}</div>
@@ -151,7 +150,34 @@ function Hero({ w, f, tabs }: { w: World; f: Fighter; tabs: React.ReactNode }) {
         <div><div className="n">{r.subW}</div><div className="k">Wins by submission</div></div>
         <div><div className="n">{finishRate === null ? "–" : `${finishRate}%`}</div><div className="k">Finish rate</div></div>
       </div>
+      <Pillars f={f} />
+      </div>
     </Band>
+  );
+}
+
+/** Each pillar's style slot. */
+const PILLAR_KIND: Record<Pillar, StyleKind> = { striking: "strike", wrestling: "wrestle", grappling: "grapple" };
+
+/**
+ * The three sides of the game in the hero, rated 1-99 like the overall, each over the
+ * style the fighter does it in: Belal Muhammad reads 88 wrestling over 77 grappling.
+ * The strongest is the fighter's game, in red.
+ */
+function Pillars({ f }: { f: Fighter }) {
+  const st = fightStyle(f);
+  const rows = PILLARS.map((p) => ({ p, v: pillarRating(f.attrs, p), slot: slotOf(st, PILLAR_KIND[p]) }));
+  const top = Math.max(...rows.map((x) => x.v));
+  return (
+    <div className="pillars" aria-label="Striking, wrestling and grappling">
+      {rows.map(({ p, v, slot }) => (
+        <div key={p} className={v === top ? "top" : undefined} title={`${GROUP_NAMES[p]} ${v} of 99: ${(ATTR_GROUPS[p] as readonly string[]).map((k) => ATTR_INFO[k as keyof typeof ATTR_INFO].name.toLowerCase()).join(", ")}. ${KIND_NAMES[PILLAR_KIND[p]]} style: ${FIGHT_STYLES[slot.id].name}, mastery ${Math.round(slot.m)}.`}>
+          <div className="n">{v}</div>
+          <div className="k">{GROUP_NAMES[p]}</div>
+          <div className="s">{FIGHT_STYLES[slot.id].name}</div>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -218,8 +244,9 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
             {f.build && <><dt>Build</dt><dd>{BUILDS[f.build].name}: {BUILDS[f.build].sub.toLowerCase()}</dd></>}
             <dt>Stance</dt><dd>{f.stance.replace(/^./, (c) => c.toUpperCase())}</dd>
             <dt>Background</dt><dd>{ARTS[f.base].name}{f.pedigree ? <span className="dim"> · {pedigreeText(f.pedigree)}</span> : null}</dd>
-            <dt>Striking</dt><dd>{FIGHT_STYLES[fightStyle(f).s].name}</dd>
-            <dt>Grappling</dt><dd>{FIGHT_STYLES[fightStyle(f).g].name}</dd>
+            {STYLE_KINDS.map((k) => (
+              <Fragment key={k}><dt>{KIND_NAMES[k]}</dt><dd>{FIGHT_STYLES[slotOf(fightStyle(f), k).id].name}</dd></Fragment>
+            ))}
             <dt>Team</dt><dd>{w.gyms[f.gym]?.name ?? "–"}</dd>
             {agencyById(w, f.agent) && <><dt>Managed by</dt><dd>{agencyById(w, f.agent)!.name}</dd></>}
             {(f.am.w + f.am.l + f.am.d > 0 || (f.medals?.length ?? 0) > 0) && <><dt>Amateur</dt><dd>{f.am.w + f.am.l + f.am.d > 0 ? amRecordText(f) : ""}{(f.medals?.length ?? 0) > 0 ? <>{f.am.w + f.am.l + f.am.d > 0 ? " · " : ""}<MedalLine f={f} /></> : null}</dd></>}
@@ -374,17 +401,13 @@ function MethodRow({ label, n, total }: { label: string; n: number; total: numbe
 }
 
 function Profile({ f }: { f: Fighter }) {
-  const groups: [string, number][] = [
-    ["Striking", groupScore(f.attrs, "striking")],
-    ["Grappling", groupScore(f.attrs, "grappling")],
-    ["Physical", groupScore(f.attrs, "physical")],
-    ["Mental", groupScore(f.attrs, "mental")],
-  ];
+  const groups: [string, number][] = (Object.keys(ATTR_GROUPS) as AttrGroup[]).map((g) => [GROUP_NAMES[g], groupScore(f.attrs, g)]);
   return (
     <div className="stack" style={{ gap: 10 }}>
-      <div className="spread"><span className="label">Striking</span><b className="disp up" style={{ fontSize: 17 }}>{FIGHT_STYLES[fightStyle(f).s].name}</b></div>
-      <div className="spread"><span className="label">Grappling</span><b className="disp up" style={{ fontSize: 17 }}>{FIGHT_STYLES[fightStyle(f).g].name}</b></div>
-      <div className="spread small dim"><span>Shape</span><span>{styleOf(f.attrs)}</span></div>
+      {STYLE_KINDS.map((k) => (
+        <div key={k} className="spread"><span className="label">{KIND_NAMES[k]}</span><b className="disp up" style={{ fontSize: 17 }}>{FIGHT_STYLES[slotOf(fightStyle(f), k).id].name}</b></div>
+      ))}
+      <div className="spread small dim"><span>Game</span><span>{gameTag(f).tag}</span></div>
       {groups.map(([k, v]) => (
         <div key={k}>
           <div className="spread small"><span className="label">{k}</span><b className="num" style={{ fontSize: 18 }}>{v.toFixed(1)}</b></div>
@@ -772,7 +795,7 @@ function Techniques({ f }: { f: Fighter }) {
   );
 }
 
-function StyleCard({ f, id, m, kind }: { f: Fighter; id: StyleId; m: number; kind: "Striking" | "Grappling" }) {
+function StyleCard({ f, id, m, kind }: { f: Fighter; id: StyleId; m: number; kind: string }) {
   const sd = FIGHT_STYLES[id];
   const fit = styleFit(f.attrs, id);
   return (
@@ -813,10 +836,11 @@ function StyleSection({ f }: { f: Fighter }) {
   const known = Object.entries(st.known ?? {}) as [StyleId, number][];
   return (
     <section className="sec">
-      <div className="sec-h"><h2>Fighting style</h2><span className="hint">How {fullName(f)} strikes and grapples. Mastery grows with fights, years in the gym and style coaching.</span></div>
+      <div className="sec-h"><h2>Fighting style</h2><span className="hint">How {fullName(f)} strikes, wrestles and grapples. Mastery grows with fights, years in the gym and style coaching.</span></div>
       <div className="grid">
-        <div className="c6"><StyleCard f={f} id={st.s} m={st.sm} kind="Striking" /></div>
-        <div className="c6"><StyleCard f={f} id={st.g} m={st.gm} kind="Grappling" /></div>
+        {STYLE_KINDS.map((k) => (
+          <div key={k} className="c4"><StyleCard f={f} id={slotOf(st, k).id} m={slotOf(st, k).m} kind={KIND_NAMES[k]} /></div>
+        ))}
         <div className="c12"><FighterRange f={f} /></div>
       </div>
       {known.length > 0 && (

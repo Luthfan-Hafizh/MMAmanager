@@ -6,7 +6,7 @@ import { ageAt, EPOCH_UTC } from "../core/time";
 import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import { FIGHT_STYLES } from "../data/fightstyles";
-import { ATTR_INFO, ATTRS, ovrOf } from "../model/attributes";
+import { ATTR_INFO, ATTRS, PILLARS, ovrOf, pillarRating } from "../model/attributes";
 import type { Fighter, World } from "../model/types";
 import { fullName, rankLabel, rankNumber, recordText } from "./core";
 import { fightStyle } from "./fightstyle";
@@ -31,7 +31,8 @@ const iso = (day: number) => new Date(EPOCH_UTC + day * 86400000).toISOString().
 export function fightersCsv(w: World): string {
   const head = [
     "id", "name", "nickname", "sex", "country", "age", "status", "promotion", "division", "rank", "record", "wins", "losses", "draws",
-    "ko_wins", "sub_wins", "dec_wins", "ko_losses", "sub_losses", "overall", "height_in", "reach_in", "stance", "gym", "striking_style", "grappling_style",
+    "ko_wins", "sub_wins", "dec_wins", "ko_losses", "sub_losses", "overall", "height_in", "reach_in", "stance", "gym", "striking_style", "wrestling_style", "grappling_style",
+    "striking_rating", "wrestling_rating", "grappling_rating",
     "popularity", "elo", ...ATTRS.map((k) => ATTR_INFO[k].name.toLowerCase().replace(/[^a-z0-9]+/g, "_")),
   ];
   const rows = Object.values(w.fighters).map((f) => {
@@ -39,7 +40,8 @@ export function fightersCsv(w: World): string {
     return [
       f.id, fullName(f), f.nick ?? "", f.sex, f.country, ageAt(f.birth, w.day), f.status, f.promo ? PROMOTIONS[f.promo].short : "", DIVISIONS[f.div].name,
       f.promo && f.status === "active" ? rankLabel(w, f) : "", recordText(f), f.rec.w, f.rec.l, f.rec.d, f.rec.koW, f.rec.subW, f.rec.decW, f.rec.koL, f.rec.subL,
-      Math.round(ovrOf(f.attrs) * 10) / 10, f.height, f.reach, f.stance, w.gyms[f.gym]?.name ?? "", FIGHT_STYLES[st.s].name, FIGHT_STYLES[st.g].name,
+      Math.round(ovrOf(f.attrs) * 10) / 10, f.height, f.reach, f.stance, w.gyms[f.gym]?.name ?? "", FIGHT_STYLES[st.s].name, FIGHT_STYLES[st.w].name, FIGHT_STYLES[st.g].name,
+      ...PILLARS.map((p) => pillarRating(f.attrs, p)),
       Math.round(f.pop), Math.round(f.elo), ...ATTRS.map((k) => Math.round(f.attrs[k] * 10) / 10),
     ];
   });

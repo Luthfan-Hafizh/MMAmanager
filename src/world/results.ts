@@ -391,11 +391,15 @@ export function applyResult(w: World, rng: Rng, b: Bout, o: FightOutcome): void 
     s.tdAbsA += theirs.tdA;
     s.subA += mine.subA;
     s.ctrl += Math.round(mine.ctrl);
-    // A fight deepens a style: the striking always, the grappling when there was some.
+    // A fight deepens a style: the striking always, the wrestling when there was some, and
+    // the grappling when it went to the mat.
     const st = fightStyle(f);
-    const grappled = mine.tdA + mine.subA + theirs.tdL > 0 || mine.ctrl > 30;
-    st.sm = Math.min(95, Math.round((st.sm + 0.4 * (1 - st.sm / 110)) * 10) / 10);
-    if (grappled) st.gm = Math.min(95, Math.round((st.gm + 0.4 * (1 - st.gm / 110)) * 10) / 10);
+    const wrestled = mine.tdA + theirs.tdA > 0 || mine.ctrl > 30;
+    const grappled = mine.subA + theirs.subA > 0 || mine.ctrl + theirs.ctrl > 60;
+    const deepen = (m: number) => Math.min(95, Math.round((m + 0.4 * (1 - m / 110)) * 10) / 10);
+    st.sm = deepen(st.sm);
+    if (wrestled) st.wm = deepen(st.wm);
+    if (grappled) st.gm = deepen(st.gm);
   }
 
   // Damage, wear, suspensions and injuries. The chin before, for the player's report.

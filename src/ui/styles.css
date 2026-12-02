@@ -283,6 +283,16 @@ p { margin: 0 0 10px; text-wrap: pretty; }
 .band a.link { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--band-ink-3); }
 
 .bignums { display: flex; gap: 0; margin-top: 18px; flex-wrap: wrap; }
+/* The record's numbers, then the three pillars on a row of their own: the rating big, its name and the style beside it. */
+.hero-stats { margin-top: 18px; }
+.hero-stats .bignums { margin-top: 0; }
+.pillars { display: flex; flex-wrap: wrap; row-gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--band-line); }
+.pillars > div { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: center; padding-right: 22px; margin-right: 22px; border-right: 1px solid var(--band-line); min-width: 0; }
+.pillars > div:last-child { border-right: 0; margin-right: 0; padding-right: 0; }
+.pillars .n { grid-row: span 2; font-stretch: 62%; font-weight: 900; font-size: 44px; line-height: 0.9; }
+.pillars .top .n { color: var(--red); }
+.pillars .k { align-self: end; font-stretch: 75%; font-weight: 700; font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--band-ink-3); }
+.pillars .s { align-self: start; margin-top: 2px; font-size: 13px; line-height: 1.25; color: var(--band-ink-2); white-space: nowrap; }
 .bignums > div { padding: 0 24px 0 0; margin-right: 24px; border-right: 1px solid var(--band-line); }
 .bignums > div:last-child { border-right: 0; }
 .bignums .n { font-stretch: 62%; font-weight: 900; font-size: 54px; line-height: 0.9; }
@@ -388,6 +398,12 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 .seg button { flex: 1 1 auto; border: 0; background: var(--sheet); color: var(--ink-2); padding: 6px 11px; cursor: pointer; font-stretch: 75%; font-weight: 700; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; transition: background 0.15s, color 0.15s; }
 .seg button:hover { color: var(--ink); background: var(--sheet-2); }
 .seg button.on { background: var(--ink); color: var(--sheet); }
+/* The option the fighter's style would pick: a red dot after the label. */
+.seg button.way::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--red); vertical-align: 1px; }
+/* Under a plan control: what the style would choose. Quiet when the plan follows it. */
+.plan-way { display: flex; align-items: baseline; gap: 6px; margin-top: 5px; color: var(--ink-3); line-height: 1.35; }
+.plan-way i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--red); transform: translateY(-1px); }
+.plan-way.off { color: var(--a-weak); font-weight: 600; }
 .input, select.input { height: 36px; padding: 0 10px; border-radius: 2px; border: 1.5px solid var(--line-2); background: var(--sheet); color: var(--ink); min-width: 0; transition: border-color 0.15s; }
 .input:focus { border-color: var(--ink); outline: none; }
 label.field { display: flex; flex-direction: column; gap: 6px; font-stretch: 75%; font-weight: 700; font-size: 11.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
@@ -446,7 +462,9 @@ input[type="checkbox"] { accent-color: var(--red); width: 16px; height: 16px; }
 .stars .off { color: var(--line-2); }
 
 /* attributes */
-.attr-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 26px; }
+/* Five groups side by side on a desktop (striking, wrestling, grappling, physical, mental). */
+.attr-cols { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px 20px; }
+@media (max-width: 1180px) and (min-width: 861px) { .attr-cols { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; } }
 .attr-group h4 { display: flex; justify-content: space-between; align-items: baseline; font-stretch: 62%; font-weight: 900; font-size: 18px; text-transform: uppercase; padding-bottom: 8px; margin-bottom: 6px; border-bottom: 2px solid var(--ink); }
 .attr { display: grid; grid-template-columns: 1fr 34px; gap: 2px 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .attr span { color: var(--ink-2); font-size: 13px; }
@@ -644,6 +662,8 @@ input[type="checkbox"] { accent-color: var(--red); width: 16px; height: 16px; }
 .scorebug .rd { font-stretch: 75%; font-weight: 800; font-size: 11.5px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--band-ink-3); }
 .scorebug .clock { font-stretch: 62%; font-weight: 900; font-size: 64px; line-height: 0.95; }
 .scorebug .pos { font-stretch: 75%; font-weight: 700; font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--red-2); }
+/* What's happening on the mat, under the position: "riding", "Oliveira going for a triangle choke". */
+.scorebug .pos small { display: block; margin-top: 2px; font-size: 10.5px; letter-spacing: 0.06em; color: var(--band-ink-2); }
 .meters { display: grid; grid-template-columns: 1fr; gap: 6px; }
 .meter .lbl { display: flex; justify-content: space-between; font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--band-ink-2); margin-bottom: 3px; }
 .side.b .meter .lbl { flex-direction: row-reverse; }
@@ -1004,6 +1024,9 @@ div.field { display: flex; flex-direction: column; gap: 6px; }
 .rk-col.wide .rk-list { padding: 6px 0; }
 .rk-col.wide .rk-list a { grid-template-columns: 40px 1fr auto; padding: 10px 26px; font-size: 15px; border-bottom: 1px solid var(--line); }
 .rk-col.wide .rk-list a:last-child { border-bottom: 0; }
+/* On a division's own page: each ranked fighter's game, quiet beside the name. */
+.rk-game { flex: none; margin-left: auto; padding-left: 10px; font-stretch: 75%; font-weight: 700; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
+@media (max-width: 420px) { .rk-game { display: none; } }
 .rk-col.wide .rk-list .n { font-size: 20px; }
 .rk-col.wide .rk-list .mv { font-size: 12px; }
 .rk-col.wide > .rk-hist { padding: 12px 26px; }
@@ -1184,7 +1207,14 @@ div.field { display: flex; flex-direction: column; gap: 6px; }
 .style-opt .fit { font-size: 12px; color: var(--ink-3); text-align: right; }
 .style-opt .d { grid-column: 1 / -1; font-size: 12.5px; color: var(--ink-2); }
 .style-opt:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.style-coach { border: 1.5px solid var(--line); border-radius: var(--r); padding: 12px 14px; background: var(--sheet); height: 100%; }
+.style-coach { border: 1.5px solid var(--line); border-radius: var(--r); padding: 12px 14px; background: var(--sheet); height: 100%; display: flex; flex-direction: column; min-width: 0; }
+.style-coach .style-name { font-stretch: 62%; font-weight: 900; font-size: 23px; line-height: 1.02; text-transform: uppercase; margin-top: 4px; word-spacing: 0.1em; overflow-wrap: anywhere; }
+.style-coach .btn { align-self: flex-start; margin-top: auto !important; }
+.style-coach .coach-line { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--ink-2); }
+.style-coach .coach-line .num { font-size: 16px; color: var(--ink); }
+.style-coach > p.tiny { margin-bottom: 8px !important; }
+.style-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 720px) { .style-trio { grid-template-columns: 1fr; } }
 .style-coach.on { border-color: var(--ink); box-shadow: inset 3px 0 0 var(--red); }
 .style-opt:disabled { cursor: default; opacity: 0.85; }
 
@@ -1239,6 +1269,11 @@ div.field { display: flex; flex-direction: column; gap: 6px; }
   /* Big numbers: a clean two-by-two grid instead of dividers that break when they wrap. */
   .bignums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; }
   .bignums > div { border-right: 0; margin-right: 0; padding-right: 0; }
+  .pillars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .pillars > div { display: block; border-right: 0; margin-right: 0; padding-right: 0; }
+  .pillars .n { font-size: 38px; }
+  .pillars .k { margin-top: 5px; }
+  .pillars .s { white-space: normal; }
   /* A wide table scrolls sideways inside whatever holds it; a narrow one still fills the width. */
   :has(> table.tbl):not(.tbl-wrap) { overflow-x: auto; }
   /* The training week scrolls sideways with room for the session names. */
@@ -1903,8 +1938,19 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .body-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .body-col .body-fx { margin-top: 0; }
 
-/* Style: the background picked in the panel's header, then the two pickers side by side,
-   five tiles to a row and a tighter card, so the screen fits without a scroll. */
+/* Style: the background picked in the panel's header, then the three pickers side by side
+   (strike, wrestle, grapple), tight tiles and a short card, so the screen fits without a
+   scroll; on a phone they take turns behind three tabs. */
+@media (min-width: 861px) { .create-cols > .c4 { grid-column: span 4; } }
+.sp-kinds { display: none; }
+@media (max-width: 860px) {
+  .sp-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin-bottom: 12px; background: var(--line-2); border: 1.5px solid var(--line-2); border-radius: 2px; }
+  .sp-kinds button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 7px 9px; border: 0; background: var(--sheet); color: var(--ink-2); cursor: pointer; font: inherit; font-stretch: 75%; font-weight: 800; font-size: 11.5px; letter-spacing: 0.1em; text-transform: uppercase; text-align: left; }
+  .sp-kinds button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-stretch: 100%; font-weight: 600; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--ink-3); }
+  .sp-kinds button.on { background: var(--ink); color: var(--sheet); }
+  .sp-kinds button.on span { color: var(--sheet); opacity: 0.75; }
+  .sp-trio > .style-pick:not(.on) { display: none; }
+}
 .style-panel .panel-h { flex-wrap: wrap; row-gap: 8px; }
 .style-panel .panel-h .hint { flex: 1 1 320px; min-width: 0; }
 .style-panel .panel-h select { width: 250px; }
@@ -1912,10 +1958,22 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .create .style-pick .label { margin-bottom: 0; }
 .create .sp-fams { gap: 5px; margin-bottom: 5px; }
 .create .sp-fam { height: 28px; padding: 0 8px; }
-.create .sp-tiles { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
-.create .sp-tile b { font-size: 15.5px; }
-.create .sp-tile { padding-top: 7px; padding-bottom: 17px; }
-.create .sp-tile .sp-dots { bottom: 7px; }
+/* The styles as chips that flow: one line each, the fit dots beside the name, so even a
+   kickboxer's thirteen fit in a third of the screen. */
+.create .sp-tiles { display: flex; flex-wrap: wrap; gap: 5px; }
+.create .sp-tile { display: inline-flex; align-items: center; padding: 6px 10px 6px 9px; border-left-width: 4px; }
+.create .sp-tile b { font-size: 14px; line-height: 1.05; white-space: nowrap; }
+.create .sp-tile span { display: none; }
+/* How well each suits the body, on the chip's edge: green a good fit, amber fair, red hard work. */
+.create .sp-tile.fit5, .create .sp-tile.fit4 { border-left-color: var(--win); }
+.create .sp-tile.fit3 { border-left-color: var(--gold); }
+.create .sp-tile.fit2, .create .sp-tile.fit1 { border-left-color: var(--loss); }
+.create .sp-tile.on { border-color: var(--red); background: var(--sheet-2); box-shadow: inset 0 0 0 1px var(--red); }
+.create .sp-card { margin-top: 8px; padding: 10px 12px; }
+.create .sp-desc { margin-top: 4px; font-size: 12.5px; line-height: 1.4; }
+.create .sp-traits { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); gap: 5px; }
+.create .sp-trait { grid-template-columns: minmax(0, 9.5em) minmax(44px, 1fr); }
+.create .sp-foot { margin-top: 8px; padding-top: 6px; }
 .sp-title { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-stretch: 62%; font-weight: 900; font-size: 17px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink); line-height: 1; }
 .sp-title::before { content: ""; width: 3px; height: 15px; background: var(--red); }
 .create .sp-desc { margin-top: 4px; }
@@ -2051,6 +2109,18 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .rg-edge.them { color: var(--loss); }
 .rg-why { grid-column: 1 / -1; font-size: 11.5px; color: var(--ink-2); }
 .rg-verdict { margin-top: 6px; padding-top: 9px; border-top: 1px solid var(--line); }
+/* The ground battle: the range battle's table, with numbers from simulated fights. */
+.gb .rg-row { align-items: start; }
+.gb .rg-row .m { padding-top: 5px; }
+.gb .rg-k { padding-top: 4px; }
+.gb-n { display: block; font-stretch: 62%; font-weight: 900; font-size: 26px; line-height: 1; font-variant-numeric: tabular-nums; }
+.gb .rg-row small { display: block; font-size: 11px; color: var(--ink-3); margin-top: 3px; }
+.gb .gb-styles .a, .gb .gb-styles .b { font-size: 12px; font-weight: 700; line-height: 1.35; }
+.gb .gb-styles .a { color: var(--corner-red); }
+.gb .gb-styles .b { color: var(--corner-blue); }
+.gb.stale .rg-row:not(.rg-top):not(.gb-styles) > span:not(.rg-k) { opacity: 0.45; transition: opacity 0.2s; }
+.gb-status { margin-top: 6px; }
+.gb-wait .gb-status { padding: 14px 0 4px; border-top: 1px solid var(--line); }
 @media (max-width: 520px) {
   .rg-row { grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 2px 8px; }
   .rg-row .m { min-width: 0; }
@@ -2084,6 +2154,13 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .sc-key:first-child { margin-left: 0; }
 .sc-key i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
 .sc-dh { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; margin-top: 12px; }
+/* The opponent's three styles, each with what it means in the cage. */
+.sc-styles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 14px; margin: 10px 0 12px; }
+.sc-styles > div { min-width: 0; padding-top: 6px; border-top: 2px solid var(--ink); }
+.sc-styles span { display: block; font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+.sc-styles b { display: block; margin-top: 2px; font-stretch: 75%; font-weight: 800; font-size: 15px; line-height: 1.1; text-transform: uppercase; }
+.sc-styles em { display: block; margin-top: 3px; font-style: normal; font-size: 11.5px; line-height: 1.3; color: var(--ink-2); }
+@media (max-width: 420px) { .sc-styles { gap: 0 10px; } .sc-styles b { font-size: 13px; } }
 .sc-dh-h { font-stretch: 75%; font-weight: 800; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; padding-bottom: 5px; border-bottom: 2px solid currentColor; }
 .sc-dh-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 5px 0 4px; border-bottom: 1px solid var(--line); font-size: 13px; min-width: 0; }
 .sc-dh-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

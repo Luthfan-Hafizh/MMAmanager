@@ -14,7 +14,8 @@
     "check:engine": "node scripts/run.mjs scripts/check-engine.ts",
     "check:world": "node scripts/run.mjs scripts/check-world.ts",
     "check:ui": "node scripts/run.mjs scripts/check-ui.tsx",
-    "check": "npm run typecheck && npm run check:engine -- --quick && npm run check:world -- --quick && npm run check:ui"
+    "check:grappling": "node scripts/run.mjs scripts/check-grappling.ts",
+    "check": "npm run typecheck && npm run check:engine -- --quick && npm run check:grappling -- --quick && npm run check:world -- --quick && npm run check:ui"
   },
   "dependencies": {
     "react": "18.3.1",

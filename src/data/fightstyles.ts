@@ -1,9 +1,12 @@
-// Fighting styles. Every fighter has a way of striking and a way of grappling,
-// the way analysts describe real fighters: a technical boxer with a chain
-// wrestler's takedowns, a Muay Thai knee fighter who scrambles. Each style has a
-// mastery from 0 to 100. It shapes what a fighter chooses to do and, the better
-// they know it, how well its moves work. Mastery grows with experience and with
-// style coaching; a new style can be learned, but it starts from the bottom.
+// Fighting styles. Every fighter has three, the way analysts describe real fighters:
+// a way of striking, a way of wrestling (getting it down and keeping it there) and a
+// way of grappling (what they do on the mat). A counter-puncher who wrestle-boxes and
+// grapples for position, not the tap, is Belal Muhammad; a chain wrestler who takes
+// the back and chokes is something else. Each style has a mastery from 0 to 100. It
+// shapes what a fighter chooses to do and, the better they know it, how well its moves
+// work. The attributes say how good a fighter is; the styles say what they go for and
+// how often. Mastery grows with experience and with style coaching; a new style can be
+// learned, but it starts from the bottom.
 
 import type { AttrKey } from "../model/attributes";
 import type { BaseArt } from "./styles";
@@ -16,10 +19,16 @@ export type StrikeStyle =
   | "khao" | "femur" | "tae" | "mat" | "sok" | "bouk" | "lak"
   | "point" | "kyokushin" | "flash" | "sanda"
   | "volume" | "brawler" | "basic";
+export type WrestleStyle =
+  | "chain" | "blast" | "grinder" | "rider" | "wrestleBoxer" | "clincher" | "pounder"
+  | "scrambler" | "thrower" | "functional" | "sprawl";
 export type GrappleStyle =
-  | "chain" | "blast" | "grinder" | "rider" | "wrestleBoxer" | "clincher" | "catchWrestler" | "pounder"
-  | "scrambler" | "passer" | "guard" | "backTaker" | "subHunter" | "legLocker" | "thrower" | "sprawl";
-export type StyleId = StrikeStyle | GrappleStyle;
+  | "subHunter" | "guard" | "backTaker" | "legLocker" | "passer" | "catchWrestler" | "positional" | "getup";
+export type StyleId = StrikeStyle | WrestleStyle | GrappleStyle;
+/** The three slots. */
+export type StyleKind = "strike" | "wrestle" | "grapple";
+export const STYLE_KINDS: StyleKind[] = ["strike", "wrestle", "grapple"];
+export const KIND_NAMES: Record<StyleKind, string> = { strike: "Striking", wrestle: "Wrestling", grapple: "Grappling" };
 
 /** What a style does in the cage at full mastery. Each value scales an effect in the engine. */
 export interface Traits {
@@ -44,6 +53,10 @@ export interface Traits {
   scramble: number; // gets up and wins scrambles
   gnp: number; // ground and pound
   pass: number; // passes and smothers on top
+  ride: number; // keeps them down: rides the hips and mat-returns every attempt to get up
+  hunt: number; // goes for the submission: attempts them from everywhere
+  hold: number; // position first: holds what it has and rarely risks it for a submission
+  getup: number; // wall-walks and stands back up rather than fighting off the back
   guard: number; // attacks off the back
   back: number; // takes the back
   legs: number; // leg locks
@@ -62,7 +75,7 @@ export const TRAIT_NAMES: Record<TraitKey, string> = {
   volume: "Volume", counter: "Counters", power: "Power punching", lowKick: "Low kicks", blitz: "Blitzing in",
   flash: "Head kicks and spinning", clinch: "Clinch knees", teep: "Teeps", read: "Reading the opponent", mix: "Mixing it up",
   chain: "Chain wrestling", shot: "Explosive shots", fence: "Fence work", scramble: "Scrambles", gnp: "Ground and pound",
-  pass: "Top pressure", guard: "Guard attacks", back: "Back takes", legs: "Leg locks", throw: "Throws", sprawl: "Sprawl",
+  pass: "Passing", ride: "Riding", hunt: "Submission hunting", hold: "Position first", getup: "Getting back up", guard: "Guard attacks", back: "Back takes", legs: "Leg locks", throw: "Throws", sprawl: "Sprawl",
   elbow: "Elbows", kick: "Roundhouse kicks", catch: "Catching kicks", inside: "Inside fighting",
 };
 
@@ -70,11 +83,12 @@ export type StyleGroup = "Boxing" | "Kickboxing" | "Muay Thai" | "Karate" | "Tae
 
 /** The families in the order the picker shows them. */
 export const STRIKE_GROUPS: StyleGroup[] = ["Boxing", "Kickboxing", "Muay Thai", "Karate", "Taekwondo", "Sanda", "MMA"];
-export const GRAPPLE_GROUPS: StyleGroup[] = ["Wrestling", "Brazilian jiu-jitsu", "Sambo", "Judo", "MMA", "Striking"];
+export const WRESTLE_GROUPS: StyleGroup[] = ["Wrestling", "Judo", "MMA", "Striking"];
+export const GRAPPLE_GROUPS: StyleGroup[] = ["Brazilian jiu-jitsu", "Sambo", "Wrestling", "MMA", "Striking"];
 
 export interface StyleDef {
   id: StyleId;
-  kind: "strike" | "grapple";
+  kind: StyleKind;
   /** Where it sits in the picker: the discipline family. */
   group: StyleGroup;
   name: string;
@@ -260,132 +274,179 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     t: { catch: 0.8, kick: 0.3, throw: 0.4, range: 0.2 },
   }),
 
-  // ---------- grappling ----------
+  // ---------- wrestling: getting it down, and keeping it there ----------
   chain: D({
-    id: "chain", kind: "grapple", group: "Wrestling", name: "Chain wrestler", from: "Collegiate wrestling", arts: ["wrestling", "mma"],
-    desc: "Single into double into a trip: never stops chaining attempts until the takedown comes.",
-    how: ["Chains shot after shot", "Rides and back takes on top", "A gas tank built for it"],
+    id: "chain", kind: "wrestle", group: "Wrestling", name: "Chain wrestler", from: "Collegiate wrestling", arts: ["wrestling", "mma"],
+    desc: "Single into double into a trip: never stops chaining attempts until the takedown comes, then rides and hunts the back.",
+    how: ["Chains shot after shot", "Rides and takes the back on top", "A gas tank built for it"],
     keys: ["takedowns", "scrambles", "cardio", "topControl"], tech: ["singleLeg", "doubleLeg", "legRide", "backTake"], plan: "grinder",
-    t: { chain: 0.85, back: 0.25 },
+    t: { chain: 0.95, ride: 0.3, back: 0.15 },
   }),
   blast: D({
-    id: "blast", kind: "grapple", group: "Wrestling", name: "Power wrestler", from: "Freestyle wrestling", arts: ["wrestling", "sambo", "mma"],
-    desc: "Explosive level changes from open space: the double leg that comes out of nowhere.",
+    id: "blast", kind: "wrestle", group: "Wrestling", name: "Power wrestler", from: "Freestyle wrestling", arts: ["wrestling", "sambo", "mma"],
+    desc: "Explosive level changes from open space: the double leg that comes out of nowhere, and heavy on top after it.",
     how: ["Explosive doubles from range", "Times the shot under the punches", "Heavy on top after"],
     keys: ["takedowns", "speed", "strength"], tech: ["doubleLeg", "sprawl"], plan: "wrestleboxer",
-    t: { shot: 0.85, gnp: 0.2 },
+    t: { shot: 0.85, gnp: 0.2, ride: 0.15 },
   }),
   grinder: D({
-    id: "grinder", kind: "grapple", group: "Wrestling", name: "Cage grinder", from: "Greco-Roman wrestling", arts: ["greco", "wrestling", "judo"],
+    id: "grinder", kind: "wrestle", group: "Wrestling", name: "Cage grinder", from: "Greco-Roman wrestling", arts: ["greco", "wrestling", "judo"],
     desc: "Pins opponents on the fence, wins the hand fight and drags them down: wins every minute.",
     how: ["Fence work and body locks", "Control time round after round", "Drains the gas tank"],
     keys: ["clinchControl", "strength", "cardio", "takedowns"], tech: ["bodyLock", "cageWrestling", "trip"], plan: "grinder",
-    t: { fence: 0.85, cage: 0.4, pass: 0.15 },
+    t: { fence: 0.85, cage: 0.4, ride: 0.25 },
   }),
   scrambler: D({
-    id: "scrambler", kind: "grapple", group: "MMA", name: "Scrambler", from: "MMA", arts: ["mma", "wrestling", "bjj"],
+    id: "scrambler", kind: "wrestle", group: "MMA", name: "Scrambler", from: "MMA", arts: ["mma", "wrestling", "bjj"],
     desc: "Never settles on the bottom: wins the scramble, takes the back or gets up.",
     how: ["Gets back up fast", "Wins scrambles", "Turns defence into back takes"],
     keys: ["scrambles", "bottomGame", "speed", "cardio"], tech: ["wallWalk", "backTake"], plan: "balanced",
     t: { scramble: 0.85, back: 0.3 },
   }),
   pounder: D({
-    id: "pounder", kind: "grapple", group: "Wrestling", name: "Ground-and-pounder", from: "Wrestling", arts: ["wrestling", "sambo", "brawler"],
+    id: "pounder", kind: "wrestle", group: "Wrestling", name: "Ground-and-pounder", from: "Wrestling", arts: ["wrestling", "sambo", "brawler"],
     desc: "Takes it down to hurt: posture, elbows and punches from the top until the referee steps in.",
     how: ["Heavy ground and pound", "Postures up in the guard", "Hunts the finish from on top"],
     keys: ["groundStrikes", "topControl", "power", "strength"], tech: ["gnp", "elbows"], plan: "wrestleboxer",
-    t: { gnp: 0.9 },
-  }),
-  passer: D({
-    id: "passer", kind: "grapple", group: "Sambo", name: "Pressure passer", from: "Sambo", arts: ["sambo", "bjj", "judo"],
-    desc: "Heavy hips on top: passes the guard, smothers and finishes with arm-triangles and kimuras.",
-    how: ["Passes the guard with pressure", "Smothers on top", "Arm-triangles and kimuras"],
-    keys: ["topControl", "subs", "strength", "cardio"], tech: ["armTriangle", "kimura", "legRide"], plan: "grappler",
-    t: { pass: 0.85, gnp: 0.2 },
-  }),
-  guard: D({
-    id: "guard", kind: "grapple", group: "Brazilian jiu-jitsu", name: "Guard player", from: "Brazilian jiu-jitsu", arts: ["bjj"],
-    desc: "Dangerous off the back: triangles, armbars and sweeps the moment the opponent gets careless.",
-    how: ["Attacks from the bottom", "Triangles, armbars and sweeps", "Happy to fight off the back"],
-    keys: ["bottomGame", "subs", "scrambles"], tech: ["triangle", "armbar", "guillotine"], plan: "submission",
-    t: { guard: 0.9 },
-  }),
-  backTaker: D({
-    id: "backTaker", kind: "grapple", group: "Brazilian jiu-jitsu", name: "Back-take specialist", from: "Brazilian jiu-jitsu", arts: ["bjj", "mma", "wrestling"],
-    desc: "Every scramble ends the same way: hooks in, body triangle, an arm under the chin.",
-    how: ["Takes the back in scrambles", "Body triangle and rear-naked choke", "Patient on top"],
-    keys: ["scrambles", "subs", "topControl"], tech: ["backTake", "bodyTriangle", "rnc"], plan: "submission",
-    t: { back: 0.9, scramble: 0.2 },
-  }),
-  legLocker: D({
-    id: "legLocker", kind: "grapple", group: "Sambo", name: "Leg-locker", from: "Sambo", arts: ["sambo", "bjj"],
-    desc: "Heel hooks and kneebars from scrambles and the guard: rare in MMA and very dangerous.",
-    how: ["Dives on the legs", "Heel hooks from scrambles", "Risky: can give up position"],
-    keys: ["subs", "scrambles", "bottomGame"], tech: ["heelHook"], plan: "submission",
-    t: { legs: 1, guard: 0.3 },
+    t: { gnp: 0.9, ride: 0.2 },
   }),
   thrower: D({
-    id: "thrower", kind: "grapple", group: "Judo", name: "Thrower", from: "Judo", arts: ["judo", "sambo", "greco"],
+    id: "thrower", kind: "wrestle", group: "Judo", name: "Thrower", from: "Judo", arts: ["judo", "sambo", "greco"],
     desc: "Trips and hip tosses from the clinch that land straight in side control.",
     how: ["Throws from the clinch", "Lands in dominant positions", "Strong grips and balance"],
     keys: ["clinchControl", "strength", "takedowns"], tech: ["judoThrow", "trip"], plan: "grappler",
     t: { throw: 0.9, fence: 0.2 },
   }),
-  sprawl: D({
-    id: "sprawl", kind: "grapple", group: "Striking", name: "Sprawl-and-brawl", from: "Striking", arts: ["boxing", "kickboxing", "muaythai", "karate", "taekwondo", "brawler"],
-    desc: "No interest in grappling: sprawls on the shot, stays off the fence and gets straight back up.",
-    how: ["Sprawls on every shot", "Gets up fast", "Keeps the fight standing"],
-    keys: ["tdd", "footwork", "strength", "scrambles"], tech: ["sprawl", "wallWalk"], plan: "balanced",
-    t: { sprawl: 0.85 },
-  }),
   rider: D({
-    id: "rider", kind: "grapple", group: "Wrestling", name: "Top-control rider", from: "Wrestling", arts: ["wrestling", "sambo", "mma"],
+    id: "rider", kind: "wrestle", group: "Wrestling", name: "Top-control rider", from: "Wrestling", arts: ["wrestling", "sambo", "mma"],
     desc: "The Dagestani way: takes it down, rides the hips, mat-returns every escape and wears the opponent out on top until something gives.",
     how: ["Rides the hips and mat-returns every escape", "Smothering pressure on top", "Ground and pound to break the will"],
     keys: ["topControl", "takedowns", "strength", "cardio"], tech: ["legRide", "singleLeg", "gnp", "cageWrestling"], plan: "grinder",
-    t: { pass: 0.55, chain: 0.4, gnp: 0.3, fence: 0.2 },
+    t: { ride: 0.85, chain: 0.35, gnp: 0.25, fence: 0.15 },
   }),
   wrestleBoxer: D({
-    id: "wrestleBoxer", kind: "grapple", group: "Wrestling", name: "Wrestle-boxer", from: "Wrestling", arts: ["wrestling", "mma"],
+    id: "wrestleBoxer", kind: "wrestle", group: "Wrestling", name: "Wrestle-boxer", from: "Wrestling", arts: ["wrestling", "mma"],
     desc: "The threat of the takedown makes the hands work: level changes behind the punches, and nobody takes this fighter down either.",
     how: ["Shoots behind the punches", "Stuffs takedowns and stays up", "Chooses where the fight happens"],
     keys: ["takedowns", "tdd", "boxing", "speed"], tech: ["doubleLeg", "sprawl", "overhand"], plan: "wrestleboxer",
     t: { shot: 0.45, sprawl: 0.45, chain: 0.2 },
   }),
   clincher: D({
-    id: "clincher", kind: "grapple", group: "Wrestling", name: "Dirty boxer (clinch)", from: "Greco-Roman wrestling", arts: ["greco", "wrestling"],
+    id: "clincher", kind: "wrestle", group: "Wrestling", name: "Dirty boxer (clinch)", from: "Greco-Roman wrestling", arts: ["greco", "wrestling"],
     desc: "Ties up, pins the opponent on the fence and punches, elbows and knees from the underhooks: the clinch as a weapon, not a rest.",
     how: ["Underhooks and the fence", "Short punches, elbows and knees inside", "Trips when the opponent pushes back"],
     keys: ["clinchControl", "clinchStrikes", "strength", "cardio"], tech: ["cageWrestling", "elbows", "trip"], plan: "grinder",
     t: { fence: 0.55, clinch: 0.45, elbow: 0.2, inside: 0.35 },
   }),
-  catchWrestler: D({
-    id: "catchWrestler", kind: "grapple", group: "Wrestling", name: "Catch wrestler", from: "Catch wrestling", arts: ["wrestling", "sambo"],
-    desc: "Catch-as-catch-can: wrestles to the top, then hunts the neck and the legs from there: cranks, kimuras and heel hooks.",
-    how: ["Wrestles to the top", "Kimuras and cranks from on top", "Heel hooks when the legs come up"],
-    keys: ["subs", "topControl", "takedowns", "strength"], tech: ["kimura", "heelHook", "singleLeg"], plan: "grappler",
-    t: { pass: 0.45, legs: 0.45, chain: 0.25 },
+  functional: D({
+    id: "functional", kind: "wrestle", group: "MMA", name: "Functional wrestler", from: "MMA", arts: ["mma", "bjj", "judo"],
+    desc: "Solid MMA wrestling without a speciality: a single leg when it's there, a sprawl when it isn't, and back to the feet.",
+    how: ["Takes the takedown when it's open", "Defends well enough", "Nothing special to plan around"],
+    keys: ["takedowns", "tdd", "scrambles"], tech: ["singleLeg", "sprawl"], plan: "balanced",
+    t: { chain: 0.15, sprawl: 0.2, scramble: 0.15 },
   }),
+  sprawl: D({
+    id: "sprawl", kind: "wrestle", group: "Striking", name: "Sprawl-and-brawl", from: "Striking", arts: ["boxing", "kickboxing", "muaythai", "karate", "taekwondo", "brawler"],
+    desc: "No interest in wrestling: sprawls on the shot, stays off the fence and keeps the fight standing.",
+    how: ["Sprawls on every shot", "Stays off the fence", "Keeps the fight standing"],
+    keys: ["tdd", "footwork", "strength", "scrambles"], tech: ["sprawl", "wallWalk"], plan: "balanced",
+    t: { sprawl: 0.85 },
+  }),
+
+  // ---------- grappling: what they do on the mat ----------
   subHunter: D({
     id: "subHunter", kind: "grapple", group: "Brazilian jiu-jitsu", name: "Submission hunter", from: "Brazilian jiu-jitsu", arts: ["bjj", "mma", "judo"],
     desc: "Attacks a submission from everywhere: off the back, from the top, in the scramble. Gives up position to get the tap.",
     how: ["A submission attempt in every exchange", "Guillotines, chokes and arm locks from anywhere", "Scrambles into the back"],
     keys: ["subs", "scrambles", "bottomGame", "aggression"], tech: ["guillotine", "rnc", "armbar", "triangle"], plan: "submission",
-    t: { guard: 0.5, back: 0.45, scramble: 0.35, pass: 0.2 },
+    t: { hunt: 0.95, guard: 0.4, back: 0.35, scramble: 0.25 },
+  }),
+  guard: D({
+    id: "guard", kind: "grapple", group: "Brazilian jiu-jitsu", name: "Guard player", from: "Brazilian jiu-jitsu", arts: ["bjj"],
+    desc: "Dangerous off the back: triangles, armbars and sweeps the moment the opponent gets careless.",
+    how: ["Attacks from the bottom", "Triangles, armbars and sweeps", "Happy to fight off the back"],
+    keys: ["bottomGame", "subs", "scrambles"], tech: ["triangle", "armbar", "guillotine"], plan: "submission",
+    t: { guard: 0.9, hunt: 0.4 },
+  }),
+  backTaker: D({
+    id: "backTaker", kind: "grapple", group: "Brazilian jiu-jitsu", name: "Back-take specialist", from: "Brazilian jiu-jitsu", arts: ["bjj", "mma", "wrestling"],
+    desc: "Every scramble ends the same way: hooks in, body triangle, an arm under the chin.",
+    how: ["Takes the back in scrambles", "Body triangle and rear-naked choke", "Patient on top"],
+    keys: ["scrambles", "subs", "passing"], tech: ["backTake", "bodyTriangle", "rnc"], plan: "submission",
+    t: { back: 0.9, hunt: 0.35, scramble: 0.2 },
+  }),
+  legLocker: D({
+    id: "legLocker", kind: "grapple", group: "Sambo", name: "Leg-locker", from: "Sambo", arts: ["sambo", "bjj"],
+    desc: "Heel hooks and kneebars from scrambles and the guard: rare in MMA and very dangerous.",
+    how: ["Dives on the legs", "Heel hooks from scrambles", "Risky: can give up position"],
+    keys: ["subs", "scrambles", "bottomGame"], tech: ["heelHook"], plan: "submission",
+    t: { legs: 1, guard: 0.3, hunt: 0.45 },
+  }),
+  passer: D({
+    id: "passer", kind: "grapple", group: "Sambo", name: "Pressure passer", from: "Sambo", arts: ["sambo", "bjj", "judo"],
+    desc: "Heavy hips on top: passes the guard, smothers and finishes with arm-triangles and kimuras.",
+    how: ["Passes the guard with pressure", "Smothers on top", "Arm-triangles and kimuras"],
+    keys: ["passing", "subs", "strength", "cardio"], tech: ["armTriangle", "kimura", "legRide"], plan: "grappler",
+    t: { pass: 0.85, hunt: 0.3, gnp: 0.15 },
+  }),
+  catchWrestler: D({
+    id: "catchWrestler", kind: "grapple", group: "Wrestling", name: "Catch wrestler", from: "Catch wrestling", arts: ["wrestling", "sambo"],
+    desc: "Catch-as-catch-can: wrestles to the top, then hunts the neck and the legs from there: cranks, kimuras and heel hooks.",
+    how: ["Wrestles to the top", "Kimuras and cranks from on top", "Heel hooks when the legs come up"],
+    keys: ["subs", "passing", "topControl", "strength"], tech: ["kimura", "heelHook", "singleLeg"], plan: "grappler",
+    t: { pass: 0.4, legs: 0.45, ride: 0.3, hunt: 0.35 },
+  }),
+  positional: D({
+    id: "positional", kind: "grapple", group: "MMA", name: "Positional grappler", from: "MMA", arts: ["wrestling", "greco", "sambo", "mma", "judo"],
+    desc: "Position before submission: takes the good spots, keeps them and wins the minutes there. Goes for the tap only when it is really there.",
+    how: ["Advances position safely", "Rarely risks a position for a submission", "Takes the back and rides it out"],
+    keys: ["topControl", "passing", "subDef", "fightIQ"], tech: ["legRide", "backTake", "bodyTriangle"], plan: "grinder",
+    t: { hold: 0.9, pass: 0.3, ride: 0.3, back: 0.15 },
+  }),
+  getup: D({
+    id: "getup", kind: "grapple", group: "Striking", name: "Get-up specialist", from: "Striking", arts: ["boxing", "kickboxing", "muaythai", "karate", "taekwondo", "brawler"],
+    desc: "No interest in the mat: survives underneath, defends the neck, wall-walks and is back on the feet before the damage is done.",
+    how: ["Wall-walks and stands back up", "Defends first, attacks never", "Hard to hold down for long"],
+    keys: ["bottomGame", "subDef", "scrambles", "strength"], tech: ["wallWalk"], plan: "balanced",
+    t: { getup: 0.9 },
   }),
 };
 
 export const STRIKE_STYLES = Object.values(FIGHT_STYLES).filter((s) => s.kind === "strike").map((s) => s.id as StrikeStyle);
+export const WRESTLE_STYLES = Object.values(FIGHT_STYLES).filter((s) => s.kind === "wrestle").map((s) => s.id as WrestleStyle);
 export const GRAPPLE_STYLES = Object.values(FIGHT_STYLES).filter((s) => s.kind === "grapple").map((s) => s.id as GrappleStyle);
+export const KIND_STYLES: Record<StyleKind, StyleId[]> = { strike: STRIKE_STYLES, wrestle: WRESTLE_STYLES, grapple: GRAPPLE_STYLES };
+export const KIND_GROUPS: Record<StyleKind, StyleGroup[]> = { strike: STRIKE_GROUPS, wrestle: WRESTLE_GROUPS, grapple: GRAPPLE_GROUPS };
 
-/** A fighter's styles: how they strike and grapple, and how well they know each. */
+/** A fighter's styles: how they strike, wrestle and grapple, and how well they know each. */
 export interface FighterStyle {
   s: StrikeStyle;
   sm: number;
+  w: WrestleStyle;
+  wm: number;
   g: GrappleStyle;
   gm: number;
   /** Styles learned before and set aside, with the mastery they had. */
   known?: Partial<Record<StyleId, number>>;
+}
+
+/** The style in a slot, and how well it is known. */
+export function slotOf(st: FighterStyle, kind: StyleKind): { id: StyleId; m: number } {
+  return kind === "strike" ? { id: st.s, m: st.sm } : kind === "wrestle" ? { id: st.w, m: st.wm } : { id: st.g, m: st.gm };
+}
+
+/** Set a slot's style and mastery. */
+export function setSlot(st: FighterStyle, kind: StyleKind, id: StyleId, m: number): void {
+  if (kind === "strike") {
+    st.s = id as StrikeStyle;
+    st.sm = m;
+  } else if (kind === "wrestle") {
+    st.w = id as WrestleStyle;
+    st.wm = m;
+  } else {
+    st.g = id as GrappleStyle;
+    st.gm = m;
+  }
 }
 
 export const MASTERY_BANDS: [number, string][] = [
@@ -413,7 +474,7 @@ export function styleFit(attrs: Record<AttrKey, number>, id: StyleId): number {
 }
 
 /** Styles a background produces, in order of how natural they are. */
-export function stylesForArt(art: BaseArt, kind: "strike" | "grapple"): StyleId[] {
+export function stylesForArt(art: BaseArt, kind: StyleKind): StyleId[] {
   return Object.values(FIGHT_STYLES)
     .filter((s) => s.kind === kind && s.arts.includes(art))
     .sort((a, b) => a.arts.indexOf(art) - b.arts.indexOf(art))

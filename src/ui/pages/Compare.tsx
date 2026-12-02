@@ -6,10 +6,10 @@ import { ageYears } from "../../core/time";
 import { hashString } from "../../core/rng";
 import { DIVISIONS } from "../../data/divisions";
 import { PROMOTIONS } from "../../data/promotions";
-import { ATTR_GROUPS, ATTR_INFO, GROUP_NAMES, ovr, type AttrGroup, type AttrKey } from "../../model/attributes";
+import { ATTR_GROUPS, ATTR_INFO, GROUP_NAMES, PILLARS, ovr, pillarRating, type AttrGroup, type AttrKey } from "../../model/attributes";
 import type { Bout, Fighter, World } from "../../model/types";
 import { methodText, winChance } from "../../engine/sim";
-import { FIGHT_STYLES } from "../../data/fightstyles";
+import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, slotOf } from "../../data/fightstyles";
 import { fightStyle } from "../../world/fightstyle";
 import { rankLabel, recordText, resultFor, fullName } from "../../world/core";
 import { useWorld } from "../../state/store";
@@ -84,8 +84,8 @@ function Head({ w, A, B }: { w: World; A: Fighter; B: Fighter }) {
     ["Stance", cap(A.stance), cap(B.stance)],
     ["Division", DIVISIONS[A.div].name, DIVISIONS[B.div].name],
     ["Where", A.status === "retired" ? "Retired" : A.promo ? `${PROMOTIONS[A.promo].short}, ${rank(A)}` : "Free agent", B.status === "retired" ? "Retired" : B.promo ? `${PROMOTIONS[B.promo].short}, ${rank(B)}` : "Free agent"],
-    ["Striking", FIGHT_STYLES[fightStyle(A).s].name, FIGHT_STYLES[fightStyle(B).s].name],
-    ["Grappling", FIGHT_STYLES[fightStyle(A).g].name, FIGHT_STYLES[fightStyle(B).g].name],
+    ...STYLE_KINDS.map((k): [string, string, string] => [`${KIND_NAMES[k]} style`, FIGHT_STYLES[slotOf(fightStyle(A), k).id].name, FIGHT_STYLES[slotOf(fightStyle(B), k).id].name]),
+    ...PILLARS.map((p): [string, string, string, number] => [GROUP_NAMES[p], String(pillarRating(A.attrs, p)), String(pillarRating(B.attrs, p)), pillarRating(A.attrs, p) - pillarRating(B.attrs, p)]),
     ["Traits", signaturesOf(A).map((t) => SIGNATURES[t].name).join(", ") || "-", signaturesOf(B).map((t) => SIGNATURES[t].name).join(", ") || "-"],
     ["Overall", String(Math.round(ovr(A.attrs))), String(Math.round(ovr(B.attrs))), ovr(A.attrs) - ovr(B.attrs)],
     ["Finish rate", fin(A), fin(B)],

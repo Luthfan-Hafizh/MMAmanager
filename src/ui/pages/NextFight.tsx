@@ -1,15 +1,15 @@
 import { isBeltFight, stakeFor, stakeLabel } from "../../world/belts";
-import { traitsOf, fightStyle } from "../../world/fightstyle";
-import { FIGHT_STYLES } from "../../data/fightstyles";
+import { traitsOf, fightStyle, gameTag } from "../../world/fightstyle";
+import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, slotOf } from "../../data/fightstyles";
 import { useState } from "react";
 import { ageAt, fmtDate, weeksText, durationText } from "../../core/time";
 import { heightText, money, pct, noticeText } from "../../core/util";
 import { DIVISIONS } from "../../data/divisions";
 import { PROMOTIONS } from "../../data/promotions";
-import { ATTR_INFO, groupScore, ovr, styleOf, type AttrKey } from "../../model/attributes";
+import { ATTR_INFO, GROUP_NAMES, PILLARS, ovr, pillarRating, type AttrKey } from "../../model/attributes";
 import type { Bout, Camp, Fighter, World, CampSite, Drill } from "../../model/types";
 import {
-  BOTTOM_TEXT, DEF_TEXT, PRESETS, SCALE_TEXT, STYLE_DESC, STYLE_NAMES, TAKEDOWN_TEXT, TARGET_DESC, TARGET_TEXT, TOP_TEXT, preset, suggestPlan,
+  BOTTOM_TEXT, DEF_TEXT, PRESETS, SCALE_TEXT, STYLE_BOTTOM, STYLE_DESC, STYLE_NAMES, STYLE_TD, STYLE_TOP, TAKEDOWN_TEXT, TARGET_DESC, TARGET_TEXT, TOP_TEXT, preset, styleGround, suggestPlan,
   type BottomMode, type DefMode, type FightPlan, type PlanStyle, type Target, type TopMode,
 } from "../../engine/plan";
 import { winChance } from "../../engine/sim";
@@ -28,6 +28,7 @@ import { BoutPreview } from "./Events";
 import { moneyline, oddsOf } from "../../world/odds";
 import { topGymFor, SITE_NAMES } from "../../career/staff";
 import { RangeBattle } from "../range";
+import { GroundBattle, GROUND_FIGHTS } from "../ground";
 import { bestRange, craftWords, edgesFor, planRange, rangeEdges, rangeSide, RANGE_NAMES } from "../../engine/range";
 import { scoutReport, type MethodSplit } from "../../world/scouting";
 import { useHistory } from "../../state/history";
@@ -66,11 +67,14 @@ export function NextFight({ id }: { id?: string }) {
             <Panel title="The range battle" hint="Where each one is at their best, and the edge there">
               <RangeBattle me={f} opp={opp} plan={camp.plan} onPlan={(p) => { camp.plan = p; changed(); }} am={PROMOTIONS[b.promo].tier === "amateur"} />
             </Panel>
+            <Panel title="The ground battle" hint={`Takedowns, top time and submissions in ${GROUND_FIGHTS} simulated fights with this plan`}>
+              <GroundBattle w={w} b={b} me={f} opp={opp} plan={camp.plan} />
+            </Panel>
             <Scouting w={w} opp={opp} me={f} />
           </div>
           <div className="c7 stack">
             <CampPanel w={w} f={f} b={b} camp={camp} />
-            <PlanEditor plan={camp.plan} onChange={(p) => { camp.plan = p; changed(); }} suggest={() => suggestPlan(f.attrs, opp.attrs, f.reach - opp.reach, edgesFor(f, opp, PROMOTIONS[b.promo].tier === "amateur"))} me={f} opp={opp} />
+            <PlanEditor plan={camp.plan} onChange={(p) => { camp.plan = p; changed(); }} suggest={() => suggestPlan(f.attrs, opp.attrs, f.reach - opp.reach, edgesFor(f, opp, PROMOTIONS[b.promo].tier === "amateur"), { me: fightStyle(f), opp: fightStyle(opp) })} me={f} opp={opp} />
             <Odds w={w} b={b} f={f} />
           </div>
         </div>
@@ -132,8 +136,7 @@ function TaleOfTheTape({ w, f, opp, b }: { w: World; f: Fighter; opp: Fighter; b
       <Versus label="Wins" a={f.rec.w} b={opp.rec.w} />
       <Versus label="Losses" a={f.rec.l} b={opp.rec.l} higher="bad" />
       <Versus label="Finish rate" a={f.rec.w ? (f.rec.koW + f.rec.subW) / f.rec.w : 0} b={opp.rec.w ? (opp.rec.koW + opp.rec.subW) / opp.rec.w : 0} fmt={(v) => pct(v)} />
-      <Versus label="Striking" a={groupScore(f.attrs, "striking")} b={groupScore(opp.attrs, "striking")} fmt={(v) => v.toFixed(1)} />
-      <Versus label="Grappling" a={groupScore(f.attrs, "grappling")} b={groupScore(opp.attrs, "grappling")} fmt={(v) => v.toFixed(1)} />
+      {PILLARS.map((p) => <Versus key={p} label={GROUP_NAMES[p]} a={pillarRating(f.attrs, p)} b={pillarRating(opp.attrs, p)} />)}
       <Versus label="Power" a={f.attrs.power} b={opp.attrs.power} fmt={(v) => v.toFixed(0)} />
       <Versus label="Chin" a={f.attrs.chin} b={opp.attrs.chin} fmt={(v) => v.toFixed(0)} />
       <Versus label="Cardio" a={f.attrs.cardio} b={opp.attrs.cardio} fmt={(v) => v.toFixed(0)} />
@@ -164,7 +167,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function Scouting({ w, opp, me }: { w: World; opp: Fighter; me: Fighter }) {
   const sorted = (Object.entries(opp.attrs) as [AttrKey, number][]).sort((a, b) => b[1] - a[1]);
-  const likely = suggestPlan(opp.attrs, me.attrs, opp.reach - me.reach, edgesFor(opp, me));
+  const likely = suggestPlan(opp.attrs, me.attrs, opp.reach - me.reach, edgesFor(opp, me), { me: fightStyle(opp), opp: fightStyle(me) });
   const hist = useHistory(opp.id, opp.real, w.start);
   const rep = scoutReport(w, opp, me, hist ?? null);
   const n = rep.numbers;
@@ -175,8 +178,20 @@ function Scouting({ w, opp, me }: { w: World; opp: Fighter; me: Fighter }) {
   return (
     <Panel title="Scouting report" hint={n ? n.source : "no fight numbers yet"} acts={<Link to={`/fighter/${opp.id}`} className="btn sm">Profile</Link>}>
       <p>
-        <b>{styleOf(opp.attrs)}</b> out of {w.gyms[opp.gym]?.name ?? "an unknown gym"}. Finishes {fin}% of wins.
+        <b>{gameTag(opp).tag}</b> out of {w.gyms[opp.gym]?.name ?? "an unknown gym"}. Finishes {fin}% of wins.
       </p>
+      <div className="sc-styles" aria-label={`How ${opp.surname} strikes, wrestles and grapples`}>
+        {STYLE_KINDS.map((k) => {
+          const s = FIGHT_STYLES[slotOf(fightStyle(opp), k).id];
+          return (
+            <div key={k} title={s.desc}>
+              <span>{KIND_NAMES[k]}</span>
+              <b>{s.name.replace(/\s*\(.*\)$/, "")}</b>
+              <em>{s.how[0]}</em>
+            </div>
+          );
+        })}
+      </div>
       <MethodBar label="Wins" s={rep.wins} />
       <MethodBar label="Losses" s={rep.losses} />
       {rep.finishedIn.some((v) => v > 0) && <p className="small" style={{ marginTop: 6 }}><span className="dim">Finishes by round:</span> {rounds(rep.finishedIn)}{rep.stoppedIn.some((v) => v > 0) ? <><span className="dim"> · stopped:</span> {rounds(rep.stoppedIn)}</> : null}</p>}
@@ -219,7 +234,7 @@ function Scouting({ w, opp, me }: { w: World; opp: Fighter; me: Fighter }) {
         </div>
       </div>
       <p className="small muted" style={{ marginTop: 10 }}>
-        Expected game plan: <b>{STYLE_NAMES[likely.style]}</b>, takedowns {TAKEDOWN_TEXT[likely.takedowns].toLowerCase()}, {TARGET_TEXT[likely.target].toLowerCase()}.
+        Expected game plan: <b>{STYLE_NAMES[likely.style]}</b>, takedowns {TAKEDOWN_TEXT[likely.takedowns].toLowerCase()}, {TARGET_TEXT[likely.target].toLowerCase()}{likely.top !== "balanced" ? `, ${TOP_TEXT[likely.top].toLowerCase()} on top` : ""}{likely.bottom === "getup" ? ", straight back up from underneath" : likely.bottom === "guard" ? ", attacks off the back" : ""}.
       </p>
     </Panel>
   );
@@ -287,8 +302,44 @@ function scaleRow(label: string, key: "tempo" | "risk" | "range" | "kicks" | "co
   );
 }
 
+/** What a style does on top and underneath, for the game plan's notes. */
+const TOP_DOES: Record<TopMode, string> = { gnp: "grounds and pounds", balanced: "mixes it up", control: "holds position", subs: "hunts submissions" };
+const BOTTOM_DOES: Record<BottomMode, string> = { getup: "gets straight up", balanced: "mixes it up", guard: "works the guard" };
+
+/**
+ * The fighter's own way on the mat: the takedowns the wrestling style looks for, and what
+ * the grappling style does on top and underneath (a rider holds, a ground-and-pounder hits,
+ * a submission hunter with raw submissions mixes it up until they're sharper). Each comes
+ * with the style that decides it.
+ */
+function styleWay(me: Fighter) {
+  const st = fightStyle(me);
+  const g = styleGround(st, me.attrs);
+  const topBy = (g.top === "gnp" && st.w === "pounder") || (g.top === "control" && st.w === "rider" && STYLE_TOP[st.g] !== "control") ? st.w : st.g;
+  const raw = STYLE_TOP[st.g] === "subs" && g.top !== "subs" && topBy === st.g;
+  return {
+    td: Math.floor(STYLE_TD[st.w]),
+    tdBy: FIGHT_STYLES[st.w].name,
+    top: g.top,
+    topText: `${FIGHT_STYLES[topBy].name} ${TOP_DOES[g.top]}${raw ? " until the submissions are sharper" : ""}`,
+    bottom: g.bottom,
+    bottomText: `${FIGHT_STYLES[g.bottom !== STYLE_BOTTOM[st.g] ? st.w : st.g].name} ${BOTTOM_DOES[g.bottom]}`,
+  };
+}
+
+/** A line under a plan control: the style's choice, quiet when the plan follows it or only leans another way, a warning when it goes the opposite way. */
+function WayNote({ text, ok }: { text: string; ok: boolean }) {
+  return (
+    <div className={`tiny plan-way${ok ? "" : " off"}`} title={ok ? "What the fighter's style would choose" : "The plan's call still goes, but the style's habits pull the other way"}>
+      <i aria-hidden="true" />
+      {text}{ok ? "" : ": against the style"}
+    </div>
+  );
+}
+
 export function PlanEditor({ plan, onChange, suggest, me, opp, compact }: { plan: FightPlan; onChange: (p: FightPlan) => void; suggest?: () => FightPlan; me?: Fighter; opp?: Fighter; compact?: boolean }) {
   const set = (p: FightPlan) => onChange(p);
+  const way = me ? styleWay(me) : null;
   return (
     <Panel
       title="Game plan"
@@ -311,6 +362,7 @@ export function PlanEditor({ plan, onChange, suggest, me, opp, compact }: { plan
         <div className="c6">
           <div className="spread small"><span className="dim">Takedowns</span><b>{TAKEDOWN_TEXT[plan.takedowns]}</b></div>
           <input type="range" min={0} max={4} step={1} value={plan.takedowns} onChange={(e) => set({ ...plan, takedowns: Number(e.target.value) })} aria-label="Takedowns" />
+          {way && <WayNote text={`${way.tdBy}: ${TAKEDOWN_TEXT[way.td].toLowerCase()}`} ok={Math.abs(plan.takedowns - way.td) <= 1} />}
         </div>
         <div className="c6">
           <div className="small dim" style={{ marginBottom: 4 }}>Target</div>
@@ -319,11 +371,13 @@ export function PlanEditor({ plan, onChange, suggest, me, opp, compact }: { plan
         </div>
         <div className="c6">
           <div className="small dim" style={{ marginBottom: 4 }}>On top</div>
-          <Seg<TopMode> value={plan.top} onChange={(v) => set({ ...plan, top: v })} options={(Object.keys(TOP_TEXT) as TopMode[]).map((k) => ({ v: k, label: TOP_TEXT[k] }))} />
+          <Seg<TopMode> value={plan.top} onChange={(v) => set({ ...plan, top: v })} options={(Object.keys(TOP_TEXT) as TopMode[]).map((k) => ({ v: k, label: TOP_TEXT[k] }))} mark={way?.top} markTitle={way?.topText} />
+          {way && <WayNote text={way.topText} ok={plan.top === way.top || plan.top === "balanced" || way.top === "balanced"} />}
         </div>
         <div className="c6">
           <div className="small dim" style={{ marginBottom: 4 }}>On the bottom</div>
-          <Seg<BottomMode> value={plan.bottom} onChange={(v) => set({ ...plan, bottom: v })} options={(Object.keys(BOTTOM_TEXT) as BottomMode[]).map((k) => ({ v: k, label: BOTTOM_TEXT[k] }))} />
+          <Seg<BottomMode> value={plan.bottom} onChange={(v) => set({ ...plan, bottom: v })} options={(Object.keys(BOTTOM_TEXT) as BottomMode[]).map((k) => ({ v: k, label: BOTTOM_TEXT[k] }))} mark={way?.bottom} markTitle={way?.bottomText} />
+          {way && <WayNote text={way.bottomText} ok={plan.bottom === way.bottom || plan.bottom === "balanced" || way.bottom === "balanced"} />}
         </div>
         <div className="c6">
           <div className="small dim" style={{ marginBottom: 4 }}>Defence</div>

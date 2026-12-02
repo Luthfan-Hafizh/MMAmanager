@@ -4,6 +4,7 @@ import { DIVISIONS } from "../../data/divisions";
 import { PROMOTIONS } from "../../data/promotions";
 import type { Bout, FightLogLine, Fighter, MMAEvent, RoundStat, World } from "../../model/types";
 import { FightSim, GPOS_NAME, methodText, roundShort, roundWords, type CornerCall, type CornerFocus, type FightOutcome, type LiveAdvice } from "../../engine/sim";
+import { SUB_NAMES } from "../../data/techniques";
 import { clamp } from "../../core/util";
 import { applyShout, forOpponent, SHOUT_BY_ID, SHOUT_GROUPS, SHOUTS, type Shout, type ShoutGroup } from "../../engine/plan";
 import { cardSection } from "../../world/calendar";
@@ -521,7 +522,10 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
             <div className="clock">{clock(Math.max(0, sim.roundSec - shownT))}</div>
             <div className="clock-bar" aria-hidden="true"><i style={{ width: `${clamp(shownT / sim.roundSec, 0, 1) * 100}%` }} /></div>
             {sim.roundSec !== 300 && <div className="rd-fmt">{Math.round(sim.roundSec / 60)}-minute rounds{PROMOTIONS[b.promo].tier === "amateur" ? " · amateur rules" : ""}</div>}
-            <div className="pos">{out ? (out.method === "DEC" || out.method === "DRAW" ? "To the judges" : `Stopped · ${roundShort(out)} ${clock(out.time)}`) : sim.between ? (sim.ot && sim.round === sim.scheduled ? "Level: an extra round" : `End of round ${sim.round}`) : posText}</div>
+            <div className="pos">
+              {out ? (out.method === "DEC" || out.method === "DRAW" ? "To the judges" : `Stopped · ${roundShort(out)} ${clock(out.time)}`) : sim.between ? (sim.ot && sim.round === sim.scheduled ? "Level: an extra round" : `End of round ${sim.round}`) : posText}
+              {!out && !sim.between && sim.pos === "ground" && groundDoing(sim) && <small>{groundDoing(sim)}</small>}
+            </div>
             {!sim.over && !sim.between && (
               <div className="edge" title="Who is winning this round, as the corners see it">
                 <div className="edge-bar"><i style={{ width: `${50 + edge0 * 50}%` }} /></div>
@@ -653,7 +657,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
             </Panel>
           </div>
           <div className="c7">
-            <PlanEditor compact plan={me.base} onChange={(p) => { sim.setPlan(mine, p); tick(); }} />
+            <PlanEditor compact plan={me.base} me={me.f} onChange={(p) => { sim.setPlan(mine, p); tick(); }} />
           </div>
         </div>
       )}
@@ -843,4 +847,33 @@ function CallView({ c, roundSec, fighterMode, onChoose }: { c: CallCard; roundSe
       {c.state === "open" && <div className="call-timer" aria-hidden="true"><i style={{ width: `${Math.max(0, (c.left / c.ttl) * 100)}%` }} /></div>}
     </div>
   );
+}
+
+/**
+ * What's going on down there, under the position: the fighter on top riding, passing,
+ * hitting or going for a submission, or the one underneath working up, after a sweep,
+ * attacking off the back or tying up. Worded for the position: with the back taken
+ * there's no guard to sweep or strike from, so it's turning in and fighting the hands,
+ * and a pass that worked says where it got to.
+ */
+function groundDoing(sim: FightSim): string {
+  const g = sim.gAct;
+  if (!g) return "";
+  const on = g.i === sim.top;
+  const at = sim.gpos;
+  // Guard and half guard: on the back with the legs in play, where sweeps and strikes off the back live.
+  const open = at === "guard" || at === "half";
+  const sub = g.sub ? SUB_NAMES[g.sub] ?? g.sub : "submission";
+  const what: Record<NonNullable<FightSim["gAct"]>["k"], string> = {
+    ride: "riding",
+    // The line above names the position, so a pass that worked only says how it got there.
+    pass: g.from && g.from !== at ? (at === "back" ? "took the back" : at === "mount" ? "climbed to mount" : "passed the guard") : open ? "passing" : at === "side" ? "advancing" : "riding",
+    gnp: "ground and pound",
+    sub: `going for ${/^[aeiou]/i.test(sub) ? "an" : "a"} ${sub}`,
+    up: "working back up",
+    sweep: on ? "after the sweep" : open ? "looking for the sweep" : at === "back" ? "looking to turn in" : "looking for the reversal",
+    strike: open ? "striking off the back" : at === "back" ? "striking back" : "striking from underneath",
+    tie: at === "back" ? "fighting the hands" : "tying up the arms",
+  };
+  return `${on ? "" : `${sim.s[g.i].name} `}${what[g.k]}`;
 }

@@ -11,6 +11,7 @@ import type { Bout, Camp, Drill, Fighter, World } from "../model/types";
 import { STYLE_NAMES, suggestPlan, TAKEDOWN_TEXT } from "../engine/plan";
 import { edgesFor } from "../engine/range";
 import { fullName } from "../world/core";
+import { fightStyle } from "../world/fightstyle";
 import { notify } from "./inbox";
 import { ledger } from "./money";
 import { boutLimit, cutCheck, noticeHurt } from "./shortnotice";
@@ -42,7 +43,7 @@ export const DRILL_NAMES: Record<Drill, string> = { strike: "striking", grapple:
  * submission hunters, copying the grappling adds about 6 (the striking 1.5-4.5).
  */
 export function drillFor(f: Fighter, opp: Fighter): { k: Drill; plan: string } {
-  const p = suggestPlan(opp.attrs, f.attrs, opp.reach - f.reach);
+  const p = suggestPlan(opp.attrs, f.attrs, opp.reach - f.reach, undefined, { me: fightStyle(opp), opp: fightStyle(f) });
   return { k: p.takedowns >= 3 ? "grapple" : "strike", plan: `${STYLE_NAMES[p.style]} game plan, takedowns ${TAKEDOWN_TEXT[p.takedowns].toLowerCase()}` };
 }
 
@@ -50,7 +51,7 @@ export function startCamp(w: World, f: Fighter, b: Bout): Camp {
   const opp = w.fighters[b.a === f.id ? b.b : b.a];
   const weeks = clamp(Math.round((b.day - w.day) / 7), 1, 12);
   const tier = PROMOTIONS[b.promo].tier;
-  const plan = suggestPlan(f.attrs, opp.attrs, f.reach - opp.reach, edgesFor(f, opp, tier === "amateur"));
+  const plan = suggestPlan(f.attrs, opp.attrs, f.reach - opp.reach, edgesFor(f, opp, tier === "amateur"), { me: fightStyle(f), opp: fightStyle(opp) });
   const camp: Camp = {
     bout: b.id,
     start: w.day,

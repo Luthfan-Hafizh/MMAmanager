@@ -28,9 +28,9 @@ import { slimRetired } from "./market";
 import { applyPick, type SignatureId } from "./traits";
 import { refreshCard } from "./matchmaking";
 import { seedRealCards } from "./realcards";
-import { grantStyleTech, pickStyles, switchStyle } from "./fightstyle";
+import { grantStyleTech, pickStyles, switchStyle, upgradeStyle } from "./fightstyle";
 import { dayOfIso, familyFirst, realSignals, realStance, startDayOf } from "./real";
-import { styleFit, type GrappleStyle, type StrikeStyle } from "../data/fightstyles";
+import { styleFit, type GrappleStyle, type StrikeStyle, type WrestleStyle } from "../data/fightstyles";
 import type { Build } from "../data/body";
 import GYM_FIXES from "../data/gym-fixes.json";
 import FIGHTER_FIXES from "../data/fighter-fixes.json";
@@ -41,12 +41,15 @@ import type { PedigreeLevel } from "../model/types";
 import { initAgencies } from "./agencies";
 import { monthlyNeeds } from "./needs";
 
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 /** The oldest save format this version can bring up to date. */
 export const OLDEST_SAVE = 1;
 
 /** Bring a save from an older format up to date (the roster fills in what it did not keep). */
 export function migrate(w: World, roster: RosterFile | null): World {
+  // Format 10, first: Passing, split from top control (which is riding now). Filled before
+  // anything else, since the older steps below pick styles from the attributes.
+  if (w.v < 10) for (const f of Object.values(w.fighters)) fillPassing(f);
   if (w.v < 3) {
     // Format 2: real fighters are scouted as prospects. Their potential used
     // to sit barely above their level, so young real fighters never grew.
@@ -211,7 +214,23 @@ export function migrate(w: World, roster: RosterFile | null): World {
     monthlyNeeds(w, side);
     w.v = 9;
   }
+  if (w.v < 10) {
+    // Format 10: three style slots, striking, wrestling and grappling. The old second style
+    // moves to the slot it belongs in with its mastery; the empty slot is picked for the fighter.
+    for (const f of Object.values(w.fighters)) if (f.style) upgradeStyle(f, w.seed);
+    w.v = 10;
+  }
   return w;
+}
+
+/**
+ * Passing for a fighter from before the split: their old top control (now riding), moved
+ * toward the jiu-jitsu side for a submission grappler and the wrestling side for a wrestler.
+ */
+export function fillPassing(f: Fighter): void {
+  const a = f.attrs as Fighter["attrs"] & { passing?: number };
+  if (!a || typeof a.passing === "number") return;
+  a.passing = Math.round(clamp(a.topControl + (a.subs - a.takedowns) * 0.25 + (a.bottomGame - a.clinchControl) * 0.1, 1, 20) * 10) / 10;
 }
 
 /** The snapshot's ranks, as the world began: 0 for a champion, null for the unranked. */
@@ -438,8 +457,9 @@ export interface CreatedFighter {
   walk?: number;
   stance: Stance;
   art: BaseArt;
-  /** The way they strike and grapple, from their background. */
+  /** The way they strike, wrestle and grapple, from their background. */
   strike?: StrikeStyle;
+  wrestle?: WrestleStyle;
   grapple?: GrappleStyle;
   talent: Talent;
   start: StartLevel;
@@ -950,9 +970,11 @@ export function createPlayerFighter(w: World, cf: CreatedFighter, o: NewGameOpti
   // The styles they came up with: as deep as the start level allows.
   const depth = cf.start === "amateur" ? 26 : cf.start === "debut" ? 34 : 44;
   if (cf.strike) switchStyle(f, cf.strike);
+  if (cf.wrestle) switchStyle(f, cf.wrestle);
   if (cf.grapple) switchStyle(f, cf.grapple);
   const st = f.style!;
   st.sm = Math.round(clamp(depth + (styleFit(f.attrs, st.s) - 50) * 0.15, 15, 60));
+  st.wm = Math.round(clamp(depth - 2 + (styleFit(f.attrs, st.w) - 50) * 0.15, 12, 58));
   st.gm = Math.round(clamp(depth - 4 + (styleFit(f.attrs, st.g) - 50) * 0.15, 12, 55));
   st.known = undefined;
   grantStyleTech(f);

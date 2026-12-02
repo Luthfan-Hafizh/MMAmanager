@@ -23,14 +23,54 @@ import { Flag, Ovr, Panel, Seg, rowLink } from "../components";
 import { Logo } from "../icons";
 import { SIGNATURES, SIGNATURE_PICKS, type SignatureId } from "../../world/traits";
 import { fullName, recordText } from "../../world/core";
-import { FIGHT_STYLES, stylesForArt, type GrappleStyle, type StrikeStyle, type StyleId } from "../../data/fightstyles";
+import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, styleFit, stylesForArt, type GrappleStyle, type StrikeStyle, type StyleId, type StyleKind, type WrestleStyle } from "../../data/fightstyles";
 import { RANGE_K, jamOf, styleRangeProfile } from "../../engine/range";
 
-/** The styles a background offers first: its own, then the common ones. The first is the default. */
-function styleChoices(art: BaseArt, kind: "strike" | "grapple"): StyleId[] {
+/** The styles a background offers first: its own, then the common ones. */
+function styleChoices(art: BaseArt, kind: StyleKind): StyleId[] {
   const own = stylesForArt(art, kind);
-  const common: StyleId[] = kind === "strike" ? ["volume", "pressure", "counter", "basic"] : ["scrambler", "sprawl", "chain", "backTaker"];
+  const common: StyleId[] = kind === "strike" ? ["volume", "pressure", "counter", "basic"] : kind === "wrestle" ? ["scrambler", "functional", "chain", "sprawl"] : ["backTaker", "positional", "getup", "subHunter"];
   return [...new Set([...own, ...common])].slice(0, 5);
+}
+
+/** The heading over each picker. */
+const PICK_LABEL: Record<StyleKind, string> = { strike: "How you strike", wrestle: "How you wrestle", grapple: "How you grapple" };
+
+/**
+ * The road most fighters from each background take into MMA: a collegiate wrestler
+ * comes in a functional striker, a chain wrestler and a positional grappler (Belal
+ * Muhammad, Merab Dvalishvili), a black belt a functional wrestler and a submission hunter.
+ */
+const USUAL: Record<BaseArt, Record<StyleKind, StyleId>> = {
+  wrestling: { strike: "basic", wrestle: "chain", grapple: "positional" },
+  greco: { strike: "basic", wrestle: "grinder", grapple: "positional" },
+  sambo: { strike: "basic", wrestle: "rider", grapple: "catchWrestler" },
+  judo: { strike: "basic", wrestle: "thrower", grapple: "passer" },
+  bjj: { strike: "basic", wrestle: "functional", grapple: "subHunter" },
+  boxing: { strike: "outBoxer", wrestle: "sprawl", grapple: "getup" },
+  kickboxing: { strike: "dutch", wrestle: "sprawl", grapple: "getup" },
+  muaythai: { strike: "femur", wrestle: "sprawl", grapple: "getup" },
+  karate: { strike: "point", wrestle: "sprawl", grapple: "getup" },
+  taekwondo: { strike: "flash", wrestle: "sprawl", grapple: "getup" },
+  mma: { strike: "volume", wrestle: "functional", grapple: "backTaker" },
+  brawler: { strike: "brawler", wrestle: "sprawl", grapple: "getup" },
+};
+
+/** A slot's style: the one picked, or until then the background's usual one. */
+function chosenStyle(cf: CreatedFighter, kind: StyleKind): StyleId {
+  const picked = cf[kind];
+  if (picked) return picked;
+  const usual = USUAL[cf.art]?.[kind];
+  const own = stylesForArt(cf.art, kind);
+  if (usual && own.includes(usual)) return usual;
+  // A background without a usual road here: its own style that suits the body best.
+  const attrs = previewAttrs(cf.art, cf.div, cf.height, bodyWalk(cf), cf.build ?? "athletic");
+  return [...(own.length ? own : styleChoices(cf.art, kind))].sort((a, b) => styleFit(attrs, b) - styleFit(attrs, a))[0];
+}
+
+/** The three styles as a line: "Counter-puncher, chain wrestler, positional grappler". */
+function stylesLine(cf: CreatedFighter): string {
+  return STYLE_KINDS.map((k, i) => (i ? FIGHT_STYLES[chosenStyle(cf, k)].name.toLowerCase() : FIGHT_STYLES[chosenStyle(cf, k)].name)).join(", ");
 }
 
 /** The create step as four short screens, none of which needs a scroll to reach Next. */
@@ -173,9 +213,10 @@ export function NewGame() {
           setPart(0);
           return;
         }
-        const strike = (cf.strike ?? styleChoices(cf.art, "strike")[0]) as StrikeStyle;
-        const grapple = (cf.grapple ?? styleChoices(cf.art, "grapple")[0]) as GrappleStyle;
-        await newGame({ name: "Career", seed, mode, difficulty, created: { ...cf, strike, grapple, build: cf.build ?? "athletic", walk: bodyWalk(cf), first: cf.first.trim(), surname: cf.surname.trim(), nick: cf.nick?.trim() || undefined, hometown: townOf(cf) } });
+        const strike = chosenStyle(cf, "strike") as StrikeStyle;
+        const wrestle = chosenStyle(cf, "wrestle") as WrestleStyle;
+        const grapple = chosenStyle(cf, "grapple") as GrappleStyle;
+        await newGame({ name: "Career", seed, mode, difficulty, created: { ...cf, strike, wrestle, grapple, build: cf.build ?? "athletic", walk: bodyWalk(cf), first: cf.first.trim(), surname: cf.surname.trim(), nick: cf.nick?.trim() || undefined, hometown: townOf(cf) } });
       }
       go("/home");
     } else if (draft) {
@@ -289,7 +330,7 @@ export function NewGame() {
                   {cf.first} {cf.nick ? `"${cf.nick}" ` : ""}
                   {cf.surname}
                 </b>
-                , {cf.age}, from {townOf(cf)}, {countryOf(cf.country).name}; {DIVISIONS[cf.div].name.toLowerCase()}, {heightText(cf.height)} with a {inches(cf.reach)} reach, a {BUILDS[cf.build ?? "athletic"].name.toLowerCase()} build walking at {bodyWalk(cf)} lb, {ARTS[cf.art].name.toLowerCase()} background ({FIGHT_STYLES[(cf.strike ?? styleChoices(cf.art, "strike")[0]) as StrikeStyle].name.toLowerCase()}, {FIGHT_STYLES[(cf.grapple ?? styleChoices(cf.art, "grapple")[0]) as GrappleStyle].name.toLowerCase()}). Starts as a{" "}
+                , {cf.age}, from {townOf(cf)}, {countryOf(cf.country).name}; {DIVISIONS[cf.div].name.toLowerCase()}, {heightText(cf.height)} with a {inches(cf.reach)} reach, a {BUILDS[cf.build ?? "athletic"].name.toLowerCase()} build walking at {bodyWalk(cf)} lb, {ARTS[cf.art].name.toLowerCase()} background ({stylesLine(cf).toLowerCase()}). Starts as a{" "}
                 {START.find((s) => s.v === cf.start)?.label.toLowerCase()} at {startPromo(cf).name}.
               </p>
             )}
@@ -365,6 +406,8 @@ function frameText(h: number, avg: number, div: string): string {
 
 export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () => {}, difficulty = "normal" }: { cf: CreatedFighter; setCf: (c: CreatedFighter) => void; onBack: () => void; onNext: () => void; part?: number; setPart?: (n: number) => void; difficulty?: string }) {
   const set = <K extends keyof CreatedFighter>(k: K, v: CreatedFighter[K]) => setCf({ ...cf, [k]: v });
+  // Which picker a phone shows (a desktop shows all three side by side).
+  const [showKind, setShowKind] = useState<StyleKind>("strike");
   // Home town: the country's cities to pick from, or any town typed in.
   const cities = countryOf(cf.country).cities;
   const [otherTown, setOtherTown] = useState(() => !!cf.hometown && !cities.includes(cf.hometown));
@@ -402,13 +445,13 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
   const fx = (Object.entries(bodyEffects(cf.div, cf.height, walk, build)) as [AttrKey, number][]).filter(([, v]) => Math.abs(v) >= 0.15).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
   const reachEdge = cf.reach - d.reach;
   // Inside, long arms get jammed; a striking style built for close range folds them (at full mastery).
-  const insideStyle = FIGHT_STYLES[cf.strike ?? styleChoices(cf.art, "strike")[0]];
+  const insideStyle = FIGHT_STYLES[chosenStyle(cf, "strike")];
   const jamRaw = clamp(reachEdge, 0, 8) * (0.45 * RANGE_K.jamShort + 0.55 * RANGE_K.jamLong);
   const jamStyle = jamOf({ rp: styleRangeProfile(insideStyle.id), reach: cf.reach, height: cf.height }, { rp: styleRangeProfile(insideStyle.id), reach: d.reach, height: d.height });
   // The fighter as the background and the body would make them: what the style fit is read from.
   const preview = previewAttrs(cf.art, cf.div, cf.height, walk, build);
   const regions = Object.values(REGIONS);
-  const styleOf = (kind: "strike" | "grapple") => (kind === "strike" ? cf.strike : cf.grapple) ?? styleChoices(cf.art, kind)[0];
+  const styleOf = (kind: StyleKind) => chosenStyle(cf, kind);
   const talent = TALENT.find((t) => t.v === cf.talent)!;
   const start = START.find((t) => t.v === cf.start)!;
   const name = [cf.first.trim(), cf.nick?.trim() ? `"${cf.nick.trim()}"` : "", cf.surname.trim()].filter(Boolean).join(" ");
@@ -569,17 +612,26 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
           className="style-panel"
           hint={<>{ARTS[cf.art].desc} <span className="dim">Your own background's styles start deeper; any style can be built later.</span></>}
           acts={
-            <select className="input" value={cf.art} onChange={(e) => setCf({ ...cf, art: e.target.value as BaseArt, strike: undefined, grapple: undefined })} aria-label="Martial arts background">
+            <select className="input" value={cf.art} onChange={(e) => setCf({ ...cf, art: e.target.value as BaseArt, strike: undefined, wrestle: undefined, grapple: undefined })} aria-label="Martial arts background">
               {ART_IDS.map((a) => (
                 <option key={a} value={a}>{ARTS[a].name}</option>
               ))}
             </select>
           }
         >
-          <div className="grid create-cols">
-            {(["strike", "grapple"] as const).map((kind) => (
-              <div key={kind} className="c6 style-pick">
-                <StylePicker kind={kind} label={kind === "strike" ? "How you strike" : "How you grapple"} art={cf.art} value={styleOf(kind)} attrs={preview} onChange={(id) => setCf({ ...cf, [kind]: id })} />
+          {/* On a phone the three pickers take turns: a tab for each, with the style it holds. */}
+          <div className="sp-kinds" role="tablist" aria-label="Which style to pick">
+            {STYLE_KINDS.map((k) => (
+              <button key={k} type="button" role="tab" aria-selected={showKind === k} className={showKind === k ? "on" : ""} onClick={() => setShowKind(k)}>
+                {KIND_NAMES[k]}
+                <span>{FIGHT_STYLES[styleOf(k)].name}</span>
+              </button>
+            ))}
+          </div>
+          <div className="grid create-cols sp-trio">
+            {STYLE_KINDS.map((kind) => (
+              <div key={kind} className={`c4 style-pick${showKind === kind ? " on" : ""}`}>
+                <StylePicker kind={kind} label={PICK_LABEL[kind]} art={cf.art} value={styleOf(kind)} attrs={preview} onChange={(id) => setCf({ ...cf, [kind]: id })} />
               </div>
             ))}
           </div>
@@ -614,7 +666,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
                 <div><span>Height · reach</span><b>{heightText(cf.height)} · {inches(cf.reach)}</b></div>
                 <div><span>Walks at</span><b>{walk} lb</b></div>
                 <div><span>Background</span><b>{ARTS[cf.art].name}</b></div>
-                <div><span>Styles</span><b>{FIGHT_STYLES[styleOf("strike") as StrikeStyle].name} · {FIGHT_STYLES[styleOf("grapple") as GrappleStyle].name}</b></div>
+                <div className="rc-styles"><span>Styles</span><b>{STYLE_KINDS.map((k) => FIGHT_STYLES[styleOf(k)].name).join(" · ")}</b></div>
                 <div><span>Talent</span><b>{talent.label}</b></div>
                 <div><span>Start</span><b>{start.label} · {startPromo(cf).short}</b></div>
               </div>
@@ -628,7 +680,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
         <div className="cb-who">
           <b>{name || "Your fighter"}</b>
           <span>
-            {cf.age}, {DIVISIONS[cf.div].name.toLowerCase()} · {ARTS[cf.art].name} · {FIGHT_STYLES[styleOf("strike") as StrikeStyle].name}, {FIGHT_STYLES[styleOf("grapple") as GrappleStyle].name.toLowerCase()} · {talent.label} · {start.label}, {startPromo(cf).short}
+            {cf.age}, {DIVISIONS[cf.div].name.toLowerCase()} · {ARTS[cf.art].name} · {stylesLine(cf)} · {talent.label} · {start.label}, {startPromo(cf).short}
           </span>
         </div>
         {missing && (part === 0 ? <span className="cb-hint">{missing}</span> : <button type="button" className="cb-hint cb-fix" onClick={() => setPart(0)}>{missing}</button>)}

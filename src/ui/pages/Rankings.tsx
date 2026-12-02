@@ -12,6 +12,7 @@ import { go, Link } from "../router";
 import { Empty, Flag, Panel, ScrollRow } from "../components";
 import { Band } from "../art";
 import { Icons } from "../icons";
+import { gameTag } from "../../world/fightstyle";
 
 export function Rankings({ promo, div }: { promo?: string; div?: string }) {
   const w = useWorld();
@@ -142,6 +143,7 @@ function DivisionColumn({ w, promo, d, wide }: { w: World; promo: PromoId; d: Di
                 <span className="ellip">{fullName(f)}</span>
                 {from && <span className="rk-x" title={`Fights at ${DIVISIONS[from].name.toLowerCase()}; ranked here too after a win at ${DIVISIONS[d].name.toLowerCase()}`}>{DIVISIONS[from].short}</span>}
                 {debut && <span className="rk-x" title={`Signed, yet to fight in the ${PROMOTIONS[promo].short}: ranked on record and rating in an open place, below everyone who has fought here`}>Debut</span>}
+                {wide && <span className="rk-game">{gameTag(f).tag}</span>}
               </span>
               <span className={`mv ${typeof mv === "number" ? (mv > 0 ? "good" : "bad") : "dim"}`}>{mv === "new" ? "NEW" : typeof mv === "number" && mv !== 0 ? (mv > 0 ? `▲${mv}` : `▼${-mv}`) : ""}</span>
             </Link>

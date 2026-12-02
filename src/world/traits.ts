@@ -94,7 +94,7 @@ function read(f: Fighter): Set<SignatureId> {
   if (stands(a.cardio)) out.add("cardio");
   if (stands(a.takedowns) || (o && o.td >= 4 && fights >= 8)) out.add("tdMachine");
   if (stands(a.subs) || (o && o.sub >= 1.5 && fights >= 8) || (r.subW >= 8 && r.subW >= r.w * 0.45)) out.add("subArtist");
-  if (stands(a.topControl)) out.add("topGame");
+  if (stands(a.topControl) || stands(a.passing)) out.add("topGame");
   if (stands(a.scrambles)) out.add("scramble");
   if (f.hid.bigFight >= 16) out.add("bigFight");
   else if (f.hid.bigFight <= 5) out.add("freezes");

@@ -259,7 +259,10 @@ function rawAttrs(rf: RealFighter, n: () => number): Attrs {
   a.takedowns = W + (t[T.tdEntry] - 0.3) * 4 + clamp((td - 1.6) / 1.1, -2, 2.4) + n();
   a.tdd = W - 0.5 + clamp((tdDef - 66) / 7, -2.4, 2.4) + n();
   a.clinchControl = (W + G) / 2 + (t[T.clinch] - 0.4) * 3 + n();
-  a.topControl = (W + G) / 2 + (t[T.top] - 0.4) * 4 + n();
+  // Riding (topControl) is wrestling: keeping them down. Passing is jiu-jitsu: getting past the
+  // guard to the dominant positions, where the submissions are.
+  a.topControl = W * 0.65 + G * 0.35 + (t[T.top] - 0.4) * 4 + n();
+  a.passing = G * 0.55 + U * 0.25 + W * 0.2 + (t[T.top] - 0.4) * 2.5 + clamp((sub - 0.5) / 0.6, -1, 1.2) * 0.8 + n();
   a.bottomGame = (G + U) / 2 - 0.5 + (t[T.scramble] - 0.5) * 2 + n();
   a.subs = U + (t[T.subHunt] - 0.3) * 3 + clamp((sub - 0.5) / 0.4, -1.5, 2.2) + clamp((subW / wins - 0.25) * 4, -1, 1.6) + n();
   a.subDef = (G + U) / 2 + 0.1 - subL * 0.3 + n();

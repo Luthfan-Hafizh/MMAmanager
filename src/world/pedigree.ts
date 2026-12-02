@@ -81,9 +81,9 @@ export function rollPedigree(rng: Rng, f: Fighter): Pedigree | null {
 const BUILT: Record<PedigreeSport, AttrKey[]> = {
   wrestling: ["takedowns", "tdd", "clinchControl", "topControl", "strength"],
   judo: ["takedowns", "clinchControl", "tdd", "scrambles"],
-  sambo: ["takedowns", "subs", "topControl", "clinchControl"],
+  sambo: ["takedowns", "subs", "passing", "clinchControl"],
   boxing: ["boxing", "strikeDef", "footwork", "power"],
-  bjj: ["subs", "subDef", "bottomGame", "scrambles"],
+  bjj: ["subs", "subDef", "bottomGame", "passing"],
   kickboxing: ["kicks", "boxing", "strikeDef", "footwork"],
   muaythai: ["kicks", "clinchStrikes", "boxing", "toughness"],
   taekwondo: ["kicks", "footwork", "speed"],

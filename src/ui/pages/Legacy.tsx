@@ -12,7 +12,7 @@ import { recordText, fullName } from "../../world/core";
 import { useWorld } from "../../state/store";
 import { Link } from "../router";
 import { Empty, Flag, ScrollRow, Seg, Tabs } from "../components";
-import { LEADER_MIN, statLeaders, type LeaderScope } from "../../world/statleaders";
+import { LEADER_MIN, statLeaders, type LeaderScope, type LeaderSide } from "../../world/statleaders";
 import { Band } from "../art";
 import { fmtLong } from "../../core/time";
 
@@ -209,18 +209,15 @@ function Records({ w, promo }: { w: World; promo?: string }) {
  * the minimum each needs. In this world (every fight since day one), or the official
  * UFC career numbers the real fighters brought into it.
  */
-/** The boards that measure the feet, and the ones that measure the mat. */
-const GRAPPLING_BOARDS = new Set(["tdL", "td15", "td", "tdAcc", "tdDef", "subA", "sub", "ctrl"]);
-
 function StatLeaders({ w, promo }: { w: World; promo?: string }) {
   const ranked = PROMO_IDS.filter((p) => PROMOTIONS[p].rankSize > 0);
   const pick: PromoId | "all" = promo === "all" ? "all" : ranked.includes(promo as PromoId) ? (promo as PromoId) : "ufc";
   const [scope, setScope] = useState<LeaderScope>("world");
   const [div, setDiv] = useState<DivisionId | "all">("all");
-  const [side, setSide] = useState<"striking" | "grappling">("striking");
+  const [side, setSide] = useState<LeaderSide>("striking");
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   // Every qualifier, in order: the board shows the top five (ten when opened) and where the player stands.
-  const lists = statLeaders(w, { promo: pick, div, scope, n: 1000 }).filter((l) => GRAPPLING_BOARDS.has(l.id) === (side === "grappling"));
+  const lists = statLeaders(w, { promo: pick, div, scope, n: 1000 }).filter((l) => l.side === side);
   const divs = DIVISION_IDS.filter((d) => pick === "all" || Object.values(w.fighters).some((f) => f.promo === pick && f.div === d && f.status === "active"));
   const toggle = (id: string) =>
     setOpen((s) => {
@@ -246,7 +243,7 @@ function StatLeaders({ w, promo }: { w: World; promo?: string }) {
         <button type="button" className={`btn sm${pick === "all" ? " on" : ""}`} onClick={() => go("/legacy/stats/all")}>Everyone</button>
       </ScrollRow>
       <div className="row wrap" style={{ margin: "0 0 12px", gap: 10 }}>
-        <Seg value={side} onChange={setSide} options={[{ v: "striking", label: "Striking" }, { v: "grappling", label: "Grappling" }]} />
+        <Seg value={side} onChange={setSide} options={[{ v: "striking", label: "Striking" }, { v: "wrestling", label: "Wrestling" }, { v: "grappling", label: "Grappling" }]} />
         <Seg value={scope} onChange={setScope} options={[{ v: "world", label: "In this world" }, { v: "official", label: "Official UFC career" }]} />
         <select className="input" value={div} onChange={(e) => setDiv(e.target.value as DivisionId | "all")} aria-label="Division">
           <option value="all">Every division</option>

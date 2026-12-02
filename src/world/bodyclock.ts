@@ -36,7 +36,7 @@ export const CLOCKS: Record<AgingType, ClockDef> = {
 const LEAN: Partial<Record<StyleId, number>> = {
   outBoxer: 1, counter: 1, femur: 1, lak: 0.8, sniper: 0.6, point: 0.6,
   slugger: -1, brawler: -1, flash: -1, bouk: -0.8, pressure: -0.4, kyokushin: -0.4, mat: -0.4,
-  passer: 1, chain: 0.8, rider: 0.8, grinder: 0.6, wrestleBoxer: 0.6, clincher: 0.5, catchWrestler: 0.5,
+  passer: 1, chain: 0.8, rider: 0.8, grinder: 0.6, wrestleBoxer: 0.6, clincher: 0.5, catchWrestler: 0.5, positional: 0.7,
   guard: 0.5, backTaker: 0.4, subHunter: 0.4, legLocker: 0.4, thrower: 0.3,
   scrambler: -0.5, sprawl: -0.4, blast: -0.3,
 };
@@ -44,7 +44,7 @@ const LEAN: Partial<Record<StyleId, number>> = {
 /** -1 (built to burn early) to 1 (built to last), from the way the fighter fights. */
 export function styleLean(f: Fighter): number {
   const st = fightStyle(f);
-  return clamp(((LEAN[st.s] ?? 0) + (LEAN[st.g] ?? 0)) / 1.5, -1, 1);
+  return clamp(((LEAN[st.s] ?? 0) + (LEAN[st.w] ?? 0) + (LEAN[st.g] ?? 0)) / 2, -1, 1);
 }
 
 /**

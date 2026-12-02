@@ -100,7 +100,7 @@ export function generateFighter(rng: Rng, o: GenOptions): Fighter {
   for (const k of ATTRS) {
     let v = mean + rng.normal(0, SPREAD) + (artDef.mods[k] ?? 0) * 0.85 + (GROUP_BIAS[k] ?? 0);
     if (["boxing", "kicks", "clinchStrikes", "power", "counters", "strikeDef", "footwork"].includes(k)) v += talentStrike;
-    if (["takedowns", "tdd", "clinchControl", "topControl", "bottomGame", "subs", "subDef", "scrambles"].includes(k)) v += talentGrapple;
+    if (["takedowns", "tdd", "clinchControl", "topControl", "passing", "bottomGame", "subs", "subDef", "scrambles"].includes(k)) v += talentGrapple;
     a[k] = v;
   }
   // Body effects (data/body.ts): taller is footwork, shorter and heavier is

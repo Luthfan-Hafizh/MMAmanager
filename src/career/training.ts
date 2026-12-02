@@ -14,7 +14,7 @@ import type { Fighter, Gym, SessionId, TrainingPlan, World } from "../model/type
 import { TECHNIQUES, type TechId } from "../data/techniques";
 import { growthRate, monthsToPeak } from "../world/development";
 import { defOf, trainingInjury } from "../data/injuries";
-import { FIGHT_STYLES, styleFit, type StyleId } from "../data/fightstyles";
+import { FIGHT_STYLES, setSlot, slotOf, styleFit, type StyleId, type StyleKind } from "../data/fightstyles";
 import { fightStyle } from "../world/fightstyle";
 
 export interface SessionDef {
@@ -35,8 +35,8 @@ export const SESSIONS: Record<SessionId, SessionDef> = {
   boxing: { id: "boxing", name: "Boxing", short: "BOX", area: "striking", attrs: { boxing: 1, strikeDef: 0.7, counters: 0.5, footwork: 0.4, power: 0.2, speed: 0.15 }, load: 6, risk: 1, sharp: 1, color: "#e5484d" },
   kickboxing: { id: "kickboxing", name: "Kickboxing", short: "KBX", area: "striking", attrs: { kicks: 1, footwork: 0.5, boxing: 0.4, strikeDef: 0.3, power: 0.2 }, load: 7, risk: 1.2, sharp: 1, color: "#f76b15" },
   muaythai: { id: "muaythai", name: "Muay Thai & clinch", short: "MT", area: "striking", attrs: { clinchStrikes: 1, kicks: 0.6, clinchControl: 0.5, toughness: 0.2 }, load: 7, risk: 1.3, sharp: 1, color: "#ffb224" },
-  wrestling: { id: "wrestling", name: "Wrestling", short: "WRS", area: "wrestling", attrs: { takedowns: 1, tdd: 0.9, clinchControl: 0.6, topControl: 0.4, scrambles: 0.3, strength: 0.2, cardio: 0.15 }, load: 8, risk: 1.4, sharp: 0.8, color: "#3e63dd" },
-  bjj: { id: "bjj", name: "Jiu-jitsu", short: "BJJ", area: "grappling", attrs: { subs: 1, subDef: 0.9, bottomGame: 0.8, topControl: 0.4, scrambles: 0.4 }, load: 6, risk: 1.1, sharp: 0.6, color: "#8e4ec6" },
+  wrestling: { id: "wrestling", name: "Wrestling", short: "WRS", area: "wrestling", attrs: { takedowns: 1, tdd: 0.9, clinchControl: 0.6, topControl: 0.6, scrambles: 0.3, strength: 0.2, cardio: 0.15 }, load: 8, risk: 1.4, sharp: 0.8, color: "#3e63dd" },
+  bjj: { id: "bjj", name: "Jiu-jitsu", short: "BJJ", area: "grappling", attrs: { subs: 1, subDef: 0.9, bottomGame: 0.8, passing: 0.7, scrambles: 0.3 }, load: 6, risk: 1.1, sharp: 0.6, color: "#8e4ec6" },
   sparring: { id: "sparring", name: "MMA sparring", short: "SPR", area: "head", attrs: { fightIQ: 0.7, composure: 0.6, groundStrikes: 0.4, scrambles: 0.3, boxing: 0.2, takedowns: 0.2, tdd: 0.3, heart: 0.2 }, load: 9, risk: 2.4, sharp: 3, color: "#d6409f" },
   drilling: { id: "drilling", name: "Technique drilling", short: "DRL", area: "head", attrs: { fightIQ: 0.15 }, load: 4, risk: 0.5, sharp: 0.5, color: "#12a594" },
   strength: { id: "strength", name: "Strength", short: "STR", area: "sc", attrs: { strength: 1, power: 0.5, toughness: 0.3, chin: 0.35 }, load: 7, risk: 0.9, sharp: 0, color: "#978365", how: { chin: "neck work" } },
@@ -70,7 +70,7 @@ export function templatePlan(id: string): TrainingPlan {
 export function defaultTraining(f: Fighter): TrainingPlan {
   const a = f.attrs;
   const st = (a.boxing + a.kicks) / 2;
-  const gr = (a.takedowns + a.tdd + a.subs + a.bottomGame) / 4;
+  const gr = (a.takedowns + a.tdd + a.subs + a.bottomGame + a.passing) / 5;
   // Train the weakness a little more than the strength.
   return templatePlan(st > gr + 2 ? "balanced" : gr > st + 2 ? "striking" : "balanced");
 }
@@ -132,6 +132,9 @@ export interface WeekResult {
   load: number;
 }
 
+/** The coach who teaches each kind of style. */
+export const STYLE_COACH: Record<StyleKind, "striking" | "wrestling" | "grappling"> = { strike: "striking", wrestle: "wrestling", grapple: "grappling" };
+
 /** Which sessions build a style, and how much each counts. */
 export function styleSessions(id: StyleId): Partial<Record<SessionId, number>> {
   switch (id) {
@@ -146,11 +149,14 @@ export function styleSessions(id: StyleId): Partial<Record<SessionId, number>> {
     case "brawler": return { sparring: 1, boxing: 0.6, drilling: 0.3 };
     case "basic": return { boxing: 0.6, sparring: 0.8, drilling: 0.4 };
     case "chain": case "blast": case "grinder": case "pounder": case "rider": case "wrestleBoxer": case "clincher": return { wrestling: 1, sparring: 0.5, bjj: 0.3, drilling: 0.5 };
-    case "catchWrestler": return { wrestling: 0.9, bjj: 0.6, sparring: 0.4, drilling: 0.5 };
     case "scrambler": return { wrestling: 0.8, bjj: 0.8, sparring: 0.5, drilling: 0.4 };
-    case "passer": case "guard": case "backTaker": case "legLocker": case "subHunter": return { bjj: 1, wrestling: 0.3, sparring: 0.4, drilling: 0.5 };
     case "thrower": return { wrestling: 0.8, bjj: 0.5, sparring: 0.4, drilling: 0.5 };
+    case "functional": return { wrestling: 0.9, sparring: 0.7, bjj: 0.3, drilling: 0.4 };
     case "sprawl": return { wrestling: 0.8, sparring: 0.6, drilling: 0.3 };
+    case "catchWrestler": return { wrestling: 0.7, bjj: 0.8, sparring: 0.4, drilling: 0.5 };
+    case "passer": case "guard": case "backTaker": case "legLocker": case "subHunter": return { bjj: 1, wrestling: 0.3, sparring: 0.4, drilling: 0.5 };
+    case "positional": return { bjj: 0.9, wrestling: 0.6, sparring: 0.4, drilling: 0.4 };
+    case "getup": return { bjj: 0.7, wrestling: 0.6, sparring: 0.6, drilling: 0.3 };
   }
 }
 
@@ -255,17 +261,18 @@ export function trainingWeek(w: World, f: Fighter, plan: TrainingPlan, rng: Rng,
       drilled = { tech: plan.drill, level: lvl, progress: step };
     }
   }
-  // Style coaching: the coaches build one of the fighter's two styles.
+  // Style coaching: the coaches build one of the fighter's three styles, each its own coach:
+  // the striking coach the striking, the wrestling coach the wrestling, the grappling coach the grappling.
   let styled: WeekResult["styled"];
   if (plan.style) {
     const def = FIGHT_STYLES[plan.style];
     const st = fightStyle(f);
-    const active = def.kind === "strike" ? st.s === plan.style : st.g === plan.style;
-    if (active) {
-      const cur = def.kind === "strike" ? st.sm : st.gm;
+    const slot = slotOf(st, def.kind);
+    if (slot.id === plan.style) {
+      const cur = slot.m;
       const weights = styleSessions(plan.style);
       const rel = plan.week.reduce((a, s) => a + (weights[s] ?? 0), 0);
-      const coach = coachFor(w, f, def.kind === "strike" ? "striking" : def.group === "Wrestling" || def.id === "sprawl" ? "wrestling" : "grappling", coachQuality);
+      const coach = coachFor(w, f, STYLE_COACH[def.kind], coachQuality);
       const step = rel * 0.195 * (0.5 + styleFit(f.attrs, plan.style) / 100) * (0.55 + coach / 110) * (0.75 + f.attrs.fightIQ / 40) * INT_GROWTH[plan.intensity] * (1 - cur / 125) * hurtTrain * fatPenalty;
       const after = clamp(cur + step, 0, 99);
       styled = { id: plan.style, before: cur, after };
@@ -275,10 +282,7 @@ export function trainingWeek(w: World, f: Fighter, plan: TrainingPlan, rng: Rng,
         styled.tech = tech;
         styled.progress = (rel / 10) * 0.5 / (TECHNIQUES[tech].weeks * (1 + (f.tech[tech] ?? 0) * 0.6));
       }
-      if (apply) {
-        if (def.kind === "strike") st.sm = Math.round(after * 10) / 10;
-        else st.gm = Math.round(after * 10) / 10;
-      }
+      if (apply) setSlot(st, def.kind, plan.style, Math.round(after * 10) / 10);
     }
   }
   if (apply) {

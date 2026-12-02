@@ -15,7 +15,7 @@ import { useWorld } from "../../state/store";
 import { go, Link } from "../router";
 import { Empty, Flag, Seg, Tabs, TraitsVersus, Versus, ScrollRow } from "../components";
 import { Band } from "../art";
-import { groupScore } from "../../model/attributes";
+import { GROUP_NAMES, PILLARS, pillarRating } from "../../model/attributes";
 import type { FightRecord, Fighter } from "../../model/types";
 import { recordAfter } from "../../world/report";
 import { FightReport, reportOf } from "../report";
@@ -321,8 +321,7 @@ export function BoutPreview({ w, b, tape = true }: { w: World; b: Bout; tape?: b
           <Versus label="Height (in)" a={A.height} b={B.height} higher="none" />
           <Versus label="Reach (in)" a={A.reach} b={B.reach} />
           <div className="versus"><div className="l small">{A.stance.charAt(0).toUpperCase() + A.stance.slice(1)}</div><div className="m">Stance</div><div className="r small">{B.stance.charAt(0).toUpperCase() + B.stance.slice(1)}</div></div>
-          <Versus label="Striking" a={groupScore(A.attrs, "striking")} b={groupScore(B.attrs, "striking")} fmt={(v) => v.toFixed(1)} />
-          <Versus label="Grappling" a={groupScore(A.attrs, "grappling")} b={groupScore(B.attrs, "grappling")} fmt={(v) => v.toFixed(1)} />
+          {PILLARS.map((p) => <Versus key={p} label={GROUP_NAMES[p]} a={pillarRating(A.attrs, p)} b={pillarRating(B.attrs, p)} />)}
           <Versus label="Win streak" a={Math.max(0, A.streak)} b={Math.max(0, B.streak)} />
           <TraitsVersus a={A} b={B} />
         </div>}

@@ -19,8 +19,12 @@ export interface LeaderRow {
   sub: string;
 }
 
+/** The side of the game a board measures. */
+export type LeaderSide = "striking" | "wrestling" | "grappling";
+
 export interface LeaderList {
   id: string;
+  side: LeaderSide;
   label: string;
   /** What counts, and the minimum. */
   hint: string;
@@ -48,11 +52,18 @@ function poolOf(w: World, o: LeaderFilter): Fighter[] {
   );
 }
 
+/** Which side each board measures: the feet, the wrestling (getting it down, keeping it there) or the grappling (the submissions and the ground strikes). */
+const SIDE: Record<string, LeaderSide> = {
+  tdL: "wrestling", td15: "wrestling", td: "wrestling", tdAcc: "wrestling", tdDef: "wrestling", ctrl: "wrestling",
+  subA: "grappling", sub15: "grappling", sub: "grappling", subW: "grappling", gnd: "grappling", groundShare: "grappling",
+};
+
 export function statLeaders(w: World, o: LeaderFilter): LeaderList[] {
   const n = o.n ?? 10;
   const pool = poolOf(w, o);
   const list = (id: string, label: string, hint: string, rows: { f: Fighter; v: number; text: string; sub: string }[], low = false): LeaderList => ({
     id,
+    side: SIDE[id] ?? "striking",
     label,
     hint,
     rows: rows.filter((r) => Number.isFinite(r.v)).sort((a, b) => (low ? a.v - b.v : b.v - a.v) || a.f.surname.localeCompare(b.f.surname)).slice(0, n),
@@ -71,6 +82,7 @@ export function statLeaders(w: World, o: LeaderFilter): LeaderList[] {
       list("tdDef", "Takedown defence", `Takedowns stopped, ${min}`, of((f) => f.official!.tdDef / 100, pct)),
       list("sub", "Submission attempts per 15 minutes", min, of((f) => f.official!.sub, (v) => v.toFixed(2))),
       list("kd", "Knockdowns per 15 minutes", min, of((f) => f.official!.kd, (v) => v.toFixed(2))),
+      list("groundShare", "Strikes landed on the ground", `Share of significant strikes, ${min}`, real.filter((f) => f.official!.ground !== undefined).map((f) => ({ f, v: f.official!.ground! / 100, text: pct(f.official!.ground! / 100), sub: sub(f) }))),
     ].filter((l) => l.rows.length > 0);
   }
   const has = (f: Fighter) => f.stats.fights > 0;
@@ -91,6 +103,9 @@ export function statLeaders(w: World, o: LeaderFilter): LeaderList[] {
     list("tdAcc", "Takedown accuracy", `${min} and ${LEADER_MIN.takedowns} attempts`, rated.filter((f) => f.stats.tdA >= LEADER_MIN.takedowns).map((f) => row(f, f.stats.tdL / f.stats.tdA, pct(f.stats.tdL / f.stats.tdA)))),
     list("tdDef", "Takedown defence", `${min} and ${LEADER_MIN.takedowns} attempts against`, rated.filter((f) => f.stats.tdAbsA >= LEADER_MIN.takedowns).map((f) => row(f, 1 - f.stats.tdAbs / f.stats.tdAbsA, pct(1 - f.stats.tdAbs / f.stats.tdAbsA)))),
     list("subA", "Submission attempts", "Every fight in this world", pool.filter((f) => f.stats.subA > 0).map((f) => row(f, f.stats.subA, num(f.stats.subA)))),
+    list("sub15", "Submission attempts per 15 minutes", min, rated.filter((f) => f.stats.subA > 0).map((f) => row(f, f.stats.subA / (mins(f.stats) / 15), (f.stats.subA / (mins(f.stats) / 15)).toFixed(2)))),
+    list("subW", "Wins by submission", "Career record, the real fights before this world included", pool.filter((f) => f.rec.subW > 0).map((f) => ({ f, v: f.rec.subW, text: num(f.rec.subW), sub: `of ${f.rec.w} win${f.rec.w === 1 ? "" : "s"}` }))),
+    list("gnd", "Ground strikes landed", "Significant strikes on the mat, every fight in this world", pool.filter((f) => f.stats.ground > 0).map((f) => row(f, f.stats.ground, num(f.stats.ground)))),
     list("ctrl", "Control time", "On top or holding the clinch", pool.filter((f) => f.stats.ctrl > 0).map((f) => row(f, f.stats.ctrl, clock(f.stats.ctrl)))),
   ].filter((l) => l.rows.length > 0);
 }

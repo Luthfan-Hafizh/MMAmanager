@@ -1,10 +1,18 @@
-// Twenty-eight attributes on the 1-20 scale management games use, in four groups.
+// Twenty-nine attributes on the 1-20 scale management games use, in five groups. The
+// fight on the floor has two halves, as analysts describe it: wrestling (getting it down
+// and keeping it there) and grappling (passing and submissions). Belal Muhammad and
+// Merab Dvalishvili are elite at the first and rarely look for the second.
+//
+// `topControl` is riding: keeping an opponent down. `passing` is getting past the
+// guard to the dominant positions. The key keeps its old name so saves and data packs
+// made before the split still read.
 
 import { clamp } from "../core/util";
 
 export const ATTR_GROUPS = {
   striking: ["boxing", "kicks", "clinchStrikes", "groundStrikes", "power", "counters", "strikeDef", "footwork"],
-  grappling: ["takedowns", "tdd", "clinchControl", "topControl", "bottomGame", "subs", "subDef", "scrambles"],
+  wrestling: ["takedowns", "tdd", "clinchControl", "topControl", "scrambles"],
+  grappling: ["passing", "bottomGame", "subs", "subDef"],
   physical: ["strength", "speed", "cardio", "chin", "recovery", "toughness"],
   mental: ["fightIQ", "composure", "aggression", "discipline", "heart", "workRate"],
 } as const;
@@ -12,10 +20,15 @@ export const ATTR_GROUPS = {
 export type AttrGroup = keyof typeof ATTR_GROUPS;
 export type AttrKey = (typeof ATTR_GROUPS)[AttrGroup][number];
 
-export const ATTRS: AttrKey[] = [...ATTR_GROUPS.striking, ...ATTR_GROUPS.grappling, ...ATTR_GROUPS.physical, ...ATTR_GROUPS.mental];
+export const ATTRS: AttrKey[] = [...ATTR_GROUPS.striking, ...ATTR_GROUPS.wrestling, ...ATTR_GROUPS.grappling, ...ATTR_GROUPS.physical, ...ATTR_GROUPS.mental];
+
+/** The three fighting pillars: what a fighter does standing, getting it down, and on the mat. */
+export type Pillar = "striking" | "wrestling" | "grappling";
+export const PILLARS: Pillar[] = ["striking", "wrestling", "grappling"];
 
 export const GROUP_NAMES: Record<AttrGroup, string> = {
   striking: "Striking",
+  wrestling: "Wrestling",
   grappling: "Grappling",
   physical: "Physical",
   mental: "Mental",
@@ -33,7 +46,8 @@ export const ATTR_INFO: Record<AttrKey, { name: string; short: string; desc: str
   takedowns: { name: "Takedowns", short: "TD", desc: "Shots, trips and throws: getting the fight to the floor." },
   tdd: { name: "Takedown defence", short: "TDD", desc: "Sprawls, underhooks and balance on the feet." },
   clinchControl: { name: "Clinch control", short: "ClC", desc: "Winning the hand fight, pinning on the fence, body locks." },
-  topControl: { name: "Top control", short: "Top", desc: "Riding, passing and holding position from on top." },
+  topControl: { name: "Riding", short: "Rid", desc: "Keeping an opponent down: riding the hips, mat returns, flattening out every attempt to get up." },
+  passing: { name: "Passing", short: "Pas", desc: "Getting past the guard on top: to half guard, side control, mount and the back." },
   bottomGame: { name: "Bottom game", short: "Bot", desc: "Guard work, sweeps, wall walks and getting back up." },
   subs: { name: "Submissions", short: "Sub", desc: "Chokes and joint locks, finding and finishing them." },
   subDef: { name: "Submission defence", short: "SbD", desc: "Defending chokes and locks and staying calm in them." },
@@ -55,7 +69,8 @@ export const ATTR_INFO: Record<AttrKey, { name: string; short: string; desc: str
 /** Weights for the overall rating. */
 const W: Record<AttrKey, number> = {
   boxing: 1.3, kicks: 0.9, clinchStrikes: 0.6, groundStrikes: 0.6, power: 1.1, counters: 0.7, strikeDef: 1.2, footwork: 0.8,
-  takedowns: 1.1, tdd: 1.2, clinchControl: 0.7, topControl: 0.8, bottomGame: 0.6, subs: 0.9, subDef: 0.8, scrambles: 0.6,
+  takedowns: 1.1, tdd: 1.2, clinchControl: 0.7, topControl: 0.45, scrambles: 0.6,
+  passing: 0.35, bottomGame: 0.6, subs: 0.9, subDef: 0.8,
   strength: 0.7, speed: 0.9, cardio: 1.0, chin: 0.9, recovery: 0.5, toughness: 0.6,
   fightIQ: 1.0, composure: 0.7, aggression: 0.3, discipline: 0.5, heart: 0.5, workRate: 0.6,
 };
@@ -68,6 +83,22 @@ export function groupScore(a: Record<AttrKey, number>, g: AttrGroup): number {
     w += W[k];
   }
   return s / w;
+}
+
+/** The whole fight on the floor, wrestling and grappling together. */
+export function groundScore(a: Record<AttrKey, number>): number {
+  let s = 0;
+  let w = 0;
+  for (const k of [...ATTR_GROUPS.wrestling, ...ATTR_GROUPS.grappling]) {
+    s += a[k] * W[k];
+    w += W[k];
+  }
+  return s / w;
+}
+
+/** A pillar as a rating on the overall's 1-100 scale. */
+export function pillarRating(a: Record<AttrKey, number>, p: Pillar): number {
+  return clamp(Math.round(20 + groupScore(a, p) * 4), 1, 99);
 }
 
 /**
@@ -84,7 +115,7 @@ export function ovrOf(a: Record<AttrKey, number>): number {
   }
   const avg = s / w;
   const st = groupScore(a, "striking");
-  const gr = groupScore(a, "grappling");
+  const gr = groundScore(a);
   const spec = Math.max(0, Math.max(st, gr) - avg) * 0.35;
   return clamp(Math.round((20 + (avg + spec) * 4) * 10) / 10, 1, 99);
 }
@@ -132,11 +163,17 @@ export type StyleTag =
   | "All-rounder"
   | "Brawler";
 
+/**
+ * The one-word tag, from the three pillars. On the floor: a Wrestler's wrestling is well
+ * ahead of the grappling (Belal Muhammad, Merab Dvalishvili), a Grappler has both
+ * (Islam Makhachev, Khamzat Chimaev), a Submission specialist leads with the grappling
+ * (Charles Oliveira).
+ */
 export function styleOf(a: Record<AttrKey, number>): StyleTag {
   const st = groupScore(a, "striking");
-  const gr = groupScore(a, "grappling");
-  const wrest = (a.takedowns + a.tdd + a.clinchControl + a.topControl) / 4;
-  const bjj = (a.subs + a.bottomGame + a.subDef) / 3;
+  const gr = groundScore(a);
+  const wrest = groupScore(a, "wrestling");
+  const bjj = groupScore(a, "grappling");
   if (Math.abs(st - gr) < 1.1 && st > 12) {
     return wrest > bjj + 1 && a.boxing > a.kicks ? "Wrestle-boxer" : "All-rounder";
   }
@@ -150,7 +187,7 @@ export function styleOf(a: Record<AttrKey, number>): StyleTag {
   }
   if (bjj > wrest + 1.2) return a.subs > 15 ? "Submission specialist" : "Grappler";
   if (st > gr - 2.2) return "Wrestle-boxer";
-  return "Wrestler";
+  return bjj > wrest - 1.2 && a.subs > 14 ? "Grappler" : "Wrestler";
 }
 
 export function blankAttrs(v = 10): Record<AttrKey, number> {

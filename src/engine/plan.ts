@@ -2,7 +2,8 @@
 // start from and a dozen instructions the corner can change between rounds.
 
 import type { Attrs } from "../model/types";
-import { groupScore, styleOf } from "../model/attributes";
+import { groundScore, groupScore, styleOf } from "../model/attributes";
+import type { FighterStyle, GrappleStyle, WrestleStyle } from "../data/fightstyles";
 import { clamp } from "../core/util";
 import { rangeDials, type RangeEdges } from "./range";
 
@@ -147,16 +148,57 @@ export function samePlan(a: FightPlan, b: FightPlan): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+/** The fighters' styles, when the plan is for real fighters (and not just their attributes). */
+export interface PlanStyles {
+  me?: FighterStyle;
+  opp?: FighterStyle;
+}
+
+/**
+ * How often each wrestling style wants to shoot, on the plan's 0-4 takedown dial. The
+ * camp's plan meets it halfway: the attributes say what the fighter can do, the style
+ * what they like to do. The chain wrestler never stops; the striker's sprawl never starts.
+ */
+export const STYLE_TD: Record<WrestleStyle, number> = {
+  chain: 4, rider: 3.5, blast: 3, pounder: 2.5, grinder: 3, thrower: 2.5, clincher: 2.5,
+  functional: 2.5, wrestleBoxer: 2.5, scrambler: 2, sprawl: 0,
+};
+
+/** What a grappling style does on top, and underneath, when the plan is the fighter's own. */
+export const STYLE_TOP: Record<GrappleStyle, TopMode> = {
+  subHunter: "subs", guard: "subs", legLocker: "subs", backTaker: "balanced", passer: "balanced",
+  catchWrestler: "balanced", positional: "control", getup: "balanced",
+};
+export const STYLE_BOTTOM: Record<GrappleStyle, BottomMode> = {
+  subHunter: "guard", guard: "guard", legLocker: "guard", backTaker: "balanced", passer: "balanced",
+  catchWrestler: "balanced", positional: "balanced", getup: "getup",
+};
+
+/** The top and bottom game a fighter's styles call for: the plan's ground dials as they would set them. */
+export function styleGround(st: FighterStyle, me: Attrs): { top: TopMode; bottom: BottomMode } {
+  let top = STYLE_TOP[st.g];
+  // A hunter without the skills to finish holds instead; a ground-and-pounder's neutral top game hits.
+  if (top === "subs" && me.subs < 13) top = "balanced";
+  if (top === "balanced" && st.w === "pounder") top = "gnp";
+  if (top === "balanced" && st.w === "rider" && st.g !== "passer" && st.g !== "backTaker") top = "control";
+  if (top === "balanced" && st.g === "getup" && me.groundStrikes >= 12) top = "gnp";
+  let bottom = STYLE_BOTTOM[st.g];
+  if (bottom === "balanced" && st.w === "sprawl") bottom = "getup";
+  return { top, bottom };
+}
+
 /**
  * The plan a fighter's own camp would pick against this opponent. With the range
  * edges (engine/range.ts) the camp picks the range where the styles and the reach
- * favour them; without, the reach alone decides.
+ * favour them; without, the reach alone decides. With the fighters' styles, the
+ * wrestling style sets how often they shoot and the grappling style what they do on
+ * the mat: Belal Muhammad's camp plans to hold position, Charles Oliveira's to hunt.
  */
-export function suggestPlan(me: Attrs, opp: Attrs, reachDiff: number, edges?: RangeEdges): FightPlan {
+export function suggestPlan(me: Attrs, opp: Attrs, reachDiff: number, edges?: RangeEdges, styles?: PlanStyles): FightPlan {
   const myS = groupScore(me, "striking");
-  const myG = groupScore(me, "grappling");
+  const myG = groundScore(me);
   const opS = groupScore(opp, "striking");
-  const opG = groupScore(opp, "grappling");
+  const opG = groundScore(opp);
   const myWrest = (me.takedowns + me.clinchControl + me.topControl) / 3;
   const opTdd = opp.tdd;
   const tag = styleOf(me);
@@ -175,6 +217,8 @@ export function suggestPlan(me: Attrs, opp: Attrs, reachDiff: number, edges?: Ra
     default: style = "balanced";
   }
   const p = preset(style);
+  const st = styles?.me;
+  if (st) p.takedowns = clamp(Math.round((p.takedowns + STYLE_TD[st.w]) / 2), 0, 4);
   // Matchup adjustments, as a camp would make them.
   const grapplingEdge = myWrest - opTdd;
   const strikingEdge = myS - opS;
@@ -185,6 +229,12 @@ export function suggestPlan(me: Attrs, opp: Attrs, reachDiff: number, edges?: Ra
     p.defense = "tdd";
     p.bottom = me.bottomGame > 13 ? "balanced" : "getup";
     if (p.clinch > -1) p.clinch -= 1;
+  }
+  if (st) {
+    const g = styleGround(st, me);
+    p.top = g.top;
+    // A guard player stays a guard player; anyone else gets up against a better grappler.
+    p.bottom = g.bottom === "guard" || !(opG > myG + 2) ? g.bottom : "getup";
   }
   if (edges) {
     // Fight where the edge is: long with the reach and the teep, inside with the elbows.
@@ -207,8 +257,10 @@ export function suggestPlan(me: Attrs, opp: Attrs, reachDiff: number, edges?: Ra
     else if (opp.chin < 9 && me.power >= 13) p.target = "head";
     else if (me.fightIQ >= 15) p.target = "opening";
   }
-  if (me.subs > 15 && myG > opG) p.top = "subs";
-  else if (me.groundStrikes > 15) p.top = "gnp";
+  if (!st) {
+    if (me.subs > 15 && myG > opG) p.top = "subs";
+    else if (me.groundStrikes > 15) p.top = "gnp";
+  }
   return p;
 }
 
@@ -262,10 +314,10 @@ export function dialsOf(p: FightPlan): Dials {
     tdRate: TD_RATE[clamp(Math.round(p.takedowns), 0, 4)],
     clinchRate: clamp(0.5 + 0.3 * p.clinch, 0.05, 1.3),
     cage: p.cage ? 1 : 0,
-    topGnp: p.top === "gnp" ? 1.7 : p.top === "subs" ? 0.7 : p.top === "control" ? 0.8 : 1,
+    topGnp: p.top === "gnp" ? 1.7 : p.top === "subs" ? 0.7 : 1,
     topPass: p.top === "control" ? 0.8 : p.top === "subs" ? 1.3 : 1,
     topSub: p.top === "subs" ? 2.4 : p.top === "gnp" ? 0.6 : p.top === "control" ? 0.4 : 1,
-    topHold: p.top === "control" ? 2.2 : p.top === "gnp" ? 0.7 : 1,
+    topHold: p.top === "control" ? 1.7 : p.top === "gnp" ? 0.7 : 1,
     botUp: p.bottom === "getup" ? 1.8 : p.bottom === "guard" ? 0.45 : 1,
     botSub: p.bottom === "guard" ? 2.2 : p.bottom === "getup" ? 0.4 : 1,
     botSweep: p.bottom === "guard" ? 1.5 : 1,

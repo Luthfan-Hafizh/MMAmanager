@@ -1,14 +1,19 @@
 // Picking a fighter's styles, and what those styles add up to in the cage.
 // Real fighters get theirs from how they actually fight (their tendencies and
 // official statistics); everyone else from their background and attributes.
+//
+// Three slots: striking, wrestling (getting it down and keeping it there) and
+// grappling (what they do on the mat). The attributes say how good a fighter is;
+// the styles say what they go for, and how often: Belal Muhammad's submissions
+// are decent, but his grappling style says he almost never goes for one.
 
 import { Rng, hashString } from "../core/rng";
 import { clamp } from "../core/util";
-import { ovrOf, type AttrKey } from "../model/attributes";
+import { ovrOf, pillarRating, type AttrKey } from "../model/attributes";
 import type { Fighter } from "../model/types";
 import {
-  FIGHT_STYLES, GRAPPLE_STYLES, STRIKE_STYLES, styleFit,
-  type FighterStyle, type GrappleStyle, type StrikeStyle, type StyleId, type TraitKey, type Traits,
+  FIGHT_STYLES, GRAPPLE_STYLES, STRIKE_STYLES, WRESTLE_STYLES, STYLE_KINDS, setSlot, slotOf, styleFit,
+  type FighterStyle, type GrappleStyle, type StrikeStyle, type StyleGroup, type StyleId, type StyleKind, type TraitKey, type Traits, type WrestleStyle,
 } from "../data/fightstyles";
 
 /** Tendencies from the real-fighter snapshot, 0..1, and official numbers. */
@@ -22,7 +27,13 @@ export interface RealSignals {
 const STRIKER_ARTS = new Set(["boxing", "kickboxing", "muaythai", "karate", "taekwondo", "brawler"]);
 /** The Muay Thai styles: a Thai background, or a real fighter who kicks like one. */
 const THAI = new Set<StyleId>(["khao", "femur", "tae", "mat", "sok", "bouk", "lak"]);
+/** Thai styles built on the clinch: a wrestler's clinch time doesn't make one. */
+const THAI_CLINCH = new Set<StyleId>(["khao", "sok", "bouk"]);
 const GRAPPLER_ARTS = new Set(["wrestling", "greco", "sambo", "judo", "bjj"]);
+/** The grappling styles that go looking for the submission. */
+const HUNTERS = new Set<StyleId>(["subHunter", "guard", "backTaker", "legLocker"]);
+/** What's left without a real style of that kind: no background produces them. */
+const FALLBACK = new Set<StyleId>(["basic", "sprawl", "getup"]);
 
 function avg(a: Record<AttrKey, number>, keys: AttrKey[]): number {
   return keys.reduce((s, k) => s + a[k], 0) / keys.length;
@@ -30,13 +41,24 @@ function avg(a: Record<AttrKey, number>, keys: AttrKey[]): number {
 
 /** How natural a style is for a background: its first background most of all. */
 function artBonus(f: Fighter, id: StyleId): number {
-  // The fallbacks don't come from a background: they are what's left without a real style.
-  if (id === "basic" || id === "sprawl") return 0;
+  if (FALLBACK.has(id)) return 0;
   const i = FIGHT_STYLES[id].arts.indexOf(f.base);
   return i < 0 ? 0 : [26, 18, 12, 8, 6, 5][i] ?? 4;
 }
 
+/**
+ * How much of a real fighter's clinch time is wrestling, 0..1: a chain wrestler
+ * pinning on the fence spends minutes in the clinch without throwing a knee.
+ */
+function wrestlingClinch(r: RealSignals): number {
+  return clamp((r.td - 1.2) / 3, 0, 1) * clamp((r.tdEntry - 0.3) / 0.4, 0, 1);
+}
+
 function realBonus(id: StyleId, r: RealSignals): number {
+  // The clinch a striking style is built on: the clinch time that isn't wrestling.
+  const wc = wrestlingClinch(r);
+  const clinch = r.clinch - wc * 0.3;
+  const clinchShare = r.clinchShare - wc * 8;
   switch (id) {
     case "outBoxer": return (r.range - 0.5) * 40 + (r.acc - 47) * 1.1 + (r.def - 54) * 0.9 - (r.pressure - 0.5) * 30 - (r.kicking - 0.45) * 22;
     case "pressure": return (r.pressure - 0.5) * 50 + (r.pace - 0.6) * 30 + (r.pocket - 0.5) * 20 - (r.kicking - 0.5) * 10;
@@ -45,62 +67,79 @@ function realBonus(id: StyleId, r: RealSignals): number {
     case "dutch": return (r.kicking - 0.45) * 40 + (r.leg - 18) * 1.4 + (r.pressure - 0.5) * 15;
     case "point": return (r.range - 0.6) * 45 + (r.kicking - 0.45) * 12 + (r.counter - 0.4) * 10;
     case "flash": return (r.kicking - 0.62) * 70 + (r.range - 0.55) * 15;
-    case "khao": return (r.clinch - 0.45) * 50 + (r.clinchShare - 11) * 1.4 + (r.kicking - 0.45) * 10;
+    case "khao": return (clinch - 0.45) * 50 + (clinchShare - 11) * 1.4 + (r.kicking - 0.45) * 10;
     case "peekaboo": return (r.def - 54) * 1.2 + (r.pocket - 0.5) * 30 + (r.kd - 0.45) * 15 - (r.kicking - 0.45) * 22 - 4;
     case "boxerPuncher": return (r.acc - 47) * 0.9 + (r.kd - 0.45) * 25 + (r.range - 0.5) * 10 - (r.kicking - 0.45) * 22;
     case "k1": return (r.kicking - 0.5) * 35 + (r.pace - 0.6) * 30 + (r.slpm - 4.2) * 6;
     case "sniper": return (r.leg - 20) * 1.6 + (r.range - 0.55) * 30 + (r.kicking - 0.5) * 15;
     case "tae": return (r.kicking - 0.6) * 55 + (r.body - 18) * 0.8;
     case "mat": return (r.kd - 0.45) * 20 + (r.pocket - 0.5) * 25 + (r.kicking - 0.45) * 10 + (r.body - 18) * 0.6;
-    case "sok": return (r.clinch - 0.5) * 30 + (r.finish - 0.5) * 20 + (r.clinchShare - 12) * 0.8 - 6;
-    case "bouk": return (r.pressure - 0.55) * 45 + (r.clinch - 0.45) * 20 + (r.kicking - 0.45) * 10;
-    case "lak": return (r.counter - 0.45) * 40 + (r.def - 52) * 0.6 + (r.kicking - 0.45) * 10;
+    case "sok": return (clinch - 0.5) * 30 + (r.finish - 0.5) * 20 + (clinchShare - 12) * 0.8 - 6;
+    case "bouk": return (r.pressure - 0.55) * 45 + (clinch - 0.45) * 20 + (r.kicking - 0.45) * 10;
+    // The wall takes the opponent's best and fires back: a striker's patience, not a wrestler's.
+    case "lak": return (r.counter - 0.45) * 40 + (r.def - 52) * 0.6 + (r.kicking - 0.45) * 10 - wc * 14;
     case "kyokushin": return (r.body - 20) * 1.2 + (r.leg - 18) * 0.8 + (r.pressure - 0.5) * 20;
-    case "sanda": return (r.kicking - 0.55) * 30 + (r.clinch - 0.45) * 10 - 10;
+    case "sanda": return (r.kicking - 0.55) * 30 + (clinch - 0.45) * 10 - 10;
     case "femur": return (r.kicking - 0.5) * 30 + (r.counter - 0.4) * 25 + (r.body - 18) * 0.8;
     case "volume": return (r.slpm - 4.6) * 12 + (r.pace - 0.65) * 40;
     case "brawler": return (r.risk - 0.6) * 30 + (r.sapm - 4.2) * 6 - (r.def - 50) * 0.8;
     case "basic": return 0;
+    // Wrestling: how often they shoot, from where, and what they do on top.
     case "chain": return (r.td - 2) * 9 + (r.tdEntry - 0.5) * 40 + (r.top - 0.5) * 15;
     case "rider": return (r.top - 0.6) * 45 + (r.td - 2) * 6 + (r.groundShare - 18) * 0.6;
-    case "wrestleBoxer": return (r.td - 1.5) * 6 + (r.tdDef - 65) * 0.6 + (r.kd - 0.4) * 12;
-    case "clincher": return (r.clinch - 0.5) * 40 + (r.clinchShare - 12) * 1.2;
-    case "catchWrestler": return (r.subHunt - 0.45) * 25 + (r.top - 0.55) * 25 - 8;
-    case "subHunter": return (r.subHunt - 0.5) * 45 + (r.sub - 0.6) * 15 + (r.scramble - 0.5) * 15;
-    case "blast": return (r.td - 1.6) * 6 + (r.tdEntry - 0.5) * 30 - (r.clinch - 0.45) * 15;
-    case "grinder": return (r.clinch - 0.45) * 35 + (r.clinchShare - 11) * 1 + (r.tdEntry - 0.4) * 20;
-    case "scrambler": return (r.scramble - 0.5) * 40 + (r.tdEntry - 0.35) * 15;
+    case "wrestleBoxer": return (r.td - 1.5) * 6 + (r.tdDef - 65) * 0.6 + (r.kd - 0.4) * 12 - Math.max(0, r.td - 3.5) * 8;
+    case "clincher": return (clinch - 0.5) * 40 + (clinchShare - 12) * 1.2;
+    case "blast": return (r.td - 1.6) * 5 + (r.tdEntry - 0.5) * 30 - (r.clinch - 0.45) * 15 - Math.max(0, r.td - 4) * 6;
+    case "grinder": return (r.clinch - 0.45) * 35 + (r.clinchShare - 11) * 1 + (r.tdEntry - 0.4) * 20 + (r.td - 1.5) * 3;
+    case "scrambler": return (r.scramble - 0.72) * 45 + (r.tdEntry - 0.35) * 10;
     case "pounder": return (r.top - 0.5) * 30 + (r.finish - 0.5) * 25 + (r.groundShare - 15) * 0.9;
-    case "passer": return (r.top - 0.55) * 40 + (r.sub - 0.5) * 15;
-    case "guard": return (r.subHunt - 0.4) * 40 - (r.top - 0.5) * 25;
-    case "backTaker": return (r.subHunt - 0.35) * 30 + (r.scramble - 0.5) * 25 + (r.sub - 0.5) * 15;
-    case "legLocker": return (r.subHunt - 0.6) * 40 - 10;
     case "thrower": return (r.clinch - 0.45) * 25 + (r.tdEntry - 0.4) * 10;
+    case "functional": return 5 - Math.max(0, r.td - 2.6) * 5 - Math.max(0, 0.6 - r.td) * 10;
     case "sprawl": return (r.tdDef - 65) * 1.2 - (r.tdEntry - 0.3) * 40 + (r.td < 1 ? 8 : 0);
+    // Grappling: how often they go for the tap, and from where.
+    case "subHunter": return (r.subHunt - 0.36) * 55 + (r.sub - 0.6) * 16 + (r.scramble - 0.6) * 8;
+    case "guard": return (r.subHunt - 0.35) * 35 - (r.top - 0.45) * 30 + (r.sub - 0.6) * 8 - (r.td - 1.2) * 3;
+    case "backTaker": return (r.subHunt - 0.3) * 25 + (r.scramble - 0.65) * 30 + (r.sub - 0.5) * 12 + (r.td - 1.2) * 2;
+    case "legLocker": return (r.subHunt - 0.6) * 40 - 10;
+    case "passer": return (r.top - 0.5) * 40 + (r.sub - 0.5) * 15 + (r.subHunt - 0.25) * 10;
+    case "catchWrestler": return (r.subHunt - 0.45) * 25 + (r.top - 0.55) * 25 - 8;
+    // Position before the submission: a wrestler's top game with few attempts (UFC median: 0.2 a fight's 15 minutes).
+    case "positional": return (0.4 - r.subHunt) * 30 + (0.45 - r.sub) * 15 + (r.top - 0.45) * 30 + (r.td - 1.6) * 4;
+    case "getup": return (r.tdDef - 60) * 0.5 - (r.td - 0.8) * 12 - (r.subHunt - 0.3) * 25 - (r.top - 0.4) * 15;
   }
 }
 
-/** Pick a striking and a grappling style, and how well they are known. */
+/** Pick a striking, a wrestling and a grappling style, and how well they are known. */
 export function pickStyles(f: Fighter, rng: Rng, real: RealSignals | null, level?: number): FighterStyle {
   const a = f.attrs;
   const strike = avg(a, ["boxing", "kicks", "clinchStrikes", "counters", "strikeDef"]);
-  const grapple = avg(a, ["takedowns", "topControl", "subs", "bottomGame", "clinchControl"]);
+  const wrestle = avg(a, ["takedowns", "tdd", "clinchControl", "topControl"]);
+  const grapple = avg(a, ["subs", "bottomGame", "passing", "subDef"]);
+  const ground = (wrestle + grapple) / 2;
   const noise = real ? 3 : 9;
   const score = (id: StyleId): number => {
     let v = styleFit(a, id) * 0.6 + artBonus(f, id) + rng.normal(0, noise);
     if (real) v += clamp(realBonus(id, real), -35, 40);
     // Who reaches for what.
-    if (id === "basic") v += grapple > strike + 1.5 ? 12 : GRAPPLER_ARTS.has(f.base) ? 2 : -30;
-    if (id === "sprawl") v += strike > grapple + 1.5 ? 10 : STRIKER_ARTS.has(f.base) ? 2 : -30;
+    if (id === "basic") v += ground > strike + 1.5 ? 12 : GRAPPLER_ARTS.has(f.base) ? 2 : -30;
+    if (id === "sprawl" || id === "getup") v += strike > ground + 1.5 ? 10 : STRIKER_ARTS.has(f.base) ? 2 : -30;
     if (id === "brawler" && f.base !== "brawler") v += a.aggression > 14 && a.strikeDef < 11 ? 0 : -25;
     if (id === "legLocker" && f.base !== "sambo" && f.base !== "bjj") v -= 30;
     if ((id === "flash" || id === "point") && !["karate", "taekwondo", "kickboxing"].includes(f.base) && (!real || real.kicking < 0.6)) v -= 14;
     if (THAI.has(id) && f.base !== "muaythai" && (!real || real.kicking < 0.55)) v -= 22;
+    // A wrestler's kicks don't make a nak muay: the clinch styles want a Thai background or a striker's clinch.
+    if (THAI_CLINCH.has(id) && f.base !== "muaythai" && real && wrestlingClinch(real) > 0.3) v -= 18;
     if (id === "kyokushin" && f.base !== "karate" && f.base !== "kickboxing") v -= 14;
     if (id === "peekaboo" && f.base !== "boxing" && f.base !== "brawler") v -= 12;
     if (id === "sanda" && f.base !== "kickboxing") v -= 20;
-    if (id === "catchWrestler" && f.base !== "wrestling" && f.base !== "sambo") v -= 20;
+    if (id === "catchWrestler") v -= f.base !== "wrestling" && f.base !== "sambo" ? 26 : 6;
     if (id === "clincher" && f.base !== "greco" && f.base !== "wrestling" && (!real || real.clinch < 0.6)) v -= 12;
+    // On the mat: wrestlers hold position more often than they hunt, jiu-jitsu players the other
+    // way round. A real fighter's own numbers say it better, so the rule counts for less there.
+    const lean = real ? 0.5 : 1;
+    if (id === "positional") v += (wrestle > grapple + 1 ? 6 : grapple > wrestle + 1 ? -10 : 0) * lean;
+    if (HUNTERS.has(id)) v += (grapple > wrestle + 0.5 ? 4 : wrestle > grapple + 1.5 ? -10 : 0) * lean;
+    if (id === "functional") v += (wrestle > ground + 1 || wrestle > 15 ? -8 : 0) * lean;
     return v;
   };
   const best = <T extends StyleId>(list: T[]): T => {
@@ -116,6 +155,7 @@ export function pickStyles(f: Fighter, rng: Rng, real: RealSignals | null, level
     return pick;
   };
   const s = best(STRIKE_STYLES) as StrikeStyle;
+  const w = best(WRESTLE_STYLES) as WrestleStyle;
   const g = best(GRAPPLE_STYLES) as GrappleStyle;
   const lvl = level ?? ovrOf(a);
   const fights = f.rec.w + f.rec.l + f.rec.d + (f.am.w + f.am.l) * 0.4;
@@ -124,18 +164,73 @@ export function pickStyles(f: Fighter, rng: Rng, real: RealSignals | null, level
     const base = 18 + (lvl - 45) * 1.15 + Math.min(fights, 30) * 0.7 + rng.normal(0, 6);
     return Math.round(clamp(base * (0.62 + 0.38 * (fit / 100)), 8, 96));
   };
-  return { s, sm: mastery(s), g, gm: mastery(g) };
+  return { s, sm: mastery(s), w, wm: mastery(w), g, gm: mastery(g) };
+}
+
+/**
+ * A style from before the three slots (one striking and one "grappling" style that was
+ * sometimes a wrestling one): the old second style goes to the slot it belongs in, with
+ * its mastery, and the empty slot is picked the way a new fighter's would be, a little
+ * less deep.
+ */
+export function upgradeStyle(f: Fighter, seed: number): void {
+  const st = f.style as (FighterStyle & { w?: WrestleStyle; wm?: number }) | undefined;
+  if (!st || st.w) return;
+  const old = st.g as string as StyleId;
+  const pick = pickStyles(f, new Rng(hashString(f.id) ^ seed ^ 0x3a11), null);
+  const fill = (m: number) => Math.round(clamp(m * 0.92, 8, 95));
+  if (FIGHT_STYLES[old]?.kind === "wrestle") {
+    st.w = old as WrestleStyle;
+    st.wm = st.gm;
+    st.g = pick.g;
+    st.gm = fill(Math.min(pick.gm, st.sm + 6));
+  } else {
+    st.w = pick.w;
+    st.wm = fill(Math.min(pick.wm, st.sm + 6));
+  }
 }
 
 /** A fighter's styles: worked out (and kept) for fighters from older saves and tests. */
 export function fightStyle(f: Fighter): FighterStyle {
   if (!f.style) f.style = pickStyles(f, new Rng(hashString(f.id) ^ 0x5f1e), null);
+  else if (!f.style.w) upgradeStyle(f, 0x5f1e);
   return f.style;
+}
+
+/** What a striker is called, by the family of the striking style. */
+const STRIKER_WORD: Partial<Record<StyleGroup, string>> = { Boxing: "Boxer", Kickboxing: "Kickboxer", "Muay Thai": "Muay Thai", Karate: "Karateka", Taekwondo: "Taekwondo", Sanda: "Sanda" };
+
+function strikerWord(id: StrikeStyle): string {
+  return STRIKER_WORD[FIGHT_STYLES[id].group] ?? (id === "brawler" ? "Brawler" : id === "volume" ? "Volume striker" : "Striker");
+}
+
+/** Which side of the game a tag belongs to, for the athletes' filter. */
+export type GameKind = "striker" | "wrestler" | "grappler" | "allround";
+
+/**
+ * The fighter's game in a word or two, from the three pillars and the styles: Belal Muhammad
+ * a wrestler, Khamzat Chimaev a grappler (wrestling and submissions both), Charles Oliveira
+ * a submission specialist, Alex Pereira a kickboxer, Tom Aspinall an all-rounder. A fighter
+ * who sprawls and gets up is named for the striking. For show: the camps' plans read styleOf.
+ */
+export function gameTag(f: Fighter): { tag: string; kind: GameKind } {
+  const a = f.attrs;
+  const s = pillarRating(a, "striking");
+  const w = pillarRating(a, "wrestling");
+  const g = pillarRating(a, "grappling");
+  const st = fightStyle(f);
+  const strikerGame = st.w === "sprawl" || st.g === "getup";
+  const top = Math.max(s, w, g);
+  if (strikerGame && s >= top - 3) return { tag: strikerWord(st.s), kind: "striker" };
+  if (top - Math.min(s, w, g) <= 5) return { tag: "All-rounder", kind: "allround" };
+  if (s === top) return w >= s - 2 && !strikerGame ? { tag: "Wrestle-boxer", kind: "wrestler" } : { tag: strikerWord(st.s), kind: "striker" };
+  if (w >= g) return g >= w - 2 ? { tag: "Grappler", kind: "grappler" } : { tag: s >= w - 3 ? "Wrestle-boxer" : "Wrestler", kind: "wrestler" };
+  return { tag: a.subs >= 15 ? "Submission specialist" : "Grappler", kind: "grappler" };
 }
 
 export function styleLabel(f: Fighter): string {
   const st = fightStyle(f);
-  return `${FIGHT_STYLES[st.s].name} · ${FIGHT_STYLES[st.g].name}`;
+  return `${FIGHT_STYLES[st.s].name} · ${FIGHT_STYLES[st.w].name} · ${FIGHT_STYLES[st.g].name}`;
 }
 
 const curve = (m: number) => Math.pow(clamp(m, 0, 100) / 100, 0.9);
@@ -145,42 +240,39 @@ export function traitsOf(f: Fighter): Traits {
   const st = fightStyle(f);
   const t = {} as Traits;
   const S = FIGHT_STYLES[st.s].t;
+  const W = FIGHT_STYLES[st.w].t;
   const G = FIGHT_STYLES[st.g].t;
   const ms = curve(st.sm);
+  const mw = curve(st.wm);
   const mg = curve(st.gm);
-  for (const k of TRAIT_KEYS) t[k] = (S[k] ?? 0) * ms + (G[k] ?? 0) * mg;
+  for (const k of TRAIT_KEYS) t[k] = (S[k] ?? 0) * ms + (W[k] ?? 0) * mw + (G[k] ?? 0) * mg;
   return t;
 }
 
 export const TRAIT_KEYS: TraitKey[] = [
   "jab", "headMove", "range", "cage", "body", "volume", "counter", "power", "lowKick", "blitz", "flash", "clinch", "teep",
-  "read", "mix", "chain", "shot", "fence", "scramble", "gnp", "pass", "guard", "back", "legs", "throw", "sprawl",
-  "elbow", "kick", "catch", "inside",
+  "read", "mix", "chain", "shot", "fence", "scramble", "gnp", "pass", "ride", "hunt", "hold", "getup", "guard", "back", "legs",
+  "throw", "sprawl", "elbow", "kick", "catch", "inside",
 ];
 
 /** Change one of a fighter's styles. What they knew is kept, in case they come back to it. */
 export function switchStyle(f: Fighter, id: StyleId): void {
   const st = fightStyle(f);
   const kind = FIGHT_STYLES[id].kind;
-  const cur = kind === "strike" ? st.s : st.g;
-  if (cur === id) return;
-  st.known = { ...(st.known ?? {}), [cur]: kind === "strike" ? st.sm : st.gm };
+  const cur = slotOf(st, kind);
+  if (cur.id === id) return;
+  st.known = { ...(st.known ?? {}), [cur.id]: cur.m };
   // A new style starts from what carries over: the attributes that suit it.
   const start = st.known[id] ?? Math.round(clamp(6 + styleFit(f.attrs, id) * 0.22, 6, 30));
   delete st.known[id];
-  if (kind === "strike") {
-    st.s = id as StrikeStyle;
-    st.sm = start;
-  } else {
-    st.g = id as GrappleStyle;
-    st.gm = start;
-  }
+  setSlot(st, kind, id, start);
 }
 
 /** A fighter who knows a style knows its signature techniques, more of them the deeper the style goes. */
 export function grantStyleTech(f: Fighter): void {
   const st = fightStyle(f);
-  for (const [id, m] of [[st.s, st.sm], [st.g, st.gm]] as [StyleId, number][]) {
+  for (const kind of STYLE_KINDS) {
+    const { id, m } = slotOf(st, kind);
     const lvl = m >= 80 ? 2 : m >= 45 ? 1 : 0;
     if (!lvl) continue;
     FIGHT_STYLES[id].tech.forEach((t, i) => {
@@ -189,4 +281,9 @@ export function grantStyleTech(f: Fighter): void {
       if (want > (f.tech[t] ?? 0)) f.tech[t] = want;
     });
   }
+}
+
+/** The slot a style goes in. */
+export function kindOf(id: StyleId): StyleKind {
+  return FIGHT_STYLES[id].kind;
 }

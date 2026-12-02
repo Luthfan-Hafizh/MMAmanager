@@ -250,6 +250,8 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
       fc.camp = null;
       fc.campBout = undefined;
       fc.progress.push({ day: w.day, ovr: ovr(f.attrs) });
+      // What the fighter page measures the next camp's work against.
+      fc.since = { day: w.day, attrs: { ...f.attrs }, fight: true };
       fc.morale = Math.max(0, Math.min(100, (fc.morale ?? 60) + (won ? 12 : lost ? -14 : 0)));
       // Back to a normal week.
       if (fc.plan.template === "camp" || fc.plan.template === "taper") fc.plan = { ...fc.plan, intensity: 0, template: "light", week: ["boxing", "recovery", "bjj", "rest", "film", "recovery", "drilling", "rest", "conditioning", "rest"] };

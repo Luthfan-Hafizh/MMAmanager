@@ -783,6 +783,8 @@ export interface FighterCareer {
   goals: string[];
   week?: { growth: Partial<Record<AttrKey, number>>; fatigue: number; injury?: string };
   progress: { day: number; ovr: number }[];
+  /** The attributes at the last fight (or the start of the career): the fighter page shows what has moved since. */
+  since?: { day: number; attrs: Record<AttrKey, number>; fight?: boolean };
   dayJob: boolean;
   manager: { cut: number; quality: number; name: string; person?: string; style?: "bold" | "careful" | "steady" } | null;
   mediaStyle: "humble" | "confident" | "trash";

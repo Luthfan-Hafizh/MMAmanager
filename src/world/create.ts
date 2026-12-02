@@ -30,7 +30,7 @@ import { refreshCard } from "./matchmaking";
 import { seedRealCards } from "./realcards";
 import { grantStyleTech, pickStyles, switchStyle, upgradeStyle } from "./fightstyle";
 import { dayOfIso, familyFirst, realSignals, realStance, startDayOf } from "./real";
-import { styleFit, type GrappleStyle, type StrikeStyle, type WrestleStyle } from "../data/fightstyles";
+import { styleFit, stylesForArt, type GrappleStyle, type StrikeStyle, type StyleId, type StyleKind, type WrestleStyle } from "../data/fightstyles";
 import type { Build } from "../data/body";
 import GYM_FIXES from "../data/gym-fixes.json";
 import FIGHTER_FIXES from "../data/fighter-fixes.json";
@@ -880,6 +880,7 @@ export function addControlled(w: World, f: Fighter): void {
     camp: null,
     goals: [],
     progress: [{ day: w.day, ovr: Math.round(ovrOf(f.attrs)) }],
+    since: { day: w.day, attrs: { ...f.attrs } },
     dayJob: false,
     manager: null,
     mediaStyle: "confident",
@@ -922,9 +923,27 @@ function setupCareer(w: World, roster: RosterFile, o: NewGameOptions): void {
   touch(w);
 }
 
+/** How much deeper a created fighter starts the styles of their own background: they came up in them. */
+export const OWN_DEPTH = 8;
+
+/** The overall a created fighter starts at, by where the career starts. */
+export const START_OVR: Record<StartLevel, number> = { amateur: 47, debut: 53, regional: 61 };
+
+/**
+ * The mastery a created fighter starts a style at: deeper the further along the start,
+ * a little more or less for how well it suits them, and deeper still for a style of their
+ * own background. New Career shows the same number.
+ */
+export function startMastery(start: StartLevel, kind: StyleKind, fit: number, own: boolean): number {
+  const depth = start === "amateur" ? 26 : start === "debut" ? 34 : 44;
+  const [off, lo, hi] = kind === "strike" ? [0, 15, 60] : kind === "wrestle" ? [-2, 12, 58] : [-4, 12, 55];
+  const bonus = own ? OWN_DEPTH : 0;
+  return Math.round(clamp(depth + off + bonus + (fit - 50) * 0.15, lo, hi + bonus));
+}
+
 export function createPlayerFighter(w: World, cf: CreatedFighter, o: NewGameOptions): Fighter {
   const region = countryOf(cf.country).region;
-  const level = cf.start === "amateur" ? 47 : cf.start === "debut" ? 53 : 61;
+  const level = START_OVR[cf.start];
   const potBy: Record<Talent, number> = { average: 72, prospect: 82, phenom: 90 };
   const pot = potBy[cf.talent] + (o.difficulty === "easy" ? 3 : o.difficulty === "hard" ? -3 : 0);
   const f = withRng(w, (rng) => {
@@ -967,15 +986,15 @@ export function createPlayerFighter(w: World, cf: CreatedFighter, o: NewGameOpti
     g.best = Math.round(ovrOf(g.attrs));
     return g;
   });
-  // The styles they came up with: as deep as the start level allows.
-  const depth = cf.start === "amateur" ? 26 : cf.start === "debut" ? 34 : 44;
+  // The styles they came up with: as deep as the start level allows, deeper for their own background's.
   if (cf.strike) switchStyle(f, cf.strike);
   if (cf.wrestle) switchStyle(f, cf.wrestle);
   if (cf.grapple) switchStyle(f, cf.grapple);
   const st = f.style!;
-  st.sm = Math.round(clamp(depth + (styleFit(f.attrs, st.s) - 50) * 0.15, 15, 60));
-  st.wm = Math.round(clamp(depth - 2 + (styleFit(f.attrs, st.w) - 50) * 0.15, 12, 58));
-  st.gm = Math.round(clamp(depth - 4 + (styleFit(f.attrs, st.g) - 50) * 0.15, 12, 55));
+  const startAt = (kind: StyleKind, id: StyleId) => startMastery(cf.start, kind, styleFit(f.attrs, id), stylesForArt(cf.art, kind).includes(id));
+  st.sm = startAt("strike", st.s);
+  st.wm = startAt("wrestle", st.w);
+  st.gm = startAt("grapple", st.g);
   st.known = undefined;
   grantStyleTech(f);
   // The body clock: standard, or a late bloomer for a style built to last (shown on the fighter's page).

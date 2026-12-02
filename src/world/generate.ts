@@ -68,6 +68,33 @@ export const GROUP_BIAS: Partial<Record<AttrKey, number>> = {
   aggression: 0.6, heart: 0.8, workRate: 0, composure: -0.3, discipline: -0.2,
 };
 
+/**
+ * The attributes `generateFighter` gives on average, without the dice: the level, the
+ * background, the body and the age, hitting the same overall. New Career shows these as
+ * "about" numbers: a created fighter's own roll lands a point or two either side.
+ * Keep in step with the attribute block of generateFighter below.
+ */
+export function expectedAttrs(o: { div: DivisionId; ovr: number; art: BaseArt; age: number; height: number; walk: number; build?: Build }): Record<AttrKey, number> {
+  const mean = (o.ovr - 20) / 4;
+  const a = {} as Record<AttrKey, number>;
+  for (const k of ATTRS) a[k] = mean + (ARTS[o.art].mods[k] ?? 0) * 0.85 + (GROUP_BIAS[k] ?? 0);
+  for (const [k, v] of Object.entries(bodyEffects(o.div, o.height, o.walk, o.build)) as [AttrKey, number][]) a[k] += v;
+  a.power += DIVISIONS[o.div].sex === "F" ? -0.6 : 0;
+  const ageAdj = (o.age - 28) / 6;
+  a.speed -= ageAdj * 0.8;
+  a.recovery -= ageAdj * 0.6;
+  a.fightIQ += ageAdj * 0.9;
+  a.composure += ageAdj * 0.8;
+  a.chin += 0.2;
+  a.power -= 0.18;
+  for (const k of ATTRS) a[k] = clamp(a[k], 1, 20);
+  for (let pass = 0; pass < 3; pass++) {
+    const shift = (o.ovr - ovrOf(a)) / 4;
+    for (const k of ATTRS) a[k] = clamp(a[k] + shift, 1, 20);
+  }
+  return a;
+}
+
 export function generateFighter(rng: Rng, o: GenOptions): Fighter {
   const region = o.region ?? countryOf(o.country ?? "US").region;
   const country = o.country ?? pickCountry(rng, region);

@@ -8,7 +8,7 @@ import { BUILDS } from "../../data/body";
 import { PROMOTIONS, PROMO_IDS } from "../../data/promotions";
 import { ARTS } from "../../data/styles";
 import { MASTERY_NAMES, TECHNIQUES, TECH_IDS, type TechId } from "../../data/techniques";
-import { ATTR_GROUPS, ATTR_INFO, GROUP_NAMES, PILLARS, groupScore, ovr, ovrBand, pillarRating, type AttrGroup, type Pillar } from "../../model/attributes";
+import { ATTRS, ATTR_GROUPS, ATTR_INFO, ATTR_WEIGHT, GROUP_NAMES, PILLARS, ovr, ovrBand, pillarRating, type AttrKey, type Pillar } from "../../model/attributes";
 import type { Bout, Fighter, World } from "../../model/types";
 import { methodText, roundShort } from "../../engine/sim";
 import { beltNote, heldBelt, isBeltFight, reignLine, stakeLabel } from "../../world/belts";
@@ -20,7 +20,8 @@ import { changed, toast, useWorld } from "../../state/store";
 import { retirePlayer } from "../../career/retire";
 import { askFarewell, callOffFarewell, farewellBout, farewellCase, farewellChoice, farewellOf } from "../../career/farewell";
 import { go, Link } from "../router";
-import { AttrGrid, Empty, FighterLink, Flag, Form, Panel, Stars, Tabs, confirmBox } from "../components";
+import { Empty, FighterLink, Flag, Form, Panel, Stars, Tabs, confirmBox } from "../components";
+import { AttrPanel, shownBand } from "../attrs";
 import { Band, BodyTarget, Donut, Mark } from "../art";
 import { goatRank, legacyText } from "../../world/legacy";
 import { headToHead } from "../../world/odds";
@@ -205,10 +206,7 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
   return (
     <div className="grid">
       <div className="c8 stack">
-        <section className="sec">
-          <div className="sec-h"><h2>Attributes</h2><span className="hint">1 to 20, as management games rate them</span></div>
-          <div className="panel"><div className="panel-b"><AttrGrid f={f} /></div></div>
-        </section>
+        <AttrPanel w={w} f={f} />
         <Panel title="Record" acts={<span className="row tight"><Link to={`/compare/${w.career.fighters[0] && w.career.fighters[0] !== f.id && w.fighters[w.career.fighters[0]] ? `${w.career.fighters[0]}/${f.id}` : `${f.id}/-`}`} className="btn sm">Compare</Link><Link to={`/editor/fighters/${f.id}`} className="btn sm ghost" title="Change this fighter's details in the data editor">Edit</Link></span>}>
           <div className="recbox" style={{ borderColor: "var(--line)", background: "var(--sheet-2)" }}>
             <div style={{ borderColor: "var(--line)" }}><div className="label">W-L-D</div><div className="num" style={{ fontSize: 26 }}>{recordText(f)}</div></div>
@@ -244,9 +242,6 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
             {f.build && <><dt>Build</dt><dd>{BUILDS[f.build].name}: {BUILDS[f.build].sub.toLowerCase()}</dd></>}
             <dt>Stance</dt><dd>{f.stance.replace(/^./, (c) => c.toUpperCase())}</dd>
             <dt>Background</dt><dd>{ARTS[f.base].name}{f.pedigree ? <span className="dim"> · {pedigreeText(f.pedigree)}</span> : null}</dd>
-            {STYLE_KINDS.map((k) => (
-              <Fragment key={k}><dt>{KIND_NAMES[k]}</dt><dd>{FIGHT_STYLES[slotOf(fightStyle(f), k).id].name}</dd></Fragment>
-            ))}
             <dt>Team</dt><dd>{w.gyms[f.gym]?.name ?? "–"}</dd>
             {agencyById(w, f.agent) && <><dt>Managed by</dt><dd>{agencyById(w, f.agent)!.name}</dd></>}
             {(f.am.w + f.am.l + f.am.d > 0 || (f.medals?.length ?? 0) > 0) && <><dt>Amateur</dt><dd>{f.am.w + f.am.l + f.am.d > 0 ? amRecordText(f) : ""}{(f.medals?.length ?? 0) > 0 ? <>{f.am.w + f.am.l + f.am.d > 0 ? " · " : ""}<MedalLine f={f} /></> : null}</dd></>}
@@ -400,20 +395,33 @@ function MethodRow({ label, n, total }: { label: string; n: number; total: numbe
   );
 }
 
+/**
+ * The scouting report's first lines: the game in a word, then the three best attributes
+ * and the three weakest (the styles are in the hero and the group numbers in Attributes).
+ */
 function Profile({ f }: { f: Fighter }) {
-  const groups: [string, number][] = (Object.keys(ATTR_GROUPS) as AttrGroup[]).map((g) => [GROUP_NAMES[g], groupScore(f.attrs, g)]);
+  const ranked = [...ATTRS].sort((a, b) => f.attrs[b] - f.attrs[a] || ATTR_WEIGHT[b] - ATTR_WEIGHT[a]);
+  const best = ranked.slice(0, 3);
+  const worst = [...ATTRS].sort((a, b) => f.attrs[a] - f.attrs[b] || ATTR_WEIGHT[b] - ATTR_WEIGHT[a]).slice(0, 3);
+  const row = (k: AttrKey) => (
+    <div key={k} className="spread scout-row" title={ATTR_INFO[k].desc}>
+      <span>{ATTR_INFO[k].name}</span>
+      <b className={`num a-${shownBand(f.attrs[k])}`}>{Math.round(f.attrs[k])}</b>
+    </div>
+  );
   return (
-    <div className="stack" style={{ gap: 10 }}>
-      {STYLE_KINDS.map((k) => (
-        <div key={k} className="spread"><span className="label">{KIND_NAMES[k]}</span><b className="disp up" style={{ fontSize: 17 }}>{FIGHT_STYLES[slotOf(fightStyle(f), k).id].name}</b></div>
-      ))}
-      <div className="spread small dim"><span>Game</span><span>{gameTag(f).tag}</span></div>
-      {groups.map(([k, v]) => (
-        <div key={k}>
-          <div className="spread small"><span className="label">{k}</span><b className="num" style={{ fontSize: 18 }}>{v.toFixed(1)}</b></div>
-          <div className="bar thin"><i style={{ width: `${(v / 20) * 100}%`, background: "var(--ink)" }} /></div>
+    <div className="scout-prof">
+      <div className="spread small"><span className="label">Game</span><b>{gameTag(f).tag}</b></div>
+      <div className="scout-cols">
+        <div>
+          <div className="label">Strengths</div>
+          {best.map(row)}
         </div>
-      ))}
+        <div>
+          <div className="label">Weak spots</div>
+          {worst.map(row)}
+        </div>
+      </div>
     </div>
   );
 }

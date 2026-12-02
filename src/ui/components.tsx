@@ -1,11 +1,11 @@
 // Shared interface pieces.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { flagUrl, countryOf } from "../data/countries";
 import { DIVISIONS, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, type PromoId } from "../data/promotions";
-import { ATTR_GROUPS, ATTR_INFO, GROUP_NAMES, attrBand, ovr, stars as starsOf, type AttrGroup, type AttrKey } from "../model/attributes";
+import { attrBand, ovr, stars as starsOf } from "../model/attributes";
 import type { Fact, Fighter, NewsKind, World } from "../model/types";
 import { formOf, isInterim, rankOf, recordText, fullName } from "../world/core";
 import { Link } from "./router";
@@ -100,38 +100,9 @@ export function Stars({ v }: { v: number }) {
   );
 }
 
-export function AttrValue({ v, delta }: { v: number; delta?: number }) {
-  return (
-    <b className={`a-${attrBand(v)}`}>
-      {Math.round(v)}
-      {delta !== undefined && Math.abs(delta) >= 0.05 && <span className={`delta ${delta > 0 ? "good" : "bad"}`}>{delta > 0 ? "▲" : "▼"}</span>}
-    </b>
-  );
-}
-
-export function AttrGrid({ f, prev }: { f: Fighter; prev?: Record<AttrKey, number> }) {
-  return (
-    <div className="attr-cols">
-      {(Object.keys(ATTR_GROUPS) as AttrGroup[]).map((g) => {
-        const keys = ATTR_GROUPS[g] as readonly AttrKey[];
-        const avg = keys.reduce((a, k) => a + f.attrs[k], 0) / keys.length;
-        return (
-          <div className="attr-group" key={g}>
-            <h4>
-              {GROUP_NAMES[g]} <span className={`a-${attrBand(avg)}`}>{avg.toFixed(1)}</span>
-            </h4>
-            {keys.map((k) => (
-              <div className="attr" key={k} title={ATTR_INFO[k].desc}>
-                <span>{ATTR_INFO[k].name}</span>
-                <AttrValue v={f.attrs[k]} delta={prev ? f.attrs[k] - prev[k] : undefined} />
-                <div className="meter-s"><i className={`bg-a-${attrBand(f.attrs[k])}`} style={{ width: `${(f.attrs[k] / 20) * 100}%` }} /></div>
-              </div>
-            ))}
-          </div>
-        );
-      })}
-    </div>
-  );
+/** An attribute's number, coloured by the tier of the number shown (the Attributes panel is in attrs.tsx). */
+export function AttrValue({ v }: { v: number }) {
+  return <b className={`a-${attrBand(Math.round(v))}`}>{Math.round(v)}</b>;
 }
 
 export function Panel({ title, hint, acts, children, flush, className }: { title?: ReactNode; hint?: ReactNode; acts?: ReactNode; children: ReactNode; flush?: boolean; className?: string }) {
@@ -531,4 +502,26 @@ export function BalancedCols({ left, right, float }: { left: ReactNode; right: R
       </div>
     </div>
   );
+}
+
+/**
+ * The arrow keys in a group of radio tiles, as a radio group has them: the next or the
+ * previous tile is picked and takes the focus, Home and End go to the ends. Only the
+ * picked tile is in the tab order (`rovingTab`), so Tab moves on past the group.
+ */
+export function radioKeys<T>(e: ReactKeyboardEvent<HTMLElement>, ids: readonly T[], pick: (v: T) => void): void {
+  const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+  if (!step && e.key !== "Home" && e.key !== "End") return;
+  const tiles = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')];
+  if (!tiles.length || tiles.length !== ids.length) return;
+  const at = tiles.indexOf(document.activeElement as HTMLElement);
+  const to = e.key === "Home" ? 0 : e.key === "End" ? tiles.length - 1 : (Math.max(at, 0) + step + tiles.length) % tiles.length;
+  e.preventDefault();
+  pick(ids[to]);
+  tiles[to].focus();
+}
+
+/** The tab stop in a group of radio tiles: the picked one, or the first when none of these is picked. */
+export function rovingTab<T>(ids: readonly T[], value: T, v: T): 0 | -1 {
+  return v === value || (!ids.includes(value) && v === ids[0]) ? 0 : -1;
 }

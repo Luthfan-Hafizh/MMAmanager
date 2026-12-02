@@ -75,6 +75,9 @@ const W: Record<AttrKey, number> = {
   fightIQ: 1.0, composure: 0.7, aggression: 0.3, discipline: 0.5, heart: 0.5, workRate: 0.6,
 };
 
+/** How much each attribute counts in the overall: also the tie-break when screens rank them. */
+export const ATTR_WEIGHT: Readonly<Record<AttrKey, number>> = W;
+
 export function groupScore(a: Record<AttrKey, number>, g: AttrGroup): number {
   let s = 0;
   let w = 0;
@@ -96,9 +99,14 @@ export function groundScore(a: Record<AttrKey, number>): number {
   return s / w;
 }
 
+/** A group as a rating on the overall's 1-100 scale: the number the hero and the Attributes panel both show. */
+export function groupRating(a: Record<AttrKey, number>, g: AttrGroup): number {
+  return clamp(Math.round(20 + groupScore(a, g) * 4), 1, 99);
+}
+
 /** A pillar as a rating on the overall's 1-100 scale. */
 export function pillarRating(a: Record<AttrKey, number>, p: Pillar): number {
-  return clamp(Math.round(20 + groupScore(a, p) * 4), 1, 99);
+  return groupRating(a, p);
 }
 
 /**

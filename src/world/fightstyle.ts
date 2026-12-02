@@ -234,7 +234,9 @@ export function styleNames(f: Fighter): string[] {
   return [st.s, st.w, st.g].map((id) => FIGHT_STYLES[id].name);
 }
 
-const curve = (m: number) => Math.pow(clamp(m, 0, 100) / 100, 0.9);
+/** How much of a style's craft a fighter has at a mastery (0..1): the fight engine's curve, also drawn on the screens. */
+export const masteryCurve = (m: number) => Math.pow(clamp(m, 0, 100) / 100, 0.9);
+const curve = masteryCurve;
 
 /** What the styles add up to in a fight, each trait scaled by mastery. */
 export function traitsOf(f: Fighter): Traits {

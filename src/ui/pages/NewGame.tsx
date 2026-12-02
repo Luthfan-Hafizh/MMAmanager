@@ -3,7 +3,7 @@ import { COUNTRY_LIST, REGIONS, countryOf } from "../../data/countries";
 import { DIVISIONS, DIVISION_IDS, typicalWalk, type DivisionId, type Sex } from "../../data/divisions";
 import { apeBand, bodyEffects, BUILD_IDS, BUILDS, cutDifficulty, defaultWalk, walkRange, type Build } from "../../data/body";
 import { ATTR_INFO, ATTRS, type AttrKey } from "../../model/attributes";
-import { GROUP_BIAS } from "../../world/generate";
+import { GROUP_BIAS, expectedAttrs } from "../../world/generate";
 import { FitDots, StylePicker, styleFitFor } from "../stylepicker";
 import { ARTS, ART_IDS, type BaseArt } from "../../data/styles";
 import { LEVEL_NAME, sportOfArt } from "../../world/pedigree";
@@ -11,7 +11,7 @@ import type { PedigreeLevel } from "../../model/types";
 import { PROMOTIONS, promoFor } from "../../data/promotions";
 import { ovr } from "../../model/attributes";
 import type { Stance, World } from "../../model/types";
-import { createWorld, starterClients, addControlled, type CreatedFighter, type NewGameOptions, type StartLevel, type Talent } from "../../world/create";
+import { createWorld, starterClients, addControlled, OWN_DEPTH, START_OVR, type CreatedFighter, type NewGameOptions, type StartLevel, type Talent } from "../../world/create";
 import { realFighter, startDayOf, type RosterFile } from "../../world/real";
 import { fmtLong } from "../../core/time";
 import { potentialText } from "../../world/development";
@@ -19,7 +19,7 @@ import { loadRoster, newGame, setBusy, setWorld, toast } from "../../state/store
 import { saveWorld } from "../../state/persist";
 import { clamp, heightText } from "../../core/util";
 import { go } from "../router";
-import { Flag, Ovr, Panel, Seg, rowLink } from "../components";
+import { Flag, Ovr, Panel, Seg, radioKeys, rovingTab, rowLink } from "../components";
 import { Logo } from "../icons";
 import { SIGNATURES, SIGNATURE_PICKS, type SignatureId } from "../../world/traits";
 import { fullName, recordText } from "../../world/core";
@@ -54,6 +54,25 @@ const USUAL: Record<BaseArt, Record<StyleKind, StyleId>> = {
   taekwondo: { strike: "flash", wrestle: "sprawl", grapple: "getup" },
   mma: { strike: "volume", wrestle: "functional", grapple: "backTaker" },
   brawler: { strike: "brawler", wrestle: "sprawl", grapple: "getup" },
+};
+
+/** The backgrounds as tiles: the arts of the floor and the all-rounder on the first row, the striking arts on the second. */
+const ART_ORDER: BaseArt[] = ["wrestling", "greco", "sambo", "judo", "bjj", "mma", "boxing", "kickboxing", "muaythai", "karate", "taekwondo", "brawler"];
+
+/** What each background builds, in a few words, for its tile (read from its attribute points). */
+const ART_LEAN: Record<BaseArt, string> = {
+  wrestling: "Wrestling",
+  greco: "Wrestling · clinch",
+  sambo: "Wrestling, grappling",
+  judo: "Wrestling · throws",
+  bjj: "Grappling",
+  mma: "All-round",
+  boxing: "Striking · hands",
+  kickboxing: "Striking · kicks",
+  muaythai: "Striking · clinch",
+  karate: "Striking · range",
+  taekwondo: "Striking · kicks",
+  brawler: "Power and chin",
 };
 
 /** A slot's style: the one picked, or until then the background's usual one. */
@@ -130,11 +149,12 @@ function PedigreePanel({ cf, setCf }: { cf: CreatedFighter; setCf: (c: CreatedFi
   );
 }
 
-function Tiles<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { v: T; label: string; sub?: string; title?: string }[]; onChange: (v: T) => void }) {
+function Tiles<T extends string>({ label, value, options, onChange, className }: { label: string; value: T; options: { v: T; label: string; sub?: string; title?: string }[]; onChange: (v: T) => void; className?: string }) {
+  const ids = options.map((o) => o.v);
   return (
-    <div className="tiles" role="radiogroup" aria-label={label}>
+    <div className={`tiles${className ? ` ${className}` : ""}`} role="radiogroup" aria-label={label} onKeyDown={(e) => radioKeys(e, ids, onChange)}>
       {options.map((o) => (
-        <button key={o.v} type="button" className={`tile${o.v === value ? " on" : ""}`} role="radio" aria-checked={o.v === value} aria-label={o.sub ? `${o.label}, ${o.sub}` : o.label} title={o.title} onClick={() => onChange(o.v)}>
+        <button key={o.v} type="button" className={`tile${o.v === value ? " on" : ""}`} role="radio" aria-checked={o.v === value} tabIndex={rovingTab(ids, value, o.v)} aria-label={o.sub ? `${o.label}, ${o.sub}` : o.label} title={o.title} onClick={() => onChange(o.v)}>
           <b>{o.label}</b>
           {o.sub && <span>{o.sub}</span>}
         </button>
@@ -450,6 +470,10 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
   const jamStyle = jamOf({ rp: styleRangeProfile(insideStyle.id), reach: cf.reach, height: cf.height }, { rp: styleRangeProfile(insideStyle.id), reach: d.reach, height: d.height });
   // The fighter as the background and the body would make them: what the style fit is read from.
   const preview = previewAttrs(cf.art, cf.div, cf.height, walk, build);
+  // The attributes the fighter will start with, before the dice: the style card's own numbers.
+  const expect = expectedAttrs({ div: cf.div, ovr: START_OVR[cf.start], art: cf.art, age: cf.age, height: cf.height, walk, build });
+  // A new background starts the three styles from its own usual ones again.
+  const setArt = (art: BaseArt) => setCf({ ...cf, art, strike: undefined, wrestle: undefined, grapple: undefined });
   const regions = Object.values(REGIONS);
   const styleOf = (kind: StyleKind) => chosenStyle(cf, kind);
   const talent = TALENT.find((t) => t.v === cf.talent)!;
@@ -610,15 +634,17 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
         <Panel
           title="Background and style"
           className="style-panel"
-          hint={<>{ARTS[cf.art].desc} <span className="dim">Your own background's styles start deeper; any style can be built later.</span></>}
+          hint={<>{ARTS[cf.art].desc} <span className="dim">Your background's own styles start {OWN_DEPTH} mastery deeper; any style can be built later.</span></>}
           acts={
-            <select className="input" value={cf.art} onChange={(e) => setCf({ ...cf, art: e.target.value as BaseArt, strike: undefined, wrestle: undefined, grapple: undefined })} aria-label="Martial arts background">
+            <select className="input" value={cf.art} onChange={(e) => setArt(e.target.value as BaseArt)} aria-label="Martial arts background">
               {ART_IDS.map((a) => (
                 <option key={a} value={a}>{ARTS[a].name}</option>
               ))}
             </select>
           }
         >
+          {/* The background as tiles on a laptop, two rows of six, each saying what it builds (a phone keeps the list in the header). */}
+          <Tiles label="Martial arts background" className="bg-tiles" value={cf.art} onChange={setArt} options={ART_ORDER.map((a) => ({ v: a, label: ARTS[a].name, sub: ART_LEAN[a], title: ARTS[a].desc }))} />
           {/* The three styles take turns, each at full size: a tab for each with the style it holds
               and how well that suits the body, then that one's tiles and card. */}
           <div className="sp-kinds" role="tablist" aria-label="Which style to pick">
@@ -637,7 +663,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
           {/* All three are on the page (each remembers its family), only the chosen one shows. */}
           {STYLE_KINDS.map((kind) => (
             <div key={kind} role="tabpanel" aria-label={PICK_LABEL[kind]} className={`sp-slot${showKind === kind ? " on" : ""}`}>
-              <StylePicker kind={kind} art={cf.art} value={styleOf(kind)} attrs={preview} onChange={(id) => setCf({ ...cf, [kind]: id })} />
+              <StylePicker kind={kind} art={cf.art} value={styleOf(kind)} attrs={preview} start={cf.start} expect={expect} onChange={(id) => setCf({ ...cf, [kind]: id })} />
             </div>
           ))}
         </Panel>

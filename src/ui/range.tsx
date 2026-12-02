@@ -251,9 +251,14 @@ export function RangeLive({ sim, round, a, b }: { sim: FightSim; round?: number;
   );
 }
 
+/** Whether a style has a range it is built for: the plain striker and most of the floor styles have none. */
+export function clearRange(rp: RangeProfile): boolean {
+  return rp[homeRange(rp)] >= 0.18;
+}
+
 /** A style's range ratings in words, for a tile's title. */
 export function styleRangeLine(rp: RangeProfile): string {
   const home = homeRange(rp);
-  return rp[home] >= 0.18 ? `Best ${home === "inside" ? "inside" : home === "clinch" ? "in the clinch" : `at ${RANGE_NAMES[home].toLowerCase()}`}` : "No range of its own";
+  return clearRange(rp) ? `Best ${home === "inside" ? "inside" : home === "clinch" ? "in the clinch" : `at ${RANGE_NAMES[home].toLowerCase()}`}` : "No range of its own";
 }
 

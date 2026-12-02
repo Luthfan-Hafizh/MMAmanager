@@ -4,7 +4,7 @@ import { DIVISIONS, DIVISION_IDS, typicalWalk, type DivisionId, type Sex } from 
 import { apeBand, bodyEffects, BUILD_IDS, BUILDS, cutDifficulty, defaultWalk, walkRange, type Build } from "../../data/body";
 import { ATTR_INFO, ATTRS, type AttrKey } from "../../model/attributes";
 import { GROUP_BIAS } from "../../world/generate";
-import { StylePicker } from "../stylepicker";
+import { FitDots, StylePicker, styleFitFor } from "../stylepicker";
 import { ARTS, ART_IDS, type BaseArt } from "../../data/styles";
 import { LEVEL_NAME, sportOfArt } from "../../world/pedigree";
 import type { PedigreeLevel } from "../../model/types";
@@ -406,7 +406,7 @@ function frameText(h: number, avg: number, div: string): string {
 
 export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () => {}, difficulty = "normal" }: { cf: CreatedFighter; setCf: (c: CreatedFighter) => void; onBack: () => void; onNext: () => void; part?: number; setPart?: (n: number) => void; difficulty?: string }) {
   const set = <K extends keyof CreatedFighter>(k: K, v: CreatedFighter[K]) => setCf({ ...cf, [k]: v });
-  // Which picker a phone shows (a desktop shows all three side by side).
+  // Which of the three styles is being picked: one at a time, at full size.
   const [showKind, setShowKind] = useState<StyleKind>("strike");
   // Home town: the country's cities to pick from, or any town typed in.
   const cities = countryOf(cf.country).cities;
@@ -619,22 +619,27 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
             </select>
           }
         >
-          {/* On a phone the three pickers take turns: a tab for each, with the style it holds. */}
+          {/* The three styles take turns, each at full size: a tab for each with the style it holds
+              and how well that suits the body, then that one's tiles and card. */}
           <div className="sp-kinds" role="tablist" aria-label="Which style to pick">
-            {STYLE_KINDS.map((k) => (
-              <button key={k} type="button" role="tab" aria-selected={showKind === k} className={showKind === k ? "on" : ""} onClick={() => setShowKind(k)}>
-                {KIND_NAMES[k]}
-                <span>{FIGHT_STYLES[styleOf(k)].name}</span>
-              </button>
-            ))}
+            {STYLE_KINDS.map((k) => {
+              const id = styleOf(k);
+              const f = styleFitFor(k, preview, id);
+              return (
+                <button key={k} type="button" role="tab" aria-selected={showKind === k} className={showKind === k ? "on" : ""} onClick={() => setShowKind(k)}>
+                  <span className="spk-k"><span className="spk-long">{PICK_LABEL[k]}</span><span className="spk-short">{KIND_NAMES[k]}</span></span>
+                  <b>{FIGHT_STYLES[id].name}</b>
+                  <span className={`sp-fit d${f.dots}`}><FitDots n={f.dots} /><span className="spk-fw">{f.label}</span></span>
+                </button>
+              );
+            })}
           </div>
-          <div className="grid create-cols sp-trio">
-            {STYLE_KINDS.map((kind) => (
-              <div key={kind} className={`c4 style-pick${showKind === kind ? " on" : ""}`}>
-                <StylePicker kind={kind} label={PICK_LABEL[kind]} art={cf.art} value={styleOf(kind)} attrs={preview} onChange={(id) => setCf({ ...cf, [kind]: id })} />
-              </div>
-            ))}
-          </div>
+          {/* All three are on the page (each remembers its family), only the chosen one shows. */}
+          {STYLE_KINDS.map((kind) => (
+            <div key={kind} role="tabpanel" aria-label={PICK_LABEL[kind]} className={`sp-slot${showKind === kind ? " on" : ""}`}>
+              <StylePicker kind={kind} art={cf.art} value={styleOf(kind)} attrs={preview} onChange={(id) => setCf({ ...cf, [kind]: id })} />
+            </div>
+          ))}
         </Panel>
       )}
       {part === 3 && (
@@ -666,7 +671,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
                 <div><span>Height · reach</span><b>{heightText(cf.height)} · {inches(cf.reach)}</b></div>
                 <div><span>Walks at</span><b>{walk} lb</b></div>
                 <div><span>Background</span><b>{ARTS[cf.art].name}</b></div>
-                <div className="rc-styles"><span>Styles</span><b>{STYLE_KINDS.map((k) => FIGHT_STYLES[styleOf(k)].name).join(" · ")}</b></div>
+                <div className="rc-styles"><span>Styles</span><b>{STYLE_KINDS.map((k) => <i key={k}>{FIGHT_STYLES[styleOf(k)].name}</i>)}</b></div>
                 <div><span>Talent</span><b>{talent.label}</b></div>
                 <div><span>Start</span><b>{start.label} · {startPromo(cf).short}</b></div>
               </div>

@@ -19,7 +19,8 @@ import { GROUP_NAMES, PILLARS, pillarRating } from "../../model/attributes";
 import type { FightRecord, Fighter } from "../../model/types";
 import { recordAfter } from "../../world/report";
 import { FightReport, reportOf } from "../report";
-import { styleLabel } from "../../world/fightstyle";
+import { fightStyle } from "../../world/fightstyle";
+import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, slotOf } from "../../data/fightstyles";
 
 const recText = (r: FightRecord) => `${r.w}-${r.l}${r.d ? `-${r.d}` : ""}${r.nc ? ` (${r.nc} NC)` : ""}`;
 
@@ -317,7 +318,10 @@ export function BoutPreview({ w, b, tape = true }: { w: World; b: Bout; tape?: b
         {tape && <div className="c6">
           <div className="label" style={{ marginBottom: 6 }}>Tale of the tape</div>
           <div className="versus"><div className="l">{boutRecord(w, A, b)}</div><div className="m">Record</div><div className="r">{boutRecord(w, B, b)}</div></div>
-          <div className="versus"><div className="l small">{styleLabel(A)}</div><div className="m">Styles</div><div className="r small">{styleLabel(B)}</div></div>
+          {/* One row a style, as on Compare: three names in one line broke mid-word on a phone. */}
+          {STYLE_KINDS.map((k) => (
+            <div key={k} className="versus vs-words"><div className="l small">{FIGHT_STYLES[slotOf(fightStyle(A), k).id].name}</div><div className="m">{KIND_NAMES[k]} style</div><div className="r small">{FIGHT_STYLES[slotOf(fightStyle(B), k).id].name}</div></div>
+          ))}
           <Versus label="Height (in)" a={A.height} b={B.height} higher="none" />
           <Versus label="Reach (in)" a={A.reach} b={B.reach} />
           <div className="versus"><div className="l small">{A.stance.charAt(0).toUpperCase() + A.stance.slice(1)}</div><div className="m">Stance</div><div className="r small">{B.stance.charAt(0).toUpperCase() + B.stance.slice(1)}</div></div>

@@ -228,9 +228,10 @@ export function gameTag(f: Fighter): { tag: string; kind: GameKind } {
   return { tag: a.subs >= 15 ? "Submission specialist" : "Grappler", kind: "grappler" };
 }
 
-export function styleLabel(f: Fighter): string {
+/** The three styles' names, striking first: shown one a line, so a name never breaks in two. */
+export function styleNames(f: Fighter): string[] {
   const st = fightStyle(f);
-  return `${FIGHT_STYLES[st.s].name} · ${FIGHT_STYLES[st.w].name} · ${FIGHT_STYLES[st.g].name}`;
+  return [st.s, st.w, st.g].map((id) => FIGHT_STYLES[id].name);
 }
 
 const curve = (m: number) => Math.pow(clamp(m, 0, 100) / 100, 0.9);

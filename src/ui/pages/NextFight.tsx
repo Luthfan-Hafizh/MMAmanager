@@ -67,14 +67,15 @@ export function NextFight({ id }: { id?: string }) {
             <Panel title="The range battle" hint="Where each one is at their best, and the edge there">
               <RangeBattle me={f} opp={opp} plan={camp.plan} onPlan={(p) => { camp.plan = p; changed(); }} am={PROMOTIONS[b.promo].tier === "amateur"} />
             </Panel>
-            <Panel title="The ground battle" hint={`Takedowns, top time and submissions in ${GROUND_FIGHTS} simulated fights with this plan`}>
-              <GroundBattle w={w} b={b} me={f} opp={opp} plan={camp.plan} />
-            </Panel>
             <Scouting w={w} opp={opp} me={f} />
           </div>
           <div className="c7 stack">
             <CampPanel w={w} f={f} b={b} camp={camp} />
             <PlanEditor plan={camp.plan} onChange={(p) => { camp.plan = p; changed(); }} suggest={() => suggestPlan(f.attrs, opp.attrs, f.reach - opp.reach, edgesFor(f, opp, PROMOTIONS[b.promo].tier === "amateur"), { me: fightStyle(f), opp: fightStyle(opp) })} me={f} opp={opp} />
+            {/* Under the plan it plays: change "on top" or "on the bottom" and the numbers follow in view. */}
+            <Panel title="The ground battle" hint={`Takedowns, top time and submissions in ${GROUND_FIGHTS} simulated fights with this plan`}>
+              <GroundBattle w={w} b={b} me={f} opp={opp} plan={camp.plan} />
+            </Panel>
             <Odds w={w} b={b} f={f} />
           </div>
         </div>

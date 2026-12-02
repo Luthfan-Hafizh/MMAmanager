@@ -23,6 +23,8 @@
   /* The one accent: the logo, sparklines. */
   --accent: var(--red);
   --red-2: #ea2e2c;
+  /* Red words (links, names, labels); night mode lightens them so small ones stay readable. */
+  --red-ink: var(--red);
   --red-soft: rgba(210, 32, 31, 0.09);
   --gold: #c8962e;
   --gold-soft: rgba(200, 150, 46, 0.12);
@@ -40,6 +42,7 @@
   --a-elite: #0b7f93;
   --corner-red: #d2201f;
   --corner-blue: #2563c9;
+  --corner-red-ink: var(--corner-red);
   --shadow: 0 1px 2px rgba(38, 30, 18, 0.06), 0 8px 24px -12px rgba(38, 30, 18, 0.18);
   --shadow-lift: 0 2px 4px rgba(38, 30, 18, 0.08), 0 18px 40px -18px rgba(38, 30, 18, 0.35);
   --r: 4px;
@@ -63,7 +66,7 @@
   --line-2: #3a3a3a;
   --ink: #f1f0ec;
   --ink-2: #b9b7b1;
-  --ink-3: #85837d;
+  --ink-3: #8f8d87;
   --band: #080808;
   --band-2: #141414;
   --band-3: #1e1e1e;
@@ -83,6 +86,9 @@
   --a-great: #3cc47a;
   --a-elite: #3cc9de;
   --corner-blue: #4c86f0;
+  /* The brand red is 3.3:1 on the night panels: words in red use this one (5.5:1); buttons keep the brand red. */
+  --red-ink: #f0605c;
+  --corner-red-ink: #f0605c;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 26px -14px rgba(0, 0, 0, 0.7);
   --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.5), 0 20px 44px -18px rgba(0, 0, 0, 0.8);
   color-scheme: dark;
@@ -291,7 +297,8 @@ p { margin: 0 0 10px; text-wrap: pretty; }
 .pillars > div:last-child { border-right: 0; margin-right: 0; padding-right: 0; }
 .pillars .n { grid-row: span 2; font-stretch: 62%; font-weight: 900; font-size: 44px; line-height: 0.9; }
 .pillars .top .n { color: var(--red); }
-.pillars .k { align-self: end; font-stretch: 75%; font-weight: 700; font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--band-ink-3); }
+/* The pillar's name is what the big number means: a size up and a shade brighter than the other hero labels. */
+.pillars .k { align-self: end; font-stretch: 75%; font-weight: 800; font-size: 11.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--band-ink-2); }
 .pillars .s { align-self: start; margin-top: 2px; font-size: 13px; line-height: 1.25; color: var(--band-ink-2); white-space: nowrap; }
 .bignums > div { padding: 0 24px 0 0; margin-right: 24px; border-right: 1px solid var(--band-line); }
 .bignums > div:last-child { border-right: 0; }
@@ -301,6 +308,8 @@ p { margin: 0 0 10px; text-wrap: pretty; }
 .factgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 22px; margin-top: 14px; }
 .factgrid .k { font-stretch: 75%; font-weight: 700; font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--band-ink-3); }
 .factgrid .v { font-weight: 600; margin-top: 2px; }
+/* A list in a fact (the three styles): one a line, so a name never breaks across two. */
+.v-lines span { display: block; }
 
 .recbox { border: 1px solid var(--band-line); background: rgba(255, 255, 255, 0.03); display: grid; grid-template-columns: repeat(4, 1fr); }
 .recbox > div { padding: 12px 14px; border-right: 1px solid var(--band-line); }
@@ -391,7 +400,7 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 .btn.sm { height: 28px; padding: 0 10px; font-size: 11.5px; }
 .btn.lg { height: 48px; padding: 0 26px; font-size: 16px; }
 .btn.on { background: var(--ink); color: var(--sheet); }
-.textlink { color: var(--red); font-weight: 700; font-stretch: 75%; text-transform: uppercase; letter-spacing: 0.08em; font-size: 12.5px; }
+.textlink { color: var(--red-ink); font-weight: 700; font-stretch: 75%; text-transform: uppercase; letter-spacing: 0.08em; font-size: 12.5px; }
 .textlink:hover { text-decoration: underline; text-underline-offset: 3px; }
 /* Thin rules between the buttons; when a control wraps, every row fills the width. */
 .seg { display: inline-flex; flex-wrap: wrap; gap: 1px; border: 1.5px solid var(--line-2); border-radius: 2px; background: var(--line); }
@@ -452,12 +461,14 @@ input[type="checkbox"] { accent-color: var(--red); width: 16px; height: 16px; }
 .form i.W { background: var(--win); } .form i.L { background: var(--loss); } .form i.D, .form i.NC { background: var(--ink-3); }
 .flink { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; min-width: 0; }
 .flink .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.flink:hover .nm { color: var(--red); }
-.flink.me .nm { color: var(--red); font-weight: 700; }
+.flink:hover .nm { color: var(--red-ink); }
+.flink.me .nm { color: var(--red-ink); font-weight: 700; }
 .ovr { display: inline-grid; place-items: center; width: 46px; height: 46px; border-radius: 2px; font-stretch: 62%; font-weight: 900; font-size: 24px; background: var(--ink); color: var(--sheet); }
 .ovr.sm { width: 34px; height: 26px; font-size: 16px; }
 .ovr.a-elite { background: var(--a-elite); color: #fff; } .ovr.a-great { background: var(--a-great); color: #fff; } .ovr.a-good { background: var(--a-good); color: #fff; }
 .ovr.a-fair { background: var(--a-fair); color: #fff; } .ovr.a-weak { background: var(--a-weak); color: #fff; } .ovr.a-poor { background: var(--a-poor); color: #fff; }
+/* At night the rating colours are bright: dark numbers on them (white on the light cyan was 2:1). */
+:root[data-theme="dark"] .ovr[class*=" a-"] { color: #121212; }
 .stars { color: var(--gold); letter-spacing: 1px; font-size: 13px; white-space: nowrap; }
 .stars .off { color: var(--line-2); }
 
@@ -484,6 +495,13 @@ input[type="checkbox"] { accent-color: var(--red); width: 16px; height: 16px; }
 .versus .l { text-align: right; font-stretch: 75%; font-weight: 800; }
 .versus .r { font-stretch: 75%; font-weight: 800; }
 .versus .m { font-stretch: 75%; font-weight: 700; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); text-align: center; min-width: 130px; }
+/* Names, not numbers (the styles): on a phone the label goes above, so each name has half the row and never breaks mid-word. */
+@media (max-width: 520px) {
+  .versus.vs-words { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "m m" "l r"; gap: 2px 32px; }
+  .versus.vs-words .m { grid-area: m; min-width: 0; }
+  .versus.vs-words .l { grid-area: l; }
+  .versus.vs-words .r { grid-area: r; }
+}
 .vbar { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; height: 4px; }
 .vbar .a { background: var(--corner-red); justify-self: end; height: 4px; }
 .vbar .b { background: var(--corner-blue); height: 4px; }
@@ -580,7 +598,7 @@ input[type="checkbox"] { accent-color: var(--red); width: 16px; height: 16px; }
 .bout-foot { display: grid; grid-template-columns: minmax(0, 1fr) 170px minmax(0, 1fr); gap: 14px; padding: 0 18px 12px; font-size: 12px; color: var(--ink-3); align-items: center; }
 .bout-foot .l { text-align: right; } .bout-foot .c { text-align: center; }
 .bout-foot .ml { font-stretch: 62%; font-weight: 900; font-size: 17px; color: var(--ink); padding: 0 6px; }
-.bout-foot .ml.fav { color: var(--red); }
+.bout-foot .ml.fav { color: var(--red-ink); }
 .expand { background: var(--sheet-2); border-top: 1px solid var(--line); padding: 16px 18px 18px; animation: enter 0.25s ease-out; }
 .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 .keys h5 { margin: 0 0 6px; font-stretch: 62%; font-weight: 900; font-size: 17px; text-transform: uppercase; }
@@ -593,7 +611,7 @@ input[type="checkbox"] { accent-color: var(--red); width: 16px; height: 16px; }
 .ev-row:hover { background: var(--sheet-2); }
 .ev-row .when b { display: block; font-stretch: 62%; font-weight: 900; font-size: 44px; line-height: 0.85; }
 .ev-row .when span { font-stretch: 75%; font-weight: 800; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); }
-.ev-row .nm { font-stretch: 75%; font-weight: 800; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--red); }
+.ev-row .nm { font-stretch: 75%; font-weight: 800; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--red-ink); }
 .ev-row .headline { font-stretch: 62%; font-weight: 900; font-size: 32px; line-height: 0.95; text-transform: uppercase; margin-top: 4px; }
 .ev-row .where { font-size: 13px; color: var(--ink-3); margin-top: 6px; }
 .ev-row.mine { box-shadow: inset 4px 0 0 var(--red); }
@@ -907,7 +925,7 @@ div.field { display: flex; flex-direction: column; gap: 6px; }
 .pitch-chance span { font-stretch: 75%; font-size: 11px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
 .pitch-chance.good b { color: var(--win); }
 .pitch-chance.fair b { color: var(--gold); }
-.pitch-chance.bad b { color: var(--red); }
+.pitch-chance.bad b { color: var(--red-ink); }
 .pitch-why { list-style: none; margin: 14px 0 16px; padding: 0; display: grid; gap: 6px; font-size: 13.5px; }
 .pitch-why li { padding: 7px 10px 7px 12px; border-left: 3px solid var(--line-2); background: var(--sheet-2); border-radius: 2px; }
 .pitch-why li.good { border-left-color: var(--win); }
@@ -967,7 +985,7 @@ div.field { display: flex; flex-direction: column; gap: 6px; }
 .co-next { display: grid; gap: 3px; margin-top: 14px; padding: 10px 12px; border-left: 3px solid var(--gold); background: var(--gold-soft); border-radius: 2px; }
 .co-next b { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; }
 .co-tiles .tile .v { font-size: 28px; overflow-wrap: anywhere; }
-.co-all .v { color: var(--red); }
+.co-all .v { color: var(--red-ink); }
 .co-notes { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 .co-notes li { padding: 7px 10px; border-left: 3px solid var(--line-2); background: var(--sheet-2); border-radius: 2px; color: var(--ink-2); }
 .co-notes li.good { border-left-color: var(--win); }
@@ -1033,7 +1051,7 @@ div.field { display: flex; flex-direction: column; gap: 6px; }
 .rk-tf { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; align-items: baseline; }
 .rk-tf .num { font-stretch: 62%; font-weight: 900; font-size: 18px; color: var(--ink-3); }
 @media (max-width: 960px) { .rk-solo { grid-template-columns: 1fr; } }
-.rk-col > .rk-hist { display: block; padding: 10px 16px; border-top: 1px solid var(--line); font-stretch: 75%; font-weight: 700; font-size: 11.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--red); }
+.rk-col > .rk-hist { display: block; padding: 10px 16px; border-top: 1px solid var(--line); font-stretch: 75%; font-weight: 700; font-size: 11.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--red-ink); }
 .rk-col > .rk-hist:hover { background: var(--sheet-2); }
 .bmf-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: #0f0f0f; color: #f3efe6; border-bottom: 1px solid var(--line); text-decoration: none; position: relative; overflow: hidden; }
 .bmf-card .label { color: var(--gold); }
@@ -1123,7 +1141,7 @@ div.field { display: flex; flex-direction: column; gap: 6px; }
 .fr-head .pills { margin: 0; }
 .fr-names { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 12px; border-bottom: 2px solid var(--ink); padding-bottom: 6px; }
 .fr-names .a, .fr-names .b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-stretch: 62%; font-weight: 900; font-size: 24px; line-height: 1; text-transform: uppercase; }
-.fr-names .a { color: var(--corner-red); text-align: right; }
+.fr-names .a { color: var(--corner-red-ink); text-align: right; }
 .fr-names .b { color: var(--corner-blue); }
 .fr-names .m { font-stretch: 75%; font-weight: 800; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); min-width: 140px; text-align: center; }
 .fr-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: start; }
@@ -1146,7 +1164,7 @@ div.field { display: flex; flex-direction: column; gap: 6px; }
 .fr-cond { padding: 8px 0; }
 .fr-cond + .fr-cond { border-top: 1px solid var(--line); }
 .fr-cond .nm { font-stretch: 62%; font-weight: 900; font-size: 16px; text-transform: uppercase; }
-.fr-cond.a .nm { color: var(--corner-red); }
+.fr-cond.a .nm { color: var(--corner-red-ink); }
 .fr-cond.b .nm { color: var(--corner-blue); }
 .fr-meter { display: grid; grid-template-columns: 70px 1fr 28px; gap: 8px; align-items: center; font-size: 12px; color: var(--ink-2); margin-top: 4px; }
 .fr-meter b { text-align: right; font-variant-numeric: tabular-nums; }
@@ -1156,7 +1174,7 @@ div.field { display: flex; flex-direction: column; gap: 6px; }
 .fr-rlink:hover { background: var(--sheet); }
 .fr-rlink:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .fr-who { font-weight: 800; }
-.fr-who.a { color: var(--corner-red); }
+.fr-who.a { color: var(--corner-red-ink); }
 .fr-who.b { color: var(--corner-blue); }
 .fr-moments { border-top: 1px solid var(--line); padding-top: 12px; }
 .fr-mround .r { font-stretch: 75%; font-weight: 800; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); margin: 10px 0 4px; }
@@ -1293,7 +1311,7 @@ div.field { display: flex; flex-direction: column; gap: 6px; }
 .fn-tabbar .seg { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); }
 .fn-stats-h { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; margin-bottom: 8px; }
 .fn-stats-h .a, .fn-stats-h .b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-stretch: 62%; font-weight: 900; font-size: 18px; text-transform: uppercase; line-height: 1; }
-.fn-stats-h .a { color: var(--corner-red); text-align: right; }
+.fn-stats-h .a { color: var(--corner-red-ink); text-align: right; }
 .fn-stats-h .b { color: var(--corner-blue); }
 .feed.live { max-height: calc(100vh - 300px); min-height: 380px; }
 .fn-ctrl { justify-content: flex-start; padding: 10px 18px; gap: 10px 24px; }
@@ -1373,7 +1391,7 @@ a.badge { text-decoration: none; }
 .moments li { display: grid; grid-template-columns: 82px minmax(0, 1fr) auto; gap: 12px; padding: 10px 18px; border-bottom: 1px solid var(--line); align-items: baseline; font-size: 13.5px; line-height: 1.45; }
 .moments li:last-child { border-bottom: 0; }
 .moment-k { font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
-.moments li.k-callout .moment-k, .moments li.k-reply .moment-k { color: var(--red); }
+.moments li.k-callout .moment-k, .moments li.k-reply .moment-k { color: var(--red-ink); }
 .moments li.k-press .moment-k { color: var(--blue); }
 .moments li.k-faceoff .moment-k { color: var(--gold); }
 .moment-d { font-size: 12px; color: var(--ink-3); white-space: nowrap; }
@@ -1427,7 +1445,7 @@ a.badge { text-decoration: none; }
 .q-tone { font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
 .q-tone.t-respect { color: var(--win); }
 .q-tone.t-confident { color: var(--blue); }
-.q-tone.t-trash { color: var(--red); }
+.q-tone.t-trash { color: var(--red-ink); }
 .q-tone.t-funny { color: var(--gold); }
 .q-say { font-size: 15px; line-height: 1.45; }
 .q-picked { border-left: 3px solid var(--ink); padding-left: 12px; }
@@ -1568,7 +1586,7 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .help-grid > .help-part { break-inside: avoid; margin-bottom: 18px; }
 .help-part h2 { font-stretch: 62%; font-weight: 900; font-size: 30px; text-transform: uppercase; line-height: 1; margin: 2px 0 12px; }
 .help-part p { font-size: 14px; line-height: 1.55; margin: 0 0 10px; }
-.help-n { font-stretch: 62%; font-weight: 900; font-size: 13px; color: var(--red); letter-spacing: 0.1em; }
+.help-n { font-stretch: 62%; font-weight: 900; font-size: 13px; color: var(--red-ink); letter-spacing: 0.1em; }
 @media (max-width: 860px) { .help-grid { columns: 1; } }
 
 /* First weeks on Home, and the nudge to export */
@@ -1591,6 +1609,13 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .cmp-tape td { padding: 7px 12px; }
 .cmp-tape td.label { font-size: 10.5px; white-space: nowrap; }
 .cmp-tape .cmp-up { font-weight: 800; }
+/* On a phone the tape fits the screen: fixed thirds, the labels on two lines, so the second fighter is never cut off. */
+@media (max-width: 520px) {
+  .cmp-tape { table-layout: fixed; width: 100%; }
+  .cmp-tape th, .cmp-tape td { white-space: normal; padding: 7px 6px; }
+  .cmp-tape tr > :nth-child(2) { width: 26%; }
+  .cmp-tape td.label { white-space: normal; letter-spacing: 0.06em; }
+}
 .cmp-odds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .cmp-odds .r2 { text-align: right; }
 .cmp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13.5px; }
@@ -1715,7 +1740,7 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .pr-pct { font-stretch: 62%; font-weight: 900; font-size: 24px; line-height: 1; }
 .pr-pct.good { color: var(--win); }
 .pr-pct.fair { color: #b07c13; }
-.pr-pct.bad { color: var(--red); }
+.pr-pct.bad { color: var(--red-ink); }
 .pr-last { justify-self: start; }
 .panel.pitch-fw { box-shadow: inset 0 3px 0 var(--gold), var(--shadow); }
 @container pitch (max-width: 640px) {
@@ -1768,7 +1793,7 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .am-n { font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--band-ink-3); }
 .am-rec { white-space: nowrap; }
 .mv.up { color: var(--win); }
-.mv.down { color: var(--red); }
+.mv.down { color: var(--red-ink); }
 .medal-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; margin-left: 2px; box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.25); }
 .medal-dot.gold { background: #d6aa4a; }
 .medal-dot.silver { background: #b9c1c9; }
@@ -1938,49 +1963,49 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .body-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .body-col .body-fx { margin-top: 0; }
 
-/* Style: the background picked in the panel's header, then the three pickers side by side
-   (strike, wrestle, grapple), tight tiles and a short card, so the screen fits without a
-   scroll; on a phone they take turns behind three tabs. */
-@media (min-width: 861px) { .create-cols > .c4 { grid-column: span 4; } }
-.sp-kinds { display: none; }
+/* Style: the background picked in the panel's header; under it a tab for each of the three
+   styles (how you strike, wrestle and grapple) with the one picked and how well it suits the
+   body; then that one at full size, as the two-picker screen had it: the families and tiles
+   on the left, the card beside them. */
+.sp-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 14px; border-bottom: 1px solid var(--line); }
+.sp-kinds button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; padding: 2px 16px 10px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--ink); cursor: pointer; font: inherit; text-align: left; transition: border-color 0.15s; }
+.sp-kinds button:first-child { padding-left: 0; }
+.sp-kinds button + button { border-left: 1px solid var(--line); }
+.sp-kinds button.on { border-bottom-color: var(--red); }
+.spk-k { display: flex; align-items: center; gap: 8px; font-stretch: 75%; font-weight: 800; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+.spk-k::before { content: ""; width: 3px; height: 12px; background: var(--line-2); }
+.sp-kinds button.on .spk-k { color: var(--ink); }
+.sp-kinds button.on .spk-k::before { background: var(--red); }
+.spk-short { display: none; }
+.sp-kinds b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-stretch: 62%; font-weight: 900; font-size: 22px; line-height: 1.05; text-transform: uppercase; color: var(--ink-2); transition: color 0.15s; }
+.sp-kinds button:hover b, .sp-kinds button.on b { color: var(--ink); }
+.sp-kinds .sp-fit { margin-left: 0; }
+.sp-slot:not(.on) { display: none; }
+.create .sp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 20px; align-items: start; }
+.create .sp-card { margin-top: 0; }
 @media (max-width: 860px) {
-  .sp-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin-bottom: 12px; background: var(--line-2); border: 1.5px solid var(--line-2); border-radius: 2px; }
-  .sp-kinds button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 7px 9px; border: 0; background: var(--sheet); color: var(--ink-2); cursor: pointer; font: inherit; font-stretch: 75%; font-weight: 800; font-size: 11.5px; letter-spacing: 0.1em; text-transform: uppercase; text-align: left; }
-  .sp-kinds button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-stretch: 100%; font-weight: 600; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--ink-3); }
-  .sp-kinds button.on { background: var(--ink); color: var(--sheet); }
-  .sp-kinds button.on span { color: var(--sheet); opacity: 0.75; }
-  .sp-trio > .style-pick:not(.on) { display: none; }
+  .create .sp { grid-template-columns: minmax(0, 1fr); }
+  .create .sp-card { margin-top: 10px; }
+}
+/* A phone: the short names on the tabs ("Striking"), the style's name over two lines, the dots without the word. */
+@media (max-width: 560px) {
+  .sp-kinds button { padding: 2px 8px 9px; }
+  .spk-k { font-size: 11px; letter-spacing: 0.1em; }
+  .spk-k::before, .spk-long, .spk-fw { display: none; }
+  .spk-short { display: inline; }
+  .sp-kinds b { font-size: 16px; white-space: normal; }
 }
 .style-panel .panel-h { flex-wrap: wrap; row-gap: 8px; }
 .style-panel .panel-h .hint { flex: 1 1 320px; min-width: 0; }
 .style-panel .panel-h select { width: 250px; }
-.create .style-pick { align-content: start; margin-top: 0; gap: 6px; }
-.create .style-pick .label { margin-bottom: 0; }
-.create .sp-fams { gap: 5px; margin-bottom: 5px; }
-.create .sp-fam { height: 28px; padding: 0 8px; }
-/* The styles as chips that flow: one line each, the fit dots beside the name, so even a
-   kickboxer's thirteen fit in a third of the screen. */
-.create .sp-tiles { display: flex; flex-wrap: wrap; gap: 5px; }
-.create .sp-tile { display: inline-flex; align-items: center; padding: 6px 10px 6px 9px; border-left-width: 4px; }
-.create .sp-tile b { font-size: 14px; line-height: 1.05; white-space: nowrap; }
-.create .sp-tile span { display: none; }
-/* How well each suits the body, on the chip's edge: green a good fit, amber fair, red hard work. */
-.create .sp-tile.fit5, .create .sp-tile.fit4 { border-left-color: var(--win); }
-.create .sp-tile.fit3 { border-left-color: var(--gold); }
-.create .sp-tile.fit2, .create .sp-tile.fit1 { border-left-color: var(--loss); }
-.create .sp-tile.on { border-color: var(--red); background: var(--sheet-2); box-shadow: inset 0 0 0 1px var(--red); }
-.create .sp-card { margin-top: 8px; padding: 10px 12px; }
-.create .sp-desc { margin-top: 4px; font-size: 12.5px; line-height: 1.4; }
-.create .sp-traits { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); gap: 5px; }
-.create .sp-trait { grid-template-columns: minmax(0, 9.5em) minmax(44px, 1fr); }
-.create .sp-foot { margin-top: 8px; padding-top: 6px; }
+.create .sp-tiles { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+.create .sp-tile b { font-size: 15.5px; }
+.create .sp-tile { padding-top: 7px; padding-bottom: 17px; }
+.create .sp-tile .sp-dots { bottom: 7px; }
 .sp-title { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-stretch: 62%; font-weight: 900; font-size: 17px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink); line-height: 1; }
 .sp-title::before { content: ""; width: 3px; height: 15px; background: var(--red); }
 .create .sp-desc { margin-top: 4px; }
 .create .style-panel .panel-h select { height: 32px; }
-.create .sp-card { margin-top: 6px; padding: 9px 12px; }
-.create .sp-cols { margin-top: 6px; padding-top: 6px; }
-.create .sp-foot { margin-top: 6px; padding-top: 5px; }
 /* The page around the screens: little padding, and the bar right under the screen's
    content (no gap above it), sticking to the bottom edge when a screen runs longer. */
 .page-body:has(> .create) { padding-top: 14px; padding-bottom: 12px; }
@@ -2002,6 +2027,7 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .rc-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 18px; }
 .rc-facts span { display: block; font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--band-ink-3); }
 .rc-facts b { display: block; margin-top: 3px; font-stretch: 75%; font-weight: 800; font-size: 14.5px; line-height: 1.2; color: var(--band-ink); }
+.rc-styles b i { display: block; font-style: normal; }
 .rc-note { grid-column: 1 / -1; margin: 0; padding-top: 10px; border-top: 1px solid var(--band-line); font-size: 12.5px; color: var(--band-ink-3); }
 @media (max-width: 860px) {
   .ready-card { grid-template-columns: 1fr; }
@@ -2064,6 +2090,9 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 @media (max-width: 1180px) { .flow-3 { columns: 2; } }
 @media (max-width: 760px) { .flow-3 { columns: 1; } }
 .ldr-board .tbl td { font-variant-numeric: tabular-nums; }
+/* Each board's note under its title, on every board: the rows of boards side by side line up. */
+.ldr-board .panel-h { flex-direction: column; align-items: flex-start; gap: 2px; }
+.ldr-board .panel-h .hint { flex: none; }
 .ldr-gap td { height: 9px; padding: 0; border: 0; background: radial-gradient(circle, var(--line-2) 1.2px, transparent 1.6px) center / 8px 4px repeat-x; }
 .ldr-more { display: block; width: 100%; padding: 9px 12px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; font-stretch: 75%; font-weight: 800; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); cursor: pointer; }
 .ldr-more:hover { background: var(--sheet-2); color: var(--ink); }
@@ -2093,7 +2122,7 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .rg-row.rg-top { border-top: 0; padding: 0 0 4px; }
 .rg-row.rg-top span { font-stretch: 75%; font-weight: 800; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rg-row.rg-top .a, .rg-row.rg-top .b { font-size: 12.5px; }
-.rg-row.rg-top .a { color: var(--corner-red); }
+.rg-row.rg-top .a { color: var(--corner-red-ink); }
 .rg-row.rg-top .b { color: var(--corner-blue); }
 .rg-row .a .rg-dots em.on { background: var(--corner-red); }
 .rg-row .b .rg-dots em.on { background: var(--corner-blue); }
@@ -2103,6 +2132,8 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .rg-want i { font-style: normal; font-stretch: 75%; font-weight: 800; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; line-height: 1; padding: 3px 6px 2px; border-radius: 2px; color: #fff; }
 .rg-want i.a { background: var(--corner-red); }
 .rg-want i.b { background: var(--corner-blue); }
+/* At night the corner blue is light: the white name on it takes the day blue (5.6:1, not 3.5:1). */
+:root[data-theme="dark"] .rg-want i.b { background: #2563c9; }
 .rg-want span { font-size: 10.5px; font-weight: 600; color: var(--ink-3); }
 .rg-edge { font-weight: 800; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-3); }
 .rg-edge.me { color: var(--win); }
@@ -2115,9 +2146,8 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .gb .rg-k { padding-top: 4px; }
 .gb-n { display: block; font-stretch: 62%; font-weight: 900; font-size: 26px; line-height: 1; font-variant-numeric: tabular-nums; }
 .gb .rg-row small { display: block; font-size: 11px; color: var(--ink-3); margin-top: 3px; }
-.gb .gb-styles .a, .gb .gb-styles .b { font-size: 12px; font-weight: 700; line-height: 1.35; }
-.gb .gb-styles .a { color: var(--corner-red); }
-.gb .gb-styles .b { color: var(--corner-blue); }
+/* Plain ink: the names above already say whose corner is whose, and red small type is hard to read at night. */
+.gb .gb-styles .a, .gb .gb-styles .b { font-size: 12.5px; font-weight: 700; line-height: 1.35; }
 .gb.stale .rg-row:not(.rg-top):not(.gb-styles) > span:not(.rg-k) { opacity: 0.45; transition: opacity 0.2s; }
 .gb-status { margin-top: 6px; }
 .gb-wait .gb-status { padding: 14px 0 4px; border-top: 1px solid var(--line); }
@@ -2202,7 +2232,7 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .chart .mark.s0 { fill: var(--corner-red); }
 .chart .mark.s1 { fill: var(--corner-blue); }
 .chart figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; font-size: 11.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.chart figcaption .a { color: var(--corner-red); font-weight: 700; }
+.chart figcaption .a { color: var(--corner-red-ink); font-weight: 700; }
 .chart figcaption .b { color: var(--corner-blue); font-weight: 700; }
 .chart figcaption .rds { display: flex; flex: 1; justify-content: space-around; min-width: 0; }
 .chart figcaption .rds i { font-style: normal; font-stretch: 75%; font-weight: 800; font-size: 10px; letter-spacing: 0.08em; color: var(--ink-3); }

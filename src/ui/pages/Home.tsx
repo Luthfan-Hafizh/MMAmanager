@@ -1,6 +1,6 @@
 import { fmtDate, weeksText, ageYears, DOW, MONTHS, ymd } from "../../core/time";
 import { SpotlightPanel } from "./Media";
-import { styleLabel } from "../../world/fightstyle";
+import { styleNames } from "../../world/fightstyle";
 import { money } from "../../core/util";
 import { DIVISIONS } from "../../data/divisions";
 import { PROMOTIONS } from "../../data/promotions";
@@ -295,7 +295,7 @@ function FighterHome({ w, f }: { w: World; f: Fighter }) {
         <div className="factgrid">
           <div><div className="k">From</div><div className="v row tight" title={`${f.hometown}, ${countryOf(f.country).name}`}><Flag code={f.country} /> <span className="ellip">{f.hometown}, {countryOf(f.country).name}</span></div></div>
           <div><div className="k">Age</div><div className="v">{age} · {primeText(f, w.day).toLowerCase()}</div></div>
-          <div><div className="k">Styles</div><div className="v">{styleLabel(f)}</div></div>
+          <div><div className="k">Styles</div><div className="v v-lines">{styleNames(f).map((n, i) => <span key={i}>{n}</span>)}</div></div>
           <div><div className="k">Team</div><div className="v ellip">{w.gyms[f.gym]?.name}</div></div>
           <div><div className="k">Form</div><div className="v"><Form w={w} f={f} n={6} /></div></div>
           <div><div className="k">Overall</div><div className="v row tight">{o} <Spark points={(fc?.progress ?? []).map((p) => p.ovr)} w={90} h={20} color="#ea2e2c" /></div></div>

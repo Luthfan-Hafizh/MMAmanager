@@ -10,9 +10,10 @@ import { ATTR_INFO, attrBand, type AttrKey } from "../model/attributes";
 import type { BaseArt } from "../data/styles";
 import { TECHNIQUES } from "../data/techniques";
 import {
-  FIGHT_STYLES, KIND_GROUPS, KIND_NAMES, TRAIT_NAMES, masteryName, styleFit, stylesForArt,
+  FIGHT_STYLES, KIND_GROUPS, KIND_NAMES, TRAIT_NAMES, masteryName, styleFit, stylesForArt, styleTraits,
   type StyleGroup, type StyleId, type StyleKind, type TraitKey,
 } from "../data/fightstyles";
+import { StyleEdges } from "./stylematch";
 import { styleRangeProfile } from "../engine/range";
 import { masteryCurve } from "../world/fightstyle";
 import { OWN_DEPTH, startMastery, type StartLevel } from "../world/create";
@@ -90,7 +91,7 @@ export function StylePicker({ kind, art, value, attrs, onChange, label, start, e
   const cur = FIGHT_STYLES[value];
   const mine = own.includes(value);
   const fit = fitLabel(fits[value], best);
-  const traits = (Object.entries(cur.t) as [TraitKey, number][]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const traits = (Object.entries(styleTraits(cur.id)) as [TraitKey, number][]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 4);
   // The mastery it starts at, as the career will set it, and how much of each trait that is
   // on day one (the fight engine's own curve): the dark part of each bar.
   const m0 = start && expect ? startMastery(start, kind, styleFit(expect, value), mine) : null;
@@ -107,7 +108,7 @@ export function StylePicker({ kind, art, value, attrs, onChange, label, start, e
       <div className="sp-list">
         {label && <div className="sp-title">{label}</div>}
         <div className="sp-fams" role="tablist" aria-label={`${KIND_NAMES[kind]} families`}>
-          <button type="button" role="tab" aria-selected={tab === "own"} className={`sp-fam sp-fam-own${tab === "own" ? " on" : ""}${mine ? " sp-has" : ""}`} onClick={() => setTab("own")} title={mine ? "Your pick is in here" : "The styles your background comes with: they start deeper"}>
+          <button type="button" role="tab" aria-selected={tab === "own"} className={`sp-fam sp-fam-own${tab === "own" ? " on" : ""}${mine ? " sp-has" : ""}`} onClick={() => setTab("own")} title={`${mine ? "Your pick is in here. " : ""}The styles your background comes with: they start ${OWN_DEPTH} mastery deeper. Any style can be built later.`}>
             Your background<i>{own.length}</i>{pickChip(mine)}
           </button>
           <button type="button" role="tab" aria-selected={tab === "best"} className={`sp-fam sp-fam-best${tab === "best" ? " on" : ""}`} onClick={() => setTab("best")} title={`The ${BEST_N} styles that suit your body best, from any family`}>
@@ -183,8 +184,8 @@ export function StylePicker({ kind, art, value, attrs, onChange, label, start, e
                 <div key={k} className="sp-trait" title={m0 != null ? `${TRAIT_NAMES[k]}: ${Math.round(v * now * 100)} on day one, ${Math.round(v * 100)} mastered` : undefined}>
                   <span>{TRAIT_NAMES[k]}</span>
                   <i>
-                    {m0 != null && <em className="sp-max" style={{ width: `${Math.round(v * 100)}%` }} />}
-                    <em className="sp-now" style={{ width: `${Math.round(v * now * 100)}%` }} />
+                    {m0 != null && <em className="sp-max" style={{ width: `${Math.min(100, Math.round(v * 100))}%` }} />}
+                    <em className="sp-now" style={{ width: `${Math.min(100, Math.round(v * now * 100))}%` }} />
                   </i>
                   <b>{traitWord(v)}</b>
                 </div>
@@ -218,6 +219,7 @@ export function StylePicker({ kind, art, value, attrs, onChange, label, start, e
             </>
           )}
         </dl>
+        <StyleEdges id={cur.id} compact />
       </div>
     </div>
   );

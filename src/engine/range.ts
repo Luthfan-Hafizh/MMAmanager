@@ -77,6 +77,25 @@ export const RANGE_K = {
   /** Whoever just got in throws first this often; whoever kept the range they wanted, this often. */
   first: 0.55,
   keepFirst: 0,
+  /** The fight wanders a step this often, whatever anyone wants. */
+  drift: 0.2,
+  /** The chance of being met on the way in, per step (long range to inside is two of them). */
+  stopStep: 0.75,
+  /** Backing out: the chance of a shot following, for a fighter built for close range per point of that rating... */
+  exitBase: 0.07,
+  exitCraft: 0.34,
+  /** ...against the footwork of the one backing out (per point over an ordinary 12, as a rate), and how much easier it lands. */
+  exitFeet: 3.2,
+  exitAcc: 1.25,
+  /** Stamina a pressure fighter takes from the one walking backwards, each exchange, and on the fence. */
+  pressBack: 0.07,
+  pressFence: 0.22,
+  /** How much less a fighter leads at a range they don't want, per point of the plan's pull away from it. */
+  dislike: 0.3,
+  /** Stamina a fighter pays for each exchange they lead, per point of the tempo dial's pace over normal. */
+  tempoCost: 1.5,
+  /** How much more often a fighter walking forward eats a counter, per point of walking forward (0 to 1.5). */
+  walkOnto: 0.25,
   /** What a fighter throws: inside, the short shots per point of the inside rating (and the long ones less), at long range the long ones. */
   pickShort: 0.45,
   pickLongInside: 0.25,

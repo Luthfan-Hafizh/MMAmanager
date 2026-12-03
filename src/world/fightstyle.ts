@@ -11,8 +11,9 @@ import { Rng, hashString } from "../core/rng";
 import { clamp } from "../core/util";
 import { ovrOf, pillarRating, type AttrKey } from "../model/attributes";
 import type { Fighter } from "../model/types";
+import { COUNTERS, type Counter } from "../data/matchups";
 import {
-  FIGHT_STYLES, GRAPPLE_STYLES, STRIKE_STYLES, WRESTLE_STYLES, STYLE_KINDS, setSlot, slotOf, styleFit,
+  FIGHT_STYLES, GRAPPLE_STYLES, STRIKE_STYLES, WRESTLE_STYLES, STYLE_KINDS, fitMul, setSlot, slotOf, styleFit, styleTraits,
   type FighterStyle, type GrappleStyle, type StrikeStyle, type StyleGroup, type StyleId, type StyleKind, type TraitKey, type Traits, type WrestleStyle,
 } from "../data/fightstyles";
 
@@ -238,18 +239,49 @@ export function styleNames(f: Fighter): string[] {
 export const masteryCurve = (m: number) => Math.pow(clamp(m, 0, 100) / 100, 0.9);
 const curve = masteryCurve;
 
-/** What the styles add up to in a fight, each trait scaled by mastery. */
-export function traitsOf(f: Fighter): Traits {
+/**
+ * What the styles add up to in a fight, each trait scaled by mastery. Raw (balanced false):
+ * the styles as written, before the balance (data/stylebalance.ts) that keeps any one from
+ * being simply better; the engine reads those for how often a style tries what it's built on.
+ */
+export function traitsOf(f: Fighter, balanced = true): Traits {
   const st = fightStyle(f);
   const t = {} as Traits;
-  const S = FIGHT_STYLES[st.s].t;
-  const W = FIGHT_STYLES[st.w].t;
-  const G = FIGHT_STYLES[st.g].t;
-  const ms = curve(st.sm);
-  const mw = curve(st.wm);
-  const mg = curve(st.gm);
+  const S = balanced ? styleTraits(st.s) : FIGHT_STYLES[st.s].t;
+  const W = balanced ? styleTraits(st.w) : FIGHT_STYLES[st.w].t;
+  const G = balanced ? styleTraits(st.g) : FIGHT_STYLES[st.g].t;
+  // Mastery, and how well the attributes fit the style: a style is only as good as what it's built on.
+  const ms = curve(st.sm) * fitMul(styleFit(f.attrs, st.s));
+  const mw = curve(st.wm) * fitMul(styleFit(f.attrs, st.w));
+  const mg = curve(st.gm) * fitMul(styleFit(f.attrs, st.g));
   for (const k of TRAIT_KEYS) t[k] = (S[k] ?? 0) * ms + (W[k] ?? 0) * mw + (G[k] ?? 0) * mg;
   return t;
+}
+
+/** The counters a fighter's styles have on the other's (data/matchups.ts). */
+export function countersOn(f: Fighter, o: Fighter): Counter[] {
+  const a = fightStyle(f);
+  const b = fightStyle(o);
+  const mine = [a.s, a.w, a.g];
+  const theirs = [b.s, b.w, b.g];
+  return COUNTERS.filter((c) => mine.includes(c.a) && theirs.includes(c.b));
+}
+
+/**
+ * Styles make fights: a style that counters the other's gets more from its own tools (the
+ * counter-puncher's counters, the sprawl, the throws), as far as it's mastered and fits.
+ */
+export function withCounters(t: Traits, f: Fighter, cs: Counter[]): Traits {
+  if (!cs.length) return t;
+  const st = fightStyle(f);
+  const out = { ...t };
+  for (const c of cs) {
+    const { m } = slotOf(st, FIGHT_STYLES[c.a].kind);
+    const k = curve(m) * fitMul(styleFit(f.attrs, c.a)) * c.edge;
+    const S = styleTraits(c.a);
+    for (const key of Object.keys(S) as TraitKey[]) out[key] += (S[key] ?? 0) * k;
+  }
+  return out;
 }
 
 export const TRAIT_KEYS: TraitKey[] = [

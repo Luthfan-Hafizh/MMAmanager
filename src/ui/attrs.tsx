@@ -12,6 +12,8 @@ import { Fragment, useMemo, useState } from "react";
 import { ATTRS, ATTR_GROUPS, ATTR_INFO, GROUP_NAMES, attrBand, groupRating, groupScore, type AttrGroup, type AttrKey } from "../model/attributes";
 import type { Fighter, World } from "../model/types";
 import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, masteryName, slotOf, type StyleId, type StyleKind } from "../data/fightstyles";
+import { huntersOf } from "../data/matchups";
+import { weakness } from "../engine/plan";
 import { DIVISIONS } from "../data/divisions";
 import { fightStyle } from "../world/fightstyle";
 import { SESSIONS } from "../career/training";
@@ -164,6 +166,12 @@ export function AttrPanel({ w, f }: { w: World; f: Fighter }) {
                                 <>
                                   <dt>Styles on it</dt>
                                   <dd>{styles.map((id) => FIGHT_STYLES[id].name).join(", ")}</dd>
+                                </>
+                              )}
+                              {huntersOf(k).length > 0 && (
+                                <>
+                                  <dt>Hunted by</dt>
+                                  <dd>{huntersOf(k).map((id) => FIGHT_STYLES[id].name).join(", ")}{weakness(v) > 0 ? <b className="bad"> · low enough for them to find</b> : <span className="dim"> · not low enough to find</span>}</dd>
                                 </>
                               )}
                               {since && (

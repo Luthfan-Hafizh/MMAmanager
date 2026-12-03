@@ -77,7 +77,7 @@ export function scaleDay(w: World, rng: Rng, b: Bout, mine: Partial<Record<Side,
   if (missThem) stripped = stripAtScale(w, b, opp);
   if (missMe) missDecision(w, b, f, opp, me);
   else if (missThem) oppMissDecision(w, b, f, opp, me, stripped);
-  else faceoffDecision(w, b, f, opp, me, mine[me]?.text ?? "");
+  else faceoffDecision(w, rng, b, f, opp, me, mine[me]?.text ?? "");
   touch(w);
 }
 
@@ -163,10 +163,26 @@ function oppMissDecision(w: World, b: Bout, f: Fighter, opp: Fighter, side: Side
   });
 }
 
-function faceoffDecision(w: World, b: Bout, f: Fighter, opp: Fighter, side: Side, context: string): void {
+function faceoffDecision(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, side: Side, context: string): void {
   const heat = heatOf(w, f.id, opp.id);
   const drain = w.career.fc[f.id]?.campCut ?? 0.15;
   const ev = w.events[b.ev];
+  if (w.career.teamMedia) {
+    // The team keeps it simple: a stare-down, or a handshake to cool real bad blood in a hot head.
+    const move = heat >= 50 && f.pers.temperament < 10 ? "respect" : "stare";
+    const text = faceoff(w, rng, b, f, opp, side, move);
+    notify(w, {
+      kind: "weighin",
+      fighter: f.id,
+      ref: b.id,
+      from: "Your team",
+      subject: `The face-off with ${opp.surname}`,
+      body: `${context ? `${context} ` : ""}The ceremonial weigh-ins${ev ? ` for ${ev.name}` : ""}. The team kept it simple: ${move === "respect" ? "a handshake" : "a stare-down"}. Settings switches this off.`,
+      done: text,
+      data: { step: "faceoff" },
+    });
+    return;
+  }
   const mood = heat >= 50 ? `There's real bad blood (heat ${heat}): the cameras are waiting for something.` : opp.pers.controversy >= 13 ? `${opp.surname} likes a show at these.` : `${opp.surname} looks calm.`;
   notify(w, {
     kind: "weighin",
@@ -220,7 +236,7 @@ function extraHour(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, side: 
       fc.campCut = clamp((fc.campCut ?? 0.15) + 0.1, 0, 0.85);
     }
     const text = `Back to the sauna: ${f.surname} makes ${nw.toFixed(1)} lb on the second try, an hour later. On weight, but drained; the gas tank will feel it.`;
-    faceoffDecision(w, b, f, opp, side, text);
+    faceoffDecision(w, rng, b, f, opp, side, text);
     return text;
   }
   const lost = Math.round((0.3 + rng.next() * 0.6) * 10) / 10;
@@ -257,7 +273,7 @@ function missStands(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, side:
   const share = b.fineCut?.[side] ?? standardFine(wt - lim);
   const text = `${prefix}${opp.surname} agrees to fight at a ${b.catchweight} lb catchweight. ${Math.round(share * 100)}% of the purse goes to ${her(opp, "him", "her")}.${stripped ? ` The title is gone: only ${opp.surname} can win it now.` : b.kind === "title" || b.kind === "vacant" || b.kind === "interim" ? " You can't win the belt." : ""}`;
   addMoment(w, f, "life", `Missed weight for ${ev?.name ?? "the fight"} (${wt.toFixed(1)} lb).`, opp.id);
-  faceoffDecision(w, b, f, opp, side, text);
+  faceoffDecision(w, rng, b, f, opp, side, text);
   return text;
 }
 
@@ -289,7 +305,7 @@ function oppMiss(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, side: Si
       text = `${opp.surname}'s team won't go higher. It's the usual ${Math.round(pct * 100)}%, and the fight is on.`;
     }
   } else text = `The fight is on at ${b.catchweight ?? Math.ceil(ow)} lb, with ${Math.round(pct * 100)}% of ${opp.surname}'s purse coming to you.`;
-  faceoffDecision(w, b, f, opp, side, text);
+  faceoffDecision(w, rng, b, f, opp, side, text);
   return text;
 }
 

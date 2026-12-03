@@ -14,7 +14,7 @@ import type { Fighter, Gym, SessionId, TrainingPlan, World } from "../model/type
 import { TECHNIQUES, type TechId } from "../data/techniques";
 import { growthRate, monthsToPeak } from "../world/development";
 import { defOf, trainingInjury } from "../data/injuries";
-import { FIGHT_STYLES, setSlot, slotOf, styleFit, type StyleId, type StyleKind } from "../data/fightstyles";
+import { FIGHT_STYLES, STYLE_KINDS, setSlot, slotOf, styleFit, type StyleId, type StyleKind } from "../data/fightstyles";
 import { fightStyle } from "../world/fightstyle";
 
 export interface SessionDef {
@@ -127,10 +127,29 @@ export interface WeekResult {
   sharp: number;
   injury?: { id: string; name: string; days: number; severity: number; area: string };
   drilled?: { tech: TechId; level: number; progress: number };
-  /** Style coaching: the style's mastery before and after the week, and a signature move worked on. */
-  styled?: { id: StyleId; before: number; after: number; tech?: TechId; progress?: number };
+  /** Style coaching: each style the week's sessions built, its mastery before and after, and a signature move worked on. */
+  styled: StyleWeek[];
   load: number;
 }
+
+/** One style's week: the mastery before and after, how much of the week built it, and a signature move worked on. */
+export interface StyleWeek {
+  id: StyleId;
+  kind: StyleKind;
+  before: number;
+  after: number;
+  /** The week's sessions that build it, weighted (a week of its main session alone is 10). */
+  rel: number;
+  tech?: TechId;
+  progress?: number;
+}
+
+/**
+ * Mastery a style gains per weighted session, before the coach, the fit, the fight IQ, the
+ * intensity and the room left. A balanced week builds each style by about a fifth of a
+ * point at mastery 50, a tenth at 75: some eight points a year at 50.
+ */
+const STYLE_RATE = 0.1;
 
 /** The coach who teaches each kind of style. */
 export const STYLE_COACH: Record<StyleKind, "striking" | "wrestling" | "grappling"> = { strike: "striking", wrestle: "wrestling", grapple: "grappling" };
@@ -261,30 +280,30 @@ export function trainingWeek(w: World, f: Fighter, plan: TrainingPlan, rng: Rng,
       drilled = { tech: plan.drill, level: lvl, progress: step };
     }
   }
-  // Style coaching: the coaches build one of the fighter's three styles, each its own coach:
-  // the striking coach the striking, the wrestling coach the wrestling, the grappling coach the grappling.
-  let styled: WeekResult["styled"];
-  if (plan.style) {
-    const def = FIGHT_STYLES[plan.style];
-    const st = fightStyle(f);
-    const slot = slotOf(st, def.kind);
-    if (slot.id === plan.style) {
-      const cur = slot.m;
-      const weights = styleSessions(plan.style);
-      const rel = plan.week.reduce((a, s) => a + (weights[s] ?? 0), 0);
-      const coach = coachFor(w, f, STYLE_COACH[def.kind], coachQuality);
-      const step = rel * 0.195 * (0.5 + styleFit(f.attrs, plan.style) / 100) * (0.55 + coach / 110) * (0.75 + f.attrs.fightIQ / 40) * INT_GROWTH[plan.intensity] * (1 - cur / 125) * hurtTrain * fatPenalty;
-      const after = clamp(cur + step, 0, 99);
-      styled = { id: plan.style, before: cur, after };
-      // A signature move gets worked on too, the least known first.
-      const tech = def.tech.filter((t) => (f.tech[t] ?? 0) < 3).sort((a, b) => (f.tech[a] ?? 0) - (f.tech[b] ?? 0))[0];
-      if (tech && tech !== plan.drill && rel > 0) {
-        styled.tech = tech;
-        styled.progress = (rel / 10) * 0.5 / (TECHNIQUES[tech].weeks * (1 + (f.tech[tech] ?? 0) * 0.6));
-      }
-      if (apply) setSlot(st, def.kind, plan.style, Math.round(after * 10) / 10);
+  // Style coaching: the week's sessions build all three styles at once, each by its own coach.
+  // Boxing, kickboxing and Muay Thai build the striking style, wrestling the wrestling style,
+  // jiu-jitsu the grappling style; sparring and drilling a little of each.
+  const styled: StyleWeek[] = [];
+  const st = fightStyle(f);
+  for (const kind of STYLE_KINDS) {
+    const { id, m: cur } = slotOf(st, kind);
+    const weights = styleSessions(id);
+    const rel = plan.week.reduce((a, s) => a + (weights[s] ?? 0), 0);
+    if (rel <= 0) continue;
+    const coach = coachFor(w, f, STYLE_COACH[kind], coachQuality);
+    const step = rel * STYLE_RATE * (0.5 + styleFit(f.attrs, id) / 100) * (0.55 + coach / 110) * (0.75 + f.attrs.fightIQ / 40) * INT_GROWTH[plan.intensity] * (1 - cur / 125) * hurtTrain * fatPenalty;
+    styled.push({ id, kind, before: cur, after: clamp(cur + step, 0, 99), rel });
+  }
+  // A signature move of the style the week worked on most, the least known first.
+  const most = [...styled].sort((a, b) => b.rel - a.rel)[0];
+  if (most) {
+    const tech = FIGHT_STYLES[most.id].tech.filter((t) => (f.tech[t] ?? 0) < 3).sort((a, b) => (f.tech[a] ?? 0) - (f.tech[b] ?? 0))[0];
+    if (tech && tech !== plan.drill) {
+      most.tech = tech;
+      most.progress = (most.rel / 10) * 0.5 / (TECHNIQUES[tech].weeks * (1 + (f.tech[tech] ?? 0) * 0.6));
     }
   }
+  if (apply) for (const x of styled) setSlot(st, x.kind, x.id, Math.round(x.after * 10) / 10);
   if (apply) {
     for (const k of ATTRS) if (growth[k]) f.attrs[k] = clamp(Math.round((f.attrs[k] + growth[k]!) * 1000) / 1000, 1, 20);
     f.fatigue = Math.round(fatigue);

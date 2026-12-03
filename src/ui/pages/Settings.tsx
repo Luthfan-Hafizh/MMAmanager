@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { exportWorld } from "../../state/persist";
-import { save, setWorld, toast, useWorld } from "../../state/store";
+import { changed, save, setWorld, toast, useWorld } from "../../state/store";
 import { go } from "../router";
 import { Panel, Seg } from "../components";
 import { EXPORTS } from "../../world/export";
@@ -39,6 +39,10 @@ export function Settings() {
             <button className="btn" onClick={() => exportWorld(w)}>Export save file</button>
             <button className="btn danger" onClick={() => { void save().then(() => { setWorld(null); go("/"); }); }}>Save and quit to the title screen</button>
           </div>
+        </Panel>
+        <Panel title="Media days and face-offs" hint="Who answers in fight week">
+          <Seg value={w.career.teamMedia ? "team" : "me"} onChange={(v) => { w.career.teamMedia = v === "team"; changed(); toast(v === "team" ? "The team answers media days and face-offs now." : "Media days and face-offs wait for you again.", "good"); }} options={[{ v: "me", label: "I answer" }, { v: "team", label: "The team answers" }]} />
+          <p className="muted" style={{ marginTop: 10 }}>{w.career.teamMedia ? "The team takes the questions and the stare-downs: calm and respectful, a confident prediction from a fighter who likes the cameras, a handshake when real bad blood meets a short temper. Continue never stops for them, and a note in the inbox says how it went." : "Media day and the face-off each stop Continue with a decision: what to say, how to face the opponent. Hand them to the team to keep the weeks moving."}</p>
         </Panel>
         <Panel title="Data editor" hint="Names, nationalities, gyms, coaches, attributes">
           <p className="muted">Change any fighter's or gym's details in this world, as in Football Manager's in-game editor, and save the changes as a data pack to load into another career.{w.edits?.length ? ` ${w.edits.length} changed so far.` : ""}</p>

@@ -1,0 +1,174 @@
+// The fighting styles, measured: does each one fight its own way, is a style worth
+// mastering, does each style hunt the weak spot it should, do the counters work, and is
+// no style simply better than the rest? One fighter, every attribute 12, the same body,
+// only the styles changed (a test says when it changes an attribute).
+//   npm run check:styles              (everything, round robins included: a few minutes)
+//   npm run check:styles -- --quick   (the targets that matter most, about half a minute; fails on a miss)
+//   npm run check:styles -- --part=shape|mastery|hunts|counters|ladder [--n=300]
+import { FIGHT_STYLES, type StyleId, type StyleKind } from "../src/data/fightstyles";
+import { COUNTERS, HUNT_CHECKS } from "../src/data/matchups";
+import { PLAN_TABLE } from "../src/data/plantable";
+import { REF, byKind, fights, kitWith, ladder, make, restFor, winOf, type Agg } from "./style-lab";
+
+const args = process.argv.slice(2);
+const quick = args.includes("--quick");
+const part = args.find((a) => a.startsWith("--part="))?.split("=")[1] ?? "all";
+const nArg = Number(args.find((a) => a.startsWith("--n="))?.split("=")[1] ?? 0);
+const t0 = Date.now();
+const failures: string[] = [];
+const fail = (s: string) => failures.push(s);
+const want = (p: string) => part === "all" || part === p;
+
+const pct = (v: number, d = 0) => `${(v * 100).toFixed(d)}%`;
+const share = (a: Agg, i: number) => a.place[i] / (a.place.reduce((x, y) => x + y, 0) || 1);
+const slpm = (a: Agg) => a.sigL / Math.max(1, a.mins);
+const legShare = (a: Agg) => a.leg / Math.max(1, a.head + a.body + a.leg);
+const tdPer15 = (a: Agg, k: "tdA" | "tdL") => (a[k] / Math.max(1, a.mins)) * 15;
+/** Takedown attempts per minute on the feet: how often a fighter shoots when there's a chance to (time on the mat isn't one). */
+const shotsPerStandingMin = (a: Agg) => a.tdA / Math.max(1, (a.place[0] + a.place[1] + a.place[2] + a.place[3]) / 60);
+function shape(a: Agg): string {
+  const strikes = a.head + a.body + a.leg || 1;
+  return `win ${pct(winOf(a)).padStart(4)} | KO ${pct(a.ko / a.n).padStart(3)} SUB ${pct(a.sub / a.n).padStart(3)} | long ${pct(share(a, 0)).padStart(3)} mid ${pct(share(a, 1)).padStart(3)} in ${pct(share(a, 2)).padStart(3)} cl ${pct(share(a, 3)).padStart(3)} gr ${pct(share(a, 4)).padStart(3)} | sig/min ${slpm(a).toFixed(1)} h/b/l ${pct(a.head / strikes)}/${pct(a.body / strikes)}/${pct(a.leg / strikes)} | TD/15 ${tdPer15(a, "tdL").toFixed(1)}/${tdPer15(a, "tdA").toFixed(1)} subA ${(a.subA / a.n).toFixed(2)}`;
+}
+
+let seed = 4100;
+
+// ---------- 1. Each style fights its own way ----------
+if (want("shape")) {
+  const N = nArg || (quick ? 120 : 800);
+  const ref = make("Ref", REF);
+  const mirror = fights(make("Mirror", REF), ref, N, seed++);
+  console.log(`\n== Each style against the plain one (${N} fights each), mastery 70 ==`);
+  console.log(`${"plain mirror".padEnd(28)} ${shape(mirror)}`);
+  const res: Partial<Record<StyleId, Agg>> = {};
+  for (const kind of ["strike", "wrestle", "grapple"] as StyleKind[]) {
+    console.log(`-- ${kind} --`);
+    const rows: [string, number, string][] = [];
+    for (const id of byKind(kind)) {
+      if (REF.includes(id)) continue;
+      const rest = restFor(id);
+      const a = fights(make("S", kitWith(id, rest)), make("Ref", rest), N, seed++);
+      res[id] = a;
+      rows.push([FIGHT_STYLES[id].name, winOf(a), shape(a)]);
+    }
+    rows.sort((x, y) => y[1] - x[1]);
+    for (const [name, , s] of rows) console.log(`${name.padEnd(28)} ${s}`);
+  }
+  const r = (id: StyleId) => res[id]!;
+  const checks: [string, number, number, string][] = [
+    ["Volume striker lands this many times the plain one's strikes", slpm(r("volume")) / slpm(mirror), 1.35, "x"],
+    ["Leg-kick sniper's share of strikes to the legs", legShare(r("sniper")), 0.25, "%"],
+    ["Dutch kickboxer's share of strikes to the legs", legShare(r("dutch")), 0.25, "%"],
+    ["Knee fighter's clinch time over the Technical boxer's", share(r("khao"), 3) / share(r("outBoxer"), 3), 1.6, "x"],
+    ["Elbow fighter's clinch time over the Technical boxer's", share(r("sok"), 3) / share(r("outBoxer"), 3), 1.3, "x"],
+    ["Dirty boxer's clinch time over the Technical boxer's", share(r("clincher"), 3) / share(r("outBoxer"), 3), 1.6, "x"],
+    ["Chain wrestler's shots on the feet over the plain one's", shotsPerStandingMin(r("chain")) / shotsPerStandingMin(mirror), 2, "x"],
+    ["Power wrestler's shots on the feet over the plain one's", shotsPerStandingMin(r("blast")) / shotsPerStandingMin(mirror), 1.6, "x"],
+    ["Top-control rider's shots on the feet over the plain one's", shotsPerStandingMin(r("rider")) / shotsPerStandingMin(mirror), 1.6, "x"],
+    ["Chain wrestler's shots on the feet over the sprawl-and-brawler's", shotsPerStandingMin(r("chain")) / shotsPerStandingMin(r("sprawl")), 3, "x"],
+    ["Top-control rider's time on the mat over the plain one's", share(r("rider"), 4) / share(mirror, 4), 1.25, "x"],
+    ["Ground-and-pounder's time on the mat over the plain one's", share(r("pounder"), 4) / share(mirror, 4), 1.15, "x"],
+  ];
+  console.log(`\nFight shape targets:`);
+  for (const [what, v, min, unit] of checks) {
+    const ok = v >= min;
+    console.log(`  ${ok ? "ok  " : "MISS"} ${what}: ${unit === "%" ? pct(v) : v.toFixed(2) + "x"} (target ${unit === "%" ? pct(min) : min + "x"} or more)`);
+    if (!ok) fail(`${what}: ${unit === "%" ? pct(v) : v.toFixed(2)} (target ${unit === "%" ? pct(min) : min} or more)`);
+  }
+}
+
+// ---------- 2. Mastery is worth having ----------
+if (want("mastery")) {
+  const N = nArg || (quick ? 240 : 600);
+  console.log(`\n== Mastery 25 against 85, the rest plain (${N} fights each) ==`);
+  const ids: StyleId[] = ["outBoxer", "khao", "dutch", "pressure", "chain", "rider", "subHunter", "backTaker"];
+  let sum = 0;
+  for (const id of ids) {
+    const kind = FIGHT_STYLES[id].kind;
+    const rest = restFor(id);
+    const m = (v: number): [number, number, number] => (kind === "strike" ? [v, 70, 70] : kind === "wrestle" ? [70, v, 70] : [70, 70, v]);
+    const opp = make("Ref", rest);
+    const lo = winOf(fights(make("Lo", kitWith(id, rest), m(25)), opp, N, seed++));
+    const hi = winOf(fights(make("Hi", kitWith(id, rest), m(85)), opp, N, seed++));
+    sum += hi - lo;
+    console.log(`  ${FIGHT_STYLES[id].name.padEnd(26)} ${pct(lo)} -> ${pct(hi)}  (${hi - lo >= 0 ? "+" : ""}${((hi - lo) * 100).toFixed(0)})`);
+    if (!quick && hi - lo < 0.03) fail(`${FIGHT_STYLES[id].name}: mastery 25 to 85 is worth ${((hi - lo) * 100).toFixed(0)} points (target 3 or more)`);
+  }
+  const avg = sum / ids.length;
+  console.log(`  average ${avg >= 0 ? "+" : ""}${(avg * 100).toFixed(1)} points (target +8 to +13: about ten, as the guide says)`);
+  if (avg < 0.08 || avg > 0.13) fail(`Mastery 25 to 85 is worth ${(avg * 100).toFixed(1)} points on average (target 8 to 13)`);
+}
+
+// ---------- 3. Every style hunts a weak spot ----------
+if (want("hunts")) {
+  const N = nArg || (quick ? 200 : 1500);
+  // The engine's hunts, measured without the plan table: the table is each style pairing's
+  // best answer at equal attributes, and some answers blunt a hunt for everyone (meeting a
+  // pressure fighter in the middle; a rider relentless against anyone). It is rebuilt by a
+  // script, so this check guards the mechanism instead of the table of the day.
+  const table = { ...PLAN_TABLE };
+  for (const k of Object.keys(PLAN_TABLE)) delete PLAN_TABLE[k];
+  console.log(`\n== Weak spots: the cost of a weak attribute (7 against 15) against its hunter, over the cost against the plain style (${N} fights a cell) ==`);
+  let sum = 0;
+  for (const h of HUNT_CHECKS) {
+    const rest = restFor(h.style);
+    const hunter = make("Hunter", kitWith(h.style, rest));
+    const plain = make("Plain", rest);
+    const weak = make("Weak", rest, [70, 70, 70], { [h.attr]: 7 });
+    const strong = make("Strong", rest, [70, 70, 70], { [h.attr]: 15 });
+    // Paired seeds: the weak and the strong fighter meet the same opponent in the same fights,
+    // so the difference is the attribute's, not the dice's.
+    const sH = seed++;
+    const sP = seed++;
+    const vsHunter = winOf(fights(strong, hunter, N, sH)) - winOf(fights(weak, hunter, N, sH));
+    const vsPlain = winOf(fights(strong, plain, N, sP)) - winOf(fights(weak, plain, N, sP));
+    const extra = vsHunter - vsPlain;
+    sum += extra;
+    console.log(`  ${FIGHT_STYLES[h.style].name.padEnd(26)} hunts ${h.attr.padEnd(13)} costs ${((vsHunter) * 100).toFixed(0).padStart(3)} against it, ${(vsPlain * 100).toFixed(0).padStart(3)} against the plain style: extra ${extra >= 0 ? "+" : ""}${(extra * 100).toFixed(0)}`);
+    // Per hunt only that it is there: one cell carries about two points of dice either way.
+    if (!quick && extra < 0.02) fail(`${FIGHT_STYLES[h.style].name} hunting ${h.attr}: extra cost ${(extra * 100).toFixed(0)} points (target 2 or more; 5 on average)`);
+  }
+  Object.assign(PLAN_TABLE, table);
+  const avg = sum / HUNT_CHECKS.length;
+  console.log(`  average extra ${(avg * 100).toFixed(1)} points (target 5 or more)`);
+  if (avg < 0.05) fail(`The weak spots cost ${(avg * 100).toFixed(1)} extra points on average against their hunters (target 5 or more)`);
+}
+
+// ---------- 4. The counters ----------
+if (want("counters")) {
+  const N = nArg || (quick ? 200 : 600);
+  console.log(`\n== Counters: the style against the one it counters, everything else plain (${N} fights each) ==`);
+  let sum = 0;
+  for (const c of COUNTERS) {
+    const a = winOf(fights(make("A", c.kitA ?? kitWith(c.a, restFor(c.a))), make("B", c.kitB ?? kitWith(c.b, restFor(c.a))), N, seed++));
+    sum += a;
+    console.log(`  ${FIGHT_STYLES[c.a].name.padEnd(26)} beats ${FIGHT_STYLES[c.b].name.padEnd(26)} ${pct(a)}`);
+    if (!quick && a < 0.54) fail(`${FIGHT_STYLES[c.a].name} against ${FIGHT_STYLES[c.b].name}: ${pct(a)} (target 54% or more)`);
+  }
+  const avg = sum / COUNTERS.length;
+  console.log(`  average ${pct(avg, 1)} (target 57% or more)`);
+  if (avg < 0.57) fail(`The counters win ${pct(avg, 1)} on average (target 57% or more)`);
+}
+
+// ---------- 5. No ladder: every style even with its side of the game ----------
+if (want("ladder") && !quick) {
+  const N = nArg || 150;
+  for (const kind of ["strike", "wrestle", "grapple"] as StyleKind[]) {
+    const L = ladder(kind, N, seed);
+    seed += 1000;
+    console.log(`\n== The ${kind} styles against each other (${N} fights a pairing): strength as the chance against an average one ==`);
+    for (const i of [...L.ids].sort((a, b) => L.strength[b] - L.strength[a])) {
+      const v = L.strength[i];
+      const plain = REF.includes(i);
+      console.log(`  ${FIGHT_STYLES[i].name.padEnd(28)} ${pct(v, 1)}${plain ? "  (plain)" : ""}`);
+      if (!plain && (v < 0.465 || v > 0.535)) fail(`${FIGHT_STYLES[i].name} is ${pct(v, 1)} against the other ${kind} styles (target 47-53%)`);
+    }
+    console.log(`  matchups beyond the ladder: ${pct(L.beyond, 1)} (dice alone ~${pct(Math.sqrt(0.25 / N), 1)})`);
+  }
+}
+
+console.log(`\nDone in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+if (failures.length) {
+  for (const s of failures) console.log(`FAIL ${s}`);
+  if (quick) process.exit(1);
+} else console.log("All style checks passed");

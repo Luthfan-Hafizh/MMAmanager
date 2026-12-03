@@ -48,9 +48,12 @@ export function tryoutReady(w: World, f: Fighter, week: MMAEvent): string | null
   if (f.tags?.includes("ufc-alum")) return null;
   if ((week.day - f.birth) / 365.25 > 33) return null;
   const { w: won, l: lost } = f.rec;
-  if (won < 5 || ovrOf(f.attrs) < 62) return null;
+  // A young prospect unbeaten or nearly gets a look before the overall catches up.
+  const young = (week.day - f.birth) / 365.25 <= 26 && lost <= Math.max(1, won / 4) && ovrOf(f.attrs) >= 59;
+  if (won < 5 || (ovrOf(f.attrs) < 62 && !young)) return null;
   if (availableFrom(f) > week.day - 28) return null;
   if (isChampion(w, f)) return `the ${PROMOTIONS[f.promo].short} title`;
+  if (young && ovrOf(f.attrs) < 62) return `a ${won}-${lost} record at ${Math.floor((week.day - f.birth) / 365.25)}`;
   if (f.streak >= 3) return `${f.streak} wins in a row`;
   if (f.streak >= 1 && lost <= Math.max(2, won / 2)) return `a ${won}-${lost} record`;
   return null;

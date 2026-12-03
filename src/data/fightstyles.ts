@@ -12,6 +12,7 @@ import type { AttrKey } from "../model/attributes";
 import type { BaseArt } from "./styles";
 import type { TechId } from "./techniques";
 import type { PlanStyle } from "../engine/plan";
+import { STYLE_BALANCE } from "./stylebalance";
 
 export type StrikeStyle =
   | "outBoxer" | "pressure" | "counter" | "slugger" | "peekaboo" | "boxerPuncher"
@@ -465,6 +466,24 @@ export function masteryName(m: number): string {
  * strengths (its attributes against their own average), a little on how good
  * those attributes are. A young fighter can fit a style well before mastering it.
  */
+/** A style's traits as the fights use them: the values above, balanced so no style is simply better (data/stylebalance.ts). */
+export function styleTraits(id: StyleId): Partial<Traits> {
+  const b = STYLE_BALANCE[id] ?? 1;
+  const t = FIGHT_STYLES[id].t;
+  if (b === 1) return t;
+  const out: Partial<Traits> = {};
+  for (const k of Object.keys(t) as TraitKey[]) out[k] = Math.round((t[k] ?? 0) * b * 1000) / 1000;
+  return out;
+}
+
+/**
+ * A style is only as good as what it's built on: its traits run up to 15% stronger for a
+ * fighter whose attributes fit it perfectly, and up to 15% weaker for one they don't fit.
+ */
+export function fitMul(fit: number): number {
+  return 0.85 + 0.3 * Math.max(0, Math.min(100, fit)) / 100;
+}
+
 export function styleFit(attrs: Record<AttrKey, number>, id: StyleId): number {
   const st = FIGHT_STYLES[id];
   const keys = st.keys.reduce((a, k) => a + attrs[k], 0) / st.keys.length;

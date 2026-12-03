@@ -2,8 +2,10 @@
 // start from and a dozen instructions the corner can change between rounds.
 
 import type { Attrs } from "../model/types";
-import { groundScore, groupScore, styleOf } from "../model/attributes";
-import type { FighterStyle, GrappleStyle, WrestleStyle } from "../data/fightstyles";
+import { groundScore, groupScore, styleOf, type AttrKey } from "../model/attributes";
+import type { FighterStyle, GrappleStyle, StrikeStyle, StyleId, WrestleStyle } from "../data/fightstyles";
+import { HUNTS } from "../data/matchups";
+import { PLAN_TABLE } from "../data/plantable";
 import { clamp } from "../core/util";
 import { rangeDials, type RangeEdges } from "./range";
 
@@ -164,6 +166,59 @@ export const STYLE_TD: Record<WrestleStyle, number> = {
   functional: 2.5, wrestleBoxer: 2.5, scrambler: 2, sprawl: 0,
 };
 
+/**
+ * How each striking style likes to fight, on the plan's dials. A camp's plan meets it with
+ * what the attributes say (the style counts for more): a volume striker keeps the pace up,
+ * a leg-kick sniper stays long and chops the legs, an elbow fighter wants it in the pocket.
+ * The plain style has no way of its own.
+ */
+export type StrikeDials = Partial<Pick<FightPlan, "tempo" | "risk" | "range" | "kicks" | "counter" | "clinch" | "target" | "cage" | "defense">>;
+export const STRIKE_DIALS: Record<StrikeStyle, StrikeDials> = {
+  outBoxer: { tempo: 0, risk: -1, range: 0, kicks: -2, counter: 0, clinch: -1, defense: "move" },
+  pressure: { tempo: 2, risk: 0, range: 1, kicks: -1, counter: -2, clinch: 0, target: "body", cage: true },
+  counter: { tempo: -1, risk: 0, range: 0, kicks: -1, counter: 2, clinch: -1, defense: "move" },
+  slugger: { tempo: 0, risk: 2, range: 1, kicks: -2, counter: -1, target: "head" },
+  peekaboo: { tempo: 1, risk: 1, range: 2, kicks: -2, counter: 0, cage: true },
+  boxerPuncher: { tempo: 0, risk: 1, range: 0, kicks: -2, counter: 0, clinch: -1 },
+  dutch: { tempo: 1, risk: 0, range: 0, kicks: 1, counter: -1, target: "legs" },
+  k1: { tempo: 1, risk: 0, range: 0, kicks: 1, counter: -1, target: "mix" },
+  sniper: { tempo: 0, risk: -1, range: -2, kicks: 2, counter: 1, clinch: -2, target: "legs", defense: "move" },
+  khao: { tempo: 1, risk: 0, range: 1, kicks: 1, counter: -1, clinch: 2, target: "body", cage: true },
+  femur: { tempo: -1, risk: -1, range: -1, kicks: 2, counter: 1, clinch: 0 },
+  tae: { tempo: 0, risk: 0, range: -2, kicks: 2, counter: 0, clinch: -2 },
+  mat: { tempo: 1, risk: 1, range: 1, kicks: 0, counter: -1, target: "body", cage: true },
+  sok: { tempo: 1, risk: 1, range: 2, kicks: -1, counter: -1, clinch: 1, cage: true },
+  bouk: { tempo: 2, risk: 1, range: 1, kicks: 0, counter: -2, clinch: 1, cage: true },
+  lak: { tempo: -1, risk: -1, range: 0, kicks: 1, counter: 2, clinch: 0 },
+  kyokushin: { tempo: 1, risk: 0, range: 1, kicks: 1, counter: -1, target: "body", cage: true },
+  point: { tempo: 0, risk: -1, range: -2, kicks: 1, counter: 1, clinch: -2, defense: "move" },
+  flash: { tempo: 0, risk: 1, range: -1, kicks: 2, counter: 0, clinch: -1, target: "head" },
+  sanda: { tempo: 0, risk: 0, range: -1, kicks: 1, counter: 1, clinch: 0 },
+  volume: { tempo: 2, risk: -1, range: 0, kicks: 0, counter: -1, target: "mix" },
+  brawler: { tempo: 1, risk: 2, range: 2, kicks: -1, counter: -1, target: "head", cage: true },
+  basic: {},
+};
+
+/** The style's share when its way of fighting meets what the attributes say. */
+const STYLE_SHARE = 0.65;
+
+/** A plan with the striking style's way of fighting worked in. */
+export function withStrikeStyle(p: FightPlan, s: StrikeStyle): FightPlan {
+  const d = STRIKE_DIALS[s];
+  const q = { ...p };
+  const mix = (a: number, b: number | undefined) => (b === undefined ? a : clamp(Math.round((1 - STYLE_SHARE) * a + STYLE_SHARE * b), -2, 2));
+  q.tempo = mix(q.tempo, d.tempo);
+  q.risk = mix(q.risk, d.risk);
+  q.range = mix(q.range, d.range);
+  q.kicks = mix(q.kicks, d.kicks);
+  q.counter = mix(q.counter, d.counter);
+  q.clinch = mix(q.clinch, d.clinch);
+  if (d.target) q.target = d.target;
+  if (d.cage !== undefined) q.cage = d.cage;
+  if (d.defense && q.defense === "normal") q.defense = d.defense;
+  return q;
+}
+
 /** What a grappling style does on top, and underneath, when the plan is the fighter's own. */
 export const STYLE_TOP: Record<GrappleStyle, TopMode> = {
   subHunter: "subs", guard: "subs", legLocker: "subs", backTaker: "balanced", passer: "balanced",
@@ -179,7 +234,8 @@ export function styleGround(st: FighterStyle, me: Attrs): { top: TopMode; bottom
   let top = STYLE_TOP[st.g];
   // A hunter without the skills to finish holds instead; a ground-and-pounder's neutral top game hits.
   if (top === "subs" && me.subs < 13) top = "balanced";
-  if (top === "balanced" && st.w === "pounder") top = "gnp";
+  // A ground-and-pounder pounds, whatever else the grappling style likes to do on top.
+  if (st.w === "pounder" && top !== "subs") top = "gnp";
   if (top === "balanced" && st.w === "rider" && st.g !== "passer" && st.g !== "backTaker") top = "control";
   if (top === "balanced" && st.g === "getup" && me.groundStrikes >= 12) top = "gnp";
   let bottom = STYLE_BOTTOM[st.g];
@@ -216,8 +272,8 @@ export function suggestPlan(me: Attrs, opp: Attrs, reachDiff: number, edges?: Ra
     case "Submission specialist": style = "submission"; break;
     default: style = "balanced";
   }
-  const p = preset(style);
   const st = styles?.me;
+  const p = st ? withStrikeStyle(preset(style), st.s) : preset(style);
   if (st) p.takedowns = clamp(Math.round((p.takedowns + STYLE_TD[st.w]) / 2), 0, 4);
   // Matchup adjustments, as a camp would make them.
   const grapplingEdge = myWrest - opTdd;
@@ -261,7 +317,137 @@ export function suggestPlan(me: Attrs, opp: Attrs, reachDiff: number, edges?: Ra
     if (me.subs > 15 && myG > opG) p.top = "subs";
     else if (me.groundStrikes > 15) p.top = "gnp";
   }
+  if (st && styles?.opp) {
+    // What the measured table says works for this pair of styles, kind by kind.
+    const op = styles.opp;
+    // A camp sends only a fighter who can finish after the submissions, and never a positional
+    // grappler: holding position is the style (Merab, Arman, Umar all have the subs and don't).
+    const finisher = me.subs >= 13 && st.g !== "positional";
+    for (const t of [PLAN_TABLE[`${st.s}>${op.s}`], PLAN_TABLE[`${st.w}>${op.w}`], PLAN_TABLE[`${st.g}>${op.g}`]]) {
+      if (t) tweakPlan(p, finisher || t.top !== "subs" ? t : { ...t, top: undefined });
+    }
+    // The film study: go after the weak spot the styles hunt, cover the one theirs hunt.
+    for (const h of huntsOn(st, opp).slice(0, 2)) if (h.attr !== "subDef" || finisher) huntWith(p, h.style, h.attr);
+    for (const h of huntsOn(op, me).slice(0, 2)) coverFrom(p, h.style, h.attr);
+  }
   return p;
+}
+
+/** A change to a plan: numbers move a dial by that much, the rest set it. */
+export interface PlanTweak {
+  tempo?: number;
+  risk?: number;
+  range?: number;
+  kicks?: number;
+  counter?: number;
+  clinch?: number;
+  takedowns?: number;
+  target?: Target;
+  top?: TopMode;
+  bottom?: BottomMode;
+  defense?: DefMode;
+  cage?: boolean;
+  jab?: boolean;
+  checkLegs?: boolean;
+  inside?: boolean;
+}
+
+/** A plan with a tweak applied, in place. */
+export function tweakPlan(p: FightPlan, t: PlanTweak): FightPlan {
+  for (const k of ["tempo", "risk", "range", "kicks", "counter", "clinch"] as const) if (t[k]) p[k] = clamp(p[k] + t[k]!, -2, 2);
+  if (t.takedowns) p.takedowns = clamp(p.takedowns + t.takedowns, 0, 4);
+  if (t.target) p.target = t.target;
+  if (t.top) p.top = t.top;
+  if (t.bottom) p.bottom = t.bottom;
+  if (t.defense) p.defense = t.defense;
+  if (t.cage !== undefined) p.cage = t.cage;
+  if (t.jab !== undefined) p.jab = t.jab;
+  if (t.checkLegs !== undefined) p.checkLegs = t.checkLegs;
+  if (t.inside !== undefined) p.inside = t.inside;
+  return p;
+}
+
+/** How weak an attribute is to a camp watching the film: nothing above 10, all of it at 4. */
+export function weakness(v: number): number {
+  return clamp((10.5 - v) / 6.5, 0, 1);
+}
+
+/** A weak spot one side's styles go after in the other: the worst first. */
+export interface HuntOn {
+  style: StyleId;
+  attr: AttrKey;
+  how: string;
+  /** 0..1, how weak the attribute is. */
+  w: number;
+}
+
+/** The weak spots a fighter's three styles hunt in the opponent's attributes, the worst first. */
+export function huntsOn(styles: FighterStyle, victim: Attrs): HuntOn[] {
+  const out: HuntOn[] = [];
+  for (const id of [styles.s, styles.w, styles.g] as StyleId[]) {
+    for (const h of HUNTS[id] ?? []) {
+      const w = weakness(victim[h.attr]);
+      if (w > 0) out.push({ style: id, attr: h.attr, how: h.how, w });
+    }
+  }
+  return out.sort((a, b) => b.w - a.w);
+}
+
+const up = (v: number, by = 1) => clamp(v + by, -2, 2);
+
+/** The camp goes after a weak spot with the style that hunts it. */
+function huntWith(p: FightPlan, style: StyleId, attr: AttrKey): void {
+  const free = p.target === "balanced" || p.target === "mix";
+  switch (attr) {
+    case "tdd": p.takedowns = clamp(p.takedowns + 1, 0, 4); break;
+    case "footwork":
+      if (style === "pressure") p.cage = true;
+      else if (style === "sok") p.inside = true;
+      else if (style === "sniper") p.target = "legs";
+      else p.jab = true;
+      break;
+    case "cardio": p.tempo = up(p.tempo); if (free && style !== "volume") p.target = "body"; break;
+    case "chin": p.risk = up(p.risk); if (free) p.target = "head"; break;
+    case "toughness": if (free || p.target === "opening") p.target = style === "dutch" ? "legs" : "body"; break;
+    case "clinchControl": p.clinch = up(p.clinch); if (style === "grinder" || style === "clincher") p.cage = true; break;
+    case "strikeDef": if (free) p.target = "head"; break;
+    case "fightIQ":
+    case "kicks": p.counter = up(p.counter); break;
+    case "speed": p.tempo = up(p.tempo); break;
+    case "takedowns": if (p.defense === "normal") p.defense = "tdd"; break;
+    case "bottomGame":
+      p.takedowns = clamp(p.takedowns + 1, 0, 4);
+      p.top = style === "pounder" ? "gnp" : style === "passer" ? "balanced" : "control";
+      break;
+    case "subDef": p.top = "subs"; break;
+    default: break;
+  }
+}
+
+/** The camp covers a weak spot the opponent's style hunts. */
+function coverFrom(p: FightPlan, style: StyleId, attr: AttrKey): void {
+  switch (attr) {
+    case "tdd": p.defense = "tdd"; p.clinch = Math.min(p.clinch, 0); break;
+    case "footwork":
+      if (style === "sok") { p.clinch = Math.min(p.clinch, -1); p.range = up(p.range, -1); }
+      else if (style === "sniper") { p.checkLegs = true; p.range = up(p.range); }
+      else if (style === "outBoxer") p.range = up(p.range);
+      else p.counter = up(p.counter);
+      break;
+    case "cardio": p.tempo = up(p.tempo, -1); break;
+    case "chin": if (p.defense !== "tdd") p.defense = "guard"; p.risk = up(p.risk, -1); break;
+    case "toughness": if (style === "dutch") p.checkLegs = true; else p.range = up(p.range); break;
+    case "clinchControl": p.clinch = up(p.clinch, -2); break;
+    case "strikeDef": if (p.defense !== "tdd") p.defense = "guard"; break;
+    case "fightIQ": p.jab = true; p.risk = up(p.risk, -1); break;
+    case "kicks": p.kicks = up(p.kicks, -1); break;
+    case "speed": p.counter = up(p.counter); break;
+    case "takedowns": p.takedowns = Math.max(0, p.takedowns - 1); break;
+    case "scrambles": if (style === "backTaker" && p.bottom === "getup") p.bottom = "balanced"; else if (style === "scrambler") p.top = "control"; break;
+    case "bottomGame": p.defense = "tdd"; p.bottom = "getup"; break;
+    case "subDef": p.bottom = "getup"; if (style === "guard") p.top = "control"; break;
+    default: break;
+  }
 }
 
 /** The engine's view of a plan. */

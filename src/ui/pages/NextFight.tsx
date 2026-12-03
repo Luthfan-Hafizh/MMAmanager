@@ -33,6 +33,7 @@ import { bestRange, craftWords, edgesFor, planRange, rangeEdges, rangeSide, RANG
 import { scoutReport, type MethodSplit } from "../../world/scouting";
 import { useHistory } from "../../state/history";
 import { clock } from "../../core/time";
+import { MatchupPanel } from "../stylematch";
 
 export function NextFight({ id }: { id?: string }) {
   const w = useWorld();
@@ -64,6 +65,7 @@ export function NextFight({ id }: { id?: string }) {
         <div className="grid">
           <div className="c5 stack">
             <TaleOfTheTape w={w} f={f} opp={opp} b={b} />
+            <MatchupPanel me={f} opp={opp} />
             <Panel title="The range battle" hint="Where each one is at their best, and the edge there">
               <RangeBattle me={f} opp={opp} plan={camp.plan} onPlan={(p) => { camp.plan = p; changed(); }} am={PROMOTIONS[b.promo].tier === "amateur"} />
             </Panel>

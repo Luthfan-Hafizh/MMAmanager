@@ -76,6 +76,22 @@ export function fightWeekDaily(w: World, rng: Rng): void {
         : oppTone === "confident"
           ? `${opp.surname} says it won't go the distance.`
           : `${opp.surname} has been respectful all week.`;
+    if (w.career.teamMedia) {
+      // The team takes the questions: calm for most, a prediction from a fighter who likes the cameras.
+      const tone: Tone = f.pers.controversy >= 13 ? "confident" : "respect";
+      const text = answerMedia(w, b, f, tone);
+      notify(w, {
+        kind: "media",
+        fighter: f.id,
+        ref: b.id,
+        from: "Your team",
+        subject: `Media day: ${f.surname} vs ${opp.surname}`,
+        body: `Fight week at ${ev?.name ?? "the event"}. ${theirLine} The team took the questions for you: ${TONES[tone].label.toLowerCase()}. Settings switches this off.`,
+        done: text,
+        data: { kind: "mediaday", bout: b.id },
+      });
+      continue;
+    }
     notify(w, {
       kind: "media",
       fighter: f.id,

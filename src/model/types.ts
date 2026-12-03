@@ -819,8 +819,11 @@ export interface FighterCareer {
   lastSocial?: number;
   /** What the fighter said and did in public, newest first. */
   moments?: Moment[];
-  /** Unexpected events: the last one, and when each kind last happened. */
-  life?: { last: number; seen: Record<string, number>; fam?: Record<string, number>; flags?: Record<string, string | number> };
+  /**
+   * Unexpected events: the last one, when each kind last happened and how often lately (n),
+   * and when each teammate was last part of one (mates), so the same story doesn't keep coming back.
+   */
+  life?: { last: number; seen: Record<string, number>; fam?: Record<string, number>; flags?: Record<string, string | number>; n?: Record<string, number>; mates?: Record<string, number> };
   /** A rival promotion's interest used at the table (a life event): the next deal from this one comes in higher. */
   leverage?: number;
   /** A call for the BMF title, alive until this day. */
@@ -1021,6 +1024,8 @@ export interface Career {
   promises?: ClientPromise[];
   /** International Fight Week in Las Vegas: the year, the week, the meetings left. */
   ifw?: { year: number; from: number; to: number; going?: boolean; meetings: number };
+  /** The team answers media days and face-offs (Settings): the day runs and a note says how it went. */
+  teamMedia?: boolean;
 }
 
 /** A storyline between two of the world's fighters (world/stories.ts). */

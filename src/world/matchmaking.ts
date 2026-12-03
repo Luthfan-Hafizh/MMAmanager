@@ -10,7 +10,7 @@ import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/division
 import { CHAMP_PROMOS, PROMOTIONS, roundsFor, type PromoId } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Bout, BoutKind, Fact, FightOffer, Fighter, MMAEvent, World } from "../model/types";
-import { addNews, availableFrom, daysSinceFight, fullName, isControlled, nextId, otherRanks, rankIn, rankLabel, rankOf, rosterOf, stageFights } from "./core";
+import { addNews, ageOf, availableFrom, daysSinceFight, fullName, isControlled, nextId, otherRanks, rankIn, rankLabel, rankOf, rosterOf, stageFights } from "./core";
 import { lostToRecently, ratingFor } from "./rankings";
 import { tryoutProspect } from "./market";
 import { clearWant, nextWant, passedOn, snubbed } from "../career/promoter";
@@ -94,6 +94,23 @@ export function bookedAt(f: Fighter, tier: string): number {
   return f.elo + Math.max(0, ratingFor(tier, ovrOf(f.attrs)) - f.elo) * 0.5;
 }
 
+/** A prospect the regional scene is still building: 26 or younger, under a dozen pro fights. */
+export function building(w: World, f: Fighter): boolean {
+  return f.rec.w + f.rec.l + f.rec.d < 12 && ageOf(w, f) <= 26;
+}
+
+/**
+ * What a regional matchmaker pays for matching a prospect still being built with someone
+ * better: the level is what the gym and the tape show (the overall), not the record yet.
+ * Opponents at or below that level cost nothing, and a run earns a step above it (half the
+ * step up an established fighter's run earns); past that, more for every point.
+ */
+function buildCost(w: World, f: Fighter, o: Fighter, inPromo: number, tier: string): number {
+  if (!building(w, f)) return 0;
+  const room = stepUp(f, inPromo, tier) * 0.5;
+  return Math.max(0, ratingFor(tier, ovrOf(o.attrs)) - ratingFor(tier, ovrOf(f.attrs)) - room) / 3;
+}
+
 export function pairCost(w: World, a: Fighter, b: Fighter, promo: PromoId, rng?: Rng): number {
   if (teammates(a, b)) return 999;
   // Not again so soon, storyline or not: a rematch waits out the suspensions and a camp.
@@ -123,11 +140,16 @@ export function pairCost(w: World, a: Fighter, b: Fighter, promo: PromoId, rng?:
   const ea = a.rec.w + a.rec.l + a.rec.d;
   const eb = b.rec.w + b.rec.l + b.rec.d;
   const expGap = Math.abs(Math.log1p(ea) - Math.log1p(eb));
-  c += expGap * (tier === "local" || tier === "amateur" ? 7 : tier === "regional" ? 4 : 1.5);
+  // A prospect being built meets journeymen: more fights but less ability, and that gap is the point.
+  const local = tier === "local" || tier === "regional";
+  const journeyman = local && ((eb > ea && building(w, a) && ovrOf(b.attrs) <= ovrOf(a.attrs)) || (ea > eb && building(w, b) && ovrOf(a.attrs) <= ovrOf(b.attrs)));
+  c += expGap * (tier === "local" || tier === "amateur" ? 7 : tier === "regional" ? 4 : 1.5) * (journeyman ? 0.3 : 1);
   if (a.streak >= 3 && b.streak <= -2) c += 3;
   if (b.streak >= 3 && a.streak <= -2) c += 3;
-  // Regional and local shows match fighters from nearby.
+  // Regional and local shows match fighters from nearby, and build their prospects:
+  // opponents at or below the level early on, the step up once the wins come.
   if ((tier === "local" || tier === "amateur") && a.country !== b.country) c += 0.6;
+  if (tier === "local" || tier === "regional") c += buildCost(w, a, b, na, tier) + buildCost(w, b, a, nb, tier);
   if (rng) c += rng.next() * 2.2;
   return c;
 }
@@ -543,7 +565,8 @@ function buildDwcs(w: World, rng: Rng, ev: MMAEvent): void {
     if (!tryoutRecord(w, f)) return false;
     if (availableFrom(f) > ev.day - 21) return false;
     if (f.lastFight !== null && ev.day - f.lastFight < 49) return false;
-    return ovrOf(f.attrs) >= 64;
+    // A young prospect with five wins and a clean record gets a look before the overall catches up.
+    return ovrOf(f.attrs) >= 64 || (ovrOf(f.attrs) >= 60 && age <= 26 && f.rec.w >= 5 && f.rec.l <= Math.max(1, f.rec.w / 4));
   });
   cands.sort((a, b) => tryoutScore(b) - tryoutScore(a));
   const pool = cands.slice(0, 60);

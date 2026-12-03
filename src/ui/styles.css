@@ -2088,12 +2088,14 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 /* The card a little tighter in New Career, where the screen has to fit a laptop without a scroll. */
 .create .sp-kinds { margin-bottom: 10px; }
 .create .sp-cols { margin-top: 8px; padding-top: 6px; }
-.create .sp-traits { gap: 4px; margin-top: 6px; }
+.create .sp-traits { gap: 3px; margin-top: 6px; }
 .create .sp-foot { margin-top: 8px; padding-top: 6px; }
 .create .sp-trait { line-height: 15px; }
 .create .sp-how { line-height: 1.35; }
 .create .style-panel .panel-h { padding-top: 12px; padding-bottom: 10px; }
-.create .style-panel .panel-b { padding-top: 14px; }
+.create .style-panel .panel-b { padding-top: 14px; padding-bottom: 10px; }
+.create .sp-kinds button { gap: 2px; padding-bottom: 8px; }
+.create .sp-card { padding-top: 10px; padding-bottom: 10px; }
 .sp-tag.sp-start { color: var(--ink-2); }
 .sp-tag.sp-start b { color: var(--ink); font-weight: 900; }
 @media (min-width: 861px) { .style-panel .panel-h .acts { display: none; } }
@@ -2362,3 +2364,57 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .ed-list { display: flex; flex-direction: column; }
 .ed-row { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .ed-row:last-child { border-bottom: 0; }
+
+/* ---------- matchups: what a style hunts and fears, the measured chart, the matchup panel ---------- */
+.se { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.se-lines { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; align-items: baseline; margin: 0; font-size: 12.5px; color: var(--ink-2); }
+.se-lines dt { font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+.se-lines dd { margin: 0; min-width: 0; }
+.se-lines dd b { font-weight: 700; color: var(--ink); }
+.se-chart { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; margin-top: 10px; }
+.se-chart .label { margin-bottom: 3px; }
+.se-bar { display: grid; grid-template-columns: minmax(0, 1fr) 44px 30px; align-items: center; gap: 6px; padding: 2px 0; font-size: 12px; color: var(--ink-2); }
+.se-bar span { min-width: 0; line-height: 1.25; overflow-wrap: anywhere; }
+.se-none { margin: 2px 0 0; font-size: 12px; }
+.se-bar i { position: relative; display: block; height: 5px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.se-bar em { position: absolute; left: 0; top: 0; bottom: 0; }
+.se-bar em.g { background: var(--win); }
+.se-bar em.b { background: var(--loss); }
+.se-bar s { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--sheet); }
+.se-bar b { font-stretch: 75%; font-weight: 800; font-size: 12px; text-align: right; color: var(--ink); }
+.se-note { margin: 8px 0 0; }
+.se-compact { margin-top: 0; padding-top: 0; border-top: 0; }
+.se-compact .se-lines { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 12px; line-height: 1.25; }
+.se-compact .se-lines dd + dt { margin-left: 8px; }
+.se-compact .se-chart { margin-top: 6px; }
+
+.mu { display: flex; flex-direction: column; gap: 12px; }
+.mu-names { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: baseline; gap: 10px; }
+.mu-names b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-stretch: 75%; font-weight: 800; font-size: 15px; text-transform: uppercase; letter-spacing: 0.01em; }
+.mu-names b:last-child { text-align: right; }
+.mu-names .label { margin: 0; }
+/* A phone: the side of the game above the two names, so neither has to be cut short. */
+@media (max-width: 600px) {
+  .mu-names { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: 1px; }
+  .mu-names .label { grid-column: 1 / -1; grid-row: 1; justify-self: center; }
+  .mu-names b { white-space: normal; overflow: visible; font-size: 14px; line-height: 1.1; }
+}
+.mu-split { display: grid; grid-template-columns: 38px minmax(0, 1fr) 38px; align-items: center; gap: 8px; margin-top: 4px; }
+.mu-split .num { font-stretch: 75%; font-weight: 800; font-size: 13px; }
+.mu-split .num:last-child { text-align: right; color: var(--ink-2); }
+.mu-bar { position: relative; display: block; height: 8px; background: var(--line-2); border-radius: 4px; overflow: hidden; }
+.mu-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--red); }
+.mu-why { margin: 5px 0 0; font-size: 12.5px; color: var(--ink-2); }
+.mu-tag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 2px; font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); }
+.mu-tag.g { background: var(--win-soft); box-shadow: inset 3px 0 0 var(--win); }
+.mu-tag.b { background: var(--loss-soft); box-shadow: inset 3px 0 0 var(--loss); }
+.mu-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.mu-hunt { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--ink-2); }
+.mu-hunt b { color: var(--ink); }
+.mu-val { font-size: 12px; font-variant-numeric: tabular-nums; margin-left: 2px; }
+.mu-val::before { content: "\00B7\00A0"; }
+.mu-none { grid-column: 1 / -1; }
+.mu-how { display: block; font-size: 12px; color: var(--ink-2); }
+.mu-how + .mu-how { margin-top: 3px; }
+@media (max-width: 760px) { .se-chart, .mu-cols { grid-template-columns: 1fr; } }
+.scout-hunt { margin: -1px 0 3px; font-size: 11.5px; line-height: 1.35; color: var(--ink-2); }

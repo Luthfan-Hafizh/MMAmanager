@@ -11,7 +11,7 @@ import type { PedigreeLevel } from "../../model/types";
 import { PROMOTIONS, promoFor } from "../../data/promotions";
 import { ovr } from "../../model/attributes";
 import type { Stance, World } from "../../model/types";
-import { createWorld, starterClients, addControlled, OWN_DEPTH, START_OVR, type CreatedFighter, type NewGameOptions, type StartLevel, type Talent } from "../../world/create";
+import { createWorld, starterClients, addControlled, START_OVR, type CreatedFighter, type NewGameOptions, type StartLevel, type Talent } from "../../world/create";
 import { realFighter, startDayOf, type RosterFile } from "../../world/real";
 import { fmtLong } from "../../core/time";
 import { potentialText } from "../../world/development";
@@ -25,6 +25,8 @@ import { SIGNATURES, SIGNATURE_PICKS, type SignatureId } from "../../world/trait
 import { fullName, recordText } from "../../world/core";
 import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, styleFit, stylesForArt, type GrappleStyle, type StrikeStyle, type StyleId, type StyleKind, type WrestleStyle } from "../../data/fightstyles";
 import { RANGE_K, jamOf, styleRangeProfile } from "../../engine/range";
+import { WEAK_WORD } from "../../data/matchups";
+import { huntersText } from "../stylematch";
 
 /** The styles a background offers first: its own, then the common ones. */
 function styleChoices(art: BaseArt, kind: StyleKind): StyleId[] {
@@ -58,6 +60,31 @@ const USUAL: Record<BaseArt, Record<StyleKind, StyleId>> = {
 
 /** The backgrounds as tiles: the arts of the floor and the all-rounder on the first row, the striking arts on the second. */
 const ART_ORDER: BaseArt[] = ["wrestling", "greco", "sambo", "judo", "bjj", "mma", "boxing", "kickboxing", "muaythai", "karate", "taekwondo", "brawler"];
+
+/** The defences a hole in hurts most: a weak one is what other styles hunt first. */
+const DEFENSIVE = new Set<AttrKey>(["tdd", "bottomGame", "subDef", "strikeDef", "chin", "footwork", "cardio", "toughness", "clinchControl", "scrambles"]);
+
+/** What a background leaves open: its biggest minuses among the attributes other styles hunt, the defences first. */
+function leavesOpen(art: BaseArt): AttrKey[] {
+  return (Object.entries(ARTS[art].mods) as [AttrKey, number][])
+    .filter(([k, v]) => v <= -1 && WEAK_WORD[k] !== undefined)
+    .sort((a, b) => a[1] * (DEFENSIVE.has(a[0]) ? 1.5 : 1) - b[1] * (DEFENSIVE.has(b[0]) ? 1.5 : 1))
+    .slice(0, 3)
+    .map(([k]) => k);
+}
+
+/** "poor takedown defence and a poor bottom game", for a line of text. */
+function openWords(ks: AttrKey[]): string {
+  const w = ks.map((k) => WEAK_WORD[k]!);
+  return w.length > 1 ? `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}` : w[0] ?? "";
+}
+
+/** The background's open doors, with who walks through them, for a tile's tooltip. */
+function openTitle(art: BaseArt): string {
+  const ks = leavesOpen(art);
+  if (!ks.length) return "Leaves nothing wide open.";
+  return `Leaves open: ${ks.map((k) => `${WEAK_WORD[k]} (hunted by ${huntersText(k, 2)})`).join("; ")}.`;
+}
 
 /** What each background builds, in a few words, for its tile (read from its attribute points). */
 const ART_LEAN: Record<BaseArt, string> = {
@@ -634,7 +661,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
         <Panel
           title="Background and style"
           className="style-panel"
-          hint={<>{ARTS[cf.art].desc} <span className="dim">Your background's own styles start {OWN_DEPTH} mastery deeper; any style can be built later.</span></>}
+          hint={<>{ARTS[cf.art].desc} {leavesOpen(cf.art).length ? <span title={openTitle(cf.art)}>Leaves open: <b>{openWords(leavesOpen(cf.art))}</b>.</span> : <span>Leaves nothing wide open.</span>}</>}
           acts={
             <select className="input" value={cf.art} onChange={(e) => setArt(e.target.value as BaseArt)} aria-label="Martial arts background">
               {ART_IDS.map((a) => (
@@ -644,7 +671,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
           }
         >
           {/* The background as tiles on a laptop, two rows of six, each saying what it builds (a phone keeps the list in the header). */}
-          <Tiles label="Martial arts background" className="bg-tiles" value={cf.art} onChange={setArt} options={ART_ORDER.map((a) => ({ v: a, label: ARTS[a].name, sub: ART_LEAN[a], title: ARTS[a].desc }))} />
+          <Tiles label="Martial arts background" className="bg-tiles" value={cf.art} onChange={setArt} options={ART_ORDER.map((a) => ({ v: a, label: ARTS[a].name, sub: ART_LEAN[a], title: `${ARTS[a].desc} ${openTitle(a)}` }))} />
           {/* The three styles take turns, each at full size: a tab for each with the style it holds
               and how well that suits the body, then that one's tiles and card. */}
           <div className="sp-kinds" role="tablist" aria-label="Which style to pick">

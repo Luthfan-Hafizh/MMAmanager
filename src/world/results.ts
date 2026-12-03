@@ -391,15 +391,18 @@ export function applyResult(w: World, rng: Rng, b: Bout, o: FightOutcome): void 
     s.tdAbsA += theirs.tdA;
     s.subA += mine.subA;
     s.ctrl += Math.round(mine.ctrl);
-    // A fight deepens a style: the striking always, the wrestling when there was some, and
-    // the grappling when it went to the mat.
+    // A fight teaches a style: the striking always, the wrestling when there was some, the
+    // grappling when it went to the mat, and the side of the game that won it most of all:
+    // the hands for a knockout, the mat for a submission, the takedowns and the control, or
+    // the striking, for a decision.
     const st = fightStyle(f);
     const wrestled = mine.tdA + theirs.tdA > 0 || mine.ctrl > 30;
     const grappled = mine.subA + theirs.subA > 0 || mine.ctrl + theirs.ctrl > 60;
-    const deepen = (m: number) => Math.min(95, Math.round((m + 0.4 * (1 - m / 110)) * 10) / 10);
-    st.sm = deepen(st.sm);
-    if (wrestled) st.wm = deepen(st.wm);
-    if (grappled) st.gm = deepen(st.gm);
+    const wonBy: "s" | "w" | "g" | null = f !== winner ? null : m === "SUB" ? "g" : m === "KO" || m === "TKO" ? (mine.ground > mine.dist + mine.clinch ? "w" : "s") : mine.ctrl > 150 || mine.tdL >= 2 ? "w" : "s";
+    const deepen = (v: number, won: boolean) => Math.min(95, Math.round((v + (won ? 0.9 : 0.35) * (1 - v / 110)) * 10) / 10);
+    st.sm = deepen(st.sm, wonBy === "s");
+    if (wrestled || wonBy === "w") st.wm = deepen(st.wm, wonBy === "w");
+    if (grappled || wonBy === "g") st.gm = deepen(st.gm, wonBy === "g");
   }
 
   // Damage, wear, suspensions and injuries. The chin before, for the player's report.

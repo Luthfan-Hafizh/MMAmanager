@@ -249,22 +249,25 @@ function LongevityPanel({ w, f }: { w: World; f: Fighter }) {
 /** Who builds each style: the gym's (or the fighter's own) coach for that side of the game. */
 const KIND_COACH: Record<StyleKind, string> = { strike: "Striking coach", wrestle: "Wrestling coach", grapple: "Grappling coach" };
 
-/** Style coaching: build one of the three styles, or change one. */
+/** Mastery after some weeks of the same plan: each week's gain shrinks as the room left does. */
+function masteryAhead(m: number, gain: number, weeks: number): number {
+  const room0 = 1 - m / 125;
+  let v = m;
+  for (let k = 0; k < weeks && room0 > 0; k++) v = Math.min(99, v + (gain * (1 - v / 125)) / room0);
+  return v;
+}
+
+/** Style coaching: the week's sessions build all three styles at once; each can be changed. */
 function StyleCoaching({ w, f, fc }: { w: World; f: Fighter; fc: FighterCareer }) {
   const st = fightStyle(f);
   const gym = w.gyms[f.gym];
   const [picking, setPicking] = useState<StyleKind | null>(null);
-  const focus: StyleKind | "off" = fc.plan.style ? FIGHT_STYLES[fc.plan.style].kind : "off";
   const week = useMemo(() => {
     const clone: Fighter = { ...f, attrs: { ...f.attrs }, style: { ...st } };
     // The day job takes Thursday and Friday, as it does in the real week.
     const plan = fc.dayJob ? { ...fc.plan, week: fc.plan.week.map((s, k) => (k >= 6 ? ("rest" as SessionId) : s)) } : fc.plan;
     return trainingWeek(w, clone, plan, new Rng(1), false).styled;
   }, [w, f, fc.plan, fc.dayJob, w.day, st.s, st.w, st.g, st.sm, st.wm, st.gm]);
-  const setFocus = (k: StyleKind | "off") => {
-    fc.plan = { ...fc.plan, style: k === "off" ? null : slotOf(st, k).id };
-    changed();
-  };
   const choose = async (id: StyleId) => {
     const sd = FIGHT_STYLES[id];
     const back = st.known?.[id];
@@ -272,7 +275,6 @@ function StyleCoaching({ w, f, fc }: { w: World; f: Fighter; fc: FighterCareer }
     const cur = slotOf(st, sd.kind);
     if (!(await confirmBox({ title: `Switch to ${sd.name}?`, body: `${back !== undefined ? `${f.surname} goes back to it at ${Math.round(back)}.` : `${f.surname} starts it at ${start}.`} ${FIGHT_STYLES[cur.id].name} (${Math.round(cur.m)}) is kept, in case you come back to it.`, ok: "Switch" }))) return;
     switchStyle(f, id);
-    if (fc.plan.style && FIGHT_STYLES[fc.plan.style].kind === sd.kind) fc.plan = { ...fc.plan, style: id };
     setPicking(null);
     changed();
   };
@@ -283,14 +285,23 @@ function StyleCoaching({ w, f, fc }: { w: World; f: Fighter; fc: FighterCareer }
     const area = STYLE_COACH[kind];
     const q = coachFor(w, f, area, coachQuality);
     const own = q > coachQuality(gym, area);
+    const sw = week.find((x) => x.kind === kind);
+    const gain = sw ? sw.after - sw.before : 0;
+    const ahead = masteryAhead(m, gain, 12);
     return (
-      <div key={kind} className={`style-coach${focus === kind ? " on" : ""}`}>
+      <div key={kind} className="style-coach">
         <div className="label">{KIND_NAMES[kind]} · from {sd.from}</div>
         <div className="style-name">{sd.name}</div>
         <div className="style-m">
-          <div className="bar"><i style={{ width: `${m}%`, background: "var(--ink)" }} /></div>
+          <div className="bar" role="img" aria-label={`Mastery ${Math.round(m)}, about ${Math.round(ahead)} in twelve weeks of this plan`}>
+            <i style={{ width: `${ahead}%`, background: "var(--win)" }} />
+            <i style={{ width: `${m}%`, background: "var(--ink)" }} />
+          </div>
           <span><b className="num">{Math.round(m)}</b> {masteryName(m)}</span>
         </div>
+        <p className="tiny" style={{ margin: "6px 0 0" }}>
+          {gain > 0.005 ? <><b className="good">+{gain.toFixed(2)}</b> a week · about <b>{Math.round(ahead)}</b> in twelve weeks</> : <span className="warn">No session this week builds it.</span>}
+        </p>
         <div className="coach-line">
           <span>{KIND_COACH[kind]}{own ? " (yours)" : ""}</span>
           <b className="num">{q}</b>
@@ -303,13 +314,7 @@ function StyleCoaching({ w, f, fc }: { w: World; f: Fighter; fc: FighterCareer }
   const options = picking ? KIND_STYLES[picking].map((x) => ({ x: FIGHT_STYLES[x], fit: styleFit(f.attrs, x) })).sort((a, b) => b.fit - a.fit) : [];
   const cur = picking ? slotOf(st, picking).id : null;
   return (
-    <Panel title="Style coaching" hint="A coach for each side of the game builds its style, one style at a time. Mastery makes the style's moves work better in the cage.">
-      <div className="row" style={{ marginBottom: 12 }}>
-        <span className="small dim">Coaching</span>
-        <Seg value={focus} onChange={setFocus} options={[{ v: "off", label: "Off" }, ...STYLE_KINDS.map((k) => ({ v: k, label: KIND_NAMES[k] }))]} />
-        {week && <span className="small"><b className="good">+{(week.after - week.before).toFixed(1)}</b> a week with this plan</span>}
-        {focus !== "off" && !week && <span className="small warn">No sessions in this week build it.</span>}
-      </div>
+    <Panel title="Style coaching" hint="The week's sessions build all three styles at once, each with its own coach: boxing, kickboxing and Muay Thai the striking, wrestling the wrestling, jiu-jitsu the grappling. Fights teach them too, most of all the side of the game that won.">
       <div className="style-trio">{STYLE_KINDS.map(card)}</div>
       {picking && (
         <div style={{ marginTop: 14 }}>

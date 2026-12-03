@@ -73,6 +73,31 @@ function pick<T>(rng: Rng, list: T[]): T {
   return list[Math.floor(rng.next() * list.length)];
 }
 
+/** A teammate in one team event sits out the next ones for three years: a gym has more than one story. */
+const MATE_GAP = 1095;
+/** Each recent repeat of an event: its wait grows by three quarters of the cooldown plus four
+ *  months, and its chance shrinks by this. */
+const REPEAT_WAIT = 0.75;
+const REPEAT_GAP = 120;
+const REPEAT_ODDS = 0.55;
+/** A repeat is forgotten after this many days without the event. */
+const REPEAT_FADE = 730;
+
+type LifeRec = NonNullable<FighterCareer["life"]>;
+
+/** How often an event has happened lately: one less for every two years it hasn't, never more than four. */
+function repeats(w: World, life: LifeRec, id: string): number {
+  const n = life.n?.[id] ?? 0;
+  if (!n) return 0;
+  return Math.max(0, Math.min(4, n - Math.floor((w.day - (life.seen[id] ?? w.day)) / REPEAT_FADE)));
+}
+
+/** Teammates who haven't been part of a team event for a while. */
+function freshMates(w: World, c: Ctx): Fighter[] {
+  const seen = c.fc.life?.mates ?? {};
+  return c.mates.filter((m) => w.day - (seen[m.id] ?? -99999) >= MATE_GAP);
+}
+
 function pay(w: World, f: Fighter, amount: number, what: string, cat: "other" | "fine" | "travel" | "sponsor" = "other"): void {
   if (w.career.mode === "fighter" && amount) ledger(w, { amount, what, cat, fighter: f.id });
 }
@@ -294,11 +319,13 @@ const LIFE: LifeDef[] = [
   {
     id: "sparclash",
     family: "team",
-    cooldown: 120,
-    weight: (w, c) => (c.mates.length ? 1.6 : 0),
+    cooldown: 240,
+    weight: (w, c) => (freshMates(w, c).length ? 1.0 : 0),
     make: (w, rng, c) => {
-      const near = c.mates.filter((m) => Math.abs(DIVISIONS[m.div].limit - DIVISIONS[c.f.div].limit) <= 25);
-      const mate = pick(rng, near.length ? near : c.mates);
+      const pool = freshMates(w, c);
+      if (!pool.length) return null;
+      const near = pool.filter((m) => Math.abs(DIVISIONS[m.div].limit - DIVISIONS[c.f.div].limit) <= 25);
+      const mate = pick(rng, near.length ? near : pool);
       return {
         subject: `Sparring got heated with ${mate.surname}`,
         from: coachOf(w.gyms[c.f.gym]),
@@ -346,9 +373,9 @@ const LIFE: LifeDef[] = [
     family: "team",
     cooldown: 300,
     pub: true,
-    weight: (w, c) => (c.mates.some((m) => m.promo === c.f.promo && m.div === c.f.div && (rankOf(w, m) !== null || m.pop >= 20)) ? 0.9 : 0),
+    weight: (w, c) => (freshMates(w, c).some((m) => m.promo === c.f.promo && m.div === c.f.div && (rankOf(w, m) !== null || m.pop >= 20)) ? 0.9 : 0),
     make: (w, rng, c) => {
-      const mate = c.mates.find((m) => m.promo === c.f.promo && m.div === c.f.div && (rankOf(w, m) !== null || m.pop >= 20));
+      const mate = freshMates(w, c).find((m) => m.promo === c.f.promo && m.div === c.f.div && (rankOf(w, m) !== null || m.pop >= 20));
       if (!mate) return null;
       return {
         subject: `Would you fight ${mate.surname}?`,
@@ -1713,17 +1740,25 @@ export function lifeWeekly(w: World, rng: Rng): void {
     if (inWeek && c.days! < 2) continue;
     if (!rng.chance(inWeek ? 0.07 : w.career.mode === "manager" ? 0.08 : 0.24)) continue;
     const fams = (life.fam = life.fam ?? {});
-    const opts = LIFE.filter((d) => (life.seen[d.id] ?? -99999) + d.cooldown <= w.day && !!d.fightWeek === inWeek)
+    // An event that keeps happening waits longer each time and comes less often; a year
+    // without it takes one repeat off.
+    const opts = LIFE.filter((d) => {
+      const r = repeats(w, life, d.id);
+      return (life.seen[d.id] ?? -99999) + d.cooldown * (1 + REPEAT_WAIT * r) + REPEAT_GAP * r <= w.day && !!d.fightWeek === inWeek;
+    })
       // Families take turns: one of the same kind within six weeks is far less likely.
-      .map((d) => ({ d, wt: d.weight(w, c) * (d.family && w.day - (fams[d.family] ?? -9999) < 45 ? 0.35 : 1) }))
+      .map((d) => ({ d, wt: d.weight(w, c) * REPEAT_ODDS ** repeats(w, life, d.id) * (d.family && w.day - (fams[d.family] ?? -9999) < 45 ? 0.35 : 1) }))
       .filter((x) => x.wt > 0);
     if (!opts.length) continue;
     const chosen = rng.weighted(opts, (x) => x.wt).d;
     const made = chosen.make(w, rng, c);
     if (!made) continue;
     life.last = w.day;
+    (life.n = life.n ?? {})[chosen.id] = repeats(w, life, chosen.id) + 1;
     life.seen[chosen.id] = w.day;
     if (chosen.family) fams[chosen.family] = w.day;
+    // The teammate in it sits out the gym's next stories for a while.
+    if (typeof made.data?.mate === "string") (life.mates = life.mates ?? {})[made.data.mate] = w.day;
     notify(w, {
       kind: "life",
       fighter: f.id,

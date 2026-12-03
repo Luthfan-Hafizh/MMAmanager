@@ -25,7 +25,10 @@ import { AttrPanel, shownBand } from "../attrs";
 import { Band, BodyTarget, Donut, Mark } from "../art";
 import { goatRank, legacyText } from "../../world/legacy";
 import { headToHead } from "../../world/odds";
-import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, masteryName, slotOf, styleFit, TRAIT_NAMES, type StyleId, type StyleKind, type TraitKey } from "../../data/fightstyles";
+import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, masteryName, slotOf, styleFit, styleTraits, TRAIT_NAMES, type StyleId, type StyleKind, type TraitKey } from "../../data/fightstyles";
+import { StyleEdges, huntersText } from "../stylematch";
+import { WEAK_WORD } from "../../data/matchups";
+import { weakness } from "../../engine/plan";
 import { fightStyle, gameTag } from "../../world/fightstyle";
 import { FighterRange } from "../range";
 import { LineChart } from "../charts";
@@ -409,6 +412,10 @@ function Profile({ f }: { f: Fighter }) {
       <b className={`num a-${shownBand(f.attrs[k])}`}>{Math.round(f.attrs[k])}</b>
     </div>
   );
+  const hunted = (k: AttrKey) => {
+    const who = weakness(f.attrs[k]) > 0 ? huntersText(k, 2) : "";
+    return who ? <div key={`${k}-h`} className="scout-hunt">{WEAK_WORD[k] ? `${WEAK_WORD[k]!.charAt(0).toUpperCase()}${WEAK_WORD[k]!.slice(1)}: ` : ""}hunted by {who}</div> : null;
+  };
   return (
     <div className="scout-prof">
       <div className="spread small"><span className="label">Game</span><b>{gameTag(f).tag}</b></div>
@@ -419,7 +426,7 @@ function Profile({ f }: { f: Fighter }) {
         </div>
         <div>
           <div className="label">Weak spots</div>
-          {worst.map(row)}
+          {worst.map((k) => [row(k), hunted(k)])}
         </div>
       </div>
     </div>
@@ -819,10 +826,10 @@ function StyleCard({ f, id, m, kind }: { f: Fighter; id: StyleId; m: number; kin
         <ul className="style-how">{sd.how.map((h) => <li key={h}>{h}</li>)}</ul>
         <div className="label" style={{ marginTop: 10 }}>In the cage, at this mastery</div>
         <div className="sp-traits">
-          {(Object.entries(sd.t) as [TraitKey, number][]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => (
+          {(Object.entries(styleTraits(id)) as [TraitKey, number][]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => (
             <div key={k} className="sp-trait">
               <span>{TRAIT_NAMES[k]}</span>
-              <i title={`${Math.round(v * Math.pow(m / 100, 0.9) * 100)} of ${Math.round(v * 100)} at full mastery`}><em style={{ width: `${Math.round(v * Math.pow(m / 100, 0.9) * 100)}%` }} /></i>
+              <i title={`${Math.round(v * Math.pow(m / 100, 0.9) * 100)} of ${Math.round(v * 100)} at full mastery`}><em style={{ width: `${Math.min(100, Math.round(v * Math.pow(m / 100, 0.9) * 100))}%` }} /></i>
             </div>
           ))}
         </div>
@@ -834,6 +841,7 @@ function StyleCard({ f, id, m, kind }: { f: Fighter; id: StyleId; m: number; kin
             <span key={t} className={`badge${(f.tech[t] ?? 0) > 0 ? " info" : ""}`} title={TECHNIQUES[t].desc}>{TECHNIQUES[t].name}{(f.tech[t] ?? 0) > 0 ? ` ${"★".repeat(f.tech[t] ?? 0)}` : ""}</span>
           ))}
         </div>
+        <StyleEdges id={id} />
       </div>
     </div>
   );

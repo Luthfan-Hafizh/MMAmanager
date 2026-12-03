@@ -103,23 +103,23 @@ function weekly(w: World, rng: Rng): void {
         if (lvl >= 3) fc.plan.drill = null;
       } else prog.drill[r.drilled.tech] = cur;
     }
-    if (r.styled) {
-      const sd = FIGHT_STYLES[r.styled.id];
-      const was = masteryName(r.styled.before);
-      const now = masteryName(r.styled.after);
-      if (now !== was && r.styled.after > r.styled.before) {
+    for (const sw of r.styled) {
+      const sd = FIGHT_STYLES[sw.id];
+      const was = masteryName(sw.before);
+      const now = masteryName(sw.after);
+      if (now !== was && sw.after > sw.before) {
         notify(w, {
           kind: "training", fighter: f.id, from: "Head coach",
           subject: `${sd.name}: ${now.toLowerCase()} now`,
-          body: `${fullName(f)}'s ${sd.name.toLowerCase()} game has moved up a level: ${now.toLowerCase()} (${Math.round(r.styled.after)}). ${sd.how[0]}, and it shows in sparring.`,
-          facts: [{ k: "Style", v: sd.name }, { k: "Mastery", v: `${Math.round(r.styled.before)} → ${Math.round(r.styled.after)}`, tone: "good" }, { k: "Level", v: now }],
+          body: `${fullName(f)}'s ${sd.name.toLowerCase()} game has moved up a level: ${now.toLowerCase()} (${Math.round(sw.after)}). ${sd.how[0]}, and it shows in sparring.`,
+          facts: [{ k: "Style", v: sd.name }, { k: "Mastery", v: `${Math.round(sw.before)} → ${Math.round(sw.after)}`, tone: "good" }, { k: "Level", v: now }],
         });
       }
-      if (r.styled.tech && r.styled.progress) {
+      if (sw.tech && sw.progress) {
         const prog = (fc as unknown as { drill?: Partial<Record<TechId, number>> });
         prog.drill = prog.drill ?? {};
-        const t = r.styled.tech;
-        const cur = (prog.drill[t] ?? 0) + r.styled.progress;
+        const t = sw.tech;
+        const cur = (prog.drill[t] ?? 0) + sw.progress;
         if (cur >= 1) {
           prog.drill[t] = 0;
           f.tech[t] = Math.min(3, (f.tech[t] ?? 0) + 1);
@@ -316,7 +316,9 @@ export function advance(w: World, max = 7, onDay?: (w: World) => void): AdvanceR
 /** Continue in steps (see advanceDaySteps). */
 export function* advanceSteps(w: World, max = 7, onDay?: (w: World) => void): Steps<AdvanceResult> {
   let days = 0;
-  const before = new Set(w.inbox.slice(0, 40).map((m) => m.id));
+  // Every message already there, however old: an unread one from weeks ago isn't news, and
+  // counting only the latest forty let an old one stop Continue again and again.
+  const before = new Set(w.inbox.map((m) => m.id));
   for (; days < max; ) {
     const block = blocking(w);
     if (block.length) return { days, stop: { kind: "decision", text: block[0].subject, ref: block[0].id } };

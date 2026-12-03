@@ -15,6 +15,7 @@ import { addNews, fullName, isChampion, rosterOf, touch } from "./core";
 import { vacate } from "./titles";
 import { notify } from "../career/inbox";
 import { ledger } from "../career/money";
+import { testingRate } from "./shifts";
 
 /** The month's chance a fighter in a testing promotion turns up positive. */
 function risk(f: Fighter): number {
@@ -27,9 +28,16 @@ function risk(f: Fighter): number {
 function overturn(w: World, b: Bout, f: Fighter): boolean {
   const r = b.res;
   if (!r || !r.winner || r.method === "NC") return false;
+  if (w.fighters[r.winner === "a" ? b.a : b.b].id !== f.id) return false;
+  return toNoContest(w, b, "Overturned: failed drug test");
+}
+
+/** A result becomes a no contest (a failed test, an appeal won): the records, both ways. */
+export function toNoContest(w: World, b: Bout, detail: string): boolean {
+  const r = b.res;
+  if (!r || !r.winner || r.method === "NC") return false;
   const winSide = r.winner;
   const winner = w.fighters[winSide === "a" ? b.a : b.b];
-  if (winner.id !== f.id) return false;
   const loser = w.fighters[winSide === "a" ? b.b : b.a];
   const am = PROMOTIONS[b.promo].tier === "amateur";
   const rw = am ? winner.am : winner.rec;
@@ -50,7 +58,7 @@ function overturn(w: World, b: Bout, f: Fighter): boolean {
   rl.nc++;
   r.winner = null;
   r.method = "NC";
-  r.detail = "Overturned: failed drug test";
+  r.detail = detail;
   return true;
 }
 
@@ -111,7 +119,7 @@ export function testingMonthly(w: World, rng: Rng): void {
           }
           continue;
         }
-        if (rng.chance(risk(f))) positiveTest(w, rng, f, "");
+        if (rng.chance(risk(f) * testingRate(w))) positiveTest(w, rng, f, "");
       }
     }
   }

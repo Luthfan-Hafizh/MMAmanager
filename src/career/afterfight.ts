@@ -23,6 +23,7 @@ import { adjustRapport } from "./promoter";
 import { offerTwoBelts } from "./superfight";
 import { earnSignature, SIGNATURES } from "../world/traits";
 import { isBeltFight } from "../world/belts";
+import { jobAfterFight } from "./job";
 
 /** What a fight did to the player's belt, told in the result message, and the promotion's own word for a belt newly won. */
 interface BeltOutcome {
@@ -208,6 +209,9 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
       const pron = DIVISIONS[b.div].sex === "F" ? "she" : "he";
       lines.push(`${f.surname} is the interim champion, and every fight from here is for that belt: a defence while ${ch ? fullName(w.fighters[ch]) : "the champion"} is out, the unification when ${pron}'s back. Lose one and the belt goes with it.`);
     }
+    // Job security: a loss on a last chance ends the deal one way or another; a win buys time (career/job.ts).
+    const cut = fc ? jobAfterFight(w, f, b, won, lost) : "";
+    if (cut) lines.push(cut);
     const r = rankOf(w, f);
     // The farewell: the fighter retires after the card (career/farewell.ts).
     const farewell = b.farewell === f.id;

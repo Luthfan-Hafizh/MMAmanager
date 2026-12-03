@@ -394,6 +394,8 @@ export interface Bout {
   story?: StoryKind;
   /** Billed as this fighter's farewell: the last fight before retiring (career/farewell.ts). */
   farewell?: string;
+  /** Moved up to headline the card after the main event fell out (career/life.ts). */
+  headline?: boolean;
 }
 
 export type EventKind = "numbered" | "fightnight" | "standard" | "tryout" | "amateur" | "tournament";
@@ -483,6 +485,8 @@ export interface PromoState {
   bmf?: BmfState;
   /** Pound for pound, for the PFL (the UFC's is World.p4p). */
   p4p?: string[];
+  /** A new backer (mul above 1) or money troubles (below 1) until a day (world/shifts.ts). */
+  backer?: { mul: number; until: number };
 }
 
 export interface BmfReign {
@@ -779,6 +783,8 @@ export interface FighterCareer {
   /** Wins after being knocked down in the fight, and title fights won: they earn traits (world/traits.ts). */
   dropWins?: number;
   titleWins?: number;
+  /** Job security as last scored (world/jobsecurity.ts, career/job.ts), and the kind of fight the matchmaker gave on the bubble. */
+  job?: { level: "safe" | "warned" | "last"; score: number; day: number; test?: "way" | "test" };
   camp: Camp | null;
   goals: string[];
   week?: { growth: Partial<Record<AttrKey, number>>; fatigue: number; injury?: string };
@@ -1101,6 +1107,8 @@ export interface World {
   needs?: PromoNeed[];
   /** The other agencies (world/agencies.ts). */
   agencies?: RivalAgency[];
+  /** The rules as the promotions have changed them (world/shifts.ts): the UFC bonus, how often fighters are tested. */
+  rules?: { year: number; bonus?: number; testing?: number };
   /** Fighters whose state changed since the indexes were built. */
   stamp: number;
   /** Bumped when rosters change (touchRoster): the roster index follows it. */

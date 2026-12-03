@@ -114,7 +114,6 @@ export function adviseFight(w: World, f: Fighter, o: FightOffer): Advice {
   const adv = adviserOf(w, f);
   const opp = w.fighters[o.opp];
   const b = boutOfOffer(w, o);
-  const p = PROMOTIONS[o.promo];
   const days = Math.max(0, o.day - w.day);
   const limit = b ? boutLimit(b) : o.limit ?? DIVISIONS[o.div].limit;
   const reasons: Reason[] = [];

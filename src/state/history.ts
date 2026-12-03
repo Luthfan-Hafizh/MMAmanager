@@ -33,16 +33,37 @@ export interface FighterHistory {
 
 export type RawHistory = { t: string; off?: number; ev?: string; h: (string | number | null)[][] };
 type Raw = RawHistory;
-let file: Promise<Record<string, Raw>> | null = null;
 
-export function loadHistory(): Promise<Record<string, Raw>> {
-  if (!file) {
-    file = fetch(`${import.meta.env.BASE_URL}data/history.json`)
-      .then((r) => (r.ok ? r.json() : { f: {} }))
-      .then((j) => (j.f ?? {}) as Record<string, Raw>)
-      .catch(() => ({}));
+/**
+ * The histories come in small files, a thirty-second each (scripts/split-history.mjs, made
+ * on every dev start and build): opening a fighter fetches one of them, not all the records.
+ * The same hash as the script's.
+ */
+const HISTORY_SHARDS = 32;
+export function shardOf(id: string): number {
+  let h = 5381;
+  for (let i = 0; i < id.length; i++) h = ((h * 33) ^ id.charCodeAt(i)) >>> 0;
+  return h % HISTORY_SHARDS;
+}
+
+const read = (path: string): Promise<Record<string, Raw> | null> =>
+  fetch(`${import.meta.env.BASE_URL}data/${path}`)
+    .then((r) => (r.ok ? r.json() : null))
+    .then((j) => (j?.f ?? null) as Record<string, Raw> | null)
+    .catch(() => null);
+
+let whole: Promise<Record<string, Raw>> | null = null;
+const shards = new Map<number, Promise<Record<string, Raw>>>();
+
+/** The shard a fighter's history is in (the whole file if the shards aren't there). */
+export function loadHistory(id: string): Promise<Record<string, Raw>> {
+  const k = shardOf(id);
+  let p = shards.get(k);
+  if (!p) {
+    p = read(`history/${String(k).padStart(2, "0")}.json`).then((f) => f ?? (whole = whole ?? read("history.json").then((all) => all ?? {})));
+    shards.set(k, p);
   }
-  return file;
+  return p;
 }
 
 export function rowsOf(raw: Raw): FighterHistory {
@@ -78,7 +99,7 @@ export function useHistory(id: string, real: boolean | undefined, start?: number
     }
     let live = true;
     setH(undefined);
-    loadHistory().then((all) => {
+    loadHistory(id).then((all) => {
       if (!live) return;
       const h = all[id] ? rowsOf(all[id]) : null;
       const cut = start === undefined ? null : isoOf(start);

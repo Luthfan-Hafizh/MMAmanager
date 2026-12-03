@@ -5,14 +5,12 @@
 import { nutritionOf, siteCostPerWeek, sitePrep } from "./staff";
 import type { Rng } from "../core/rng";
 import { clamp } from "../core/util";
-import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Camp, Drill, Fighter, World } from "../model/types";
 import { STYLE_NAMES, suggestPlan, TAKEDOWN_TEXT } from "../engine/plan";
 import { edgesFor } from "../engine/range";
 import { fullName } from "../world/core";
 import { fightStyle } from "../world/fightstyle";
-import { notify } from "./inbox";
 import { ledger } from "./money";
 import { boutLimit, cutCheck, noticeHurt } from "./shortnotice";
 import { scaleDay, type ScaleResult } from "./weighin";
@@ -111,7 +109,13 @@ export function weighInPlayer(w: World, rng: Rng, f: Fighter, b: Bout): { weight
   const style = camp?.cut ?? "standard";
   // On short notice the clock matters most: what can come off in the days there were.
   const sub = !!b.shortNotice && b.sub === f.id;
-  const rush = sub ? { none: -0.4, easy: 0, normal: 0.5, hard: 1.3, "too much": 2.4 }[cutCheck(f, limit, b.notice ?? Math.round(weeks * 7)).risk] + 0.4 * noticeHurt(b.notice) : 0;
+  // So does any fight taken inside three weeks: 174 lb to 155 in four days is no easier for
+  // having been offered rather than called in as a replacement (the coach's warning counts the
+  // same days, career/advisor.ts).
+  const daysHad = Math.max(1, b.notice ?? Math.round(weeks * 7));
+  const RUSH = { none: -0.4, easy: 0, normal: 0.5, hard: 1.3, "too much": 2.4 };
+  const risk = cutCheck(f, limit, daysHad).risk;
+  const rush = sub ? RUSH[risk] + 0.4 * noticeHurt(b.notice) : daysHad < 21 ? Math.max(0, RUSH[risk]) : 0;
   // The bigger the cut, the shorter the camp and the worse the support, the harder it is.
   let difficulty = over * 10 - (nut * 0.5) - Math.min(weeks, 10) * 0.07 + rush + (style === "late" ? 0.25 : style === "early" ? -0.2 : 0);
   difficulty = clamp(difficulty, -1, 4);

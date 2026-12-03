@@ -422,6 +422,8 @@ pages(tw, "Retired fighter turned manager");
   const hist = (historyJson as unknown as { f: Record<string, RawHistory> }).f;
   const career = (id: string, seed: number) => {
     const fw = createWorld(roster, { name: "UI", seed, mode: "fighter", difficulty: "normal", takeover: id });
+    // The real-card fight offered at the start is turned down: these cases begin unbooked.
+    for (const o of fw.career.fightOffers.filter((x) => x.status === "open")) declineFight(fw, o.id, true);
     const me = fw.fighters[fw.career.fighters[0]];
     return { fw, me, past: farewellPast(hist[id] ? rowsOf(hist[id]) : null, lin, id, me.promo!) };
   };
@@ -568,6 +570,7 @@ let yearDone: World | null = null;
 // A champion out too long: an interim belt, then stripped, the interim champion promoted.
 {
   const xw = createWorld(roster, { name: "UI", seed: 83, mode: "fighter", difficulty: "normal", takeover: "ufc-joshua-van" });
+  for (const o of xw.career.fightOffers.filter((x) => x.status === "open")) declineFight(xw, o.id, true);
   const champ = xw.fighters[xw.career.fighters[0]];
   const div = champ.div;
   // Out a while already: the real last fight may be weeks before the world began.
@@ -2025,11 +2028,13 @@ if (yearDone) {
   if (rw.day !== startDayOf(roster) || ymd(rw.day).dow !== 0) fail(`the world begins on day ${rw.day}, not the snapshot's Monday (${roster.date})`);
   if (evs.length !== real.length) fail(`${evs.length} real events in a new world, the file has ${real.length}`);
   if (!ufc335 || ufc335.day !== dayOfIso("2026-12-12") || ufc335.venue !== "T-Mobile Arena" || ufc335.country !== "US" || ufc335.kind !== "numbered") fail(`UFC 335 isn't on 12 December at the T-Mobile Arena (${ufc335 ? `${ufc335.day} ${ufc335.venue} ${ufc335.country} ${ufc335.kind}` : "missing"})`);
-  // Oliveira is the player's: no booking from the real card, Lopes left to the matchmaker,
-  // and the real co-main event heads the card.
-  if (rw.fighters["ufc-charles-oliveira"].booked) fail("the player's own fighter was booked from the real card");
+  // Oliveira is the player's: the real fight with Lopes comes as an offer to answer, not a
+  // booking, and the real co-main event heads the card.
+  const ob = rw.fighters["ufc-charles-oliveira"].booked ? rw.bouts[rw.fighters["ufc-charles-oliveira"].booked!] : undefined;
+  if (ob && (!ob.pending || !pair(ob, "ufc-charles-oliveira", "ufc-diego-lopes"))) fail("the player's own fighter was booked from the real card without being asked");
+  if (!rw.career.fightOffers.some((o) => o.status === "open" && o.fighter === "ufc-charles-oliveira" && o.opp === "ufc-diego-lopes")) fail("Oliveira was not offered his real fight with Lopes");
   if (ufc335 && !pair(live(ufc335)[0], "ufc-alex-pereira", "ufc-sergei-pavlovich")) fail(`UFC 335 isn't headed by Pereira vs Pavlovich with Oliveira the player's (${live(ufc335)[0]?.a} vs ${live(ufc335)[0]?.b})`);
-  if (ufc335 && live(ufc335).some((b) => b.a === "ufc-diego-lopes" || b.b === "ufc-diego-lopes")) fail("Lopes is on UFC 335 without his opponent");
+  if (ufc335 && live(ufc335).some((b) => (b.a === "ufc-diego-lopes" || b.b === "ufc-diego-lopes") && !pair(b, "ufc-charles-oliveira", "ufc-diego-lopes"))) fail("Lopes is on UFC 335 without his opponent");
   if (!ufc336 || !pair(live(ufc336)[0], "ufc-joshua-van", "ufc-manel-kape") || live(ufc336)[0].kind !== "title") fail(`UFC 336 isn't headed by Van vs Kape for the title (${ufc336 ? `${live(ufc336)[0]?.a} vs ${live(ufc336)[0]?.b} ${live(ufc336)[0]?.kind}` : "missing"})`);
   // Nobody on two cards, and the world's own events gone from the real stretch.
   const seen = new Set<string>();

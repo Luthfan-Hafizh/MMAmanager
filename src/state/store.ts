@@ -3,8 +3,9 @@
 
 import { useSyncExternalStore } from "react";
 import type { World } from "../model/types";
-import { createWorld, type NewGameOptions } from "../world/create";
-import { advanceSteps, type AdvanceResult } from "../sim/advance";
+// The world and the calendar load when a career is opened, so the title screen comes up fast.
+import type { NewGameOptions } from "../world/create";
+import type { AdvanceResult } from "../sim/advance";
 import { runSliced } from "../core/steps";
 import { saveWorld } from "./persist";
 import { loadRoster } from "./roster";
@@ -107,7 +108,7 @@ export async function newGame(o: NewGameOptions): Promise<World> {
   state.busy = "Building the world…";
   emit();
   await new Promise((r) => setTimeout(r, 30));
-  const ros = await loadRoster();
+  const [ros, { createWorld }] = await Promise.all([loadRoster(), import("../world/create")]);
   const w = createWorld(ros, o);
   state.world = w;
   state.busy = null;
@@ -228,6 +229,7 @@ export async function continueGame(max = 7): Promise<AdvanceResult | null> {
   let total = 0;
   let stop: AdvanceResult["stop"] = null;
   try {
+    const { advanceSteps } = await import("../sim/advance");
     const r = await runSliced(advanceSteps(w, max));
     total = r.days;
     if (r.stop && r.stop.kind !== "week") stop = r.stop;

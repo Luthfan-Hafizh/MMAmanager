@@ -13,7 +13,7 @@ import { compact, fightHype, followers, heatOf, hypeLabel, rivalsOf } from "../.
 import { bmfEligible, CALL_TONES, calloutCheck, calloutChoices, callOut, makePeace, TALK_TONES, talkableFights, talkFight, type CallTone, type TalkTone } from "../../career/social";
 import { answerQuestion, bigFight, finishSession, KIND_NAME, sessionById, sessionComplete, TONE_NAME } from "../../career/media";
 import { bmfRace, stakeFor, stakeLabel } from "../../world/belts";
-import { fullName, rankLabel, recordText, withRng, nameLines } from "../../world/core";
+import { fullName, withRng, nameLines } from "../../world/core";
 import { cardStanding } from "../../world/amateur";
 import { changed, toast, useWorld } from "../../state/store";
 import { Link } from "../router";

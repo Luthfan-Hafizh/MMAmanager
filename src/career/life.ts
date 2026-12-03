@@ -18,7 +18,12 @@ import { INJURY } from "../data/injuries";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fact, Fighter, FighterCareer, Gym, MMAEvent, Message, World } from "../model/types";
 import { addNews, coachOf, fullName, gymMembers, rankOf, recordText, touch, touchRoster, withRng } from "../world/core";
-import { withdraw } from "../world/matchmaking";
+import { cancelBout, orderCard, withdraw } from "../world/matchmaking";
+import { makeInjury, trainingInjury } from "../data/injuries";
+import { roundsFor } from "../data/promotions";
+import { isBeltFight } from "../world/belts";
+import { toNoContest } from "../world/testing";
+import { cutPlayer } from "./job";
 import { notify } from "./inbox";
 import { ledger } from "./money";
 import { playerInjured, postponeBout } from "./injury";
@@ -1706,7 +1711,204 @@ const LIFE: LifeDef[] = [
       return `It's official: ${ev.name}, ${city}. The fight offer for that night comes from the matchmaker.`;
     },
   },
+  {
+    // The main event falls out in camp, and the promotion moves the player's fight to the top.
+    id: "headline",
+    family: "career",
+    cooldown: 365,
+    weight: (w, c) => (headlineSpot(w, c) ? 1.5 : 0),
+    make: (w, rng, c) => {
+      const s = headlineSpot(w, c);
+      if (!s) return null;
+      const out = w.fighters[rng.chance(0.5) ? s.main.a : s.main.b];
+      const opp = w.fighters[s.b.a === c.f.id ? s.b.b : s.b.a];
+      const p = PROMOTIONS[s.ev.promo];
+      const rounds = roundsFor(p, false, true);
+      return {
+        subject: "The main event is off: headline instead?",
+        from: `${p.short} matchmaker`,
+        body: `${fullName(out)} is hurt in camp, and the main event of ${s.ev.name} is off. The promotion wants your fight with ${opp.surname} at the top of the card${rounds > s.b.rounds ? `: ${rounds} rounds instead of ${s.b.rounds}, ${c.days} days out` : ""}, with a quarter more money for the bigger spot.`,
+        facts: [
+          { k: "Card", v: s.ev.name },
+          { k: "Rounds", v: rounds > s.b.rounds ? `${s.b.rounds} → ${rounds}` : String(s.b.rounds) },
+          { k: "Days to go", v: String(c.days) },
+        ],
+        options: [
+          { id: "yes", label: "Take the main event", primary: true },
+          { id: "no", label: "Stay where we are" },
+        ],
+        data: { main: s.main.id, out: out.id, bout: s.b.id },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const b = w.bouts[String(data.bout)];
+      const main = w.bouts[String(data.main)];
+      const out = w.fighters[String(data.out)];
+      const ev = b ? w.events[b.ev] : undefined;
+      if (!b || !ev || b.status !== "booked") return "The fight is off anyway.";
+      // The injury is real either way: the main event is gone.
+      if (main && main.status === "booked" && out) {
+        out.injury = makeInjury(rng, trainingInjury(rng, new Set()), w.day, "training");
+        if (out.injury.until < main.day + 14) out.injury.until = main.day + 14;
+        cancelBout(w, main, `${fullName(out)} withdrew (${out.injury.name.toLowerCase()})`);
+      }
+      if (opt !== "yes") {
+        adjustRapport(w, c.f, ev.promo, -2, "Turned down the main event");
+        orderCard(w, ev);
+        return "The promotion finds another fight to headline. Your spot stays where it was.";
+      }
+      b.headline = true;
+      orderCard(w, ev);
+      const side = b.a === c.f.id ? "a" : "b";
+      const pu = b.purses?.[side];
+      if (pu) {
+        pu.show = Math.round((pu.show * 1.25) / 100) * 100;
+        pu.win = Math.round((pu.win * 1.25) / 100) * 100;
+      }
+      addPop(c.f, 2 * stageMul(c.f));
+      morale(c, 6);
+      adjustRapport(w, c.f, ev.promo, 3, "Stepped up to headline");
+      const opp = w.fighters[side === "a" ? b.b : b.a];
+      addNews(w, { kind: "booking", promo: ev.promo, ev: ev.id, fighters: [c.f.id, opp.id], big: PROMOTIONS[ev.promo].tier === "major", text: `${fullName(c.f)} vs. ${fullName(opp)} is the new main event of ${ev.name}, after ${fullName(out)} withdrew.` });
+      return `You're the main event: ${b.rounds} rounds${pu ? `, ${money(pu.show)} to show` : ""}. The camp should know it's five-round cardio now.`;
+    },
+  },
+  {
+    // A split decision lost: the team can appeal to the commission. It rarely works.
+    id: "appeal",
+    family: "career",
+    cooldown: 120,
+    weight: (w, c) => {
+      const b = c.last;
+      if (!b?.res || w.day - b.day > 14 || c.tier === "amateur") return 0;
+      return b.res.winner && b.res.winner !== (b.a === c.f.id ? "a" : "b") && b.res.verdict === "split" ? 3 : 0;
+    },
+    make: (w, rng, c) => {
+      const b = c.last!;
+      const opp = w.fighters[b.a === c.f.id ? b.b : b.a];
+      const fee = appealFee(c.tier);
+      return {
+        subject: "Appeal the split decision?",
+        from: "Your manager",
+        body: `The split decision to ${opp.surname} still stings, and plenty of media scorecards had it for you. The team can file an appeal with the athletic commission. Be honest about it: commissions almost never change a judgement call. They step in for a clear mistake, such as a scorecard added up wrong.`,
+        facts: [{ k: "Judges", v: (b.res!.cards ?? []).map(([x, y]) => `${x}-${y}`).join(", ") || "-" }, ...(w.career.mode === "fighter" ? [{ k: "Lawyer and filing", v: money(fee) }] : [])],
+        options: [
+          { id: "appeal", label: w.career.mode === "fighter" ? `File the appeal (${money(fee)})` : "File the appeal", primary: true },
+          { id: "loud", label: "Say it on every podcast" },
+          { id: "accept", label: "Accept it and move on" },
+        ],
+        data: { bout: b.id, opp: opp.id },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const b = w.bouts[String(data.bout)];
+      const opp = w.fighters[String(data.opp)];
+      if (opt === "appeal" && b) {
+        pay(w, c.f, -appealFee(c.tier), "Appeal to the athletic commission", "fine");
+        if (rng.chance(0.1) && toNoContest(w, b, "Changed to a no contest on appeal: a scoring error")) {
+          morale(c, 8);
+          addNews(w, { kind: "result", promo: b.promo, fighters: [c.f.id, opp?.id ?? ""].filter(Boolean), text: `The athletic commission finds an error on a scorecard: ${fullName(c.f)}'s split decision loss${opp ? ` to ${fullName(opp)}` : ""} becomes a no contest.` });
+          return "The commission finds a mistake on one card. The loss comes off the record: it's a no contest now.";
+        }
+        morale(c, -2);
+        return "The commission upholds the result. The judges saw what they saw.";
+      }
+      if (opt === "loud") {
+        addPop(c.f, 0.6);
+        if (opp) addHeat(w, c.f, opp, 8, "Called the decision a robbery");
+        adjustRapport(w, c.f, c.f.promo, -2, "Complained about the judging");
+        return "The fans who agree share every clip. The promotion would rather you didn't.";
+      }
+      adjustRapport(w, c.f, c.f.promo, 1, "Took a close loss well");
+      return "On to the next one. The promotion respects it.";
+    },
+  },
+  {
+    // A teammate's video shows the game plan on the whiteboard.
+    id: "leak",
+    family: "team",
+    cooldown: 300,
+    weight: (w, c) => (c.inCamp && c.days !== null && c.days >= 10 && c.days <= 35 && c.tier !== "amateur" && freshMates(w, c).length > 0 ? 0.7 : 0),
+    make: (w, rng, c) => {
+      const b = c.f.booked ? w.bouts[c.f.booked] : undefined;
+      if (!b) return null;
+      const mate = pick(rng, freshMates(w, c));
+      const opp = w.fighters[b.a === c.f.id ? b.b : b.a];
+      return {
+        subject: "The game plan is out",
+        from: w.gyms[c.f.gym]?.headCoach || "Head coach",
+        body: `${fullName(mate)} posted a clip from this morning's session. Behind you, on the whiteboard, is the whole game plan for ${opp.surname}. It was up for an hour before anyone noticed; you have to assume ${opp.surname}'s team has seen it.`,
+        options: [
+          { id: "change", label: "Change the game plan", primary: true },
+          { id: "keep", label: "Keep it: it still works" },
+          { id: "feed", label: "Post a fake plan on purpose" },
+        ],
+        data: { mate: mate.id, bout: b.id },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const b = w.bouts[String(data.bout)];
+      if (!b || b.status !== "booked") return "The fight is off anyway.";
+      const theirs = b.a === c.f.id ? "b" : "a";
+      const edge = (d: number) => (b.mprep = { ...(b.mprep ?? {}), [theirs]: (b.mprep?.[theirs] ?? 0) + d });
+      if (opt === "change") {
+        const camp = c.fc.camp;
+        if (camp) camp.study = Math.round(camp.study * 0.6 * 100) / 100;
+        sharp(c.f, -1);
+        return "A new plan, and some of the film work done again. Nothing they saw will help them.";
+      }
+      if (opt === "keep") {
+        edge(0.04);
+        return "Same plan. They know what's coming; the question is whether they can stop it.";
+      }
+      if (rng.chance(0.5)) {
+        edge(-0.03);
+        return "They bite: word is their camp has changed its sparring partners.";
+      }
+      edge(0.03);
+      return "Nobody believes it, and now everyone knows the first clip was real.";
+    },
+  },
+  {
+    // A loss on a last chance, and the promotion offers to keep the fighter on less money (career/job.ts).
+    id: "paycut",
+    family: "career",
+    cooldown: 0,
+    weight: () => 0,
+    make: () => null,
+    resolve: (w, rng, c, opt) => {
+      const k = c.f.contract;
+      if (opt === "take" && k && c.f.promo) {
+        k.show = Math.round((k.show * 0.75) / 100) * 100;
+        k.win = Math.round((k.win * 0.75) / 100) * 100;
+        morale(c, -4);
+        return "You stay, on less money. The next fight is still the one that keeps the job.";
+      }
+      if (c.f.promo) cutPlayer(w, c.f, "turned down a pay cut");
+      return "You walk away. Free agency: the other promotions are a phone call away.";
+    },
+  },
 ];
+
+/** The player's fight, near the top of a card whose main event could fall out: in camp, ten to five weeks out. */
+function headlineSpot(w: World, c: Ctx): { b: Bout; ev: MMAEvent; main: Bout } | null {
+  if (!c.inCamp || c.days === null || c.days < 10 || c.days > 35) return null;
+  const b = c.f.booked ? w.bouts[c.f.booked] : undefined;
+  const ev = b ? w.events[b.ev] : undefined;
+  if (!b || !ev || b.status !== "booked" || b.order === 0 || b.order > 3 || isBeltFight(b) || b.rtu || b.am) return null;
+  const tier = PROMOTIONS[ev.promo].tier;
+  if (tier === "amateur" || tier === "local") return null;
+  const main = w.bouts[ev.bouts[0]];
+  if (!main || main.id === b.id || main.status !== "booked" || isBeltFight(main) || main.farewell) return null;
+  if (w.fighters[main.a]?.ctrl || w.fighters[main.b]?.ctrl) return null;
+  return { b, ev, main };
+}
+
+function appealFee(tier: string): number {
+  return tier === "major" ? 12000 : tier === "league" ? 7000 : 2500;
+}
+
+
 
 const BY_ID: Record<string, LifeDef> = Object.fromEntries(LIFE.map((d) => [d.id, d]));
 

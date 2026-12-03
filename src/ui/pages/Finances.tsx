@@ -7,7 +7,7 @@ import { sponsorIncomeFor } from "../../career/sponsors";
 import { fullName } from "../../world/core";
 import { useWorld, changed, toast } from "../../state/store";
 import { Empty, Panel, Seg, confirmBox } from "../components";
-import { invest, withdrawInvestment, ownGymOf, OWN_GYMS, openGym, upgradeGym, cantOpen, gymPlace, playerGym, gymIncome, gymValue, sellGym } from "../../career/business";
+import { invest, withdrawInvestment, OWN_GYMS, openGym, upgradeGym, cantOpen, gymPlace, playerGym, gymIncome, gymValue, sellGym } from "../../career/business";
 
 const CAT_NAMES: Record<LedgerEntry["cat"], string> = {
   purse: "Purses", bonus: "Bonuses", sponsor: "Sponsors", commission: "Commission", camp: "Fight camps", gym: "Gym and coaches", living: "Living costs",

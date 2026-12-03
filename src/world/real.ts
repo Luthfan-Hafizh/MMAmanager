@@ -316,8 +316,6 @@ export function leagueBalance(fighters: RealFighter[]): Partial<Record<AttrKey, 
 
 export function realFighter(rf: RealFighter, ctx: RealContext, seed: number): Fighter {
   const rng = new Rng(hashString(rf.id) ^ seed);
-  const [S, G, W, U, Cd, D] = rf.rt.map(A);
-  const t = rf.t;
   const s = rf.s;
   const slpm = s?.[0] ?? 3.5;
   const sapm = s?.[1] ?? 3.5;
@@ -327,14 +325,8 @@ export function realFighter(rf: RealFighter, ctx: RealContext, seed: number): Fi
   const tdDef = s?.[5] ?? 66;
   const sub = s?.[6] ?? 0.5;
   const kd = s?.[7] ?? 0.5;
-  const legShare = s?.[10] ?? 15;
-  const bodyShare = s?.[9] ?? 21;
-  const clinchShare = s?.[12] ?? 11;
-  const groundShare = s?.[13] ?? 13;
-  const [koW, subW, decW, koL, subL] = rf.m;
-  const wins = Math.max(1, koW + subW + decW);
+  const [koW, subW, , koL] = rf.m;
   const fights = rf.r[0] + rf.r[1] + rf.r[2];
-  const exp = clamp((fights - 14) / 12, -1, 1.5);
   const build = rf.b;
   // The PFL's fighters take the UFC's shape before the level is set (leagueBalance).
   const a = rawAttrs(rf, () => rng.normal(0, 0.55));

@@ -16,6 +16,34 @@ import type { PromoId } from "../../data/promotions";
 import { FighterSwitch } from "./Training";
 import { buyoutCost, buyOut, cantBuyOut } from "../../career/business";
 import { PitchPanel } from "../pitch";
+import { Fragment } from "react";
+import { JOB_NAMES, jobSecurity } from "../../world/jobsecurity";
+
+/** How safe the place on the roster is, and why (world/jobsecurity.ts). */
+function JobPanel({ w, f }: { w: World; f: Fighter }) {
+  const js = jobSecurity(w, f);
+  if (!js || !f.promo) return null;
+  const short = PROMOTIONS[f.promo].short;
+  const kind = js.level === "safe" ? undefined : js.level === "warned" ? ("warn" as const) : ("red" as const);
+  const test = w.career.fc[f.id]?.job?.test;
+  return (
+    <Panel title="Job security" acts={<b className={js.level === "safe" ? "good" : js.level === "warned" ? "warn" : "bad"}>{JOB_NAMES[js.level]}</b>}>
+      <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}><span className="small dim">How safe your place at the {short} is</span><b>{js.score} of 100</b></div>
+      <Bar v={js.score} kind={kind} />
+      <p className="small dim" style={{ margin: "8px 0" }}>{js.level === "safe" ? "No talk of a release." : js.level === "warned" ? "The promotion wants a win: another loss could make it a last chance." : "One more loss and the deal ends: kept on, less money, not renewed or released, as the score after it says."}{test ? (test === "way" ? " The matchmaker gave you a fight you should win." : " The matchmaker gave you a step up: a test.") : ""}</p>
+      {js.reasons.length > 0 && (
+        <dl className="kv">
+          {js.reasons.slice(0, 7).map((r) => (
+            <Fragment key={r.text}>
+              <dt>{r.text}</dt>
+              <dd className={r.d > 0 ? "good" : r.d < 0 ? "bad" : ""}>{r.d > 0 ? `+${r.d}` : r.d || ""}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      )}
+    </Panel>
+  );
+}
 
 export function Contracts({ id }: { id?: string }) {
   const w = useWorld();
@@ -75,6 +103,7 @@ export function Contracts({ id }: { id?: string }) {
             </div>
           )}
         </Panel>
+        {fc && <JobPanel w={w} f={f} />}
         {fc && <UfcRoad w={w} f={f} />}
         {fc && <MatchmakerPanel w={w} f={f} />}
         {fc && <PitchPanel w={w} f={f} />}

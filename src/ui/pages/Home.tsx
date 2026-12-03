@@ -24,12 +24,14 @@ import { runwayMonths } from "../../career/money";
 import { sponsorIncomeFor } from "../../career/sponsors";
 import { primeText } from "../../world/development";
 import { fatigueLabel } from "../../career/training";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
+import { Loading } from "../components";
+
+const NextFighter = lazy(() => import("./NextFighter").then((m) => ({ default: m.NextFighter })));
 import { DeclinePicker } from "../decline";
 import { becomeManager, careerRecap } from "../../career/retire";
-import { moneyline } from "../../world/odds";
 import { FightOfferView, InjuryCard } from "../advice";
-import { heldBelt, isBeltFight, reignLine, stakeFor, stakeLabel } from "../../world/belts";
+import { heldBelt, isBeltFight, reignLine, stakeFor } from "../../world/belts";
 import { exportWorld } from "../../state/persist";
 
 export function Home() {
@@ -43,7 +45,15 @@ export function Home() {
 function AfterFighting({ w }: { w: World }) {
   const f = w.fighters[w.career.retiredFighter!];
   const [name, setName] = useState(`${f.surname} Management`);
+  const [making, setMaking] = useState(false);
   const rc = careerRecap(w, f);
+  if (making) {
+    return (
+      <Suspense fallback={<Loading />}>
+        <NextFighter w={w} onBack={() => setMaking(false)} />
+      </Suspense>
+    );
+  }
   return (
     <>
       <Band word={f.surname} eyebrow="Retired" first={nameLines(f).first} title={nameLines(f).last} sub={rc.lines.join(" ")} right={<Mark label="Legacy" sub={`${legacyText(rc.legacy)}${rc.goat ? ` · #${rc.goat} all-time` : ""}`}>{Math.round(rc.legacy)}</Mark>} />
@@ -55,6 +65,11 @@ function AfterFighting({ w }: { w: World }) {
               <div className="row" style={{ marginTop: 10 }}>
                 <input className="input" value={name} onChange={(e) => setName(e.target.value)} aria-label="Agency name" />
                 <button className="btn primary" onClick={() => { toast(becomeManager(w, name), "good"); changed(); go("/scouting"); }}>Open the agency</button>
+              </div>
+              <hr className="sep" />
+              <p className="muted">Or start again in the cage: a new fighter in this same world, made the way a new career is, with your savings behind them.</p>
+              <div className="row" style={{ marginTop: 10 }}>
+                <button className="btn" onClick={() => setMaking(true)}>Start a new fighter</button>
               </div>
               <hr className="sep" />
               <p className="small dim">Or simply watch the sport go on: Continue keeps the world running, and the Legacy page follows the Hall of Fame.</p>

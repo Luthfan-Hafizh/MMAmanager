@@ -4,9 +4,11 @@
 // only the styles changed (a test says when it changes an attribute).
 //   npm run check:styles              (everything, round robins included: a few minutes)
 //   npm run check:styles -- --quick   (the targets that matter most, about half a minute; fails on a miss)
-//   npm run check:styles -- --part=shape|mastery|hunts|counters|ladder [--n=300]
+//   npm run check:styles -- --part=shape|mastery|hunts|counters|corner|ladder [--n=300]
 import { FIGHT_STYLES, type StyleId, type StyleKind } from "../src/data/fightstyles";
-import { COUNTERS, HUNT_CHECKS } from "../src/data/matchups";
+import { COUNTERS, HUNTS, HUNT_CHECKS, WEAK_WORD } from "../src/data/matchups";
+import { Rng } from "../src/core/rng";
+import { FightSim } from "../src/engine/sim";
 import { PLAN_TABLE } from "../src/data/plantable";
 import { REF, byKind, fights, kitWith, ladder, make, restFor, winOf, type Agg } from "./style-lab";
 
@@ -151,8 +153,69 @@ if (want("counters")) {
 }
 
 // ---------- 5. No ladder: every style even with its side of the game ----------
+// ---------- 6. The corner names the weak spot, and only one that is there ----------
+// A mastered hunter (85) against a fighter weak (7) in what it hunts, read at the first two
+// breaks: the corner should name the hunt in most fights, and never a weak spot that isn't
+// weak. A fighter with nothing weak never hears "weak spot". Three pairs stay quiet by nature
+// (Muay Lak and Sanda catching kicks, the sprawler's stuffed shots: a fighter weak there
+// rarely kicks or shoots), so they aren't held to the rate.
+if (want("corner")) {
+  const N = nArg || (quick ? 16 : 30);
+  const QUIET = new Set(["lak/kicks", "sanda/kicks", "sprawl/takedowns", "frontHead/takedowns", "guillotine/takedowns"]);
+  const QUICK = new Set(["outBoxer", "pressure", "khao", "dutch", "rider", "subHunter", "passer", "sok"]);
+  const notesAt = (sim: FightSim, cb: () => void) => {
+    let b = 0, g = 0;
+    while (!sim.over && b < 2 && g++ < 20000) {
+      if (sim.between) { b++; cb(); if (b < 2) sim.nextRound(); } else sim.step();
+    }
+  };
+  console.log(`
+== The corner names the weak spot (${N} fights a pair, the first two breaks) ==`);
+  let named = 0, reached = 0, wrong = 0, heard = 0;
+  for (const id of Object.keys(HUNTS) as StyleId[]) {
+    if (quick && !QUICK.has(id)) continue;
+    for (const h of HUNTS[id]) {
+      const kind = FIGHT_STYLES[id].kind;
+      const m: [number, number, number] = [70, 70, 70];
+      m[kind === "strike" ? 0 : kind === "wrestle" ? 1 : 2] = 85;
+      const rest = restFor(id);
+      const hunter = make("H", kitWith(id, rest), m);
+      const victim = make("V", rest, [70, 70, 70], { [h.attr]: 7 });
+      const word = WEAK_WORD[h.attr];
+      const rng = new Rng(seed++);
+      let got = 0, n = 0;
+      for (let k = 0; k < N; k++) {
+        const hA = k % 2 === 0;
+        const sim = new FightSim({ a: hA ? hunter : victim, b: hA ? victim : hunter, rounds: 3, roundSec: 300, div: "LW", seed: rng.int(1, 2 ** 31), tier: 5 });
+        let hit = false, at = false;
+        notesAt(sim, () => {
+          at = true;
+          for (const i of [0, 1] as const) for (const note of sim.cornerNotes(i)) {
+            const w = /weak spot, (.*?):/.exec(note.text)?.[1];
+            if (!w) continue;
+            if (w === word) hit = true;
+            else wrong++, fail(`The corner named "${w}" in a fighter weak only in ${word} (${FIGHT_STYLES[id].name})`);
+          }
+        });
+        if (at) n++, got += hit ? 1 : 0;
+      }
+      const quiet = QUIET.has(`${id}/${h.attr}`);
+      if (!quiet) (named += got), (reached += n);
+      console.log(`  ${FIGHT_STYLES[id].name.padEnd(28)} ${h.attr.padEnd(14)} named ${pct(got / Math.max(1, n)).padStart(4)}${quiet ? "  (quiet by nature)" : ""}`);
+      if (!quiet && n >= 5 && got / n < 0.15) fail(`The corner almost never names ${FIGHT_STYLES[id].name}'s hunt on ${h.attr}: ${pct(got / n)} (target 15% or more)`);
+      const ctl = new FightSim({ a: hunter, b: make("P", rest), rounds: 3, roundSec: 300, div: "LW", seed: seed++, tier: 5 });
+      notesAt(ctl, () => { for (const i of [0, 1] as const) for (const note of ctl.cornerNotes(i)) if (/weak spot/.test(note.text)) heard++; });
+    }
+  }
+  if (heard) fail(`A fighter with nothing weak heard "weak spot" ${heard} times (target never)`);
+  const rate = named / Math.max(1, reached);
+  console.log(`  named in ${pct(rate)} of fights (target 60% or more); wrong weak spots ${wrong}; "weak spot" with nothing weak ${heard}`);
+  if (rate < 0.6) fail(`The corner names the hunt in ${pct(rate)} of fights (target 60% or more)`);
+}
+
 if (want("ladder") && !quick) {
-  const N = nArg || 150;
+  // 300 fights a pairing: at 150 one seed's luck can put a style 3-4 points off where it sits.
+  const N = nArg || 300;
   for (const kind of ["strike", "wrestle", "grapple"] as StyleKind[]) {
     const L = ladder(kind, N, seed);
     seed += 1000;

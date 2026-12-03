@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { clock, fmtDate } from "../../core/time";
 import { DIVISIONS } from "../../data/divisions";
 import { PROMOTIONS } from "../../data/promotions";
@@ -547,7 +547,12 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
         <div className="bc-ctrl fn-ctrl">
           <div className="fn-ctrl-g" role="group" aria-label="Fight speed">
             <Seg value={speed} onChange={pick} options={SPEEDS} />
-            <button className="btn sm" onClick={() => setSkip(true)} disabled={sim.over || sim.between || skip} title="Run this round to the bell. The next round goes back to your speed.">Skip to the bell</button>
+            {sim.between && !sim.over ? (
+              // Between rounds the bell is the next step: start it from where the eye already is.
+              <button className="btn sm primary" onClick={nextRound}>{sim.ot && sim.round === sim.scheduled ? "Start the extra round" : `Start round ${sim.round + 1}`}</button>
+            ) : (
+              <button className="btn sm" onClick={() => setSkip(true)} disabled={sim.over || skip} title="Run this round to the bell. The next round goes back to your speed.">Skip to the bell</button>
+            )}
             <button className={`btn sm${paused ? " primary" : ""}`} onClick={togglePause} disabled={sim.over || sim.between}>{paused ? "Resume" : "Pause"}</button>
           </div>
           <div className="fn-ctrl-g" role="group" aria-label="Corner calls">
@@ -649,7 +654,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
               <div className="small dim" style={{ margin: "12px 0 6px" }}>Use the minute for</div>
               <Seg value={focus} onChange={setFocus} options={[{ v: "recover", label: "Breathing" }, { v: "cut", label: "The cut" }, { v: "head", label: "Clear the head" }, { v: "tactics", label: "Tactics" }]} />
               <div className="row" style={{ marginTop: 14 }}>
-                <button className="btn primary lg" onClick={nextRound}>Round {sim.round + 1}</button>
+                <button className="btn primary lg" onClick={nextRound}>{sim.ot && sim.round === sim.scheduled ? "Start the extra round" : `Start round ${sim.round + 1}`}</button>
               </div>
             </Panel>
             <Panel title="The read" hint="Where each fighter is guarding. The guard follows what they get hit with.">
@@ -805,7 +810,7 @@ function FighterMeters({ sim, i }: { sim: FightSim; i: 0 | 1 }) {
   const kd = s.rs.reduce((a, r) => a + r.kd, 0);
   return (
     <div className={`side ${i === 0 ? "a" : "b"}`}>
-      <div className="nm">{s.name}</div>
+      <div className={`nm${s.name.length > 15 ? " xlong" : s.name.length > 11 ? " long" : ""}`} title={fullName(s.f)}>{s.name}</div>
       <div className="rec">{recordText(s.f)} {s.stun > 0 && <span className="hurt">Hurt</span>}</div>
       <div className="meters">
         {m("Gas tank", s.sta, s.sta < 35 ? "red" : s.sta < 55 ? "warn" : undefined)}

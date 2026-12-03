@@ -17,6 +17,7 @@ import { entryElo, unrank } from "./rankings";
 import { applyOvrChange, clockShift, yearlyDecline } from "./development";
 import { signTo } from "./results";
 import { vacate } from "./titles";
+import { jobSecurity } from "./jobsecurity";
 import { amRankOf, bestMedal } from "./amateur";
 import { elitePedigree, prospectValue, rollPedigree, straightToRegional } from "./pedigree";
 
@@ -176,10 +177,14 @@ export function monthlyMarket(w: World, rng: Rng): void {
     // Fights on this stage, counting a real fighter's before the world began: a
     // ten-fight UFC veteran on a two-fight skid is not a newcomer who started 0-2.
     const fightsHere = stageFights(w, f, f.promo);
+    // Job security (world/jobsecurity.ts), the same score the player's fighters get: a
+    // last chance on a losing run is usually the end, a warning on a long one sometimes.
     let pCut = 0;
-    if (f.streak <= -3) pCut = top ? 0.6 : 0.3;
-    else if (f.streak <= -2 && top && fightsHere <= 4 && rankOf(w, f) === null) pCut = 0.28;
-    else if (f.streak <= -2 && top && age >= 35 && rankOf(w, f) === null) pCut = 0.25;
+    if (f.streak <= -2) {
+      const js = jobSecurity(w, f);
+      if (js?.level === "last") pCut = top ? 0.6 : 0.3;
+      else if (js?.level === "warned" && (f.streak <= -3 || fightsHere <= 4 || age >= 35)) pCut = top ? 0.25 : 0.12;
+    }
     if (pCut && rng.chance(pCut)) release(w, f, `${-f.streak} losses in a row`);
   }
   touch(w);

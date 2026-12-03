@@ -27,7 +27,7 @@ export interface RealSignals {
 
 const STRIKER_ARTS = new Set(["boxing", "kickboxing", "muaythai", "karate", "taekwondo", "brawler"]);
 /** The Muay Thai styles: a Thai background, or a real fighter who kicks like one. */
-const THAI = new Set<StyleId>(["khao", "femur", "tae", "mat", "sok", "bouk", "lak"]);
+const THAI = new Set<StyleId>(["khao", "femur", "tae", "mat", "sok", "bouk", "lak", "teep"]);
 /** Thai styles built on the clinch: a wrestler's clinch time doesn't make one. */
 const THAI_CLINCH = new Set<StyleId>(["khao", "sok", "bouk"]);
 const GRAPPLER_ARTS = new Set(["wrestling", "greco", "sambo", "judo", "bjj"]);
@@ -85,6 +85,14 @@ function realBonus(id: StyleId, r: RealSignals): number {
     case "volume": return (r.slpm - 4.6) * 12 + (r.pace - 0.65) * 40;
     case "brawler": return (r.risk - 0.6) * 30 + (r.sapm - 4.2) * 6 - (r.def - 50) * 0.8;
     case "basic": return 0;
+    // The newer styles: kicks that set up the boxing, the body first, the shell, the slow start.
+    case "rangePocket": return (r.kicking - 0.45) * 20 + (r.pocket - 0.5) * 25 + (r.range - 0.5) * 15 - 6;
+    case "switch": return (r.acc - 47) * 0.4 + (r.counter - 0.4) * 15 - 8;
+    case "teep": return (r.kicking - 0.5) * 25 + (r.body - 18) * 0.8 + (r.range - 0.55) * 15 - 8;
+    case "feint": return (r.kd - 0.45) * 20 + (r.acc - 47) * 0.4 - Math.max(0, r.td - 2) * 4 - 8;
+    case "late": return (r.def - 52) * 0.3 + (r.pace - 0.6) * 10 - 12;
+    case "bodySnatcher": return (r.body - 20) * 1.4 + (r.pocket - 0.5) * 20 - 4;
+    case "shell": return (r.def - 56) * 1.2 + (r.counter - 0.45) * 30 - 6;
     // Wrestling: how often they shoot, from where, and what they do on top.
     case "chain": return (r.td - 2) * 9 + (r.tdEntry - 0.5) * 40 + (r.top - 0.5) * 15;
     case "rider": return (r.top - 0.6) * 45 + (r.td - 2) * 6 + (r.groundShare - 18) * 0.6;
@@ -97,6 +105,9 @@ function realBonus(id: StyleId, r: RealSignals): number {
     case "thrower": return (r.clinch - 0.45) * 25 + (r.tdEntry - 0.4) * 10;
     case "functional": return 5 - Math.max(0, r.td - 2.6) * 5 - Math.max(0, 0.6 - r.td) * 10;
     case "sprawl": return (r.tdDef - 65) * 1.2 - (r.tdEntry - 0.3) * 40 + (r.td < 1 ? 8 : 0);
+    case "bodyLock": return (r.clinch - 0.45) * 25 + (r.tdEntry - 0.45) * 15 - 6;
+    case "frontHead": return (r.tdDef - 70) * 0.8 + (r.scramble - 0.7) * 30 + (r.subHunt - 0.3) * 10 - Math.max(0, 2 - r.td) * 4 - 10;
+    case "pacePusher": return (r.td - 2.5) * 7 + (r.pace - 0.65) * 30 - 4;
     // Grappling: how often they go for the tap, and from where.
     case "subHunter": return (r.subHunt - 0.36) * 55 + (r.sub - 0.6) * 16 + (r.scramble - 0.6) * 8;
     case "guard": return (r.subHunt - 0.35) * 35 - (r.top - 0.45) * 30 + (r.sub - 0.6) * 8 - (r.td - 1.2) * 3;
@@ -106,6 +117,9 @@ function realBonus(id: StyleId, r: RealSignals): number {
     case "catchWrestler": return (r.subHunt - 0.45) * 25 + (r.top - 0.55) * 25 - 8;
     // Position before the submission: a wrestler's top game with few attempts (UFC median: 0.2 a fight's 15 minutes).
     case "positional": return (0.4 - r.subHunt) * 30 + (0.45 - r.sub) * 15 + (r.top - 0.45) * 30 + (r.td - 1.6) * 4;
+    case "sweeper": return (r.scramble - 0.7) * 30 - (r.top - 0.45) * 20 - 6;
+    case "guillotine": return (r.subHunt - 0.35) * 30 + (r.tdDef - 70) * 0.5 - 12;
+    case "elbows": return (r.top - 0.55) * 30 + (r.finish - 0.5) * 20 + (r.groundShare - 15) * 0.6 - Math.max(0, r.subHunt - 0.3) * 30 - 6;
     case "getup": return (r.tdDef - 60) * 0.5 - (r.td - 0.8) * 12 - (r.subHunt - 0.3) * 25 - (r.top - 0.4) * 15;
   }
 }
@@ -133,6 +147,9 @@ export function pickStyles(f: Fighter, rng: Rng, real: RealSignals | null, level
     if (id === "kyokushin" && f.base !== "karate" && f.base !== "kickboxing") v -= 14;
     if (id === "peekaboo" && f.base !== "boxing" && f.base !== "brawler") v -= 12;
     if (id === "sanda" && f.base !== "kickboxing") v -= 20;
+    // A switch-hitter fights from both stances; a shoulder roll is a boxer's defence.
+    if (id === "switch") v += f.stance === "switch" ? 18 : -14;
+    if (id === "shell" && f.base !== "boxing") v -= 12;
     if (id === "catchWrestler") v -= f.base !== "wrestling" && f.base !== "sambo" ? 26 : 6;
     if (id === "clincher" && f.base !== "greco" && f.base !== "wrestling" && (!real || real.clinch < 0.6)) v -= 12;
     // On the mat: wrestlers hold position more often than they hunt, jiu-jitsu players the other
@@ -287,7 +304,7 @@ export function withCounters(t: Traits, f: Fighter, cs: Counter[]): Traits {
 export const TRAIT_KEYS: TraitKey[] = [
   "jab", "headMove", "range", "cage", "body", "volume", "counter", "power", "lowKick", "blitz", "flash", "clinch", "teep",
   "read", "mix", "chain", "shot", "fence", "scramble", "gnp", "pass", "ride", "hunt", "hold", "getup", "guard", "back", "legs",
-  "throw", "sprawl", "elbow", "kick", "catch", "inside",
+  "throw", "sprawl", "elbow", "kick", "catch", "inside", "late",
 ];
 
 /** Change one of a fighter's styles. What they knew is kept, in case they come back to it. */

@@ -10,7 +10,7 @@ import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/division
 import { CHAMP_PROMOS, PROMOTIONS, roundsFor, type PromoId } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Bout, BoutKind, Fact, FightOffer, Fighter, MMAEvent, World } from "../model/types";
-import { addNews, ageOf, availableFrom, daysSinceFight, fullName, isControlled, nextId, otherRanks, rankIn, rankLabel, rankOf, rosterOf, stageFights } from "./core";
+import { addNews, ageOf, availableFrom, daysSinceFight, fullName, nextId, otherRanks, rankIn, rankLabel, rankOf, rosterOf, stageFights } from "./core";
 import { lostToRecently, ratingFor } from "./rankings";
 import { tryoutProspect } from "./market";
 import { clearWant, nextWant, passedOn, snubbed } from "../career/promoter";
@@ -252,6 +252,8 @@ function importance(w: World, b: Bout): number {
   s += heatOf(w, fa.id, fb.id) * 5;
   // A legend's farewell is a main event or a co-main event (career/farewell.ts).
   if (b.farewell) s += 900;
+  // Moved up after the main event fell out: it stays the main event.
+  if (b.headline) s += 5000;
   // Road to UFC's finals go on the prelims of the UFC card they're on.
   if (b.rtu && b.promo === "ufc") s -= 400;
   if (b.status === "cancelled") s -= 5000;
@@ -290,6 +292,9 @@ export function orderCard(w: World, ev: MMAEvent): void {
   list.sort((x, y) => importance(w, y) - importance(w, x));
   const billing = realBilling(ev);
   if (billing) list = realOrder(w, list, billing);
+  // A fight moved up to headline heads even a real card.
+  const top = list.findIndex((b) => b.headline && b.status !== "cancelled");
+  if (top > 0) list.unshift(...list.splice(top, 1));
   ev.bouts = list.map((b) => b.id);
   const p = PROMOTIONS[ev.promo];
   list.forEach((b, i) => {
@@ -461,6 +466,9 @@ function interimDefence(w: World, ev: MMAEvent, d: DivisionId, champ: Fighter, p
   return true;
 }
 
+/** The shortest camp an ordinary offer to the player comes with, in days. */
+const MIN_CAMP_DAYS = 21;
+
 export function buildCard(w: World, rng: Rng, ev: MMAEvent): void {
   const p = PROMOTIONS[ev.promo];
   ev.status = "booked";
@@ -482,6 +490,9 @@ export function buildCard(w: World, rng: Rng, ev: MMAEvent): void {
   for (const id of w.career.fighters) {
     const f = w.fighters[id];
     if (!f || f.promo !== ev.promo || !wantsOffer(w, f, ev)) continue;
+    // An ordinary offer comes with a camp: a card under three weeks away (all of them at once
+    // when a world begins) is left to the next one. Late chances come as short-notice calls.
+    if (ev.day - w.day < MIN_CAMP_DAYS) continue;
     // A card at home asked for in a pitch: the offer comes, whatever the matchmaker's mood.
     const ask = w.career.fc[id]?.homeAsk;
     const home = !!ask && ask.promo === ev.promo && ask.until >= w.day && ev.country === f.country;
@@ -757,6 +768,20 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
       });
       o = bestOpponent(w, rng, f, fits, ev.promo, new Set());
       if (o) clearWant(w, f);
+    }
+    // On the bubble the opponent says where the fighter stands: a fight they should win (the
+    // promotion wants to keep them), or a step up (it wants to see if they belong). The higher
+    // the job-security score, the likelier the way back.
+    const job = w.career.fc[f.id]?.job;
+    if (!o && job && job.level !== "safe" && k === "regular") {
+      const mine = bookedAt(f, p.tier);
+      const way = rng.chance(Math.min(0.8, Math.max(0.2, (job.score - 5) / 40)));
+      const fits = free.filter((x) => (way ? bookedAt(x, p.tier) <= mine - 10 && rankOf(w, x) === null : bookedAt(x, p.tier) >= mine + 15));
+      o = bestOpponent(w, rng, f, fits, ev.promo, new Set());
+      if (o) {
+        job.test = way ? "way" : "test";
+        notify(w, { kind: "contract", fighter: f.id, from: "Your manager", subject: way ? "A fight to win" : "A step up", body: way ? `Read the offer: ${fullName(o)} is a fight ${f.surname} should win. The promotion wants a reason to keep you.` : `Read the offer: ${fullName(o)} is a step up. The promotion wants to see whether ${f.surname} belongs.` });
+      }
     }
     if (!o) o = bestOpponent(w, rng, f, free, ev.promo, new Set());
   }

@@ -9,7 +9,7 @@ import type { FightOffer, Fighter, World } from "../model/types";
 import { adviseFight, boutOfOffer, type Advice } from "../career/advisor";
 import { boutLimit, CUT_TEXT, cutCheck } from "../career/shortnotice";
 import { moneyline } from "../world/odds";
-import { rankIn, rankLabel, recordText, fullName } from "../world/core";
+import { rankIn, rankLabel, fullName } from "../world/core";
 import { cardStanding } from "../world/amateur";
 import { defOf, SEVERITY_TEXT } from "../data/injuries";
 import { Link } from "./router";

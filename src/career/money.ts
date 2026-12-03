@@ -10,6 +10,7 @@ import { ymd } from "../core/time";
 import { PROMOTIONS, type PromoId } from "../data/promotions";
 import type { Bout, Fighter, LedgerEntry, Purse, World } from "../model/types";
 import { fullName, stageFights } from "../world/core";
+import { backerMul, ufcBonus } from "../world/shifts";
 
 export const UFC_BONUS = 100000;
 export const UFC_FINISH_BONUS = 25000;
@@ -46,6 +47,12 @@ export function fightOfferPay(w: World, f: Fighter, promo: PromoId, shortNotice:
   if (shortNotice && p.tier !== "amateur") {
     show = Math.round(show * 1.25);
     win = Math.round(win * 1.25);
+  }
+  // A promotion with a new backer pays more; one short of money offers less (world/shifts.ts).
+  const mul = backerMul(w, promo, !!c);
+  if (mul !== 1) {
+    show = Math.round((show * mul) / 100) * 100;
+    win = Math.round((win * mul) / 100) * 100;
   }
   return { show, win };
 }
@@ -114,7 +121,7 @@ export function payPurse(w: World, f: Fighter, b: Bout, won: boolean, bonusCount
   const show = pay?.show ?? f.contract?.show ?? p.showLow;
   const winMoney = won ? pay?.win ?? f.contract?.win ?? show : 0;
   const compliance = compliancePay(w, f, b);
-  const bonus = b.promo === "ufc" ? bonusCount * UFC_BONUS : 0;
+  const bonus = b.promo === "ufc" ? bonusCount * ufcBonus(w) : 0;
   // The finish bonus is for a finish without a $100,000 award: a Performance of the Night pays $100,000, not $125,000.
   const finish = b.promo === "ufc" && finishBonus && bonusCount === 0 ? UFC_FINISH_BONUS : 0;
   const fine = Math.round((show + winMoney) * fined);

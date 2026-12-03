@@ -167,15 +167,28 @@ export function styleSessions(id: StyleId): Partial<Record<SessionId, number>> {
     case "volume": return { boxing: 0.7, kickboxing: 0.7, sparring: 0.8, conditioning: 0.3, drilling: 0.4 };
     case "brawler": return { sparring: 1, boxing: 0.6, drilling: 0.3 };
     case "basic": return { boxing: 0.6, sparring: 0.8, drilling: 0.4 };
+    case "rangePocket": return { kickboxing: 0.9, boxing: 0.8, sparring: 0.6, drilling: 0.5 };
+    case "switch": return { boxing: 0.8, kickboxing: 0.5, sparring: 0.6, drilling: 0.7, film: 0.3 };
+    case "teep": return { muaythai: 1, kickboxing: 0.5, sparring: 0.5, drilling: 0.6 };
+    case "feint": return { boxing: 0.8, wrestling: 0.5, sparring: 0.7, drilling: 0.5, film: 0.3 };
+    case "late": return { conditioning: 0.8, boxing: 0.6, sparring: 0.7, film: 0.4 };
+    case "bodySnatcher": return { boxing: 1, kickboxing: 0.4, sparring: 0.6, conditioning: 0.3, drilling: 0.5 };
+    case "shell": return { boxing: 1, sparring: 0.7, drilling: 0.6, film: 0.4 };
     case "chain": case "blast": case "grinder": case "pounder": case "rider": case "wrestleBoxer": case "clincher": return { wrestling: 1, sparring: 0.5, bjj: 0.3, drilling: 0.5 };
     case "scrambler": return { wrestling: 0.8, bjj: 0.8, sparring: 0.5, drilling: 0.4 };
     case "thrower": return { wrestling: 0.8, bjj: 0.5, sparring: 0.4, drilling: 0.5 };
     case "functional": return { wrestling: 0.9, sparring: 0.7, bjj: 0.3, drilling: 0.4 };
     case "sprawl": return { wrestling: 0.8, sparring: 0.6, drilling: 0.3 };
+    case "bodyLock": return { wrestling: 1, sparring: 0.4, drilling: 0.6 };
+    case "frontHead": return { wrestling: 0.9, bjj: 0.6, sparring: 0.4, drilling: 0.5 };
+    case "pacePusher": return { wrestling: 1, conditioning: 0.6, sparring: 0.5, drilling: 0.3 };
     case "catchWrestler": return { wrestling: 0.7, bjj: 0.8, sparring: 0.4, drilling: 0.5 };
     case "passer": case "guard": case "backTaker": case "legLocker": case "subHunter": return { bjj: 1, wrestling: 0.3, sparring: 0.4, drilling: 0.5 };
     case "positional": return { bjj: 0.9, wrestling: 0.6, sparring: 0.4, drilling: 0.4 };
     case "getup": return { bjj: 0.7, wrestling: 0.6, sparring: 0.6, drilling: 0.3 };
+    case "sweeper": return { bjj: 1, wrestling: 0.4, sparring: 0.4, drilling: 0.5 };
+    case "guillotine": return { bjj: 1, wrestling: 0.4, sparring: 0.4, drilling: 0.5 };
+    case "elbows": return { wrestling: 0.7, bjj: 0.5, sparring: 0.5, drilling: 0.5 };
   }
 }
 

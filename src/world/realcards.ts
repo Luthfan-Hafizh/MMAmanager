@@ -167,6 +167,25 @@ export function bookRealBouts(w: World, ev: MMAEvent): number {
   return n;
 }
 
+/**
+ * A taken-over fighter's own real fight: the first real card ahead with a bout of theirs
+ * whose opponent is free for it. The player's fighters get no bookings, so this comes to
+ * them as their first offer (world/create.ts): Adesanya is offered his own main event.
+ */
+export function realFightFor(w: World, f: Fighter): { ev: MMAEvent; opp: Fighter; title: boolean } | null {
+  for (const id of w.upcoming) {
+    const ev = w.events[id];
+    if (!ev?.real || ev.promo !== f.promo) continue;
+    const card = BY_KEY.get(keyOf(ev.promo, ev.day));
+    const rb = card?.bouts.find((b) => b.a === f.id || b.b === f.id);
+    if (!rb) continue;
+    const opp = w.fighters[rb.a === f.id ? rb.b : rb.a];
+    if (!opp || !freeFor(w, opp, ev) || (rb.div && rb.div !== f.div)) return null;
+    return { ev, opp, title: !!rb.title };
+  }
+  return null;
+}
+
 /** A real card's billing: each real pair's place on it (0 the main event), by the pair's ids. */
 export function realBilling(ev: MMAEvent): Map<string, number> | null {
   if (!ev.real) return null;

@@ -3,10 +3,9 @@
 
 import type { World } from "../model/types";
 import { packNow, packSliced, unpack } from "./codec";
-import { migrate, repair, OLDEST_SAVE, SAVE_VERSION } from "../world/create";
+import { OLDEST_SAVE, SAVE_VERSION } from "../world/saveversion";
 import { loadRoster } from "./roster";
 import { ymd } from "../core/time";
-import { dropWorldTapes } from "./live";
 import { fullName } from "../world/core";
 
 export interface SaveMeta {
@@ -151,13 +150,15 @@ export async function loadWorld(id: string): Promise<World | null> {
 
 /** Bring an older save up to date; the roster file fills in what old saves did not keep. */
 async function upToDate(w: World): Promise<World> {
+  // The world's code loads with the first save opened, not with the title screen.
+  const { migrate, repair } = await import("../world/create");
   repair(w);
   if (w.v >= SAVE_VERSION) return w;
   return migrate(w, await loadRoster().catch(() => null));
 }
 
 export async function deleteSave(id: string): Promise<void> {
-  dropWorldTapes(id);
+  (await import("./live")).dropWorldTapes(id);
   const db = await open();
   await tx(db, STORE, "readwrite", (s) => s.delete(id));
   await tx(db, META, "readwrite", (s) => s.delete(id));

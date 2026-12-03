@@ -1431,6 +1431,9 @@ div.field { display: flex; flex-direction: column; gap: 6px; }
   .scorebug .mid .edge { grid-column: 1 / -1; padding: 0; margin-top: 2px; }
   .scorebug .side { padding: 12px 14px; }
   .scorebug .nm { font-size: 24px; }
+  /* A long surname steps down a size, and the longest may take two lines rather than lose letters. */
+  .scorebug .nm.long { font-size: 20px; }
+  .scorebug .nm.xlong { font-size: 17px; line-height: 1; white-space: normal; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 }
 
 /* ---------- fighter hero: one bio line, four numbers ---------- */

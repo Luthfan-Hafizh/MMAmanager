@@ -2,7 +2,6 @@
 
 import type { World } from "../model/types";
 import { withRng, touch } from "../world/core";
-import { withdraw } from "../world/matchmaking";
 import { acceptFight, declineFight, rejectContract, signContract } from "./offers";
 import { answerMedia, answerMicrophone, type Tone } from "./fightweek";
 import { answerInjury } from "./injury";

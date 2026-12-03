@@ -8,7 +8,7 @@ import type { Bout, BoutResult, MMAEvent, World } from "../../model/types";
 import { methodText, roundShort } from "../../engine/sim";
 import { cardSection } from "../../world/calendar";
 import { beltNote, isBeltFight, stakeLabel } from "../../world/belts";
-import { rankLabel, recordText } from "../../world/core";
+import { rankLabel } from "../../world/core";
 import { booksYear, headToHead, moneyline, oddsOf, preview } from "../../world/odds";
 import { yearOf } from "../../core/time";
 import { useWorld } from "../../state/store";

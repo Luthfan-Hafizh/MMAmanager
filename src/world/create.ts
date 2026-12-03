@@ -26,8 +26,8 @@ import { createdClock, realClock, rollClock } from "./bodyclock";
 import { pruneAllReports } from "./report";
 import { slimRetired } from "./market";
 import { applyPick, type SignatureId } from "./traits";
-import { refreshCard } from "./matchmaking";
-import { seedRealCards } from "./realcards";
+import { offerFight, refreshCard } from "./matchmaking";
+import { realFightFor, seedRealCards } from "./realcards";
 import { grantStyleTech, pickStyles, switchStyle, upgradeStyle } from "./fightstyle";
 import { dayOfIso, familyFirst, realSignals, realStance, startDayOf } from "./real";
 import { styleFit, stylesForArt, type GrappleStyle, type StrikeStyle, type StyleId, type StyleKind, type WrestleStyle } from "../data/fightstyles";
@@ -41,9 +41,10 @@ import type { PedigreeLevel } from "../model/types";
 import { initAgencies } from "./agencies";
 import { monthlyNeeds } from "./needs";
 
-export const SAVE_VERSION = 10;
-/** The oldest save format this version can bring up to date. */
-export const OLDEST_SAVE = 1;
+// The save format's version lives in world/saveversion.ts, so the title screen can read it
+// without this module: bump it there, with a migrate step here.
+import { SAVE_VERSION, OLDEST_SAVE } from "./saveversion";
+export { SAVE_VERSION, OLDEST_SAVE };
 
 /** Bring a save from an older format up to date (the roster fills in what it did not keep). */
 export function migrate(w: World, roster: RosterFile | null): World {
@@ -863,6 +864,13 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
     // The world begins with the needs already known around the sport.
     for (const n of w.needs ?? []) n.early = w.day;
   }
+  // A real fighter taken over is offered the real fight that was booked for them, from a draw
+  // of its own (the world is the same either way).
+  for (const id of w.career.mode === "fighter" ? w.career.fighters : []) {
+    const f = w.fighters[id];
+    const real = f?.real ? realFightFor(w, f) : null;
+    if (real) offerFight(w, new Rng(w.seed ^ 0x7ea1), real.ev, f, real.opp, real.title ? "title" : "regular");
+  }
   welcome(w, o);
   return w;
 }
@@ -1006,6 +1014,23 @@ export function createPlayerFighter(w: World, cf: CreatedFighter, o: NewGameOpti
   if (cf.pedigree && sport) applyPedigree(f, { sport, level: cf.pedigree, medal: cf.pedigree === "national" ? "gold" : "bronze" });
   w.fighters[f.id] = f;
   touchRoster(w, f);
+  return f;
+}
+
+/**
+ * After a retirement, in the same world: a new fighter made on the same screens as a new
+ * career. The savings carry over; the retired fighter stays in the record books.
+ */
+export function startNextFighter(w: World, cf: CreatedFighter): Fighter {
+  const o: NewGameOptions = { name: w.career.name, seed: w.seed, mode: "fighter", difficulty: "normal", created: cf };
+  const f = createPlayerFighter(w, cf, o);
+  addControlled(w, f);
+  const c = w.career;
+  if (cf.start !== "regional") c.fc[f.id].dayJob = true;
+  c.living = cf.start === "amateur" ? 1100 : cf.start === "debut" ? 1500 : 2200;
+  c.name = fullName(f);
+  welcome(w, o);
+  touch(w);
   return f;
 }
 

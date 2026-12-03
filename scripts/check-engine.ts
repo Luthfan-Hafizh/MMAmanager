@@ -2,7 +2,7 @@
 //   npm run check:engine            (2000 fights a division)
 //   npm run check:engine -- --quick (500 fights a division, fails on big misses)
 import { Rng } from "../src/core/rng";
-import { DIVISIONS, DIVISION_IDS, type DivisionId } from "../src/data/divisions";
+import { DIVISIONS, DIVISION_IDS } from "../src/data/divisions";
 import { generateFighter } from "../src/world/generate";
 import { simulate } from "../src/engine/sim";
 import type { RoundStat } from "../src/model/types";

@@ -9,7 +9,7 @@ import { storiesMonthly } from "../world/stories";
 import { gymMonthly, investMonthly } from "../career/business";
 import { awardsMonthly } from "../world/awards";
 import { Rng, hashString, mix } from "../core/rng";
-import { isFirstOfMonth, isMonday, fmtDate } from "../core/time";
+import { isFirstOfMonth, isMonday } from "../core/time";
 import { PROMOTIONS, PROMO_IDS } from "../data/promotions";
 import { ovr } from "../model/attributes";
 import type { Bout, MMAEvent, World } from "../model/types";
@@ -18,7 +18,7 @@ import { ensureSchedule, eventsOn } from "../world/calendar";
 import { fullName, touch, withRng } from "../world/core";
 import { monthlyDevelopmentSteps } from "../world/development";
 import { comebacks, monthlyMarket } from "../world/market";
-import { bookingPass, campInjuries, fillGaps, withdraw } from "../world/matchmaking";
+import { bookingPass, campInjuries, fillGaps } from "../world/matchmaking";
 import { applyResult, fightInputFor, runEvent, runEventSteps } from "../world/results";
 import { updateP4P, updateRankings } from "../world/rankings";
 import { simulate, type FightOutcome } from "../engine/sim";
@@ -54,6 +54,8 @@ import { monthlyNeeds } from "../world/needs";
 import { monthlyAgencies } from "../world/agencies";
 import { monthlyPromises } from "../career/promises";
 import { ifwMonthly } from "../career/ifw";
+import { shiftsMonthly } from "../world/shifts";
+import { jobMonthly } from "../career/job";
 
 export interface Stop {
   kind: "decision" | "fight" | "week" | "message" | "retired";
@@ -164,6 +166,8 @@ function* monthlySteps(w: World, rng: Rng): Steps<void> {
   monthlyNeeds(w, rng);
   monthlyAgencies(w, rng);
   ifwMonthly(w);
+  shiftsMonthly(w);
+  jobMonthly(w);
   if (w.career.mode === "manager") {
     monthlyPromises(w);
     monthlyAgency(w, rng);

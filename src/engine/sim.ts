@@ -194,9 +194,9 @@ export interface Side {
 }
 
 /** The weak spots the corner watches for: caught backing out, worn down on the fence, kept down, the neck. */
-export type HuntKey = "exit" | "fence" | "reach" | "pace" | "ride" | "back" | "scramble" | "subs" | "legs" | "body" | "kicks" | "counters" | "shots" | "stuffed" | "chin" | "guard" | "blitz" | "clinch" | "pass";
+export type HuntKey = "exit" | "fence" | "reach" | "pace" | "ride" | "back" | "scramble" | "subs" | "legs" | "body" | "kicks" | "counters" | "shots" | "stuffed" | "chin" | "guard" | "blitz" | "clinch" | "pass" | "sweep";
 const blankHunted = (): Record<HuntKey, number> => ({
-  exit: 0, fence: 0, reach: 0, pace: 0, ride: 0, back: 0, scramble: 0, subs: 0, legs: 0, body: 0, kicks: 0, counters: 0, shots: 0, stuffed: 0, chin: 0, guard: 0, blitz: 0, clinch: 0, pass: 0,
+  exit: 0, fence: 0, reach: 0, pace: 0, ride: 0, back: 0, scramble: 0, subs: 0, legs: 0, body: 0, kicks: 0, counters: 0, shots: 0, stuffed: 0, chin: 0, guard: 0, blitz: 0, clinch: 0, pass: 0, sweep: 0,
 });
 
 /** A style's name for the commentary, without the gloss: "Muay Tae", not "Muay Tae (kicker)". */
@@ -325,6 +325,7 @@ const PACE_MIN = 12;
 const HUNT_MIN: Record<HuntKey, number> = {
   exit: 2, fence: 3, reach: 4, pace: PACE_MIN, ride: 2, back: 1, scramble: 1, subs: 1, legs: 4, body: 4, kicks: 2, counters: 3, shots: 2, stuffed: 1, chin: 2, guard: 2, blitz: 3, clinch: 3,
   pass: 1,
+  sweep: 1,
 };
 /**
  * The attributes that explain each hunt, for its plain name (data/matchups.ts). The corner calls
@@ -336,6 +337,7 @@ const HUNT_ATTRS: Record<HuntKey, AttrKey[]> = {
   scramble: ["scrambles"], subs: ["subDef"], legs: ["toughness"], body: ["toughness"], kicks: ["kicks"], counters: ["fightIQ"], shots: ["tdd"], stuffed: ["takedowns"],
   chin: ["chin"], guard: ["strikeDef"], blitz: ["speed"], clinch: ["clinchControl"],
   pass: ["bottomGame"],
+  sweep: ["topControl"],
 };
 
 /**
@@ -391,6 +393,9 @@ function huntNote(h: Record<HuntKey, number>, ours: boolean, o: Side, victim: Si
       pass: [n === 1
         ? `${he} passed your guard and settled on top. Frame on the hips and get the guard back, or get up.`
         : `${he}'s passing your guard (${n} times). Frame on the hips and get the guard back, or get up.`, "getup"],
+      sweep: [n === 1
+        ? `${he} swept you off the top. Stay heavy: hips down, and don't give up the underhook.`
+        : `${he}'s sweeping you off the top (${n} times). Stay heavy: hips down, and don't give up the underhook.`, "control"],
     };
     return { text: `${He}'s found your weak spot, ${word}: ${fix[key][0]}`, shout: fix[key][1] };
   }
@@ -426,6 +431,9 @@ function huntNote(h: Record<HuntKey, number>, ours: boolean, o: Side, victim: Si
     pass: [n === 1
       ? `${he} couldn't keep ${his} guard when you passed. Keep the pressure on top.`
       : `${he} can't keep ${his} guard: you've passed it ${n} times. Keep the pressure on top.`, "control"],
+    sweep: [n === 1
+      ? `${he} couldn't hold you down when you swept. Get the underhook and come up again.`
+      : `${he} can't hold the top: you've swept ${him} ${n} times. Get the underhook and come up again.`, "getup"],
   };
   return { text: `You've found ${his} weak spot, ${word}: ${go[key][0]}`, shout: go[key][1] };
 }
@@ -669,7 +677,6 @@ export class FightSim {
   private lastAdvice: [number, number] = [-9999, -9999];
   calls: CornerCall[] = [];
   private checks: { i: 0 | 1; sh: Shout; at: number; base: Record<string, number>; done?: boolean }[] = [];
-  private aiReactAt: [number, number] = [-9999, -9999];
   /** Exchanges fought: the clock a tape runs on. */
   steps = 0;
   /** A watched fight records every input from outside it, so it can be rebuilt exactly. Null: not recorded. */
@@ -881,7 +888,9 @@ export class FightSim {
   }
 
   private spend(s: Side, cost: number) {
-    s.sta = clamp(s.sta - cost * (1.32 - 0.62 * s.n.cardio) * (1 + s.cond.cut * 0.3), 0, s.cap);
+    // A late starter's first round costs less: the energy is saved for later.
+    const save = this.round === 1 ? 1 - 0.3 * s.tr.late : 1;
+    s.sta = clamp(s.sta - cost * save * (1.32 - 0.62 * s.n.cardio) * (1 + s.cond.cut * 0.3), 0, s.cap);
   }
 
   private recover(dt: number) {
@@ -1227,12 +1236,43 @@ export class FightSim {
   }
 
   /** What the corner sees between rounds: plain advice from the state of the fight. */
+  /** The corner's notes at each break, kept so the next break can say what changed. */
+  private noteMemo = new Map<string, { text: string; shout?: Shout }[]>();
+
   cornerNotes(i: 0 | 1): { text: string; shout?: Shout }[] {
+    const key = `${i}:${this.round}`;
+    const kept = this.noteMemo.get(key);
+    if (kept) return kept;
+    const made = this.makeCornerNotes(i);
+    // What's new comes first; what the corner already said last break goes to the back.
+    const before = new Set((this.noteMemo.get(`${i}:${this.round - 1}`) ?? []).map((n) => n.text));
+    const fresh = made.filter((n) => !before.has(n.text));
+    const notes = [...fresh, ...made.filter((n) => before.has(n.text))].slice(0, 4);
+    this.noteMemo.set(key, notes);
+    return notes;
+  }
+
+  /** Who won each round so far on the judges' cards, from a side's view: 1 won, -1 lost, 0 even. */
+  private roundsWon(s: Side): number[] {
+    return this.cards.map((r) => Math.sign(r.reduce((a, j) => a + Math.sign(j[s.i] - j[1 - s.i]), 0)));
+  }
+
+  private makeCornerNotes(i: 0 | 1): { text: string; shout?: Shout }[] {
     const me = this.s[i];
     const o = this.other(me);
     const notes: { text: string; shout?: Shout }[] = [];
     const he = o.f.sex === "F" ? "she" : "he";
     const his = o.f.sex === "F" ? "her" : "his";
+    // What changed since the last break: the momentum, and the work rate.
+    const won = this.roundsWon(me);
+    const cur = won[this.round - 1] ?? 0;
+    const prev = won[this.round - 2];
+    if (prev !== undefined && cur > 0 && prev < 0) notes.push({ text: `That one was yours: you've turned it around. Same again.` });
+    else if (prev !== undefined && cur < 0 && prev > 0) notes.push({ text: `${he.charAt(0).toUpperCase() + he.slice(1)} took that one back. What worked in round ${this.round - 1}? Go back to it.` });
+    const nowL = me.rs[this.round - 1]?.sigL ?? 0;
+    const thenL = me.rs[this.round - 2]?.sigL;
+    if (thenL !== undefined && thenL >= 8 && nowL <= thenL * 0.6) notes.push({ text: `Your output dropped: ${nowL} landed that round, ${thenL} the one before. Let your hands go.`, shout: "push" });
+    else if (thenL !== undefined && nowL >= 8 && nowL >= thenL * 1.6) notes.push({ text: `Much busier that round: ${nowL} landed, ${thenL} the one before. Keep that pace.` });
     const open = this.openness(o);
     const covered = [0, 1, 2].filter((z) => open[z] < 0.85);
     const opens = [0, 1, 2].filter((z) => open[z] > 1.1).sort((a, b) => open[b] - open[a]);
@@ -1258,10 +1298,14 @@ export class FightSim {
     if (me.best === 2 && myR[2] >= hisR[2] + 4) notes.push({ text: `Inside you won it ${myR[2]} to ${hisR[2]}. Get back in there.`, shout: "inside" });
     else if (me.best === 2 && hisR[0] + hisR[1] >= myR[0] + myR[1] + 5) notes.push({ text: `${o.name} won it at range, ${hisR[0] + hisR[1]} to ${myR[0] + myR[1]}. Close the distance: inside, ${insideTools(me)}.`, shout: "inside" });
     if (me.best === 0 && hisR[2] >= myR[2] + 4) notes.push({ text: `${He} keeps getting inside (${hisR[2]} landed in close). Jab and move: keep ${him} long.`, shout: "jab" });
+    // The takedowns, told for the round just fought.
     const tdAgainst = o.rs.reduce((a, r) => a + r.tdL, 0);
     const myTd = me.rs.reduce((a, r) => a + r.tdL, 0);
-    if (tdAgainst >= 2) notes.push({ text: `${he.charAt(0).toUpperCase() + he.slice(1)}'s taking you down. Stay off the fence and keep it standing.`, shout: "stand" });
-    else if (myTd >= 2) notes.push({ text: `The wrestling is working. Keep taking ${o.f.sex === "F" ? "her" : "him"} down.`, shout: "takedown" });
+    const tdNow = o.rs[this.round - 1]?.tdL ?? 0;
+    const myTdNow = me.rs[this.round - 1]?.tdL ?? 0;
+    if (tdAgainst >= 2 && tdNow > 0) notes.push({ text: `${he.charAt(0).toUpperCase() + he.slice(1)}'s taking you down${tdNow === 2 ? ", twice that round" : tdNow > 2 ? `, ${tdNow} times that round` : " again"}. Stay off the fence and keep it standing.`, shout: "stand" });
+    else if (tdAgainst >= 2) notes.push({ text: `You kept it standing that round. That's how it's won: stay off the fence.` });
+    else if (myTd >= 2 && myTdNow > 0) notes.push({ text: `The wrestling is working. Keep taking ${o.f.sex === "F" ? "her" : "him"} down.`, shout: "takedown" });
     const lead = this.scoreDiff(me);
     const left = this.rounds - this.round;
     if (lead < -0.4) notes.push({ text: left <= 1 ? `You're behind on the cards. You need a finish or a big round.` : `You're behind on the cards. You need this round.`, shout: left <= 1 ? "finish" : "push" });
@@ -1692,6 +1736,8 @@ export class FightSim {
     let v = (0.42 + 0.62 * this.ce(s, "aggression") + 0.28 * this.ce(s, "workRate") + 0.12 * this.ce(s, "speed")) * s.d.tempo * this.paceMul;
     v *= 1.12 - 0.5 * (s.d.counter - 0.5);
     v *= 1 + 0.3 * s.tr.volume - 0.06 * s.tr.counter + (this.range === 0 ? 0.08 * s.tr.blitz : 0);
+    // The late starter: a quiet first round, then more every round after it.
+    if (s.tr.late) v *= 1 + s.tr.late * (this.round === 1 ? -0.3 : 0.14 * Math.min(this.round - 1, 3));
     // Nobody leads much at a range they don't want: the pressure fighter at the end of the
     // jab, the out-boxer trapped in the pocket.
     const want = this.wantRange(s);
@@ -2281,6 +2327,8 @@ export class FightSim {
     if (sd.power && !sd.kick) p *= 1 - 0.05 * t.power;
     if (this.range === 0 && !sd.kick) p *= 1 + 0.1 * t.blitz;
     if (FLASHY.has(sd.id)) p *= 1 + 0.35 * t.flash;
+    // A feint draws the reaction; a slow fighter who bites is still recovering when the real one comes.
+    if (t.mix > 0 && !sd.kick) p *= 1 + 1.2 * t.mix * lack(spd);
     // In the pocket, a fighter who can't move his feet can't angle off: the elbow fighter's
     // short shots find him, the elbows most of all.
     if (rg === 2 && t.elbow > 0) p *= (1 + 1.5 * t.elbow * lack(fw)) * (sd.id === "elbow" ? 1 + 3.5 * t.elbow * lack(fw) : 1);
@@ -2380,6 +2428,7 @@ export class FightSim {
     if (zone === "head") {
       if (where !== "ground" && ((name === "elbow" && t.elbow > 0.3) || (/head kick|spinning|question mark/.test(name) && t.flash > 0.3))) def.hunted.guard++;
       if (where === "dist" && this.range === 0 && t.blitz > 0.3) def.hunted.blitz++;
+      if (where !== "ground" && t.mix > 0.3 && lack(this.e(def, "speed")) > 0) def.hunted.blitz++;
       const absorb = 1.18 - 0.36 * def.n.chin;
       def.head = clamp(def.head - force * 2.15 * absorb, 0, 100);
       // Cuts.
@@ -2968,6 +3017,7 @@ export class FightSim {
           return 5 + this.rng.range(1, 4);
         }
         if (B.raw.scramble > 0.3) T.hunted.scramble++;
+        if (B.tr.scramble + B.tr.getup > 0.4) T.hunted.sweep++;
         if (this.rng.chance(0.25)) {
           this.pos = "clinch";
           this.ctrl = this.rng.chance(0.6) ? T.i : B.i;
@@ -2992,8 +3042,11 @@ export class FightSim {
       } else if (T.tr.ride > 0.3 && this.rng.chance(0.5)) {
         B.hunted.ride++;
         if (this.logOn && this.crng.chance(0.6)) this.say(this.pickText([`${T.name} rides the hips and flattens ${B.name} out again.`, `${B.name} gets to a knee, but ${T.name} is glued to ${B.f.sex === "F" ? "her" : "his"} hips.`]), T.i);
-      } else if (this.logOn && this.crng.chance(0.5)) {
-        this.say(this.pickText([`${B.name} tries to stand, but ${T.name} drags ${B.f.sex === "F" ? "her" : "him"} back down.`, `${B.name} gets to a knee; ${T.name} flattens ${B.f.sex === "F" ? "her" : "him"} out again.`]), T.i);
+      } else {
+        // Pinned down to be hit: a fighter who holds and strikes from the top finds a poor bottom game.
+        if (T.tr.hold + T.tr.gnp > 0.6) B.hunted.ride++;
+        if (this.logOn && this.crng.chance(0.5))
+          this.say(this.pickText([`${B.name} tries to stand, but ${T.name} drags ${B.f.sex === "F" ? "her" : "him"} back down.`, `${B.name} gets to a knee; ${T.name} flattens ${B.f.sex === "F" ? "her" : "him"} out again.`]), T.i);
       }
       return 6 + this.rng.range(1, 6);
     }
@@ -3009,6 +3062,7 @@ export class FightSim {
         B.gimp[this.round - 1] += 1.1;
         this.quiet = 0;
         if (B.raw.scramble > 0.3) T.hunted.scramble++;
+        if (B.tr.scramble + B.tr.getup > 0.4) T.hunted.sweep++;
         this.say(`${B.name} sweeps and comes up on top!`, B.i, true, "sweep");
       } else if (this.logOn && this.crng.chance(0.4)) {
         this.say(`${B.name} looks for a sweep, but ${T.name} stays heavy.`, T.i);
@@ -3072,7 +3126,7 @@ export class FightSim {
     const hole = lack(this.e(def, "subDef"));
     p *= Math.exp(4.0 * eye * hole) * (1 + K.craftSub * att.craft.g) * (1 - K.craftSubDef * def.craft.g) * bonus;
     p = clamp(p, 0.02, 0.82);
-    if (eye > 0.4 && hole > 0.05) def.hunted.subs++;
+    if (eye > 0.35 && hole > 0.05) def.hunted.subs++;
     att.gimp[this.round - 1] += 0.6;
     const deep = this.rng.chance(clamp(p * 1.6, 0, 0.95));
     this.say(`${att.name} attacks with a ${subName} from ${from}${deep ? " and it looks tight!" : "."}`, att.i, deep, "sub");
@@ -3197,7 +3251,6 @@ export class FightSim {
         continue;
       }
       const w = diff > 0 ? A : B;
-      const l = diff > 0 ? B : A;
       const we = diff > 0 ? effA : effB;
       const le = diff > 0 ? effB : effA;
       // 10-8: impact, dominance and duration.

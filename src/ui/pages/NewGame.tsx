@@ -125,6 +125,14 @@ export const CREATE_PARTS = ["Identity and start", "Body", "Style", "Trait and p
 type Step = "mode" | "origin" | "create" | "real" | "review" | "agency" | "clients";
 
 /** The home town as it will be saved: what was chosen or typed, or the country's first city. */
+/** The fighter as made on the create screens, ready for the world: the styles picked, the name trimmed. */
+export function finishCreated(cf: CreatedFighter): CreatedFighter {
+  const strike = chosenStyle(cf, "strike") as StrikeStyle;
+  const wrestle = chosenStyle(cf, "wrestle") as WrestleStyle;
+  const grapple = chosenStyle(cf, "grapple") as GrappleStyle;
+  return { ...cf, strike, wrestle, grapple, build: cf.build ?? "athletic", walk: bodyWalk(cf), first: cf.first.trim(), surname: cf.surname.trim(), nick: cf.nick?.trim() || undefined, hometown: townOf(cf) };
+}
+
 function townOf(cf: CreatedFighter): string {
   return cf.hometown?.replace(/\s+/g, " ").trim() || countryOf(cf.country).cities[0];
 }
@@ -260,10 +268,7 @@ export function NewGame() {
           setPart(0);
           return;
         }
-        const strike = chosenStyle(cf, "strike") as StrikeStyle;
-        const wrestle = chosenStyle(cf, "wrestle") as WrestleStyle;
-        const grapple = chosenStyle(cf, "grapple") as GrappleStyle;
-        await newGame({ name: "Career", seed, mode, difficulty, created: { ...cf, strike, wrestle, grapple, build: cf.build ?? "athletic", walk: bodyWalk(cf), first: cf.first.trim(), surname: cf.surname.trim(), nick: cf.nick?.trim() || undefined, hometown: townOf(cf) } });
+        await newGame({ name: "Career", seed, mode, difficulty, created: finishCreated(cf) });
       }
       go("/home");
     } else if (draft) {

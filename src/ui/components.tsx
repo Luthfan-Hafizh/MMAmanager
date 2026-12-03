@@ -525,3 +525,12 @@ export function radioKeys<T>(e: ReactKeyboardEvent<HTMLElement>, ids: readonly T
 export function rovingTab<T>(ids: readonly T[], value: T, v: T): 0 | -1 {
   return v === value || (!ids.includes(value) && v === ids[0]) ? 0 : -1;
 }
+
+/** While a page's code arrives (a moment, the first time it's opened). */
+export function Loading() {
+  return (
+    <div className="wrap page-body" aria-busy="true">
+      <p className="muted">Loading…</p>
+    </div>
+  );
+}

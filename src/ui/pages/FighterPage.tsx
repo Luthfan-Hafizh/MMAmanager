@@ -1,4 +1,3 @@
-import { Fragment, useState } from "react";
 import { AWARD_NAME, awardsOf } from "../../world/awards";
 import { ageYears, fmtDate, fmtLong, fmtMonth, clock, yearOf } from "../../core/time";
 import { cmOf, heightText, plural } from "../../core/util";
@@ -23,8 +22,7 @@ import { go, Link } from "../router";
 import { Empty, FighterLink, Flag, Form, Panel, Stars, Tabs, confirmBox } from "../components";
 import { AttrPanel, shownBand } from "../attrs";
 import { Band, BodyTarget, Donut, Mark } from "../art";
-import { goatRank, legacyText } from "../../world/legacy";
-import { headToHead } from "../../world/odds";
+import { goatRank } from "../../world/legacy";
 import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, masteryName, slotOf, styleFit, styleTraits, TRAIT_NAMES, type StyleId, type StyleKind, type TraitKey } from "../../data/fightstyles";
 import { StyleEdges, huntersText } from "../stylematch";
 import { WEAK_WORD } from "../../data/matchups";

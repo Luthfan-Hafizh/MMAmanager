@@ -44,6 +44,10 @@ export function slimRetired(f: Fighter): void {
   delete f.xw;
 }
 
+export function retireFighter(w: World, f: Fighter, why: string): void {
+  retire(w, f, why);
+}
+
 function retire(w: World, f: Fighter, why: string): void {
   if (f.ctrl || f.booked) return;
   vacate(w, f, "retired");
@@ -95,7 +99,7 @@ function comeBack(w: World, rng: Rng, f: Fighter, away: number, star: boolean): 
     const b = w.bouts[f.bouts[k]];
     if (b?.status === "done") last = b.promo;
   }
-  const back = star && (last === "ufc" || last === "pfl") ? last : null;
+  const back = star && (last === "ufc" || last === "pfl" || last === "one") ? last : null;
   if (back) signTo(w, f, back, rng, { fights: 3 });
   else {
     f.promo = null;
@@ -154,7 +158,7 @@ export function monthlyMarket(w: World, rng: Rng): void {
         const rank = rankOf(w, f);
         const nc = contractFor(f.promo, f, w.day, rng, { rank, fights: p.tier === "major" ? rng.int(4, 6) : rng.int(3, 4) });
         nc.show = Math.max(nc.show, Math.round(c.show * (f.streak > 0 ? 1.15 : 0.95)));
-        nc.win = rank === 0 && (f.promo === "ufc" || f.promo === "pfl") ? 0 : nc.show;
+        nc.win = rank === 0 && (f.promo === "ufc" || f.promo === "pfl" || f.promo === "one") ? 0 : nc.show;
         f.contract = nc;
       } else {
         if (champ) release(w, f, "", `${fullName(f)} walks out on the ${PROMOTIONS[f.promo].short} as champion: no new deal was agreed, and the title is vacated.`);
@@ -166,14 +170,14 @@ export function monthlyMarket(w: World, rng: Rng): void {
     // elsewhere. Champions, the UFC's and the PFL's ranked fighters and its big names
     // are kept on (a star can sit out for years and stay under contract).
     const idle = w.day - (f.lastFight ?? f.joined ?? w.day);
-    const kept = isChampion(w, f) || isInterim(w, f) || ((f.promo === "ufc" || f.promo === "pfl") && (rankOf(w, f) !== null || f.pop >= 50));
+    const kept = isChampion(w, f) || isInterim(w, f) || ((f.promo === "ufc" || f.promo === "pfl" || f.promo === "one") && (rankOf(w, f) !== null || f.pop >= 50));
     if (!f.booked && !kept && idle > 540 && !(f.injury && f.injury.until > w.day) && f.susp <= w.day) {
       release(w, f, "a year and a half without a fight");
       continue;
     }
     // Losing runs.
     if (isChampion(w, f) || f.booked) continue;
-    const top = f.promo === "ufc" || f.promo === "pfl";
+    const top = f.promo === "ufc" || f.promo === "pfl" || f.promo === "one";
     // Fights on this stage, counting a real fighter's before the world began: a
     // ten-fight UFC veteran on a two-fight skid is not a newcomer who started 0-2.
     const fightsHere = stageFights(w, f, f.promo);
@@ -327,7 +331,7 @@ export function asiaProspect(w: World, rng: Rng, d: DivisionId, only?: RegionId)
 
 /** Promotions fill their divisions from the level below and from free agents. */
 function signings(w: World, rng: Rng): void {
-  const order: PromoId[] = ["ufc", "pfl", ...PROMO_IDS.filter((id) => PROMOTIONS[id].tier === "regional"), ...PROMO_IDS.filter((id) => PROMOTIONS[id].tier === "local")];
+  const order: PromoId[] = ["ufc", "pfl", "one", ...PROMO_IDS.filter((id) => PROMOTIONS[id].tier === "regional"), ...PROMO_IDS.filter((id) => PROMOTIONS[id].tier === "local")];
   for (const promo of order) {
     const p = PROMOTIONS[promo];
     for (const d of p.divisions) {
@@ -356,7 +360,7 @@ function signings(w: World, rng: Rng): void {
         if (promo === "ufc") f.contract.show = f.contract.win = 12000 + Math.round(Math.max(0, ovrOf(f.attrs) - 72) * 1500 / 1000) * 1000;
         f.elo = entryElo(promo, ovrOf(f.attrs), f.elo);
         need--;
-        if (promo === "ufc" || (promo === "pfl" && f.pop > 25)) {
+        if (promo === "ufc" || ((promo === "pfl" || promo === "one") && f.pop > 25)) {
           addNews(w, { kind: "signing", promo, fighters: [f.id], text: `${p.short} signs ${fullName(f)} (${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""})${old ? ` from ${PROMOTIONS[old].short}` : ""}.` });
         } else if (old && PROMOTIONS[old].tier === "amateur") {
           // A medallist or an elite athlete turning pro is news on the scene.
@@ -402,8 +406,12 @@ function candidatesFor(w: World, promo: PromoId, d: DivisionId): Fighter[] {
       if (f.promo && PROMOTIONS[f.promo].tier === "regional" && !(isChampion(w, f) || (f.streak >= 2 && signable(f, 5, 1.5)) || (f.streak >= 0 && signable(f, 7, 2.5) && o >= 66))) return;
       // Free agents: a winning record, or a proven veteran of real quality.
       if (!f.promo && !((o >= 68 && signable(f, 6, 2)) || (o >= 72 && signable(f, 5, 1.3)))) return;
-    } else if (promo === "pfl") {
+    } else if (promo === "pfl" || promo === "one") {
       if (o < 62 || age > 36) return;
+      // ONE builds from Asia; the PFL from everywhere else first.
+      const asia = ["ea", "oc", "wa"].includes(countryOf(f.country).region);
+      if ((promo === "one") !== asia && rng0(f) > 0.25) return;
+      if (f.promo === "pfl" || f.promo === "one") return;
       if (f.promo === "ufc") return;
       if (f.promo && PROMOTIONS[f.promo].tier === "regional" && !(isChampion(w, f) || (f.streak >= 3 && signable(f, 4, 1.3)))) return;
       if (!f.promo && !signable(f, 5, 1.5)) return;
@@ -422,8 +430,8 @@ function candidatesFor(w: World, promo: PromoId, d: DivisionId): Fighter[] {
   };
   for (const f of freeAgents(w)) consider(f);
   if (promo === "ufc") {
-    for (const id of PROMO_IDS) if (PROMOTIONS[id].tier === "regional" || id === "pfl") for (const f of rosterOf(w, id, d)) consider(f);
-  } else if (promo === "pfl") {
+    for (const id of PROMO_IDS) if (PROMOTIONS[id].tier === "regional" || id === "pfl" || id === "one") for (const f of rosterOf(w, id, d)) consider(f);
+  } else if (promo === "pfl" || promo === "one") {
     for (const id of PROMO_IDS) if (PROMOTIONS[id].tier === "regional") for (const f of rosterOf(w, id, d)) consider(f);
   } else if (p.tier === "regional") {
     const local = promoFor(p.region as RegionId, "local");

@@ -136,7 +136,7 @@ export function updateLongevity(w: World, f: Fighter): void {
  * about three times in four, else a neighbouring clock.
  */
 export function clockRead(w: World, f: Fighter): { clock: ClockDef; sure: boolean } {
-  const known = f.ctrl || f.real || ((f.promo === "ufc" || f.promo === "pfl") && (w.promos[f.promo]?.ranks[f.div] ?? []).includes(f.id));
+  const known = f.ctrl || f.real || ((f.promo === "ufc" || f.promo === "pfl" || f.promo === "one") && (w.promos[f.promo]?.ranks[f.div] ?? []).includes(f.id));
   if (known) return { clock: CLOCKS[f.hid.aging], sure: true };
   const u = (hashString(`${f.id}:read`) % 1000) / 1000;
   if (u < 0.75) return { clock: CLOCKS[f.hid.aging], sure: false };

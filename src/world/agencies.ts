@@ -46,7 +46,7 @@ export function agencyStable(w: World, a: RivalAgency): { n: number; big: number
   for (const f of Object.values(w.fighters)) {
     if (f.agent !== a.id || f.status !== "active") continue;
     n++;
-    if (f.promo === "ufc" || f.promo === "pfl") big++;
+    if (f.promo === "ufc" || f.promo === "pfl" || f.promo === "one") big++;
   }
   return { n, big };
 }

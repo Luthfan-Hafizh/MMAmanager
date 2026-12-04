@@ -29,6 +29,11 @@ import { notify } from "../career/inbox";
 import { arrivalTitleShot, promiseTitle } from "../career/standing";
 import { drain, type Steps } from "../core/steps";
 import { rtuResults } from "./roadtoufc";
+import { gpResults } from "./grandprix";
+import { cutFactor, judgingLean } from "./history";
+import { verdictAfterFight, walkoutAfter, walkoutPrep } from "../career/broadcast";
+import { specialResults } from "./specialcards";
+import { promoterAfterEvent } from "../career/modes";
 import { champResults } from "./championships";
 
 export { ringRust } from "./core";
@@ -97,6 +102,8 @@ export function conditionFor(w: World, f: Fighter, b: Bout, rng: Rng): Partial<C
     }
   }
   c.prep = clamp((c.prep ?? 0) + mediaPrep(b, b.a === f.id ? "a" : "b", f), -1, 1);
+  if (c.cut) c.cut *= cutFactor(w, b.promo);
+  c.prep = clamp((c.prep ?? 0) + walkoutPrep(b, b.a === f.id ? "a" : "b"), -1, 1);
   return c;
 }
 
@@ -122,9 +129,10 @@ export function fightInputFor(w: World, b: Bout, rng: Rng, seed: number, log: bo
     tier: tierRank,
     amateur: tierRank === 0,
     // A bracket (an amateur championship, Road to UFC): someone has to go through, so a draw goes to an extra round.
-    overtime: !!b.am || !!b.rtu,
+    overtime: !!b.am || !!b.rtu || !!b.gp,
     // The closing line, for the live chance to win.
     prior: b.odds,
+    lean: judgingLean(w),
   };
 }
 
@@ -200,7 +208,7 @@ export function weighIns(w: World, rng: Rng, ev: MMAEvent): void {
     if (out.missA || out.missB) {
       const f = w.fighters[out.missA ? b.a : b.b];
       b.catchweight = Math.ceil(Math.max(out.a, out.b));
-      if (!stripAtScale(w, b, f) && (ev.promo === "ufc" || ev.promo === "pfl" || f.ctrl)) {
+      if (!stripAtScale(w, b, f) && (ev.promo === "ufc" || ev.promo === "pfl" || ev.promo === "one" || f.ctrl)) {
         addNews(w, { kind: "booking", promo: ev.promo, ev: ev.id, fighters: [f.id], text: `${fullName(f)} missed weight for ${ev.name} (${(out.missA ? out.a : out.b).toFixed(1)} lb) and forfeits part of the purse. The fight goes ahead at a catchweight.` });
       }
     }
@@ -495,6 +503,8 @@ export function applyResult(w: World, rng: Rng, b: Bout, o: FightOutcome): void 
     const p = winner === A ? b.odds : 1 - b.odds;
     if (p < 0.28) addNews(w, { kind: "upset", promo: b.promo, ev: ev.id, fighters: [winner.id, loser.id], text: `Upset at ${ev.name}: ${fullName(winner)} beat the favourite ${fullName(loser)}.` });
   }
+  walkoutAfter(w, b, o);
+  if (keep || b.order <= 2) verdictAfterFight(w, b, o);
   if (keep) afterFightCareer(w, rng, b, o, chinBefore);
   touch(w);
 }
@@ -707,6 +717,9 @@ export function finishEvent(w: World, rng: Rng, ev: MMAEvent): void {
   for (const b of done) if (isControlled(w, b.a) || isControlled(w, b.b)) payControlled(w, b);
   if (ev.promo === "dwcs") dwcsContracts(w, rng, ev);
   rtuResults(w, rng, ev);
+  gpResults(w, ev);
+  specialResults(w, ev);
+  promoterAfterEvent(w, ev);
   champResults(w, rng, ev);
   markDone(w, ev);
   const p = PROMOTIONS[ev.promo];

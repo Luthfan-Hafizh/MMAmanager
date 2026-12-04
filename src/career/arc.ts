@@ -1,0 +1,226 @@
+// A fighter's own story over the years: the finish the fans name after them, the late-career
+// reinvention when the old game stops working, what the hits leave behind in the brain, and
+// the training trips abroad (Thailand for the striking, Dagestan for the wrestling, Brazil for
+// the jiu-jitsu).
+
+import type { Rng } from "../core/rng";
+import { ageAt, fmtDate } from "../core/time";
+import { clamp, money } from "../core/util";
+import type { Pillar } from "../model/attributes";
+import { ATTR_GROUPS, type AttrKey } from "../model/attributes";
+import type { Bout, Fighter, Message, World } from "../model/types";
+import { addNews, fullName, touch } from "../world/core";
+import { notify } from "./inbox";
+import { ledger } from "./money";
+
+const you = (w: World, f: Fighter) => (w.career.mode === "manager" ? fullName(f) : "you");
+
+// ---------- the signature finish ----------
+
+/** "Rear-naked choke" → "choke", "Head kick" → "kick", "Punches" → "hands". */
+function noun(detail: string): string {
+  const d = detail.toLowerCase();
+  if (/choke|guillotine|triangle|d'arce|anaconda|arm-triangle/.test(d)) return d.includes("guillotine") ? "guillotine" : d.includes("triangle") ? "triangle" : "choke";
+  if (/armbar|kimura|americana|heel hook|kneebar|lock/.test(d)) return d.split(" ").slice(-1)[0];
+  if (/kick/.test(d)) return "kick";
+  if (/knee/.test(d)) return "knee";
+  if (/elbow/.test(d)) return "elbow";
+  if (/hook|cross|right|left|uppercut|punch/.test(d)) return d.includes("uppercut") ? "uppercut" : d.includes("hook") ? "hook" : "right hand";
+  return "";
+}
+
+export function signatureAfterFight(w: World, f: Fighter, b: Bout): void {
+  const fc = w.career.fc[f.id];
+  const r = b.res;
+  if (!fc || !r || !r.winner || (r.method !== "KO" && r.method !== "TKO" && r.method !== "SUB")) return;
+  if ((r.winner === "a" ? b.a : b.b) !== f.id) return;
+  const n = noun(r.detail);
+  if (!n) return;
+  if (fc.signature) {
+    if (noun(fc.signature.detail) !== n) return;
+    fc.signature.n++;
+    f.pop = clamp(f.pop + 1, 0, 100);
+    addNews(w, { kind: "result", fighters: [f.id], text: `The ${fc.signature.name} again: ${fullName(f)} finishes ${w.fighters[r.winner === "a" ? b.b : b.a]?.surname ?? "another one"} with it, number ${fc.signature.n}.` });
+    return;
+  }
+  // Three finishes the same way: the fans give it a name.
+  const same = f.bouts
+    .map((id) => w.bouts[id])
+    .filter((x) => x?.status === "done" && x.res && x.res.winner && (x.res.winner === "a" ? x.a : x.b) === f.id && (x.res.method === "KO" || x.res.method === "TKO" || x.res.method === "SUB") && noun(x.res.detail) === n).length;
+  if (same < 3) return;
+  const name = `${f.surname} ${n}`;
+  fc.signature = { name, method: r.method === "SUB" ? "SUB" : "KO", detail: r.detail, day: w.day, n: same };
+  f.pop = clamp(f.pop + 3, 0, 100);
+  addNews(w, { kind: "other", fighters: [f.id], big: f.pop >= 40, text: `Three finishes with the same ${n}: the fans are calling it the "${name}". Every opponent now knows it's coming, and it keeps landing.` });
+  notify(w, { kind: "media", fighter: f.id, from: "Social media", subject: `The "${name}"`, body: `Three finishes with the same ${n}, and the internet has named it: the "${name}". The highlight reels play it on a loop, the booth mentions it before every fight, and opponents will drill against it. Every time it lands from now on, it's bigger news.`, facts: [{ k: "Popularity", v: "+3", tone: "good" }] });
+}
+
+// ---------- reinvention ----------
+
+const PILLAR_NAME: Record<Pillar, string> = { striking: "a striker's game", wrestling: "a wrestler's game", grappling: "a grappler's game" };
+
+/** At 32 and over, after a bad run or two knockout losses, the team asks whether the style needs to change. */
+function reinventCheck(w: World, f: Fighter): void {
+  const fc = w.career.fc[f.id];
+  if (!fc || fc.reinvent || (fc.reinventAsk ?? -9999) > w.day - 540) return;
+  const age = ageAt(f.birth, w.day);
+  const recent = f.bouts.slice(-4).map((id) => w.bouts[id]).filter((b) => b?.status === "done" && b.res);
+  const lost = recent.filter((b) => b.res!.winner && (b.res!.winner === "a" ? b.a : b.b) !== f.id);
+  const koLost = lost.filter((b) => b.res!.method === "KO" || b.res!.method === "TKO").length;
+  if (age < 32 || (lost.length < 3 && koLost < 2)) return;
+  fc.reinventAsk = w.day;
+  notify(w, {
+    kind: "training",
+    fighter: f.id,
+    ref: `reinvent:${f.id}:${w.day}`,
+    from: "Head coach",
+    subject: "Time to change the game?",
+    body: `${lost.length} losses in the last ${recent.length}${koLost >= 2 ? `, ${koLost} of them on the feet` : ""}. The body at ${Math.floor(age)} won't do what it did at 26, but the head knows more than ever. Plenty of fighters have had a second career with a different game: less standing in the pocket, more wrestling, or more patience on the mat. Six months of rebuilding, and a new fighter comes out of it. Or keep doing what made ${you(w, f)} who ${w.career.mode === "manager" ? "they are" : "you are"}.`,
+    actions: [
+      { id: "reinvent:wrestling", label: "Become a wrestler", primary: true },
+      { id: "reinvent:grappling", label: "Become a grappler" },
+      { id: "reinvent:striking", label: "Sharpen the striking" },
+      { id: "reinvent:no", label: "Keep the old game" },
+    ],
+  });
+}
+
+/** Six months of reinvention: the new game grows half as fast again, and the fight IQ with it. */
+export function reinventFactor(w: World, f: Fighter, k: AttrKey): number {
+  const r = w.career.fc[f.id]?.reinvent;
+  if (!r || r.until < w.day) return 1;
+  if ((ATTR_GROUPS[r.pillar] as readonly string[]).includes(k)) return 1.5;
+  return k === "fightIQ" ? 1.3 : 1;
+}
+
+// ---------- the brain ----------
+
+const SCANS = [110, 170, 230];
+
+function brainCheck(w: World, f: Fighter): void {
+  const fc = w.career.fc[f.id];
+  if (!fc) return;
+  const at = SCANS.filter((s) => f.dmg >= s).length;
+  if (at <= (fc.brain ?? 0)) return;
+  fc.brain = at;
+  // What it leaves for good: a little composure and fight IQ.
+  f.attrs.composure = Math.max(1, f.attrs.composure - 0.4 * at);
+  f.attrs.fightIQ = Math.max(1, f.attrs.fightIQ - 0.2 * at);
+  const text =
+    at === 1
+      ? `The commission's scan after the last fight shows the first signs of wear: nothing that stops a career, but the neurologist wants fewer hard spars and a long rest between fights.`
+      : at === 2
+        ? `The neurologist is blunt: the scans have changed. Words come a beat slower in interviews, and the composure under fire isn't what it was. Every hard fight from here costs more than the last.`
+        : `The latest scan worries everyone who reads it. The commission will license ${you(w, f)} for now, but the doctor's advice is to stop. What's left to win isn't worth what's left to lose.`;
+  notify(w, {
+    kind: "injury",
+    fighter: f.id,
+    ref: `brain:${f.id}:${at}`,
+    from: "Neurologist",
+    subject: at === 3 ? "The doctor says stop" : "The brain scan",
+    body: text,
+    facts: [
+      { k: "Career damage", v: `${Math.round(f.dmg)}`, tone: "bad" },
+      { k: "For good", v: `Composure −${(0.4 * at).toFixed(1)}, fight IQ −${(0.2 * at).toFixed(1)}`, tone: "bad" },
+    ],
+    actions: [
+      { id: "brain:rest", label: "Rest four months, no sparring", primary: true },
+      { id: "brain:on", label: "Carry on" },
+    ],
+  });
+}
+
+// ---------- trips abroad ----------
+
+const TRIPS: { id: string; place: string; pillar: Pillar; what: string; cost: number }[] = [
+  { id: "thai", place: "Phuket, Thailand", pillar: "striking", what: "a month of twice-a-day Muay Thai with fighters who have had 200 fights", cost: 9000 },
+  { id: "dag", place: "Makhachkala, Dagestan", pillar: "wrestling", what: "a month in the wrestling rooms that made the best wrestlers in the sport", cost: 8000 },
+  { id: "bjj", place: "Rio de Janeiro, Brazil", pillar: "grappling", what: "a month on the mats of the jiu-jitsu academies where the sport was born", cost: 8500 },
+];
+
+function tripOffer(w: World, rng: Rng, f: Fighter): void {
+  const fc = w.career.fc[f.id];
+  if (!fc || fc.trip || (fc.tripAsk ?? -9999) > w.day - 300 || !rng.chance(0.25)) return;
+  const b = f.booked ? w.bouts[f.booked] : null;
+  if (b && b.status === "booked" && b.day - w.day < 75) return;
+  fc.tripAsk = w.day;
+  const cut = w.career.mode === "manager" ? 0.4 : 1;
+  notify(w, {
+    kind: "training",
+    fighter: f.id,
+    ref: `trip:${f.id}:${w.day}`,
+    from: "Head coach",
+    subject: "A month abroad?",
+    body: `There's a gap before the next fight. A month away from the home gym, somewhere the sport is lived differently, does more than a month of the same sessions. Pick one.`,
+    actions: [...TRIPS.map((t) => ({ id: `trip:${t.id}`, label: `${t.place.split(",")[1].trim()} (${money(Math.round(t.cost * cut))})` })), { id: "trip:no", label: "Stay home" }],
+    facts: TRIPS.map((t) => ({ k: t.place, v: t.what })),
+  });
+}
+
+/** On a trip: that game grows twice as fast for the month. */
+export function tripFactor(w: World, f: Fighter, k: AttrKey): number {
+  const t = w.career.fc[f.id]?.trip;
+  if (!t || t.until < w.day) return 1;
+  return (ATTR_GROUPS[t.pillar] as readonly string[]).includes(k) ? 2 : 1;
+}
+
+function tripEnd(w: World, f: Fighter): void {
+  const fc = w.career.fc[f.id];
+  const t = fc?.trip;
+  if (!t || t.until > w.day) return;
+  fc.trip = undefined;
+  (fc.trips ??= []).push({ place: t.place, day: w.day });
+  fc.morale = clamp((fc.morale ?? 60) + 4, 0, 100);
+  notify(w, { kind: "training", fighter: f.id, from: "Head coach", subject: `Back from ${t.place.split(",")[0]}`, body: `A month in ${t.place}: new partners, new habits, and a few tricks nobody at home has seen. The work shows, and the fighter came back hungry.`, facts: [{ k: "Morale", v: "+4", tone: "good" }] });
+}
+
+// ---------- the hooks ----------
+
+export function arcWeekly(w: World, rng: Rng): void {
+  for (const id of w.career.fighters) {
+    const f = w.fighters[id];
+    if (!f || f.status !== "active") continue;
+    tripEnd(w, f);
+    brainCheck(w, f);
+  }
+  if (rng.chance(1 / 4)) for (const id of w.career.fighters) {
+    const f = w.fighters[id];
+    if (!f || f.status !== "active") continue;
+    reinventCheck(w, f);
+    tripOffer(w, rng, f);
+  }
+}
+
+export function answerArc(w: World, m: Message, action: string): string {
+  const f = m.fighter ? w.fighters[m.fighter] : null;
+  const fc = f ? w.career.fc[f.id] : undefined;
+  if (!f || !fc) return "";
+  if (action.startsWith("reinvent:")) {
+    const p = action.slice(9);
+    if (p === "no") return "The old game stays. It got this far.";
+    const pillar = p as Pillar;
+    fc.reinvent = { pillar, from: w.day, until: w.day + 182 };
+    fc.morale = clamp((fc.morale ?? 60) + 6, 0, 100);
+    addNews(w, { kind: "other", fighters: [f.id], text: `${fullName(f)} is rebuilding: ${PILLAR_NAME[pillar]} for the second half of the career.` });
+    touch(w);
+    return `Six months of rebuilding toward ${PILLAR_NAME[pillar]}, until ${fmtDate(fc.reinvent.until)}. Set the training week to match.`;
+  }
+  if (action === "brain:rest") {
+    const until = w.day + 120;
+    if (!f.injury || f.injury.until < until) f.injury = { name: "Neurological rest", area: "head", until, severity: 1, from: "training", start: w.day };
+    f.dmg = Math.max(0, f.dmg - 6);
+    touch(w);
+    return `No sparring, no fights until ${fmtDate(until)}. The doctor approves.`;
+  }
+  if (action === "brain:on") return "Carrying on. The doctor's note is in the file.";
+  if (action.startsWith("trip:")) {
+    const t = TRIPS.find((x) => `trip:${x.id}` === action);
+    if (!t) return "Staying home.";
+    const cost = Math.round(t.cost * (w.career.mode === "manager" ? 0.4 : 1));
+    ledger(w, { amount: -cost, what: `Training trip: ${t.place}`, cat: "travel", fighter: f.id });
+    fc.trip = { place: t.place, pillar: t.pillar, until: w.day + 28 };
+    touch(w);
+    return `Off to ${t.place} for a month.`;
+  }
+  return "";
+}

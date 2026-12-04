@@ -35,7 +35,7 @@ export function monthlyNeeds(w: World, rng: Rng): void {
         add({ promo: id, div: d, kind: "depth", n, why: `${p.short} needs ${n === 1 ? "a" : n === 2 ? "two" : "three"} ${name}${n === 1 ? "" : "s"}: the roster is ${short} short`, until: w.day + 75 });
       }
       // An old division wants young blood (the big shows).
-      if ((id === "ufc" || id === "pfl") && roster.length >= 8 && !has(id, d, "prospect")) {
+      if ((id === "ufc" || id === "pfl" || id === "one") && roster.length >= 8 && !has(id, d, "prospect")) {
         const age = roster.reduce((s, f) => s + ageAt(f.birth, w.day), 0) / roster.length;
         if (age >= 31.5 && rng.chance(0.5)) add({ promo: id, div: d, kind: "prospect", n: 1, why: `${p.short} wants young ${name}s: the division's average age is ${age.toFixed(1)}`, until: w.day + 90 });
       }

@@ -11,6 +11,7 @@ import { awardsMonthly } from "../world/awards";
 import { Rng, hashString, mix } from "../core/rng";
 import { isFirstOfMonth, isMonday, ymd } from "../core/time";
 import { fillGyms } from "../world/gymfill";
+import { chaptersWeekly, yearInReview } from "../career/chapters";
 import { PROMOTIONS, PROMO_IDS } from "../data/promotions";
 import { ovr } from "../model/attributes";
 import type { Bout, MMAEvent, World } from "../model/types";
@@ -51,6 +52,13 @@ import { updateLongevity } from "../world/bodyclock";
 import { plural } from "../core/util";
 import { drain, type Steps } from "../core/steps";
 import { rtuDaily } from "../world/roadtoufc";
+import { gpDaily } from "../world/grandprix";
+import { specialCardsMonthly } from "../world/specialcards";
+import { circleMonthly } from "../career/circle";
+import { arcWeekly } from "../career/arc";
+import { brandDaily, brandMonthlyAll } from "../career/brand";
+import { challengeDaily, modesMonthly } from "../career/modes";
+import { historyMonthly } from "../world/history";
 import { champsDaily } from "../world/championships";
 import { updateAmRanks } from "../world/amateur";
 import { monthlyNeeds } from "../world/needs";
@@ -84,6 +92,8 @@ function heal(w: World): void {
 
 function weekly(w: World, rng: Rng): void {
   staffWeekly(w);
+  chaptersWeekly(w);
+  arcWeekly(w, own(w, "arc"));
   // Fight week: the lines move.
   moveLines(w);
   for (const id of w.career.fighters) {
@@ -188,6 +198,11 @@ function* monthlySteps(w: World, rng: Rng): Steps<void> {
   investMonthly(w, rng);
   stripMonthly(w);
   bmfMonthly(w);
+  specialCardsMonthly(w, own(w, "special"));
+  circleMonthly(w, own(w, "circle"));
+  historyMonthly(w, own(w, "history"));
+  brandMonthlyAll(w, own(w, "brand"));
+  modesMonthly(w);
   pruneReports(w);
   retirementTalk(w, rng);
   for (const id of w.career.fighters) {
@@ -270,9 +285,13 @@ export function* advanceDaySteps(w: World): Steps<Stop[]> {
     startSignedDeals(w);
     weightAskDaily(w);
     farewellDaily(w);
+    yearInReview(w);
+    brandDaily(w, own(w, "boxing"));
+    challengeDaily(w);
     campInjuries(w, rng);
     bookingPass(w, rng);
     rtuDaily(w, rng);
+    gpDaily(w, own(w, "gp"));
     champsDaily(w, rng);
     if (w.day % 3 === 0) fillGaps(w, rng);
     fightWeekDaily(w, rng);
@@ -345,4 +364,13 @@ export function* advanceSteps(w: World, max = 7, onDay?: (w: World) => void): St
     if (fresh.length) return { days, stop: { kind: fresh[0].needs ? "decision" : "message", text: fresh[0].subject, ref: fresh[0].id } };
   }
   return { days, stop: { kind: "week", text: "A week has passed." } };
+}
+
+/**
+ * A stream of its own for each of the later systems (the Grand Prix, special cards, the people
+ * around a fighter, the sport's history, the fighter's arc, the brand): their dice don't move
+ * the main stream, so adding them didn't reshuffle how the rest of the world plays out.
+ */
+function own(w: World, tag: string): Rng {
+  return new Rng(`${w.seed}:${w.day}:${tag}`);
 }

@@ -34,6 +34,7 @@ import { addHeat, addMoment, addPop, followers, compact, rivalsOf, stageMul } fr
 import { callOut } from "./social";
 import { calloutTargets } from "./fightweek";
 import { boutLimit } from "./shortnotice";
+import { scheduleBoxing } from "./brand";
 
 interface Ctx {
   f: Fighter;
@@ -225,7 +226,7 @@ const LIFE: LifeDef[] = [
     id: "supplement",
     family: "body",
     cooldown: 300,
-    weight: (w, c) => (c.f.promo === "ufc" || c.f.promo === "pfl" ? 0.9 : 0),
+    weight: (w, c) => (c.f.promo === "ufc" || c.f.promo === "pfl" || c.f.promo === "one" ? 0.9 : 0),
     make: (w, rng, c) => ({
       subject: "A supplement from a training partner",
       from: "Training partner",
@@ -1244,7 +1245,7 @@ const LIFE: LifeDef[] = [
     id: "poach",
     family: "business",
     cooldown: 700,
-    weight: (w, c) => ((c.f.promo === "ufc" || c.f.promo === "pfl") && c.rank !== null && c.rank <= 10 && (c.f.contract?.left ?? 0) >= 2 ? 0.45 : 0),
+    weight: (w, c) => ((c.f.promo === "ufc" || c.f.promo === "pfl" || c.f.promo === "one") && c.rank !== null && c.rank <= 10 && (c.f.contract?.left ?? 0) >= 2 ? 0.45 : 0),
     make: (w, rng, c) => {
       const other = c.f.promo === "ufc" ? "pfl" : "ufc";
       return {
@@ -1357,7 +1358,7 @@ const LIFE: LifeDef[] = [
     id: "holdout",
     family: "business",
     cooldown: 800,
-    weight: (w, c) => ((c.f.promo === "ufc" || c.f.promo === "pfl") && c.rank !== null && c.rank <= 5 && c.f.pop >= 45 && (c.f.contract?.left ?? 0) >= 2 && !c.inCamp ? 0.35 : 0),
+    weight: (w, c) => ((c.f.promo === "ufc" || c.f.promo === "pfl" || c.f.promo === "one") && c.rank !== null && c.rank <= 5 && c.f.pop >= 45 && (c.f.contract?.left ?? 0) >= 2 && !c.inCamp ? 0.35 : 0),
     make: (w, rng, c) => ({
       subject: "Hold out for a raise?",
       from: "Your manager",
@@ -1523,12 +1524,13 @@ const LIFE: LifeDef[] = [
       }
       const purse = Number(data.purse);
       pay(w, c.f, purse, "Boxing crossover purse");
+      scheduleBoxing(w, c.f, purse);
       addPop(c.f, 4);
       c.f.susp = Math.max(c.f.susp, w.day + 70);
       c.f.suspWhy = "a boxing match";
       addMoment(w, c.f, "life", "Crossed over for one night in a boxing ring.");
       addNews(w, { kind: "other", promo: c.f.promo ?? undefined, fighters: [c.f.id], text: `${fullName(c.f)} signs for a boxing crossover: ${money(purse)} for one night.` });
-      return `It's on: ${money(purse)}, and ten weeks away from MMA.`;
+      return `It's on: ${money(purse)}, and ten weeks away from MMA. The fight is on ${fmtDate(w.day + 63)}.`;
     },
   },
   {
@@ -1680,7 +1682,7 @@ const LIFE: LifeDef[] = [
     rare: true,
     cooldown: 2000,
     pub: true,
-    weight: (w, c) => ((c.f.promo === "ufc" || c.f.promo === "pfl") && c.rank !== null && c.rank <= 3 && c.f.pop >= 55 && !c.f.booked && homeEvent(w, c) ? 0.25 : 0),
+    weight: (w, c) => ((c.f.promo === "ufc" || c.f.promo === "pfl" || c.f.promo === "one") && c.rank !== null && c.rank <= 3 && c.f.pop >= 55 && !c.f.booked && homeEvent(w, c) ? 0.25 : 0),
     make: (w, rng, c) => {
       const ev = homeEvent(w, c)!;
       const city = homeCity(c.f);

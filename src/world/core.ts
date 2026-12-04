@@ -256,7 +256,7 @@ export function rankNumber(list: string[], interim: string | null, i: number): n
 /** Place on the pound-for-pound list of the fighter's promotion (the UFC's or the PFL's), or null. */
 export function p4pRank(w: World, f: Fighter): number | null {
   if (f.status !== "active") return null;
-  const list = f.promo === "ufc" ? w.p4p : f.promo === "pfl" ? w.promos.pfl?.p4p : undefined;
+  const list = f.promo === "ufc" ? w.p4p : f.promo === "pfl" || f.promo === "one" ? w.promos[f.promo]?.p4p : undefined;
   const i = list ? list.indexOf(f.id) : -1;
   return i >= 0 ? i + 1 : null;
 }
@@ -278,6 +278,12 @@ export function rankLabel(w: World, f: Fighter): string {
 
 export function addNews(w: World, n: Omit<News, "id" | "day"> & { day?: number }): void {
   w.news.unshift({ id: nextId(w, "n"), day: n.day ?? w.day, ...n, text: tidyText(n.text) });
+  // A belt changing hands at the top goes in the sport's history (world/history.ts).
+  if (n.big && n.kind === "title" && (n.promo === "ufc" || n.promo === "pfl" || n.promo === "one") && /^NEW |promoted to undisputed/.test(n.text)) {
+    const h = (w.hist ??= {});
+    (h.timeline ??= []).unshift({ day: n.day ?? w.day, text: tidyText(n.text), kind: "title" });
+    if (h.timeline.length > 800) h.timeline.length = 800;
+  }
   if (w.news.length > NEWS_RECENT + 150) trimNews(w);
 }
 

@@ -1,3 +1,4 @@
+import { specialLabel } from "../../world/specialcards";
 import { useState, Fragment } from "react";
 import { storyLabel } from "../../world/stories";
 import { clock, DOW, fmtDate, MONTHS, ymd } from "../../core/time";
@@ -42,7 +43,7 @@ export function Events({ promo }: { promo?: string }) {
   const mine = new Set(w.career.fighters.map((id) => w.fighters[id]?.promo).filter(Boolean));
   const filt = (e: MMAEvent) =>
     (promo ? e.promo === promo : true) &&
-    (tier === "all" ? true : tier === "mine" ? mine.has(e.promo) || e.promo === "ufc" || e.promo === "pfl" : PROMOTIONS[e.promo].tier === tier);
+    (tier === "all" ? true : tier === "mine" ? mine.has(e.promo) || e.promo === "ufc" || e.promo === "pfl" || e.promo === "one" : PROMOTIONS[e.promo].tier === tier);
   const upcoming = w.upcoming.map((id) => w.events[id]).filter(filt).slice(0, 60);
   const results = Object.values(w.events).filter((e) => e.status === "done" && filt(e)).sort((a, b) => b.day - a.day).slice(0, 60);
   const list = tab === "upcoming" ? upcoming : results;
@@ -127,7 +128,7 @@ function EventRow({ w, e }: { w: World; e: MMAEvent }) {
       <div style={{ minWidth: 0 }}>
         <div className="nm">{e.name}{stake && stake !== "Title eliminator" ? ` · ${stake}` : ""}</div>
         <div className="headline">{main ? `${w.fighters[main.a]?.surname} vs ${w.fighters[main.b]?.surname}` : e.status === "done" ? "No fights" : "Card to be announced"}</div>
-        <div className="where">{e.venue}, {e.city} · {p.name}{e.status === "planned" ? ` · ${e.day - w.day > p.lead ? `the rest of the card about ${Math.round(p.lead / 7)} weeks out` : "more fights to be added"}` : ""}</div>
+        <div className="where">{specialLabel(e) && <b>{specialLabel(e)} · </b>}{e.venue}, {e.city} · {p.name}{e.status === "planned" ? ` · ${e.day - w.day > p.lead ? `the rest of the card about ${Math.round(p.lead / 7)} weeks out` : "more fights to be added"}` : ""}</div>
       </div>
       <div className="acts"><span className="btn sm">{e.status === "done" ? "Results" : "Fight card"}</span></div>
     </div>
@@ -162,7 +163,7 @@ export function EventPage({ id }: { id: string }) {
         eyebrow={<><span>{p.name}</span><span className="dim">·</span><span>{fmtDate(e.day, { dow: true })}</span></>}
         first={e.name}
         title={main ? `${w.fighters[main.a]?.surname} vs ${w.fighters[main.b]?.surname}` : "Card to be announced"}
-        sub={`${e.venue}, ${e.city}${e.status === "done" ? " · Final results" : e.status === "planned" ? (e.day - w.day > p.lead ? ` · ${main ? "The rest of the card is" : "The card is"} made about ${Math.round(p.lead / 7)} weeks out` : ` · ${main ? "More fights are" : "The card is"} being added`) : ""}`}
+        sub={`${specialLabel(e) ? `${specialLabel(e)} · ` : ""}${e.venue}, ${e.city}${e.status === "done" ? " · Final results" : e.status === "planned" ? (e.day - w.day > p.lead ? ` · ${main ? "The rest of the card is" : "The card is"} made about ${Math.round(p.lead / 7)} weeks out` : ` · ${main ? "More fights are" : "The card is"} being added`) : ""}`}
         right={
           main && odds && main.status !== "done" ? (
             <div className="duo">

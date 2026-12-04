@@ -204,7 +204,7 @@ function OfferCard({ w, o, f }: { w: World; o: ContractOffer; f: Fighter }) {
         {o.win > 0 && <label className="field c4">Win money<input className="input" type="number" step={500} value={win} onChange={(e) => setWin(Number(e.target.value))} /></label>}
         <label className="field c4">Fights<input className="input" type="number" min={1} max={8} value={fights} onChange={(e) => setFights(Number(e.target.value))} /></label>
       </div>
-      {(o.promo === "ufc" || o.promo === "pfl") && (
+      {(o.promo === "ufc" || o.promo === "pfl" || o.promo === "one") && (
         <div className="co-clauses">
           <label className="row tight small"><input type="checkbox" checked={rematch} disabled={!leverage || !!o.rematch} onChange={(e) => setRematch(e.target.checked)} /> Rematch clause: lose the belt, get the next title fight</label>
           {o.promo === "ufc" && (

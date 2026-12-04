@@ -47,7 +47,7 @@ export function vacateOne(w: World, f: Fighter, promo: PromoId, d: DivisionId, w
         ir.ended = "unified";
       }
       ps.reigns.push({ fighter: nc.id, promo, div: d, won: w.day, defenses: 0, how: "promoted" });
-      if (promo === "ufc" || promo === "pfl") addNews(w, { kind: "title", promo, fighters: [nc.id], big: true, text: `${fullName(nc)} is promoted to undisputed ${PROMOTIONS[promo].short} ${DIVISIONS[d].name.toLowerCase()} champion.` });
+      if (promo === "ufc" || promo === "pfl" || promo === "one") addNews(w, { kind: "title", promo, fighters: [nc.id], big: true, text: `${fullName(nc)} is promoted to undisputed ${PROMOTIONS[promo].short} ${DIVISIONS[d].name.toLowerCase()} champion.` });
     }
   }
   if (ps.interim[d] === f.id) dropInterim(w, promo, d, why);

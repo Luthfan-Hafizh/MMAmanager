@@ -29,7 +29,8 @@ import { fmtDate } from "../core/time";
 import { money, nth } from "../core/util";
 import { debutBand, waitingForTitle, type DebutBand } from "../career/standing";
 import { bookTryouts, tryoutHold } from "../career/tryout";
-import { heldByRtu, rtuReplacement } from "./roadtoufc";
+import { rtuReplacement } from "./roadtoufc";
+import { gpReplacement, heldByBracket } from "./grandprix";
 import { champReplacement, heldByChamp } from "./championships";
 import { bookRealBouts, pairOf, realBilling } from "./realcards";
 
@@ -44,7 +45,7 @@ function restNeeded(f: Fighter, gap: number): number {
 export function readyFor(w: World, f: Fighter, ev: MMAEvent, opts: { shortNotice?: boolean } = {}): boolean {
   if (f.status !== "active" || f.booked) return false;
   // In a Road to UFC bracket, or an amateur championship's: nothing else until they're out.
-  if (heldByRtu(w, f) || heldByChamp(w, f)) return false;
+  if (heldByBracket(w, f) || heldByChamp(w, f)) return false;
   if (f.promo !== ev.promo && ev.promo !== "dwcs") return false;
   if (f.contract && f.contract.left <= 0 && PROMOTIONS[ev.promo].tier !== "amateur") return false;
   const clear = availableFrom(f);
@@ -60,7 +61,7 @@ export function readyFor(w: World, f: Fighter, ev: MMAEvent, opts: { shortNotice
 }
 
 function teammates(a: Fighter, b: Fighter): boolean {
-  return !!a.gym && a.gym === b.gym;
+  return !!a.gym && a.gym === b.gym && a.mateOk !== b.id && b.mateOk !== a.id;
 }
 
 export function metRecently(w: World, a: Fighter, b: Fighter, days: number): boolean {
@@ -303,7 +304,7 @@ export function orderCard(w: World, ev: MMAEvent): void {
     b.order = i;
     // Title fights and the BMF go five rounds wherever they sit on the card.
     const title = isBeltFight(b);
-    b.rounds = roundsFor(p, title, i === 0 && b.status !== "cancelled" && !(b.rtu && b.promo === "ufc"));
+    b.rounds = b.gp?.round === 2 ? 5 : roundsFor(p, title, i === 0 && b.status !== "cancelled" && !(b.rtu && b.promo === "ufc"));
   });
   if (ev.promo === "ufc" && ev.kind === "fightnight") {
     const main = list.find((b) => b.status !== "cancelled" && !b.rtu);
@@ -618,7 +619,7 @@ function buildDwcs(w: World, rng: Rng, ev: MMAEvent): void {
 // ---------- the player's fighters ----------
 
 export function wantsOffer(w: World, f: Fighter, ev: MMAEvent): boolean {
-  if (f.booked || heldByRtu(w, f)) return false;
+  if (f.booked || heldByBracket(w, f)) return false;
   if (w.career.fightOffers.some((o) => o.fighter === f.id && o.status === "open")) return false;
   if (!readyFor(w, f, ev)) return false;
   const fc = w.career.fc[f.id];
@@ -970,8 +971,8 @@ export function withdraw(w: World, rng: Rng, b: Bout, outId: string, why: string
   const champOut = titleFight && w.promos[ev.promo].champs[b.div] === outId;
   // A Road to UFC fight, or an amateur championship's: the bracket's next alternate steps in;
   // with none, the other fighter goes through.
-  if (b.rtu || b.am) {
-    const alt = days >= 3 || (b.am && days >= 1) ? (b.rtu ? rtuReplacement(w, b, outId) : champReplacement(w, b, outId)) : null;
+  if (b.rtu || b.am || b.gp) {
+    const alt = days >= 3 || (b.am && days >= 1) ? (b.rtu ? rtuReplacement(w, b, outId) : b.gp ? gpReplacement(w, b, outId) : champReplacement(w, b, outId)) : null;
     if (alt) {
       if (b.a === outId) b.a = alt.id;
       else b.b = alt.id;

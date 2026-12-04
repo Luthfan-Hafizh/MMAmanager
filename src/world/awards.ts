@@ -159,7 +159,7 @@ export function yearEndAwards(w: World, year: number): void {
     const who = w.fighters[a.fighters[0]];
     if (!who) continue;
     const name = a.kind === "fight" ? `${fullName(w.fighters[a.fighters[0]])} and ${fullName(w.fighters[a.fighters[1]])}` : fullName(who);
-    if (a.promo === "ufc" || a.promo === "pfl") addNews(w, { kind: "other", promo: a.promo, fighters: a.fighters, big: a.kind === "fighter", text: `${PROMOTIONS[a.promo].short} ${year} awards: ${AWARD_NAME[a.kind]} to ${name} (${a.why}).` });
+    if (a.promo === "ufc" || a.promo === "pfl" || a.promo === "one") addNews(w, { kind: "other", promo: a.promo, fighters: a.fighters, big: a.kind === "fighter", text: `${PROMOTIONS[a.promo].short} ${year} awards: ${AWARD_NAME[a.kind]} to ${name} (${a.why}).` });
     for (const id of a.fighters) {
       const f = w.fighters[id];
       if (!f?.ctrl) continue;

@@ -185,7 +185,7 @@ export function answerRtu(w: World, m: Message, action: string): string {
 function fitFor(w: World, id: string | null, day: number): boolean {
   const f = id ? w.fighters[id] : null;
   if (!f || f.status !== "active" || availableFrom(f) > day - 14) return false;
-  if (f.promo === "ufc" || f.promo === "pfl") return false;
+  if (f.promo === "ufc" || f.promo === "pfl" || f.promo === "one") return false;
   return !f.booked || w.bouts[f.booked]?.status !== "booked";
 }
 

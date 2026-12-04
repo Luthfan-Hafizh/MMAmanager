@@ -12,11 +12,18 @@ import type { DeclineReason } from "./promoter";
 import { answerTryout } from "./tryout";
 import { answerWeight } from "./moves";
 import { answerGym } from "./gymfit";
+import { answerChapter } from "./chapters";
 import { answerRtu } from "../world/roadtoufc";
 import { answerChamp } from "../world/championships";
 import { answerIfw } from "./ifw";
 import { answerTwoBelts } from "./superfight";
 import { answerFarewell } from "./farewell";
+import { answerGp } from "../world/grandprix";
+import { answerCircle } from "./circle";
+import { answerVerdict } from "./broadcast";
+import { answerArc } from "./arc";
+import { answerBrand } from "./brand";
+import { answerSpecial } from "../world/specialcards";
 
 export function answer(w: World, msgId: string, action: string): string {
   const m = w.inbox.find((x) => x.id === msgId);
@@ -30,6 +37,18 @@ export function answer(w: World, msgId: string, action: string): string {
     text = action === "accept" ? acceptFight(w, m.ref) : declineFight(w, m.ref, false, action.startsWith("decline:") ? (action.slice(8) as DeclineReason) : undefined);
   } else if (action.startsWith("tryout:")) {
     text = answerTryout(w, m, action);
+  } else if (action.startsWith("charity:") || action.startsWith("exh:")) {
+    text = answerSpecial(w, m, action);
+  } else if (action.startsWith("tempt:")) {
+    text = withRng(w, (rng) => answerBrand(w, rng, m, action));
+  } else if (action.startsWith("reinvent:") || action.startsWith("brain:") || action.startsWith("trip:")) {
+    text = answerArc(w, m, action);
+  } else if (action.startsWith("verdict:")) {
+    text = answerVerdict(w, m, action);
+  } else if (action.startsWith("mate:") || action.startsWith("coach:") || action.startsWith("poach:")) {
+    text = answerCircle(w, m, action);
+  } else if (action.startsWith("gp:")) {
+    text = answerGp(w, m, action);
   } else if (action.startsWith("rtu:")) {
     text = answerRtu(w, m, action);
   } else if (action.startsWith("champ:")) {
@@ -58,6 +77,8 @@ export function answer(w: World, msgId: string, action: string): string {
     text = answerScale(w, m, action);
   } else if (action.startsWith("weight:")) {
     text = answerWeight(w, m, action);
+  } else if (action.startsWith("chapter:")) {
+    text = answerChapter(w, m, action);
   } else if (action.startsWith("gym:")) {
     text = answerGym(w, m, action);
   } else if (action.startsWith("life:")) {

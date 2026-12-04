@@ -60,7 +60,7 @@ export function partnersAt(w: World, f: Fighter, gymId: string): Partner[] {
   const me = ovrOf(f.attrs);
   return gymMembers(w, gymId)
     .filter((x) => x.id !== f.id && x.status === "active" && x.sex === f.sex && Math.abs(ladder.indexOf(x.div) - i) <= 1 && ladder.includes(x.div))
-    .map((x) => ({ f: x, gap: ovrOf(x.attrs) - me, champ: isChampion(w, x), ranked: (x.promo === "ufc" || x.promo === "pfl") && (rankOf(w, x) ?? 0) > 0 }))
+    .map((x) => ({ f: x, gap: ovrOf(x.attrs) - me, champ: isChampion(w, x), ranked: (x.promo === "ufc" || x.promo === "pfl" || x.promo === "one") && (rankOf(w, x) ?? 0) > 0 }))
     .sort((a, b) => Number(b.champ) - Number(a.champ) || b.gap - a.gap)
     .slice(0, 6);
 }

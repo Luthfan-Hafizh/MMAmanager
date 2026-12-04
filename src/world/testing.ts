@@ -83,7 +83,7 @@ export function positiveTest(w: World, rng: Rng, f: Fighter, why: string): void 
   if (champ) vacate(w, f, "vacated");
   const opp = overturned ? w.fighters[overturned.a === f.id ? overturned.b : overturned.a] : null;
   const text = `${fullName(f)} tests positive${why ? ` (${why})` : ""} and is suspended for ${months} months${overturned && opp ? `; the win over ${fullName(opp)} becomes a no contest` : ""}${champ ? `, and the ${promo ? PROMOTIONS[promo].short : ""} ${DIVISIONS[f.div].name.toLowerCase()} title is vacated` : ""}.`;
-  if (promo === "ufc" || promo === "pfl" || f.ctrl) addNews(w, { kind: "other", promo: promo ?? undefined, fighters: [f.id], big: champ, text });
+  if (promo === "ufc" || promo === "pfl" || promo === "one" || f.ctrl) addNews(w, { kind: "other", promo: promo ?? undefined, fighters: [f.id], big: champ, text });
   if (f.ctrl) {
     const fine = Math.round((f.contract?.show ?? 5000) * 0.3);
     ledger(w, { amount: -fine, what: "Anti-doping fine", cat: "fine", fighter: f.id });
@@ -106,7 +106,7 @@ export function positiveTest(w: World, rng: Rng, f: Fighter, why: string): void 
 /** Monthly random tests across the UFC and PFL rosters. */
 export function testingMonthly(w: World, rng: Rng): void {
   for (const promo of PROMO_IDS) {
-    if (promo !== "ufc" && promo !== "pfl") continue;
+    if (promo !== "ufc" && promo !== "pfl" && promo !== "one") continue;
     for (const d of PROMOTIONS[promo].divisions) {
       for (const f of rosterOf(w, promo, d)) {
         if (f.status !== "active" || f.susp > w.day) continue;

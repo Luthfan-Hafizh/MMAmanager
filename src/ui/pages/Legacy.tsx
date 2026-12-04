@@ -15,10 +15,11 @@ import { Link } from "../router";
 import { Empty, Flag, ScrollRow, Seg, Tabs } from "../components";
 import { LEADER_MIN, statLeaders, type LeaderScope, type LeaderSide } from "../../world/statleaders";
 import { Band } from "../art";
+import { History } from "../history";
 import { fmtLong } from "../../core/time";
 
-type Tab = "goat" | "hof" | "awards" | "records" | "stats" | "amateur";
-const TABS: Tab[] = ["goat", "hof", "awards", "records", "stats", "amateur"];
+type Tab = "goat" | "hof" | "awards" | "records" | "stats" | "amateur" | "history";
+const TABS: Tab[] = ["goat", "hof", "awards", "records", "stats", "amateur", "history"];
 
 export function Legacy({ tab, promo }: { tab?: string; promo?: string }) {
   const w = useWorld();
@@ -30,7 +31,7 @@ export function Legacy({ tab, promo }: { tab?: string; promo?: string }) {
         eyebrow="All-time"
         title="Legacy"
         sub="Belts and defences at the top count most, then wins over the best, finishes, and time at the top of the pound-for-pound list. The Hall of Fame inducts a class every July at International Fight Week."
-        tabs={<Tabs<Tab> value={t} onChange={setT} tabs={[{ id: "goat", label: "Greatest of all time" }, { id: "hof", label: "Hall of Fame" }, { id: "awards", label: "Awards" }, { id: "records", label: "Records" }, { id: "stats", label: "Stats leaders" }, { id: "amateur", label: "Amateur honours" }]} />}
+        tabs={<Tabs<Tab> value={t} onChange={setT} tabs={[{ id: "goat", label: "Greatest of all time" }, { id: "hof", label: "Hall of Fame" }, { id: "awards", label: "Awards" }, { id: "records", label: "Records" }, { id: "stats", label: "Stats leaders" }, { id: "amateur", label: "Amateur honours" }, { id: "history", label: "History" }]} />}
       />
       <div className="wrap page-body">
         {t === "goat" && <Goat w={w} />}
@@ -39,6 +40,7 @@ export function Legacy({ tab, promo }: { tab?: string; promo?: string }) {
         {t === "records" && <Records w={w} promo={promo} />}
         {t === "stats" && <StatLeaders w={w} promo={promo} />}
         {t === "amateur" && <AmateurHonours w={w} />}
+        {t === "history" && <History w={w} />}
       </div>
     </>
   );

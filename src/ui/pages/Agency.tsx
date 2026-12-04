@@ -141,7 +141,7 @@ function Specialists({ w }: { w: World }) {
 
 /** The agency's standing with each promotion's matchmakers. */
 function Ties({ w }: { w: World }) {
-  const list: PromoId[] = ["ufc", "pfl", ...(Object.keys(w.career.ties ?? {}) as PromoId[]).filter((p) => p !== "ufc" && p !== "pfl")];
+  const list: PromoId[] = ["ufc", "pfl", ...(Object.keys(w.career.ties ?? {}) as PromoId[]).filter((p) => p !== "ufc" && p !== "pfl" && p !== "one")];
   return (
     <Panel title="With the matchmakers" hint="Clients who deliver and pitches that land build it">
       <div className="ties">
@@ -333,7 +333,7 @@ function SignModal({ w, f, onClose }: { w: World; f: Fighter; onClose: () => voi
       <div className="pitch-asks" role="radiogroup" aria-label="A promise">
         <button type="button" role="radio" aria-checked={promise === ""} className={`pa${promise === "" ? " on" : ""}`} onClick={() => setPromise("")}>No promise</button>
         {(Object.keys(PROMISE) as PromiseKind[]).map((k) => {
-          const why = k === "title" && (!f.promo || PROMOTIONS[f.promo].rankSize === 0) ? "no belts there" : k === "ufc" && (f.promo === "ufc" || f.amateur) ? "not open" : k === "bigger" && (f.promo === "ufc" || f.promo === "pfl") ? "nowhere bigger" : null;
+          const why = k === "title" && (!f.promo || PROMOTIONS[f.promo].rankSize === 0) ? "no belts there" : k === "ufc" && (f.promo === "ufc" || f.amateur) ? "not open" : k === "bigger" && (f.promo === "ufc" || f.promo === "pfl" || f.promo === "one") ? "nowhere bigger" : null;
           return (
             <button key={k} type="button" role="radio" aria-checked={promise === k} disabled={!!why} title={why ?? undefined} className={`pa${promise === k ? " on" : ""}`} onClick={() => setPromise(k)}>
               {PROMISE[k].label}

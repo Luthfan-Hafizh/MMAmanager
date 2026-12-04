@@ -398,7 +398,7 @@ export function ask(w: World, f: Fighter, id: string): Answer {
     else {
       const ufc = valueOf(w, f, "ufc");
       const pfl = valueOf(w, f, "pfl");
-      const here = f.promo && f.promo !== "ufc" && f.promo !== "pfl" ? valueOf(w, f, f.promo) : 0;
+      const here = f.promo && f.promo !== "ufc" && f.promo !== "pfl" && f.promo !== "one" ? valueOf(w, f, f.promo) : 0;
       a = `Per fight, to show: the UFC would value you at about ${money(ufc)}, the PFL at ${money(pfl)}${here ? `, ${PROMOTIONS[f.promo!].short} at ${money(here)}` : ""}. ${f.streak >= 3 ? `The ${f.streak}-fight run is pushing that up.` : f.streak <= -2 ? "The losses are costing us at the table; a win fixes that." : "Win and finish, and it goes up."}`;
     }
   } else if (id === "ready") {

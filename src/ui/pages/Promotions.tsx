@@ -1,4 +1,5 @@
 import { NeedsBoard } from "../pitch";
+import { GpBrackets } from "../grandprix";
 import { fmtDate } from "../../core/time";
 import { money } from "../../core/util";
 import { REGIONS } from "../../data/countries";
@@ -54,7 +55,7 @@ export function PromotionPage({ id }: { id: string }) {
   const events = upcomingOf(w, p.id, 6);
   return (
     <div className="grid">
-      <div className="c8">
+      <div className="c8 stack">
         {p.id === "rtu" ? (
           <RtuBrackets w={w} />
         ) : (
@@ -79,6 +80,7 @@ export function PromotionPage({ id }: { id: string }) {
           </table>
         </Panel>
         )}
+        <GpBrackets w={w} promo={p.id} />
       </div>
       <div className="c4 stack">
         <Panel title="About">

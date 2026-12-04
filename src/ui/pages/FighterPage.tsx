@@ -23,6 +23,9 @@ import { Empty, FighterLink, Flag, Form, Panel, Stars, Tabs, confirmBox } from "
 import { AttrPanel, shownBand } from "../attrs";
 import { Band, BodyTarget, Donut, Mark } from "../art";
 import { goatRank, recordStanding } from "../../world/legacy";
+import { ChapterPanel } from "../chapter";
+import { StoryPanel } from "../story";
+import { CareerCard } from "../careercard";
 import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, masteryName, slotOf, styleFit, styleTraits, TRAIT_NAMES, type StyleId, type StyleKind, type TraitKey } from "../../data/fightstyles";
 import { StyleEdges, huntersText } from "../stylematch";
 import { WEAK_WORD } from "../../data/matchups";
@@ -94,7 +97,7 @@ function Hero({ w, f, tabs }: { w: World; f: Fighter; tabs: React.ReactNode }) {
         // then the division and the promotion in plain type, and the player's own marked apart.
         <>
           {rank === "C" ? <span className="tag gold">Champion</span> : rank === "IC" ? <span className="tag gold">Interim champion</span> : rank ? <span className="tag red">{rank}</span> : null}
-          {p4p && <span className="tag" title={`Number ${p4p} on the ${f.promo === "pfl" ? "PFL" : "UFC"} pound-for-pound list`}>#{p4p} P4P</span>}
+          {p4p && <span className="tag" title={`Number ${p4p} on the ${f.promo === "pfl" ? "PFL" : f.promo === "one" ? "ONE" : "UFC"} pound-for-pound list`}>#{p4p} P4P</span>}
           {w.promos.ufc?.bmf?.holder === f.id && <span className="tag bmf">BMF</span>}
           <span>{div.name} division · {where}</span>
           {others.map((x) => (
@@ -213,6 +216,9 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
   return (
     <div className="grid">
       <div className="c8 stack">
+        {f.ctrl && w.career.mode === "manager" && <ChapterPanel w={w} f={f} />}
+        {f.ctrl && <StoryPanel w={w} f={f} />}
+        {(f.ctrl || f.id === w.career.retiredFighter) && <CareerCard w={w} f={f} />}
         <AttrPanel w={w} f={f} />
         <Panel title="Record" acts={<span className="row tight"><Link to={`/compare/${w.career.fighters[0] && w.career.fighters[0] !== f.id && w.fighters[w.career.fighters[0]] ? `${w.career.fighters[0]}/${f.id}` : `${f.id}/-`}`} className="btn sm">Compare</Link><Link to={`/editor/fighters/${f.id}`} className="btn sm ghost" title="Change this fighter's details in the data editor">Edit</Link></span>}>
           <div className="recbox" style={{ borderColor: "var(--line)", background: "var(--sheet-2)" }}>

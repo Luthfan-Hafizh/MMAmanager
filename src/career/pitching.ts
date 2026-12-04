@@ -468,7 +468,7 @@ export function sendPitch(w: World, rng: Rng, f: Fighter, promo: PromoId, ask: P
     }
   }
   // Popular fighters being shopped to the big shows make the news.
-  if (f.pop >= 30 && (promo === "ufc" || promo === "pfl") && f.promo !== promo) {
+  if (f.pop >= 30 && (promo === "ufc" || promo === "pfl" || promo === "one") && f.promo !== promo) {
     addNews(w, { kind: "other", promo, fighters: [f.id], text: `${fullName(f)}'s management is shopping ${f.sex === "F" ? "her" : "him"} to the ${p.short}${answer === "no" ? ", without luck so far" : answer === "notyet" ? ": the door isn't shut" : ""}.` });
   }
   notify(w, {

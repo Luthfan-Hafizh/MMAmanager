@@ -247,3 +247,46 @@ export function setBusy(text: string | null): void {
   state.busy = text;
   emit();
 }
+
+/**
+ * Skip ahead: Continue again and again up to `days`, through ordinary messages and the weeks,
+ * stopping for a fight night or a decision; then one summary message of what happened.
+ */
+export async function skipAhead(days: number, untilFight = false): Promise<{ stop: AdvanceResult["stop"]; summary: string | null } | null> {
+  const w = state.world;
+  if (!w || state.busy) return null;
+  const { snapshot, summarize } = await import("../career/skip");
+  const snap = snapshot(w);
+  state.busy = "Skipping ahead…";
+  emit();
+  let stop: AdvanceResult["stop"] = null;
+  let why = untilFight ? "fight week" : `${days} days`;
+  try {
+    const { advanceSteps } = await import("../sim/advance");
+    let left = days;
+    while (left > 0) {
+      const r = await runSliced(advanceSteps(w, Math.min(7, left)));
+      left -= Math.max(1, r.days);
+      if (r.stop && (r.stop.kind === "fight" || r.stop.kind === "decision" || r.stop.kind === "retired")) {
+        stop = r.stop;
+        why = r.stop.kind === "fight" ? "fight night" : r.stop.kind === "decision" ? "a decision is waiting" : "the career is over";
+        break;
+      }
+      if (r.days === 0) break;
+      if (untilFight && w.career.fighters.some((id) => {
+        const b = w.fighters[id]?.booked ? w.bouts[w.fighters[id].booked!] : null;
+        return b && b.status === "booked" && b.day - w.day <= 7;
+      })) {
+        why = "fight week";
+        break;
+      }
+    }
+  } finally {
+    state.busy = null;
+    state.lastStop = stop;
+  }
+  const summary = summarize(w, snap, why);
+  emit();
+  saveSoon();
+  return { stop, summary };
+}

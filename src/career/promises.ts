@@ -27,7 +27,7 @@ export function cantPromise(w: World, f: Fighter, kind: PromiseKind): string | n
   if (openPromise(w, f)) return "There's already a promise running with this client.";
   if (kind === "ufc" && f.promo === "ufc") return "Already in the UFC.";
   if (kind === "ufc" && f.amateur) return "An amateur first has to turn pro.";
-  if (kind === "bigger" && (f.promo === "ufc" || f.promo === "pfl")) return "There's nowhere bigger to go.";
+  if (kind === "bigger" && (f.promo === "ufc" || f.promo === "pfl" || f.promo === "one")) return "There's nowhere bigger to go.";
   if (kind === "title" && (!f.promo || PROMOTIONS[f.promo].rankSize === 0)) return "The promotion has no belts to fight for.";
   return null;
 }

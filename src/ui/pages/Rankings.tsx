@@ -43,7 +43,7 @@ export function Rankings({ promo, div }: { promo?: string; div?: string }) {
             <button key={d} type="button" className={`btn sm${only === d ? " on" : ""}`} title={DIVISIONS[d].name} onClick={() => go(`/rankings/${pid}/${d}`)}>{DIVISIONS[d].short}</button>
           ))}
         </ScrollRow>
-        {(pid === "ufc" || pid === "pfl") && !only && <P4P w={w} promo={pid} />}
+        {(pid === "ufc" || pid === "pfl" || pid === "one") && !only && <P4P w={w} promo={pid} />}
         {only ? (
           // One division: its own page, the list wide with the champion on top and the title picture beside it.
           <div className="rk-solo">

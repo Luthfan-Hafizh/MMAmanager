@@ -81,7 +81,7 @@ export function gymOptions(w: World, f: Fighter): GymOption[] {
       const members = gymMembers(w, g.id).filter((x) => x.status === "active");
       const best = members.slice().sort((a, b) => ovrOf(b.attrs) - ovrOf(a.attrs))[0] ?? null;
       const champs = members.filter((x) => isChampion(w, x)).length;
-      const ranked = members.filter((x) => (x.promo === "ufc" || x.promo === "pfl") && (rankOf(w, x) ?? 0) > 0).length;
+      const ranked = members.filter((x) => (x.promo === "ufc" || x.promo === "pfl" || x.promo === "one") && (rankOf(w, x) ?? 0) > 0).length;
       // Elite rooms are choosy; everyone else takes paying members.
       const bar = (g.rep - 55) * 0.9;
       const pull = (o - 50) + tier * 4 + f.pop * 0.3;

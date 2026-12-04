@@ -8,7 +8,7 @@ import { clamp } from "../core/util";
 import { COUNTRY_LIST, countriesIn, countryOf, REGION_IDS, type RegionId } from "../data/countries";
 import { DIVISIONS, type DivisionId, type Sex } from "../data/divisions";
 import { makeName } from "../data/names";
-import { PROMOTIONS, PROMO_IDS, promoFor, type PromoId } from "../data/promotions";
+import { PROMOTIONS, PROMO_IDS, promoFor, rosterTarget, type PromoId } from "../data/promotions";
 import { ARTS, type BaseArt } from "../data/styles";
 import { ATTRS, ovrOf } from "../model/attributes";
 import type { Bout, Career, Contract, Fighter, Gym, PromoState, Stance, World } from "../model/types";
@@ -17,6 +17,8 @@ import { ensureSchedule, fixVenues } from "./calendar";
 import { addNews, fullName, nextId, rankOf, touch, withRng, touchRoster, namesInUse } from "./core";
 import { generateFighter, makeRecord, pickCountry } from "./generate";
 import { seedRecords } from "./legacy";
+import { applyWorld } from "./history";
+import { setupChallenge } from "../career/modes";
 import { fillGyms } from "./gymfill";
 import { applyRealAmateur, currentStreak, potentialNoise, prospectRoom, realFighter, realGym, type RosterFile, leagueBalance } from "./real";
 import { entryElo, p4pOf, refitRankings, updateP4P, updateRankings } from "./rankings";
@@ -79,7 +81,7 @@ export function migrate(w: World, roster: RosterFile | null): World {
         finishes: f.rec.koW + f.rec.subW,
         pop: f.pop,
         rank: rankOf(w, f),
-        top: f.promo === "ufc" || f.promo === "pfl",
+        top: f.promo === "ufc" || f.promo === "pfl" || f.promo === "one",
         growth: rf?.dv[1],
       };
       const pot = Math.round(clamp(cur + prospectRoom(view, cur, potentialNoise(f.id, w.seed)), cur, 94));
@@ -317,6 +319,10 @@ function freeGymName(taken: Set<string>, name: string, city: string, seed: numbe
 export function repair(w: World): World {
   // Promotions added since the save was made (Road to UFC).
   for (const id of PROMO_IDS) if (!w.promos[id]) w.promos[id] = blankPromo(id);
+  applyWorld(w);
+  // ONE Championship, added after the save was made: its roster, champions and rankings.
+  if (!Object.values(w.fighters).some((f) => f.promo === "one")) seedOne(w, new Rng(`one-${w.seed ?? 0}`), w.day);
+  for (const id of Object.values(w.promos.one?.champs ?? {})) if (id && w.fighters[id] && !w.fighters[id].real && !w.fighters[id].ctrl && w.fighters[id].bouts.length === 0) winningRecord(w.fighters[id]);
   tidyGyms(w);
   // A move of weight made before moves waited for a fight (career/moves.ts): out of the rankings
   // at the new weight until a fight there, and the first fight matched by the rank it holds now.
@@ -527,6 +533,8 @@ export interface NewGameOptions {
   managerName?: string;
   agency?: string;
   clients?: string[];
+  /** A challenge for a created fighter (career/modes.ts). */
+  challenge?: "none" | "hardcore" | "belts" | "noscene";
 }
 
 const TIER_LEVEL: Record<string, [number, number]> = {
@@ -621,7 +629,7 @@ export function contractFor(promo: PromoId, f: Fighter, day: number, rng: Rng, o
     const champ = rank === 0;
     show = Math.round((p.showLow + (p.showHigh - p.showLow) * (champ ? 0.6 : clamp((ovrOf(f.attrs) - 50) / 40, 0, 0.5) * rng.next())) / 100) * 100;
   }
-  const flat = (promo === "ufc" || promo === "pfl") && rank === 0;
+  const flat = (promo === "ufc" || promo === "pfl" || promo === "one") && rank === 0;
   const fights = opts.fights ?? (p.tier === "amateur" ? 99 : promo === "ufc" ? rng.int(1, 5) : rng.int(1, 4));
   return {
     promo,
@@ -644,6 +652,61 @@ export function levelOf(promo: PromoId): [number, number] | null {
   if (!lvl) return null;
   const prestigeShift = (p.prestige - (p.tier === "regional" ? 40 : p.tier === "local" ? 17 : 6)) * 0.12;
   return [lvl[0] + prestigeShift, lvl[1]];
+}
+
+/**
+ * ONE Championship: a world league built from Asia (Bangkok's Lumpinee, Singapore, Manila), with
+ * fighters from everywhere. Generated, as the roster file has no ONE data: about 18 men and 12
+ * women at each weight, a champion in each, and a top five.
+ */
+/** A world league's made-up champion has a winning record: losses cut to two in five wins at most. */
+function winningRecord(f: Fighter): void {
+  const r = f.rec;
+  if (r.l * 2.5 <= r.w) return;
+  const l = Math.floor(r.w / 2.5);
+  r.l = l;
+  r.decL = Math.min(r.decL, l);
+  r.koL = Math.min(r.koL, l - r.decL);
+  r.subL = l - r.decL - r.koL;
+}
+
+export function seedOne(w: World, rng: Rng, day: number): void {
+  const p = PROMOTIONS.one;
+  const ps = w.promos.one;
+  for (const d of p.divisions) {
+    const members: Fighter[] = [];
+    const want = rosterTarget("one", d);
+    for (let k = 0; k < want; k++) {
+      const region = rng.chance(0.6) ? rng.pick(["ea", "ea", "oc", "wa"] as RegionId[]) : rng.pick(["na", "we", "ee", "sa", "af"] as RegionId[]);
+      const o2 = clamp(rng.normal(65, 4.5), 54, 77);
+      const age = Math.round(clamp(rng.normal(28.5, 3.5), 21, 38));
+      const f = generateFighter(rng, { id: nextId(w, "f"), region, div: d, ovr: o2, age, day, taken: namesInUse(w) });
+      f.gym = pickGym(w, rng, f.country, o2).id;
+      f.rec = makeRecord(rng, o2, age, 3, false);
+      f.promo = "one";
+      f.contract = contractFor("one", f, day, rng);
+      f.elo = Math.round(1380 + (o2 - 65) * 11);
+      f.lastFight = day - rng.int(30, 170);
+      f.pop = Math.round(clamp((o2 - 45) * 0.75, 4, 42));
+      f.joined = day;
+      w.fighters[f.id] = f;
+      touchRoster(w, f);
+      members.push(f);
+    }
+    const champ = members.slice().sort((a, b) => ovrOf(b.attrs) + (b.rec.w - b.rec.l) * 0.8 - (ovrOf(a.attrs) + (a.rec.w - a.rec.l) * 0.8))[0];
+    if (champ) {
+      winningRecord(champ);
+      ps.champs[d] = champ.id;
+      champ.elo += 60;
+      champ.streak = Math.max(champ.streak, rng.int(2, 5));
+      champ.reigns = Math.max(1, champ.reigns);
+      champ.pop = Math.max(champ.pop, 35);
+      ps.reigns.push({ fighter: champ.id, promo: "one", div: d, won: day - rng.int(60, 700), defenses: rng.int(0, 3), how: "won" });
+      if (champ.contract) champ.contract.show = Math.round(champ.contract.show * 1.8);
+    }
+    updateRankings(w, "one", [d]);
+  }
+  ps.p4p = p4pOf(w, "one", 10);
 }
 
 function populate(w: World, rng: Rng, promo: PromoId): void {
@@ -713,6 +776,8 @@ function freeAgentPool(w: World, rng: Rng): void {
 export function createWorld(roster: RosterFile, o: NewGameOptions): World {
   const seed = o.seed >>> 0;
   const rng = new Rng(seed);
+  // The promotions as they were: no other world's changes carried over.
+  applyWorld({} as World);
   // The world begins on the snapshot's Monday (day 0 is 5 October 2026, the first snapshot's).
   const day = startDayOf(roster);
   const career: Career = {
@@ -874,12 +939,13 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
   // Divisions the real PFL rankings don't cover are ranked by rating; then the PFL's pound for pound.
   for (const d of PROMOTIONS.pfl.divisions) if (!pps.ranks[d]?.length) updateRankings(w, "pfl", [d]);
   pps.p4p = p4pOf(w, "pfl", 10);
+  seedOne(w, new Rng(`one-${seed}`), day);
 
   // Every region's ladder.
   for (const id of PROMO_IDS) populate(w, rng, id);
   freeAgentPool(w, rng);
   touch(w);
-  for (const id of PROMO_IDS) if (PROMOTIONS[id].rankSize && id !== "ufc" && id !== "pfl") updateRankings(w, id);
+  for (const id of PROMO_IDS) if (PROMOTIONS[id].rankSize && id !== "ufc" && id !== "pfl" && id !== "one") updateRankings(w, id);
 
   // First events: every promotion starts within its own interval.
   for (const id of PROMO_IDS) {
@@ -966,6 +1032,7 @@ function setupCareer(w: World, roster: RosterFile, o: NewGameOptions): void {
     if (f) {
       addControlled(w, f);
       if (o.created && o.created.start !== "regional") c.fc[f.id].dayJob = true;
+      setupChallenge(w, f, o.challenge);
       c.name = fullName(f);
     }
   } else {

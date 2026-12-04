@@ -36,7 +36,7 @@ function series(w: World, a: Fighter, b: Fighter): { n: number; aw: number; bw: 
   return { n, aw, bw };
 }
 
-const big = (w: World, b: Bout) => b.promo === "ufc" || b.promo === "pfl";
+const big = (w: World, b: Bout) => b.promo === "ufc" || b.promo === "pfl" || b.promo === "one";
 
 function open(w: World, s: Omit<Story, "since">, text: string, news: boolean): void {
   w.stories ??= [];
@@ -85,7 +85,7 @@ export function storyBooked(w: World, ev: MMAEvent, bout: Bout): void {
   const B = w.fighters[bout.b];
   const n = series(w, A, B).n + 1;
   const what = st.kind === "trilogy" ? "The trilogy" : st.kind === "grudge" ? "The grudge match" : "The rematch";
-  if (bout.promo === "ufc" || bout.promo === "pfl" || bout.kind !== "regular") addNews(w, { kind: "booking", promo: bout.promo, ev: ev.id, fighters: [A.id, B.id], text: `${what} is set: ${fullName(A)} vs ${fullName(B)}${n > 1 ? ` ${n}` : ""} at ${ev.name}.` });
+  if (bout.promo === "ufc" || bout.promo === "pfl" || bout.promo === "one" || bout.kind !== "regular") addNews(w, { kind: "booking", promo: bout.promo, ev: ev.id, fighters: [A.id, B.id], text: `${what} is set: ${fullName(A)} vs ${fullName(B)}${n > 1 ? ` ${n}` : ""} at ${ev.name}.` });
 }
 
 /** How much a matchmaker wants this pair: a negative cost for an open storyline. */
@@ -109,7 +109,7 @@ export function storiesMonthly(w: World, rng: Rng): void {
   w.stories = w.stories.filter((s) => !s.done || w.day - s.since < 900);
   for (const promo of PROMO_IDS) {
     const p = PROMOTIONS[promo];
-    if (promo !== "ufc" && promo !== "pfl") continue;
+    if (promo !== "ufc" && promo !== "pfl" && promo !== "one") continue;
     if (!rng.chance(0.35)) continue;
     const d = rng.pick(p.divisions);
     const ranks = (w.promos[promo].ranks[d] ?? []).map((id) => w.fighters[id]).filter((f) => f && !f.ctrl && f.status === "active" && f.div === d);

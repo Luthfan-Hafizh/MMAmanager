@@ -5,6 +5,7 @@
 // sparring cause injuries; sparring keeps a fighter sharp. The strength
 // sessions include neck work, the one thing that builds a chin.
 
+import { reinventFactor, tripFactor } from "./arc";
 import { coachFor } from "./staff";
 import { ceilingOf, gymFit } from "./gymfit";
 import { Rng } from "../core/rng";
@@ -273,7 +274,7 @@ export function trainingWeek(w: World, f: Fighter, plan: TrainingPlan, rng: Rng,
       // 0.0068: the pace a sensible week now gives. (Until the fatigue fix the built-in weeks all ran
       // overtrained, at two thirds of 0.0105; the careers measured then are the ones kept.)
       const g = 0.0068 * mul * v * q * fac * INT_GROWTH[plan.intensity] * ageGrowth(age) * room * pro * fatPenalty * top * hurtTrain * (k === "chin" ? neck : 1);
-      growth[k] = (growth[k] ?? 0) + g;
+      growth[k] = (growth[k] ?? 0) + g * reinventFactor(w, f, k) * tripFactor(w, f, k);
     }
   }
   const load = weekLoad(plan);

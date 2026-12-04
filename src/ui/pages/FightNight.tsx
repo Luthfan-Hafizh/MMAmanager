@@ -21,6 +21,8 @@ import { FightReport, StatTable } from "../report";
 import { RangeLive } from "../range";
 import { RANGE_NAMES } from "../../engine/range";
 import { WinChart } from "../charts";
+import { Walkout } from "../walkout";
+import { boothCall } from "../../career/broadcast";
 
 /**
  * The watched fight's chance-to-win line, with the knockdowns marked. The time runs to the
@@ -134,6 +136,7 @@ export function FightNight() {
                   Weigh-in: {a.surname} {b.weighIn.a.toFixed(1)} lb{b.weighIn.missA ? " (missed)" : ""}, {c.surname} {b.weighIn.b.toFixed(1)} lb{b.weighIn.missB ? " (missed)" : ""}. {b.rounds} rounds of {Math.round(b.roundSec / 60)} minutes{PROMOTIONS[b.promo].tier === "amateur" ? " (amateur rules)" : ""}, {DIVISIONS[b.div].name.toLowerCase()}{b.catchweight ? `, catchweight ${b.catchweight} lb` : ""}.
                 </p>
               )}
+              <Walkout w={w} b={b} started={!!going} />
               {going && (
                 <div className="sn-strip calm" style={{ marginTop: 10 }}>
                   <b>{going.over ? "Over" : "Under way"}</b>
@@ -651,10 +654,19 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
                   </li>
                 ))}
               </ul>
+              {me.cut >= 2 && (
+                <div className="sn-strip" style={{ margin: "10px 0" }} role="status">
+                  <b>The doctor is looking</b>
+                  <span className="sn-why">{me.cut >= 3 ? "That cut is bad: the doctor could stop it right now, and another round of it likely will. Spend the minute on the cut." : "The cut is getting worse. The cutman needs the minute, or the doctor will be in next time."}</span>
+                </div>
+              )}
               <div className="small dim" style={{ margin: "12px 0 6px" }}>Use the minute for</div>
               <Seg value={focus} onChange={setFocus} options={[{ v: "recover", label: "Breathing" }, { v: "cut", label: "The cut" }, { v: "head", label: "Clear the head" }, { v: "tactics", label: "Tactics" }]} />
               <div className="row" style={{ marginTop: 14 }}>
                 <button className="btn primary lg" onClick={nextRound}>{sim.ot && sim.round === sim.scheduled ? "Start the extra round" : `Start round ${sim.round + 1}`}</button>
+                {(me.head < 40 || me.cut >= 3 || roundLead <= -2) && (
+                  <button className="btn danger" onClick={() => { if (window.confirm("Stop the fight? It goes in the books as a TKO loss (corner stoppage).")) { sim.towel(mine); tick(); } }} title="Stop the fight from the corner: a TKO loss, and a fighter who lives to fight again">Throw in the towel</button>
+                )}
               </div>
             </Panel>
             <Panel title="The read" hint="Where each fighter is guarding. The guard follows what they get hit with.">
@@ -677,6 +689,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
             {out.method !== "DEC" && out.method !== "DRAW" ? `, round ${out.round} at ${clock(out.time)} (${clock(Math.max(0, sim.roundSec - out.time))} left on the clock)` : ""}
             {out.cards ? `. ${out.method === "DEC" || out.method === "DRAW" ? "Judges" : "Cards at the stoppage"}: ${out.cards.map(([x, y]) => `${x}-${y}`).join(", ")}` : ""}.
           </p>
+          <p className="small" style={{ marginTop: 8 }}>{boothCall(w, b, { winner: out.winner, method: out.method, round: out.round, verdict: out.verdict })}</p>
           <FightWin sim={sim} height={100} />
           <div className="row" style={{ marginTop: 12 }}>
             <button className="btn primary lg" onClick={onDone}>Continue</button>

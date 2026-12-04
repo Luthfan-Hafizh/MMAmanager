@@ -1,5 +1,7 @@
 // After the fight: the report, the money, the doctors, and the next step.
 
+import { nemesisAfterFight } from "./circle";
+import { signatureAfterFight } from "./arc";
 import type { Rng } from "../core/rng";
 import { fmtDate } from "../core/time";
 import { money, nth, ordinal } from "../core/util";
@@ -178,6 +180,8 @@ function beltOutcome(w: World, b: Bout, f: Fighter, opp: Fighter, how: string, w
 }
 
 export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, chinBefore: Record<string, number> = {}): void {
+  nemesisAfterFight(w, b);
+  for (const id of [b.a, b.b]) if (w.fighters[id]?.ctrl) signatureAfterFight(w, w.fighters[id], b);
   for (const side of ["a", "b"] as const) {
     const f = w.fighters[b[side]];
     if (!f.ctrl) continue;

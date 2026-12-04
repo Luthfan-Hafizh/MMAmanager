@@ -11,6 +11,7 @@ export type Tier = "amateur" | "local" | "regional" | "tryout" | "league" | "maj
 export type PromoId =
   | "ufc"
   | "pfl"
+  | "one"
   | "dwcs"
   | "rtu"
   | "lfa"
@@ -92,6 +93,13 @@ export const PROMOTIONS: Record<PromoId, PromoDef> = {
     cities: ["Dubai, AE", "Riyadh, SA", "Madrid, ES", "Paris, FR", "Lyon, FR", "Brussels, BE", "Belfast, GB-NIR", "Chicago, US", "Nashville, US", "Sioux Falls, US", "Orlando, US", "Atlanta, US", "Cape Town, ZA", "Lagos, NG", "Johannesburg, ZA", "Abu Dhabi, AE", "Pittsburgh, US", "Charlotte, US", "Dublin, IE", "Milan, IT"],
     day: 5, color: "#c8a24a",
   }),
+  one: D({
+    id: "one", name: "ONE Championship", short: "ONE", tier: "league", region: "global", prestige: 66,
+    eventsPerYear: 20, cardSize: 11, lead: 56, gap: 110, divisions: ["FLY", "BW", "FW", "LW", "WW", "MW", "LHW", "HW", "WSW", "WFLY"], rosterPerDiv: 18, rankSize: 5, roundSec: 300,
+    showLow: 8000, showHigh: 350000, firstNumber: 175, naming: "numbered",
+    cities: ["Bangkok, TH", "Bangkok, TH", "Bangkok, TH", "Singapore, SG", "Singapore, SG", "Manila, PH", "Jakarta, ID", "Tokyo, JP", "Kuala Lumpur, MY", "Lusail, QA", "Denver, US", "Seoul, KR"],
+    day: 5, color: "#3a7bd5",
+  }),
   dwcs: D({
     id: "dwcs", name: "Dana White's Contender Series", short: "DWCS", tier: "tryout", region: "global", prestige: 60,
     eventsPerYear: 10, cardSize: 5, lead: 42, gap: 0, divisions: ALL, rosterPerDiv: 0, rankSize: 0, roundSec: 300,
@@ -169,6 +177,7 @@ export function rosterTarget(promo: PromoId, d: DivisionId): number {
   const p = PROMOTIONS[promo];
   if (promo === "ufc") return Math.round(DIVISIONS[d].ufc * UFC_FILL);
   if (promo === "pfl") return DIVISIONS[d].sex === "F" ? 14 : 22;
+  if (promo === "one") return DIVISIONS[d].sex === "F" ? 12 : 18;
   return Math.round(p.rosterPerDiv * (DIVISIONS[d].sex === "F" ? 0.6 : 1));
 }
 

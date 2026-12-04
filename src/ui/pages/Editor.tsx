@@ -10,22 +10,39 @@ import { changed, toast, useWorld } from "../../state/store";
 import { fullName } from "../../world/core";
 import { applyEdit, FIGHTER_FIELDS, fighterValue, GYM_FIELDS, gymValue, loadPack, packOf, type EditValue } from "../../world/editor";
 import { downloadText } from "../download";
+import { runScenario, SCENARIOS } from "../../world/scenarios";
 import { go, Link } from "../router";
 import { Empty, Flag, Ovr, Panel, Tabs } from "../components";
 
-type Tab = "fighters" | "gyms" | "pack";
+type Tab = "fighters" | "gyms" | "pack" | "scenarios";
 
 export function Editor({ tab, id }: { tab?: string; id?: string }) {
   const w = useWorld();
-  const t: Tab = tab === "gyms" || tab === "pack" ? tab : "fighters";
+  const t: Tab = tab === "gyms" || tab === "pack" || tab === "scenarios" ? tab : "fighters";
   const n = w.edits?.length ?? 0;
   return (
     <div className="stack">
-      <Tabs<Tab> value={t} onChange={(x) => go(`/editor/${x}`)} tabs={[{ id: "fighters", label: "Fighters" }, { id: "gyms", label: "Gyms" }, { id: "pack", label: n ? `Data pack (${n})` : "Data pack" }]} />
+      <Tabs<Tab> value={t} onChange={(x) => go(`/editor/${x}`)} tabs={[{ id: "fighters", label: "Fighters" }, { id: "gyms", label: "Gyms" }, { id: "pack", label: n ? `Data pack (${n})` : "Data pack" }, { id: "scenarios", label: "Scenarios" }]} />
       {t === "fighters" && <FighterEditor id={id} />}
       {t === "gyms" && <GymEditor id={id} />}
       {t === "pack" && <PackPanel />}
+      {t === "scenarios" && <ScenarioPanel />}
     </div>
+  );
+}
+
+/** One-click sandbox scenarios: the world reshaped into a story to play out. */
+function ScenarioPanel() {
+  const w = useWorld();
+  return (
+    <Panel title="Scenarios" hint="Each one changes this world for good: export a save first to keep the old one" flush>
+      {SCENARIOS.map((s) => (
+        <div key={s.id} className="list-row">
+          <div style={{ flex: 1 }}><b>{s.name}</b><div className="small dim">{s.what}</div></div>
+          <button className="btn sm" onClick={() => { if (window.confirm(`${s.name}: this changes the world and can't be undone. Go ahead?`)) { toast(runScenario(w, s.id) || "Done.", "good"); changed(); } }}>Play it</button>
+        </div>
+      ))}
+    </Panel>
   );
 }
 

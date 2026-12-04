@@ -88,6 +88,8 @@ export interface FightInput {
   aiCorner?: [boolean, boolean];
   /** The chance A wins before the bell (the closing line), for the live chance to win. */
   prior?: number;
+  /** Where the judges lean this year (world/history.ts): above zero control counts more, below damage. */
+  lean?: number;
 }
 
 /**
@@ -535,6 +537,7 @@ export type TapeOp =
   | ["plan", 0 | 1, FightPlan]
   | ["corner", 0 | 1, CornerFocus]
   | ["next"]
+  | ["towel", 0 | 1]
   | ["advice", 0 | 1, number]
   | ["feedback", 0 | 1]
   | ["call", CornerCall];
@@ -732,7 +735,7 @@ export class FightSim {
     // The big stage: some come alive with a belt on it, some freeze.
     if (input.title) for (const s of this.s) s.night *= s.sig.big;
     if (this.logOn) this.wp.push([0, Math.round(this.winNow() * 1000) / 1000]);
-    this.judges = [0, 1, 2].map(() => ({ lean: this.rng.normal(0, 0.14), noise: 0.85 + this.rng.next() * 0.5, vol: this.rng.next() < 0.35 ? 0.3 + this.rng.next() * 0.3 : this.rng.next() * 0.15, home: 0.4 + this.rng.next() * 1.2 }));
+    this.judges = [0, 1, 2].map(() => ({ lean: this.rng.normal(input.lean ?? 0, 0.14), noise: 0.85 + this.rng.next() * 0.5, vol: this.rng.next() < 0.35 ? 0.3 + this.rng.next() * 0.3 : this.rng.next() * 0.15, home: 0.4 + this.rng.next() * 1.2 }));
     this.startRoundStats();
     const sa = input.a.stance;
     const sb = input.b.stance;
@@ -1035,6 +1038,9 @@ export class FightSim {
       case "next":
         this.nextRound();
         break;
+      case "towel":
+        this.towel(op[1]);
+        break;
       case "advice":
         this.liveAdvice(op[1], op[2]);
         break;
@@ -1081,6 +1087,18 @@ export class FightSim {
       this.cornerFeedback(i);
     }
     return this.outcome();
+  }
+
+  /** The corner stops the fight between rounds: a TKO to the other side. */
+  towel(i: 0 | 1) {
+    if (!this.between || this.over) return;
+    this.rec(["towel", i]);
+    const s = this.s[i];
+    this.between = false;
+    this.finish(this.other(s), "TKO", "Corner stoppage");
+    this.endTime = this.roundSec;
+    this.say(`${s.name}'s corner has seen enough and waves it off. The fight is over.`, this.other(s).i, true, "finish");
+    this.settleWin();
   }
 
   /** Corner time: AI corners adjust, then the next round starts. */

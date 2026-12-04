@@ -30,15 +30,17 @@ import { addNews, fullName, rankOf, rosterOf } from "./core";
 import { methodPhrase } from "../engine/sim";
 import { notify } from "../career/inbox";
 import { rtuLabel } from "./roadtoufc";
+import { gpLabel } from "./grandprix";
 import { champLabel } from "./championships";
 
 export const isTitleKind = (k: Bout["kind"]) => k === "title" || k === "interim" || k === "vacant";
 export const isBeltFight = (b: Pick<Bout, "kind">) => isTitleKind(b.kind) || b.kind === "bmf";
 
 /** What is at stake in a bout, in a few words (null for an ordinary fight). */
-export function stakeLabel(b: Pick<Bout, "kind" | "stake" | "div" | "rtu" | "am">, long = false): string | null {
+export function stakeLabel(b: Pick<Bout, "kind" | "stake" | "div" | "rtu" | "am" | "gp">, long = false): string | null {
   const div = long ? `${DIVISIONS[b.div].name} ` : "";
   if (b.rtu) return rtuLabel(b.rtu);
+  if (b.gp) return gpLabel(b.gp);
   if (b.am) return champLabel(b.am);
   if (b.kind === "bmf") return b.stake === "bmf-defence" ? "BMF title defence" : "BMF title";
   if (b.kind === "title") return b.stake === "unify" ? (long ? `${div}title unification` : "Unification") : long ? `${div}title fight` : "Title fight";
@@ -380,7 +382,7 @@ export function promoteInterim(w: World, promo: PromoId, d: DivisionId): boolean
   if (ps.ranks[d]?.includes(ic.id)) ps.ranks[d] = ps.ranks[d]!.filter((x) => x !== ic.id);
   const p = PROMOTIONS[promo];
   if (p.tier === "major" || p.tier === "league") ic.reigns++;
-  if (promo === "ufc" || promo === "pfl") addNews(w, { kind: "title", promo, fighters: [ic.id], big: true, text: `${fullName(ic)} is promoted to undisputed ${p.short} ${DIVISIONS[d].name.toLowerCase()} champion.` });
+  if (promo === "ufc" || promo === "pfl" || promo === "one") addNews(w, { kind: "title", promo, fighters: [ic.id], big: true, text: `${fullName(ic)} is promoted to undisputed ${p.short} ${DIVISIONS[d].name.toLowerCase()} champion.` });
   refreshDivision(w, promo, d);
   return true;
 }

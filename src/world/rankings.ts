@@ -178,7 +178,7 @@ export function updateRankings(w: World, promo: PromoId, divs?: DivisionId[]): v
       if (!f || f.div === d || was.has(id)) return;
       const n = rankNumber(ids, interim, i);
       const text = `${fullName(f)} is ranked at ${DIVISIONS[d].name.toLowerCase()} too, at #${n}, after a win there.`;
-      if (promo === "ufc" || promo === "pfl") addNews(w, { kind: "ranking", promo, fighters: [id], text });
+      if (promo === "ufc" || promo === "pfl" || promo === "one") addNews(w, { kind: "ranking", promo, fighters: [id], text });
       if (f.ctrl) {
         const beat = f.xw?.find((x) => x.promo === promo && x.div === d)?.beat.slice(-1)[0];
         notify(w, {
@@ -269,6 +269,7 @@ export function p4pOf(w: World, promo: PromoId, n: number): string[] {
 export function updateP4P(w: World): void {
   w.p4p = p4pOf(w, "ufc", 15);
   if (w.promos.pfl) w.promos.pfl.p4p = p4pOf(w, "pfl", 10);
+  if (w.promos.one) w.promos.one.p4p = p4pOf(w, "one", 10);
 }
 
 /** After a card: name a number one contender who has earned it. */

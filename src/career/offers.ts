@@ -239,14 +239,14 @@ export function askForFight(w: World, f: Fighter): string {
 function shareOf(from: PromoId, to: PromoId): number {
   if (from === to) return 1;
   // The PFL pays over the odds for a UFC name; the UFC pays less than the PFL did, and the stage makes up the rest.
-  if (to === "pfl" && from === "ufc") return 1.1;
+  if ((to === "pfl" || to === "one") && from === "ufc") return 1.1;
   if (to === "ufc" && PROMOTIONS[from].tier === "league") return 0.85;
   return 1;
 }
 
 /** A deal here would be a flat purse: a champion's, at the UFC and the PFL. */
 function flatFor(w: World, f: Fighter, promo: PromoId): boolean {
-  return (promo === "ufc" || promo === "pfl") && f.promo === promo && isChampion(w, f);
+  return (promo === "ufc" || promo === "pfl" || promo === "one") && f.promo === promo && isChampion(w, f);
 }
 
 /** The UFC's and the PFL's deals bind until they are done; the shows below let the bigger ones call. */
@@ -291,13 +291,14 @@ export function valueOf(w: World, f: Fighter, promo: PromoId): number {
     v = Math.max(v, market);
     return Math.round(clamp(v, 12000, 3000000) / 1000) * 1000;
   }
-  if (promo === "pfl") {
+  if (promo === "pfl" || promo === "one") {
+    const cut = promo === "one" ? 0.85 : 1;
     let v = 12000 + Math.max(0, o - 64) * 3000 + pop * 1100 + Math.max(0, f.streak) * 1500;
     // Its champion, or the one who left as champion: the face of the promotion.
-    if (rank === 0 || (run?.promo === "pfl" && !run.lostIt)) v = Math.max(v, 300000 + (run?.promo === "pfl" ? run.defences : 0) * 15000);
+    if (rank === 0 || (run?.promo === promo && !run.lostIt)) v = Math.max(v, 300000 + (run?.promo === promo ? run.defences : 0) * 15000);
     if (f.promo === "ufc" && rankOf(w, f) !== null) v *= 1.6; // a ranked UFC name is a coup
-    v = Math.max(v, market);
-    return Math.round(clamp(v, 10000, 2500000) / 1000) * 1000;
+    v = Math.max(v * cut, market);
+    return Math.round(clamp(v, 8000, 2500000) / 1000) * 1000;
   }
   const q = clamp((o - (p.tier === "regional" ? 56 : 48)) / 22, 0, 1);
   let v = p.showLow + (p.showHigh - p.showLow) * (q * 0.6 + Math.min(1, pop / 60) * 0.4);
@@ -334,7 +335,7 @@ export function makeContractOffer(w: World, rng: Rng, f: Fighter, promo: PromoId
   let opening = Math.round((value * (0.82 + rng.next() * 0.1) * (1 + mgr)) / 100) * 100;
   let limit = Math.round(value * (1.12 + mgr + (opts.rivals ?? 0) * 0.08 + rng.next() * 0.12));
   const champ = isChampion(w, f) && f.promo === promo;
-  const big = promo === "ufc" || promo === "pfl";
+  const big = promo === "ufc" || promo === "pfl" || promo === "one";
   const flat = champ && big;
   const fights = opts.fights ?? (p.tier === "major" ? (opts.renewal ? rng.int(4, 6) : 4) : p.tier === "league" ? rng.int(3, 4) : rng.int(2, 4));
   let patience = rng.int(1, 3);
@@ -485,7 +486,7 @@ export type CounterResult = { outcome: "accepted" | "countered" | "final" | "wal
  * contender, or a draw (popularity 60+). Elsewhere the deal is the money.
  */
 export function clauseLeverage(w: World, f: Fighter, promo: PromoId): boolean {
-  if (promo !== "ufc" && promo !== "pfl") return false;
+  if (promo !== "ufc" && promo !== "pfl" && promo !== "one") return false;
   const r = f.promo === promo ? rankOf(w, f) : null;
   return (r !== null && r <= 5) || f.pop >= 60 || (f.promo !== promo && isChampion(w, f));
 }
@@ -848,10 +849,16 @@ export function careerInterest(w: World, rng: Rng): void {
     if (!f.promo || !f.contract) {
       // Free agent: offers come at the level the record deserves (a promotion that offered
       // before comes back at about the same money), and from the UFC when it wants the fighter.
-      const target = (o >= 74 ? "pfl" : o >= 60 ? promoFor(region, "regional")?.id : o >= 50 && age >= 17 ? promoFor(region, "local")?.id : promoFor(region, "amateur")?.id) as PromoId | undefined;
+      const asia = ["ea", "oc", "wa"].includes(region);
+      const target = (o >= 74 ? (asia ? "one" : "pfl") : o >= 60 ? promoFor(region, "regional")?.id : o >= 50 && age >= 17 ? promoFor(region, "local")?.id : promoFor(region, "amateur")?.id) as PromoId | undefined;
       if (target && rng.chance(0.7)) makeContractOffer(w, rng, f, target, { note: fc?.bids?.[target] ? `${PROMOTIONS[target].short} comes back.` : "Your manager has found you a home." });
+      // A free agent of that level is wanted by both world leagues: a bidding war.
+      if (o >= 74 && rng.chance(0.45)) {
+        const other: PromoId = target === "one" ? "pfl" : "one";
+        makeContractOffer(w, rng, f, other, { note: `${PROMOTIONS[other].short} heard ${PROMOTIONS[target!].short} made an offer and wants to beat it.`, rivals: 1 });
+      }
       const ufc = ufcInterest(w, f);
-      if (ufc && rng.chance(ufc.chance)) makeContractOffer(w, rng, f, "ufc", { note: ufc.note, rivals: target === "pfl" ? 1 : 0 });
+      if (ufc && rng.chance(ufc.chance)) makeContractOffer(w, rng, f, "ufc", { note: ufc.note, rivals: target === "pfl" || target === "one" ? 1 : 0 });
       continue;
     }
     // Climbing the ladder: who calls a fighter whose deal allows it.
@@ -879,7 +886,10 @@ export function careerInterest(w: World, rng: Rng): void {
       // invitations go out each summer); a long reign is signed straight away.
       const ufc = ufcInterest(w, f);
       if (ufc && rng.chance(ufc.chance)) makeContractOffer(w, rng, f, "ufc", { note: ufc.note });
-      if ((isChampion(w, f) || (f.rec.w >= 8 && f.streak >= 3)) && o >= 64 && rng.chance(0.25)) makeContractOffer(w, rng, f, "pfl", { note: "The PFL wants you on its roster." });
+      if ((isChampion(w, f) || (f.rec.w >= 8 && f.streak >= 3)) && o >= 64 && rng.chance(0.25)) {
+        const lg: PromoId = ["ea", "oc", "wa"].includes(region) && rng.chance(0.7) ? "one" : "pfl";
+        makeContractOffer(w, rng, f, lg, { note: `The ${PROMOTIONS[lg].short} wants you on its roster.` });
+      }
     }
   }
   // A Contender Series winner gets the UFC's offer.

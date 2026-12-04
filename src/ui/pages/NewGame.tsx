@@ -1,3 +1,4 @@
+import { CHALLENGES, type ChallengeId } from "../../career/modes";
 import { useEffect, useMemo, useState } from "react";
 import { COUNTRY_LIST, REGIONS, countryOf } from "../../data/countries";
 import { DIVISIONS, DIVISION_IDS, typicalWalk, type DivisionId, type Sex } from "../../data/divisions";
@@ -202,6 +203,7 @@ export function NewGame() {
   const [step, setStep] = useState<Step>("mode");
   const [mode, setMode] = useState<"fighter" | "manager">("fighter");
   const [difficulty, setDifficulty] = useState<NewGameOptions["difficulty"]>("normal");
+  const [challenge, setChallenge] = useState<ChallengeId>("none");
   const [cf, setCf] = useState<CreatedFighter>({
     first: "",
     surname: "",
@@ -268,7 +270,7 @@ export function NewGame() {
           setPart(0);
           return;
         }
-        await newGame({ name: "Career", seed, mode, difficulty, created: finishCreated(cf) });
+        await newGame({ name: "Career", seed, mode, difficulty, created: finishCreated(cf), challenge });
       }
       go("/home");
     } else if (draft) {
@@ -339,6 +341,12 @@ export function NewGame() {
           <div className="row" style={{ marginTop: 16 }}>
             <span className="small dim">Difficulty</span>
             <Seg value={difficulty} onChange={setDifficulty} options={[{ v: "easy", label: "Easy" }, { v: "normal", label: "Normal" }, { v: "hard", label: "Hard" }]} />
+            {mode === "fighter" && (
+              <>
+                <span className="small dim">Challenge</span>
+                <Seg value={challenge} onChange={setChallenge} options={CHALLENGES.map((c) => ({ v: c.v, label: c.label }))} />
+              </>
+            )}
             <div style={{ flex: 1 }} />
             <button className="btn primary" onClick={() => setStep(mode === "fighter" ? "origin" : "agency")}>Next</button>
           </div>

@@ -30,9 +30,11 @@ import { Loading } from "../components";
 const NextFighter = lazy(() => import("./NextFighter").then((m) => ({ default: m.NextFighter })));
 import { DeclinePicker } from "../decline";
 import { becomeManager, careerRecap } from "../../career/retire";
+import { becomeCoach, protegeOptions } from "../../career/coach";
 import { FightOfferView, InjuryCard } from "../advice";
 import { heldBelt, isBeltFight, reignLine, stakeFor } from "../../world/belts";
 import { exportWorld } from "../../state/persist";
+import { ChapterPanel } from "../chapter";
 
 export function Home() {
   const w = useWorld();
@@ -65,6 +67,16 @@ function AfterFighting({ w }: { w: World }) {
               <div className="row" style={{ marginTop: 10 }}>
                 <input className="input" value={name} onChange={(e) => setName(e.target.value)} aria-label="Agency name" />
                 <button className="btn primary" onClick={() => { toast(becomeManager(w, name), "good"); changed(); go("/scouting"); }}>Open the agency</button>
+              </div>
+              <hr className="sep" />
+              <p className="muted">Or coach: open a gym with your name on it and take on one young fighter with real potential. Everything you learned goes into them; the gym's coaching is your own game.</p>
+              <div className="stack" style={{ marginTop: 8, gap: 6 }}>
+                {protegeOptions(w).map((p) => (
+                  <div key={p.id} className="row">
+                    <span className="small" style={{ flex: 1 }}>{fullName(p)} · {Math.floor((w.day - p.birth) / 365.25)} · {recordText(p)} · {DIVISIONS[p.div].name.toLowerCase()}</span>
+                    <button className="btn sm" onClick={() => { toast(becomeCoach(w, p.id), "good"); changed(); go("/agency"); }}>Coach</button>
+                  </div>
+                ))}
               </div>
               <hr className="sep" />
               <p className="muted">Or start again in the cage: a new fighter in this same world, made the way a new career is, with your savings behind them.</p>
@@ -339,6 +351,7 @@ function FighterHome({ w, f }: { w: World; f: Fighter }) {
           left={
             <>
             <NextFightCard w={w} f={f} />
+            <ChapterPanel w={w} f={f} />
             {/* The condition and the deal side by side at one height, the week under them: no hole beside a short panel. */}
             <div className="grid pair-grid">
               <div className="c6">

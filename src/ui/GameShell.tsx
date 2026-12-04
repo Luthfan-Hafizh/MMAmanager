@@ -8,7 +8,7 @@ import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS, type PromoId } from "../data/promotions";
 import { blocking, unread } from "../career/inbox";
 import { fightNight } from "../sim/advance";
-import { continueGame, getState, useStore, useVersion } from "../state/store";
+import { continueGame, getState, skipAhead, useStore, useVersion } from "../state/store";
 import { underWay } from "../state/live";
 import { Icons, Logo } from "./icons";
 import { go, Link, useRoute } from "./router";
@@ -34,6 +34,7 @@ const PromotionPage = lazy(() => import("./pages/Promotions").then((m) => ({ def
 const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Settings })));
 const Agency = lazy(() => import("./pages/Agency").then((m) => ({ default: m.Agency })));
 const Scouting = lazy(() => import("./pages/Agency").then((m) => ({ default: m.Scouting })));
+const Promoter = lazy(() => import("./pages/Promoter").then((m) => ({ default: m.Promoter })));
 const Legacy = lazy(() => import("./pages/Legacy").then((m) => ({ default: m.Legacy })));
 const Titles = lazy(() => import("./pages/Titles").then((m) => ({ default: m.Titles })));
 const Media = lazy(() => import("./pages/Media").then((m) => ({ default: m.Media })));
@@ -77,6 +78,8 @@ function pageFor(parts: string[]): PageDef {
       return p1 === "session" && p2 ? { title: "Press conference", el: <PressRoom sid={p2} />, custom: true } : { title: "Media", el: <Media id={p1} />, custom: true };
     case "contracts":
       return { title: "Contracts", eyebrow: "Business", sub: "Deals, offers, counter offers and the manager.", el: <Contracts id={p1} /> };
+    case "promoter":
+      return { title: "Promoter", eyebrow: "Business", sub: "Own a promotion: the tickets, the main events, the books.", el: <Promoter /> };
     case "finances":
       return { title: "Money", eyebrow: "Business", sub: "Purses, bonuses, sponsors and what comes out of them.", el: <Finances /> };
     case "events":
@@ -164,11 +167,39 @@ function ContinueButton() {
   );
 }
 
+/** Skip ahead: two weeks, a month, three months, or to the next fight week, with a summary at the end. */
+function SkipMenu() {
+  const w = getState().world!;
+  const busy = useStore((s) => s.busy);
+  const ref = useRef<HTMLDetailsElement>(null);
+  if (fightNight(w) || blocking(w).length) return null;
+  const run = async (days: number, untilFight = false) => {
+    if (ref.current) ref.current.open = false;
+    const r = await skipAhead(days, untilFight);
+    if (!r) return;
+    if (r.stop?.kind === "fight") go("/fightnight");
+    else if (r.stop?.kind === "decision" && r.stop.ref) go(`/inbox/${r.stop.ref}`);
+    else if (r.summary) go(`/inbox/${r.summary}`);
+  };
+  return (
+    <details className="skip-menu" ref={ref}>
+      <summary className="btn sm" aria-disabled={!!busy} title="Skip ahead, with a summary of what happened">Skip</summary>
+      <div className="skip-pop">
+        <button className="btn sm" onClick={() => void run(120, true)}>To fight week</button>
+        <button className="btn sm" onClick={() => void run(14)}>Two weeks</button>
+        <button className="btn sm" onClick={() => void run(30)}>A month</button>
+        <button className="btn sm" onClick={() => void run(91)}>Three months</button>
+        <p className="tiny dim">Stops early for a fight night or a decision.</p>
+      </div>
+    </details>
+  );
+}
+
 /** The results ticker: the latest from the UFC, the PFL and your own fighters. */
 function Ticker({ w }: { w: World }) {
   const mine = new Set(w.career.fighters);
   const items = w.news
-    .filter((n) => (n.kind === "result" || n.kind === "title" || n.kind === "upset" || n.kind === "signing") && (n.promo === "ufc" || n.promo === "pfl" || n.big || n.fighters?.some((id) => mine.has(id))))
+    .filter((n) => (n.kind === "result" || n.kind === "title" || n.kind === "upset" || n.kind === "signing") && (n.promo === "ufc" || n.promo === "pfl" || n.promo === "one" || n.big || n.fighters?.some((id) => mine.has(id))))
     .slice(0, 14);
   if (items.length < 3) return null;
   const tag = (k: string) => (k === "title" ? "Title" : k === "upset" ? "Upset" : k === "signing" ? "Signed" : "Result");
@@ -386,6 +417,7 @@ export function Shell() {
     { to: "/fighters", label: "Athletes" },
     { to: "/news", label: "News" },
     { to: "/promotions", label: "Promotions" },
+    { to: "/promoter", label: "Promoter" },
     { to: "/legacy", label: "Legacy" },
   ];
   return (
@@ -414,6 +446,7 @@ export function Shell() {
             </div>
           </div>
           <div className={`bar-money${w.career.money < 0 ? " neg" : ""}`} title="Bank balance">{money(w.career.money)}</div>
+          <SkipMenu />
           <ContinueButton />
         </div>
       </header>

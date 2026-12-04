@@ -7,6 +7,8 @@ import type { AttrKey } from "./attributes";
 import type { TechId } from "../data/techniques";
 import type { BaseArt } from "../data/styles";
 import type { FightPlan } from "../engine/plan";
+import type { GpBracket } from "../world/grandprix";
+import type { WorldRules } from "../world/history";
 import type { FighterStyle, StyleId } from "../data/fightstyles";
 
 export type Stance = "orthodox" | "southpaw" | "switch";
@@ -230,6 +232,8 @@ export interface Fighter {
   status: "active" | "retired";
   retired?: number;
   reigns: number; // count of title reigns at major/league level
+  /** A teammate this fighter has agreed to fight (career/circle.ts): the matchmaker may pair them. */
+  mateOk?: string;
   dmg: number; // career wear
   stats: CareerTotals;
   official?: OfficialStats;
@@ -418,6 +422,10 @@ export interface Bout {
   awaiting?: boolean;
   /** A Road to UFC fight: the bracket, the round, the pair. */
   rtu?: { id: string; round: number; slot: number };
+  /** How each side walked out (career/broadcast.ts). */
+  walkout?: Partial<Record<"a" | "b", "calm" | "crowd" | "stare">>;
+  /** A Grand Prix bout (world/grandprix.ts). */
+  gp?: { id: string; round: number; slot: number };
   /** An amateur championship bracket fight (world/championships.ts). */
   am?: { id: string; round: number; slot: number };
   /** What each fighter said on media day. */
@@ -456,6 +464,8 @@ export interface MMAEvent {
   rtu?: { year: number; round: number; divs: DivisionId[] };
   /** An amateur championship's day: which championship, the round (0 the first). */
   champ?: { year: number; kind: ChampKind; circuit?: PromoId; round: number; rounds: number };
+  /** A night unlike the others (world/specialcards.ts). */
+  special?: "stadium" | "debut" | "charity";
   /** A real card from the world's first months (world/realcards.ts): its real fights are booked when both fighters are free. */
   real?: boolean;
 }
@@ -851,6 +861,10 @@ export interface FighterCareer {
   adapt?: number;
   /** The day the fighter joined the gym: the chemistry builds over a year (career/gymfit.ts). Missing: settled long ago. */
   gymSince?: number;
+  /** The career's current goal, when each was last offered, and the chapters closed, newest first (career/chapters.ts). */
+  chapter?: import("../career/chapters").Chapter;
+  chapterAsk?: number;
+  chapters?: import("../career/chapters").ChapterDone[];
   /** The day the manager last said the gym was holding the fighter back. */
   gymAdvice?: number;
   /** Day of the last short-notice call, so the phone doesn't ring every week. */
@@ -904,6 +918,37 @@ export interface FighterCareer {
   weightAsk?: { to: DivisionId; day: number; due: number; outcome?: "yes" | "prove" | "no" };
   /** A Road to UFC invitation: the bracket, the day asked, the answer. */
   rtu?: { id: string; day: number; yes?: boolean };
+  /** Teammates already talked about, gyms of a five-year bond, the last coach departure and poaching (career/circle.ts). */
+  mates?: string[];
+  bond?: string[];
+  coachDay?: number;
+  poachDay?: number;
+  /** Sparring partners who came or went lately, newest first. */
+  room?: string[];
+  /** The last follower milestone reached (an index into career/circle.ts MARKS). */
+  fans?: number;
+  /** The fighter who keeps winning: two losses, or a title loss to a bitter rival. */
+  nemesis?: { id: string; since: number; beaten?: number };
+  /** Late-career reinvention: the game rebuilt toward, until the day given; when it was last offered (career/arc.ts). */
+  reinvent?: { pillar: "striking" | "wrestling" | "grappling"; from: number; until: number };
+  reinventAsk?: number;
+  /** Brain scans passed (0-3) as the career damage grew. */
+  brain?: number;
+  /** A training trip abroad under way, the ones made, and when the last was offered. */
+  trip?: { place: string; pillar: "striking" | "wrestling" | "grappling"; until: number };
+  trips?: { place: string; day: number }[];
+  tripAsk?: number;
+  /** The brand's endorsement tier reached, a boxing night signed and the boxing record, the temptations offered, a loan out (career/brand.ts). */
+  brandTier?: number;
+  boxing?: { day: number; purse: number };
+  boxRec?: { w: number; l: number };
+  temptDay?: number;
+  tempted?: string[];
+  loan?: { amount: number; due: number; back: boolean };
+  /** The finish the fans named after the fighter (career/arc.ts). */
+  signature?: { name: string; method: "KO" | "SUB"; detail: string; day: number; n: number };
+  /** A Grand Prix invitation. */
+  gp?: { id: string; day: number; yes?: boolean };
   /** Took a supplement nobody checked: a drug test until this day may come back positive. */
   tainted?: number;
   /** The fighter's own coaches and nutritionist: quality by role. */
@@ -1068,6 +1113,15 @@ export interface Career {
   achievements: { id: string; day: number; fighter: string }[];
   pendingUfcOffer?: string;
   retiredFighter?: string;
+  /** Coach mode: the retired fighter's gym and protégé (career/modes.ts). */
+  coach?: { gym: string; protege: string; since: number; marks?: string[] };
+  /** Promoter mode: the promotion owned, the ticket price (x the usual), the books. */
+  promoter?: { id: PromoId; since: number; price: number; profit: number; events: number; paid: number };
+  /** A challenge chosen at the start, and how it ended. */
+  challenge?: { id: "hardcore" | "belts" | "noscene"; since: number; done?: { day: number; ok: boolean } };
+  challengeBelts?: PromoId[];
+  /** Exhibitions offered to the retired fighter (world/specialcards.ts). */
+  exhibitions?: { day: number; opp: string; purse: number; res?: "W" | "L" | "D" }[];
   /** Press conferences, media days and post-fight pressers, the latest last. */
   media?: MediaSession[];
   /** Pitches of fighters to promotions, the latest last (career/pitching.ts). */
@@ -1144,6 +1198,10 @@ export interface World {
   stories?: Story[];
   /** Road to UFC's brackets, this season's and the last two. */
   rtu?: RtuBracket[];
+  /** The sport's changes: the era, rules, promotions rising and falling, the timeline (world/history.ts). */
+  hist?: WorldRules;
+  /** Grand Prix tournaments, this year's and the last few. */
+  gp?: GpBracket[];
   /** The amateur championships' brackets, this year's and last year's (world/championships.ts). */
   am?: AmBracket[];
   /** Amateur rankings, circuit by circuit, and the last month's for the arrows (world/amateur.ts). */

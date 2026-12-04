@@ -54,7 +54,7 @@ function beforeWorld(w: World, f: Fighter): string | null {
 
 export function careerRecap(w: World, f: Fighter): Recap {
   const reigns = Object.values(w.promos).flatMap((p) => p.reigns.filter((r) => r.fighter === f.id && !r.interim));
-  const big = reigns.filter((r) => r.promo === "ufc" || r.promo === "pfl");
+  const big = reigns.filter((r) => r.promo === "ufc" || r.promo === "pfl" || r.promo === "one");
   const earned = w.career.ledger.filter((e) => e.fighter === f.id && (e.cat === "purse" || e.cat === "bonus") && e.amount > 0).reduce((a, e) => a + e.amount, 0);
   const lines = [
     `Professional record ${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""}: ${f.rec.koW} knockouts, ${f.rec.subW} submissions.`,

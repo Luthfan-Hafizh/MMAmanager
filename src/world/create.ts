@@ -222,11 +222,6 @@ export function migrate(w: World, roster: RosterFile | null): World {
     for (const f of Object.values(w.fighters)) if (f.style) upgradeStyle(f, w.seed);
     w.v = 10;
   }
-  // Any version: a Contender Series fight or invitation kept after signing with the UFC is let go.
-  for (const id of w.career?.fighters ?? []) {
-    const f = w.fighters[id];
-    if (f && f.status === "active") withRng(w, (rng) => leaveTryout(w, rng, f));
-  }
   return w;
 }
 
@@ -321,6 +316,11 @@ export function repair(w: World): World {
   // Promotions added since the save was made (Road to UFC).
   for (const id of PROMO_IDS) if (!w.promos[id]) w.promos[id] = blankPromo(id);
   tidyGyms(w);
+  // A Contender Series fight or invitation kept after signing with the UFC is let go.
+  for (const id of w.career?.fighters ?? []) {
+    const f = w.fighters[id];
+    if (f && f.status === "active") withRng(w, (rng) => leaveTryout(w, rng, f));
+  }
   // Amateur opens and local cards used to be booked into the city's famous arena.
   fixVenues(w);
   // Amateur rankings made by the old rules (the rating first: a 1-1 newcomer could sit at

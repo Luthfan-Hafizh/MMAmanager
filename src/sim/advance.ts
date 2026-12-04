@@ -9,7 +9,8 @@ import { storiesMonthly } from "../world/stories";
 import { gymMonthly, investMonthly } from "../career/business";
 import { awardsMonthly } from "../world/awards";
 import { Rng, hashString, mix } from "../core/rng";
-import { isFirstOfMonth, isMonday } from "../core/time";
+import { isFirstOfMonth, isMonday, ymd } from "../core/time";
+import { fillGyms } from "../world/gymfill";
 import { PROMOTIONS, PROMO_IDS } from "../data/promotions";
 import { ovr } from "../model/attributes";
 import type { Bout, MMAEvent, World } from "../model/types";
@@ -156,6 +157,8 @@ function* monthlySteps(w: World, rng: Rng): Steps<void> {
   yield;
   monthlyMarket(w, rng);
   comebacks(w, rng);
+  // January: the elite rooms take in the year's best prospects.
+  if (ymd(w.day).m === 0) fillGyms(w);
   yield;
   for (const id of PROMO_IDS) if (PROMOTIONS[id].rankSize) updateRankings(w, id);
   updateAmRanks(w);

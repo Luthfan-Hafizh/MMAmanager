@@ -17,11 +17,12 @@ import { ensureSchedule, fixVenues } from "./calendar";
 import { addNews, fullName, nextId, rankOf, touch, withRng, touchRoster, namesInUse } from "./core";
 import { generateFighter, makeRecord, pickCountry } from "./generate";
 import { seedRecords } from "./legacy";
+import { fillGyms } from "./gymfill";
 import { applyRealAmateur, currentStreak, potentialNoise, prospectRoom, realFighter, realGym, type RosterFile, leagueBalance } from "./real";
 import { entryElo, p4pOf, refitRankings, updateP4P, updateRankings } from "./rankings";
 import { managerPerson } from "../career/advisor";
 import { initBmf, isBeltFight } from "./belts";
-import { notify } from "../career/inbox";
+import { fileAway, notify } from "../career/inbox";
 import { leaveTryout } from "../career/tryout";
 import { creditRealRecord } from "../career/achievements";
 import { createdClock, realClock, rollClock } from "./bodyclock";
@@ -461,6 +462,26 @@ export function repair(w: World): World {
   }
   // The all-time record book, written down so the next record passed makes the news.
   seedRecords(w);
+  // A new fighter in the same world used to inherit the last career's inbox: what came before the
+  // retirement, about someone no longer the player's, is filed under that career.
+  const c = w.career;
+  if (c.retiredAt !== undefined && c.fighters.length) {
+    for (const m of w.inbox) {
+      if (m.past || m.day > c.retiredAt || (m.fighter && c.fighters.includes(m.fighter))) continue;
+      const who = m.fighter ? w.fighters[m.fighter] : undefined;
+      m.past = who && who.status === "retired" ? `${fullName(who)}'s career` : "An earlier career";
+      m.read = true;
+      if (m.needs && !m.done) {
+        m.needs = false;
+        m.done = "Filed with the earlier career";
+      }
+    }
+  }
+  // Elite rooms used to hold only the one or two real fighters the roster names.
+  if (!w.gymFill) {
+    fillGyms(w);
+    w.gymFill = 1;
+  }
   return w;
 }
 
@@ -898,6 +919,8 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
   }
   welcome(w, o);
   seedRecords(w);
+  fillGyms(w);
+  w.gymFill = 1;
   return w;
 }
 
@@ -1048,6 +1071,9 @@ export function createPlayerFighter(w: World, cf: CreatedFighter, o: NewGameOpti
  * career. The savings carry over; the retired fighter stays in the record books.
  */
 export function startNextFighter(w: World, cf: CreatedFighter): Fighter {
+  // The last career's messages are kept, filed under its name: the new inbox starts empty.
+  const was = w.career.retiredFighter ? w.fighters[w.career.retiredFighter] : undefined;
+  fileAway(w, was ? `${fullName(was)}'s career` : "An earlier career");
   const o: NewGameOptions = { name: w.career.name, seed: w.seed, mode: "fighter", difficulty: "normal", created: cf };
   const f = createPlayerFighter(w, cf, o);
   addControlled(w, f);
@@ -1055,12 +1081,12 @@ export function startNextFighter(w: World, cf: CreatedFighter): Fighter {
   if (cf.start !== "regional") c.fc[f.id].dayJob = true;
   c.living = cf.start === "amateur" ? 1100 : cf.start === "debut" ? 1500 : 2200;
   c.name = fullName(f);
-  welcome(w, o);
+  welcome(w, o, true);
   touch(w);
   return f;
 }
 
-function welcome(w: World, o: NewGameOptions): void {
+function welcome(w: World, o: NewGameOptions, next = false): void {
   const c = w.career;
   const f = c.fighters[0] ? w.fighters[c.fighters[0]] : undefined;
   if (o.mode === "fighter" && f) {
@@ -1086,7 +1112,7 @@ function welcome(w: World, o: NewGameOptions): void {
       read: false,
     });
   }
-  addNews(w, { kind: "other", text: "A new season of MMA is under way. The UFC, the PFL and promotions in eight regions have cards on the calendar." });
+  if (!next) addNews(w, { kind: "other", text: "A new season of MMA is under way. The UFC, the PFL and promotions in eight regions have cards on the calendar." });
 }
 
 /** Fighters a new manager can sign at the start: young talent outside the top level. */

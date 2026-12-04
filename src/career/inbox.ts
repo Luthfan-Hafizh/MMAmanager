@@ -31,3 +31,16 @@ export function closeMessages(w: World, ref: string, done: string): void {
     m.read = true;
   }
 }
+
+/** Every message in the inbox goes into the earlier careers' file: read, and nothing left to decide. */
+export function fileAway(w: World, label: string): void {
+  for (const m of w.inbox) {
+    if (m.past) continue;
+    m.past = label;
+    m.read = true;
+    if (m.needs && !m.done) {
+      m.needs = false;
+      m.done = "Filed with the earlier career";
+    }
+  }
+}

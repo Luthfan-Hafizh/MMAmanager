@@ -377,7 +377,7 @@ function FighterHome({ w, f }: { w: World; f: Fighter }) {
               </div>
             </div>
             <Panel title="Inbox" acts={<Link to="/inbox" className="textlink">All messages</Link>} flush>
-              {w.inbox.slice(0, 5).map((m) => (
+              {w.inbox.filter((m) => !m.past).slice(0, 5).map((m) => (
                 <div key={m.id} className="list-row" onClick={() => go(`/inbox/${m.id}`)} style={{ cursor: "pointer" }}>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div className="ellip" style={{ fontWeight: m.read ? 500 : 800 }}>{m.subject}</div>
@@ -491,7 +491,7 @@ function ManagerHome({ w }: { w: World }) {
               </div>
             </section>
             <Panel title="Inbox" acts={<Link to="/inbox" className="textlink">All messages</Link>} flush>
-              {w.inbox.slice(0, 6).map((m) => (
+              {w.inbox.filter((m) => !m.past).slice(0, 6).map((m) => (
                 <div key={m.id} className="list-row" onClick={() => go(`/inbox/${m.id}`)} style={{ cursor: "pointer" }}>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div className="ellip" style={{ fontWeight: m.read ? 500 : 800 }}>{m.subject}</div>

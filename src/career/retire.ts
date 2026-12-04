@@ -10,7 +10,7 @@ import type { Bout, Fighter, World } from "../model/types";
 import { addNews, coachOf, fullName, touch, touchRoster } from "../world/core";
 import { vacate } from "../world/titles";
 import { goatRank, legacyText } from "../world/legacy";
-import { notify } from "./inbox";
+import { fileAway, notify } from "./inbox";
 import { gymToAgency } from "./business";
 
 export function retirementTalk(w: World, rng: Rng): void {
@@ -115,6 +115,8 @@ export function retirePlayer(w: World, f: Fighter, opts: { farewell?: Bout } = {
 export function becomeManager(w: World, agencyName: string): string {
   const c = w.career;
   const f = c.retiredFighter ? w.fighters[c.retiredFighter] : undefined;
+  // The fighting career's messages are filed away: the agency's inbox starts clean.
+  if (f) fileAway(w, `${fullName(f)}'s career`);
   c.mode = "manager";
   c.name = f ? fullName(f) : c.name;
   c.agency = { name: agencyName || "Management", rep: Math.round(clamp(18 + (f?.legacy ?? 0) / 4 + (f?.pop ?? 0) / 6, 15, 70)), cut: 15, staff: 1, scouting: [] };

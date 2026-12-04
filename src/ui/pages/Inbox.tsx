@@ -45,7 +45,9 @@ function inOrder(list: Message[]): Message[] {
 
 export function Inbox({ id }: { id?: string }) {
   const w = useWorld();
-  const [filter, setFilter] = useState<"all" | "decide" | "unread">("all");
+  const [filter, setFilter] = useState<"all" | "decide" | "unread" | "past">("all");
+  // Earlier careers in this world: filed apart, under their own tab.
+  const past = w.inbox.filter((m) => m.past).length;
   // The reasons for turning a fight down, open for this message.
   const [picking, setPicking] = useState<string | null>(null);
   // On a phone the list and the message stack: opening one scrolls to it.
@@ -53,7 +55,7 @@ export function Inbox({ id }: { id?: string }) {
   useEffect(() => {
     if (id && bodyRef.current && window.matchMedia("(max-width: 860px)").matches) bodyRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [id]);
-  const list = inOrder(w.inbox.filter((m) => (filter === "decide" ? m.needs && !m.done : filter === "unread" ? !m.read : true)));
+  const list = inOrder(w.inbox.filter((m) => (filter === "past" ? !!m.past : !m.past && (filter === "decide" ? m.needs && !m.done : filter === "unread" ? !m.read : true))));
   const cur = w.inbox.find((m) => m.id === id) ?? list[0];
   useEffect(() => {
     if (cur && !cur.read) {
@@ -85,7 +87,7 @@ export function Inbox({ id }: { id?: string }) {
   return (
     <div className="panel">
       <div className="panel-h">
-        <Seg value={filter} onChange={setFilter} options={[{ v: "all", label: "All" }, { v: "decide", label: "Decisions" }, { v: "unread", label: "Unread" }]} />
+        <Seg value={filter} onChange={setFilter} options={[{ v: "all", label: "All" }, { v: "decide", label: "Decisions" }, { v: "unread", label: "Unread" }, ...(past ? [{ v: "past" as const, label: `Earlier careers (${past})` }] : [])]} />
         <div className="acts">
           <button className="btn sm ghost" onClick={markAll}>Mark all read</button>
         </div>
@@ -112,6 +114,7 @@ export function Inbox({ id }: { id?: string }) {
             <>
               <h3>{cur.subject}</h3>
               <div className="from">
+                {cur.past && <span className="badge" style={{ marginRight: 8 }}>{cur.past}</span>}
                 {cur.from} · {fmtDate(cur.day, { dow: true })}
                 {cur.fighter && w.fighters[cur.fighter] && (
                   <>

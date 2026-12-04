@@ -598,6 +598,8 @@ export interface Message {
   done?: string;
   /** The key facts, shown as a panel above the text. */
   facts?: Fact[];
+  /** From an earlier career in this world (the fighter who retired): kept, but filed apart. */
+  past?: string;
   /** What a decision needs to remember (the event behind it, the people in it). */
   data?: Record<string, string | number>;
 }
@@ -1134,6 +1136,8 @@ export interface World {
   hof: { fighter: string; year: number }[];
   /** Who holds each all-time record ("ufc:wins"), so a broken one makes the news once (world/legacy.ts). */
   recordBook?: Record<string, { who: string; v: number }>;
+  /** The elite rooms were filled with the world's own prospects (world/gymfill.ts). */
+  gymFill?: number;
   /** Year-end awards, every January for the year gone (world/awards.ts). */
   awards: Award[];
   /** Open and recent storylines between the world's fighters. */

@@ -8,14 +8,15 @@
 import type { Rng } from "../core/rng";
 import { fmtDate, ymd, dayOf } from "../core/time";
 import type { DivisionId } from "../data/divisions";
-import { PROMOTIONS } from "../data/promotions";
+import { PROMOTIONS, type PromoId } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Fighter, Message, MMAEvent, World } from "../model/types";
-import { availableFrom, fullName, isChampion, touch } from "../world/core";
-import { metRecently, offerFight } from "../world/matchmaking";
+import { addNews, availableFrom, fullName, isChampion, touch } from "../world/core";
+import { metRecently, offerFight, orderCard, withdraw } from "../world/matchmaking";
+import { setOdds } from "../world/odds";
 import { tryoutProspect } from "../world/market";
 import { closeMessages, notify } from "./inbox";
-import { acceptFight } from "./offers";
+import { acceptFight, declineFight } from "./offers";
 import { heldByRtu } from "../world/roadtoufc";
 
 /** The season a Contender Series week belongs to (2017 was the first). */
@@ -218,6 +219,11 @@ export function bookTryouts(w: World, rng: Rng, ev: MMAEvent, byDiv: Map<Divisio
     if (!f || !fc || f.status !== "active") continue;
     const t = fc.tryout;
     if (t?.yes && !t.done && t.ev === ev.id) {
+      // Signed with the UFC since saying yes: the spot goes to someone else.
+      if (signedBig(w, f)) {
+        leaveTryout(w, rng, f);
+        continue;
+      }
       const fit = !f.booked && availableFrom(f) <= ev.day - 21 && (f.lastFight === null || ev.day - f.lastFight >= 35);
       if (!fit) {
         const later = weekFor(w, f, ev.day);
@@ -244,10 +250,76 @@ export function bookTryouts(w: World, rng: Rng, ev: MMAEvent, byDiv: Map<Divisio
     if (t && t.season === season) continue;
     if (f.booked || w.career.fightOffers.some((o) => o.fighter === f.id && o.status === "open")) continue;
     if (f.lastFight !== null && ev.day - f.lastFight < 49) continue;
-    if (!tryoutReady(w, f, ev) || !rng.chance(0.2)) continue;
+    if (signedBig(w, f) || !tryoutReady(w, f, ev) || !rng.chance(0.2)) continue;
     const opp = (byDiv.get(f.div) ?? []).find((x) => !x.booked && !mates(f, x) && !metRecently(w, f, x, 120));
     if (!opp) continue;
     fc.tryout = { season, day: w.day, ev: ev.id };
     offerFight(w, rng, ev, f, opp, "tryout");
   }
+}
+
+/** The big promotion a fighter is signed to, now or for when the current deal is done, or null. */
+export function signedBig(w: World, f: Fighter): PromoId | null {
+  const big = (p: PromoId | null | undefined): p is PromoId => !!p && (PROMOTIONS[p].tier === "major" || PROMOTIONS[p].tier === "league");
+  const next = w.career.fc[f.id]?.next?.promo;
+  return big(f.promo) ? f.promo : big(next) ? next : null;
+}
+
+/**
+ * Signed with a big promotion (the UFC above all): there is nothing left to try out for.
+ * The invitation is closed, the week let go, an open offer for a Contender Series fight
+ * withdrawn, and a booked one handed to another prospect (a new one from the regional
+ * scene, with a week or more to go; otherwise the card loses the fight). A regional or
+ * local deal keeps the tryout: those let a fighter go to the Contender Series.
+ */
+export function leaveTryout(w: World, rng: Rng, f: Fighter): boolean {
+  const fc = w.career.fc[f.id];
+  const to = fc ? signedBig(w, f) : null;
+  if (!fc || !to) return false;
+  const short = PROMOTIONS[to].short;
+  let gone = false;
+  const t = fc.tryout;
+  if (t && !t.done && t.yes !== false && t.season >= ymd(w.day).y - 2016) {
+    t.yes = false;
+    t.ev = undefined;
+    closeMessages(w, refOf(t.season, f), `Signed with the ${short}`);
+    gone = true;
+  }
+  for (const o of w.career.fightOffers) {
+    if (o.fighter !== f.id || o.status !== "open" || o.promo !== "dwcs") continue;
+    declineFight(w, o.id, true, "moved");
+    gone = true;
+  }
+  const b = f.booked ? w.bouts[f.booked] : null;
+  const ev = b ? w.events[b.ev] : null;
+  if (b && ev && b.status === "booked" && ev.promo === "dwcs" && ev.status !== "done") {
+    const days = ev.day - w.day;
+    const stay = w.fighters[b.a === f.id ? b.b : b.a];
+    f.booked = null;
+    const sub = days >= 7 && stay ? tryoutProspect(w, rng, b.div) : null;
+    if (sub && !sub.booked) {
+      if (b.a === f.id) b.a = sub.id;
+      else b.b = sub.id;
+      b.replaced = f.id;
+      b.sub = sub.id;
+      b.notice = days;
+      b.shortNotice = true;
+      sub.booked = b.id;
+      setOdds(w, b);
+      orderCard(w, ev);
+      addNews(w, { kind: "booking", promo: "dwcs", fighters: [f.id, sub.id, stay.id], text: `${fullName(f)} is off ${ev.name} after signing with the ${short}. ${fullName(sub)} gets the chance against ${fullName(stay)}.` });
+    } else withdraw(w, rng, b, f.id, `signed with the ${short}`);
+    if (fc.camp?.bout === b.id) fc.camp = null;
+    gone = true;
+  }
+  if (!gone) return false;
+  notify(w, {
+    kind: "contract",
+    fighter: f.id,
+    from: "Dana White's Contender Series",
+    subject: "No tryout needed",
+    body: `${w.career.mode === "manager" ? `${fullName(f)} is` : "You're"} under contract with the ${short} now, so the Contender Series spot goes to another prospect. ${b && ev?.promo === "dwcs" ? "The camp ends; the first fight on the new deal comes from the matchmaker." : "The summer is free for the first fight on the new deal."}`,
+  });
+  touch(w);
+  return true;
 }

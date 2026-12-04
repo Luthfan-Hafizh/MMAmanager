@@ -24,7 +24,7 @@ import { closeMessages, notify } from "./inbox";
 import { farewellPay, ledger } from "./money";
 import { adjustRapport, applyDecline, dealFactor, passOn, rapport, rapportFacts, type DeclineReason, adjustTies } from "./promoter";
 import { arrivalTitleShot, bestReign, longReign, marketPay, perFight, promiseTitle, reignText } from "./standing";
-import { tryoutInvites } from "./tryout";
+import { leaveTryout, tryoutInvites } from "./tryout";
 import { amRankOf } from "../world/amateur";
 
 // ---------- fights ----------
@@ -54,6 +54,7 @@ export function acceptFight(w: World, offerId: string): string {
     const from = f.promo;
     withRng(w, (rng) => signTo(w, f, o.debut!, rng));
     if (o.debut === "ufc") f.tags = [...new Set([...(f.tags ?? []), "ufc-alum"])];
+    withRng(w, (rng) => leaveTryout(w, rng, f));
     addNews(w, { kind: "signing", promo: o.debut, fighters: [f.id], text: `${PROMOTIONS[o.debut].short} signs ${fullName(f)}${from ? ` from ${PROMOTIONS[from].short}` : ""} to step in on short notice.` });
   }
   // Billed as the farewell (career/farewell.ts): half as much again.
@@ -586,6 +587,8 @@ function joinPromotion(w: World, f: Fighter, promo: PromoId, t: Terms): PromoId 
     else ledger(w, { amount: Math.round(t.signBonus * (w.career.agency!.cut / 100)), what: `Commission on ${fullName(f)}'s signing bonus`, cat: "commission", fighter: f.id });
   }
   if (promo === "ufc") f.tags = [...new Set([...(f.tags ?? []), "ufc-alum"])];
+  // Nothing left to try out for (career/tryout.ts).
+  withRng(w, (rng) => leaveTryout(w, rng, f));
   // A champion from a bigger stage goes straight to a title fight here.
   if (old !== promo) {
     const shot = arrivalTitleShot(w, f, promo);
@@ -624,6 +627,7 @@ export function signContract(w: World, rng: Rng, offerId: string): string {
     o.status = "accepted";
     recordBid(w, o, "signed");
     if (fc) fc.next = { promo: o.promo, fights: o.fights, show: o.show, win: o.win, escal: o.escal, signBonus: o.signBonus, champClause: o.champClause, termDays: o.termDays, signed: w.day, rematch: o.rematch, ppv: o.ppv, outClause: o.outClause };
+    withRng(w, (r) => leaveTryout(w, r, f));
     lapseOthers(w, f, o.id);
     closeMessages(w, o.id, "Signed");
     adjustRapport(w, f, from, -6, `Agreed to join the ${PROMOTIONS[o.promo].short} when the deal is done`);

@@ -21,6 +21,7 @@ import { entryElo, p4pOf, refitRankings, updateP4P, updateRankings } from "./ran
 import { managerPerson } from "../career/advisor";
 import { initBmf, isBeltFight } from "./belts";
 import { notify } from "../career/inbox";
+import { leaveTryout } from "../career/tryout";
 import { creditRealRecord } from "../career/achievements";
 import { createdClock, realClock, rollClock } from "./bodyclock";
 import { pruneAllReports } from "./report";
@@ -220,6 +221,11 @@ export function migrate(w: World, roster: RosterFile | null): World {
     // moves to the slot it belongs in with its mastery; the empty slot is picked for the fighter.
     for (const f of Object.values(w.fighters)) if (f.style) upgradeStyle(f, w.seed);
     w.v = 10;
+  }
+  // Any version: a Contender Series fight or invitation kept after signing with the UFC is let go.
+  for (const id of w.career?.fighters ?? []) {
+    const f = w.fighters[id];
+    if (f && f.status === "active") withRng(w, (rng) => leaveTryout(w, rng, f));
   }
   return w;
 }

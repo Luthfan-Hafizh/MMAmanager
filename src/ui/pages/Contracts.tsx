@@ -18,6 +18,7 @@ import { buyoutCost, buyOut, cantBuyOut } from "../../career/business";
 import { PitchPanel } from "../pitch";
 import { Fragment } from "react";
 import { JOB_NAMES, jobSecurity } from "../../world/jobsecurity";
+import { PaperDialog, SignDialog } from "../contractpaper";
 
 /** How safe the place on the roster is, and why (world/jobsecurity.ts). */
 function JobPanel({ w, f }: { w: World; f: Fighter }) {
@@ -47,6 +48,9 @@ function JobPanel({ w, f }: { w: World; f: Fighter }) {
 
 export function Contracts({ id }: { id?: string }) {
   const w = useWorld();
+  const [reading, setReading] = useState(false);
+  // The offer being signed: kept here, so the paper stays up once the offer is no longer open.
+  const [signing, setSigning] = useState<ContractOffer | null>(null);
   const fid = id && w.career.fc[id] ? id : w.career.fighters[0];
   const f = w.fighters[fid];
   if (!f) return <Empty title="No fighters under contract">{w.career.mode === "manager" ? "Sign clients from Scouting and their deals appear here." : "There is no active fighter in this career."}</Empty>;
@@ -87,6 +91,10 @@ export function Contracts({ id }: { id?: string }) {
               {last ? ` Your last deal (${PROMOTIONS[last.promo].short}, ${money(last.show)}${last.win ? ` + ${money(last.win)}` : " flat"}) is what promotions price you from for two years.` : ""}
             </Empty>
           )}
+          {c && f.promo && PROMOTIONS[f.promo].tier !== "amateur" && (
+            <button className="btn sm paper-open" onClick={() => setReading(true)}>Read the contract</button>
+          )}
+          {reading && c && <PaperDialog w={w} f={f} c={c} onClose={() => setReading(false)} />}
           {w.career.mode === "fighter" && <BuyoutRow w={w} f={f} />}
           {next && (
             <div className="co-next">
@@ -111,7 +119,8 @@ export function Contracts({ id }: { id?: string }) {
       {/* The two columns run about as long: the matchmakers and the pitch on one side, the offers and the team on the other. */}
       <div className="c7 stack">
         {offers.length === 0 && <Panel title="Offers"><Empty title="No contract offers">They come when a deal ends, when a bigger promotion is interested, or when you're a free agent. Or pitch {w.career.mode === "manager" ? "the fighter" : "yourself"} to a promotion.</Empty></Panel>}
-        {offers.map((o) => <OfferCard key={o.id} w={w} o={o} f={f} />)}
+        {offers.map((o) => <OfferCard key={o.id} w={w} o={o} f={f} onSign={() => setSigning(o)} />)}
+        {signing && <SignDialog w={w} f={w.fighters[signing.fighter] ?? f} offer={signing} sign={() => withRng(w, (rng) => signContract(w, rng, signing.id))} onClose={() => { setSigning(null); changed(); }} />}
         {fc && <TeamPanel w={w} f={f} />}
       </div>
     </div>
@@ -131,7 +140,7 @@ function UfcRoad({ w, f }: { w: World; f: Fighter }) {
   );
 }
 
-function OfferCard({ w, o, f }: { w: World; o: ContractOffer; f: Fighter }) {
+function OfferCard({ w, o, f, onSign }: { w: World; o: ContractOffer; f: Fighter; onSign: () => void }) {
   const [show, setShow] = useState(o.show);
   const [win, setWin] = useState(o.win);
   const [fights, setFights] = useState(o.fights);
@@ -150,10 +159,8 @@ function OfferCard({ w, o, f }: { w: World; o: ContractOffer; f: Fighter }) {
     setFights(o.fights);
     changed();
   };
-  const sign = () => {
-    toast(withRng(w, (rng) => signContract(w, rng, o.id)), "good");
-    changed();
-  };
+  // Signing opens the paper (on the page, ui/contractpaper.tsx): the name goes on in ink, then the deal is done.
+  const sign = onSign;
   const advice = adviseContract(w, f, o);
   const negotiate = () => {
     const lines = withRng(w, (rng) => managerNegotiate(w, rng, o.id));
@@ -230,7 +237,7 @@ function OfferCard({ w, o, f }: { w: World; o: ContractOffer; f: Fighter }) {
         </div>
       )}
       <div className="row" style={{ marginTop: 12 }}>
-        <button className="btn primary" onClick={sign}>Sign</button>
+        <button className="btn primary" onClick={sign}>Sign…</button>
         <button className="btn" onClick={counter} disabled={show === o.show && win === o.win && fights === o.fights && rematch === !!o.rematch && ppv === (o.ppv ?? 0) && !(noChamp && o.champClause) && out === !!o.outClause}>Send counter</button>
         <button className="btn danger" onClick={() => { toast(rejectContract(w, o.id)); changed(); }}>{walks ? "Walk away" : "Reject"}</button>
         <div style={{ flex: 1 }} />

@@ -42,6 +42,7 @@ const PressRoom = lazy(() => import("./pages/Media").then((m) => ({ default: m.P
 const Help = lazy(() => import("./pages/Help").then((m) => ({ default: m.Help })));
 const Compare = lazy(() => import("./pages/Compare").then((m) => ({ default: m.Compare })));
 const Amateur = lazy(() => import("./pages/Amateur").then((m) => ({ default: m.Amateur })));
+const Away = lazy(() => import("./pages/Away").then((m) => ({ default: m.Away })));
 const Editor = lazy(() => import("./pages/Editor").then((m) => ({ default: m.Editor })));
 
 import type { World } from "../model/types";
@@ -62,6 +63,8 @@ function pageFor(parts: string[]): PageDef {
   const [p0, p1, p2] = parts;
   const mode = w.career.mode;
   switch (p0) {
+    case "away":
+      return { title: "Since you were away", eyebrow: "The time skipped", sub: "The fights, your fighters before and after, the money and the headlines.", el: <Away id={p1} /> };
     case "inbox":
       return { title: "Inbox", eyebrow: "Messages and decisions", sub: "Offers, contracts, results and news from your team.", el: <Inbox id={p1} /> };
     case "fighter": {
@@ -154,7 +157,7 @@ function ContinueButton() {
     );
   if (decide.length)
     return (
-      <button className="go decide" onClick={onClick}>
+      <button className="go decide" onClick={onClick} title={["Waiting for you:", ...decide.map((m) => `· ${m.subject}`)].join("\n")}>
         <span>Decide<small>{decide.length} waiting</small></span>
         <Icons.alert />
       </button>
@@ -179,7 +182,7 @@ function SkipMenu() {
     if (!r) return;
     if (r.stop?.kind === "fight") go("/fightnight");
     else if (r.stop?.kind === "decision" && r.stop.ref) go(`/inbox/${r.stop.ref}`);
-    else if (r.summary) go(`/inbox/${r.summary}`);
+    else if (r.summary) go(`/away/${r.summary}`);
   };
   return (
     <details className="skip-menu" ref={ref}>

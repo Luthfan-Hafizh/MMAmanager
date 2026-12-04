@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { fmtDate } from "../../core/time";
 import type { Message } from "../../model/types";
 import { answer } from "../../career/actions";
+import { blocking } from "../../career/inbox";
 import { openSession, sessionById } from "../../career/media";
 import { adviseContract, adviseInjury } from "../../career/advisor";
 import { AdviceCard, FightOfferView } from "../advice";
@@ -11,6 +12,8 @@ import { fullName } from "../../world/core";
 import { go, Link } from "../router";
 import { Empty, Facts, Seg } from "../components";
 import { Icons } from "../icons";
+import { SignDialog } from "../contractpaper";
+import type { ContractOffer } from "../../model/types";
 
 const ICON: Record<Message["kind"], () => JSX.Element> = {
   offer: Icons.glove,
@@ -36,6 +39,16 @@ const KIND: Record<Message["kind"], string> = {
   news: "News", camp: "Camp", money: "Money", client: "Client", weighin: "Weigh-in", ranking: "Rankings", life: "Life", media: "Media", title: "Title",
 };
 
+/** The colour family of a message: the banner over it and the bar beside it in the list. */
+const TONE: Record<Message["kind"], "gold" | "red" | "green" | "blue" | "amber"> = {
+  title: "gold", ranking: "gold", result: "red", offer: "red", camp: "red", weighin: "red", contract: "red",
+  money: "green", sponsor: "green", media: "blue", news: "blue", info: "blue", client: "blue",
+  injury: "amber", life: "amber", training: "amber",
+};
+
+/** A big moment gets the full banner: belts, results, life, injuries, and anything the game flagged with facts. */
+const big = (m: Message) => m.kind === "title" || (m.kind === "result" && !!m.ref) || m.kind === "life" || m.kind === "injury" || (!!m.needs && !m.done && !!m.facts?.length);
+
 /** Within a day, the fight comes first: the result, then the belt, then decisions, then the rest as they came. */
 function inOrder(list: Message[]): Message[] {
   const at = new Map(list.map((m, i) => [m, i]));
@@ -50,6 +63,8 @@ export function Inbox({ id }: { id?: string }) {
   const past = w.inbox.filter((m) => m.past).length;
   // The reasons for turning a fight down, open for this message.
   const [picking, setPicking] = useState<string | null>(null);
+  // A contract being signed on paper: the offer and the message it came in.
+  const [signing, setSigning] = useState<{ o: ContractOffer; msg: string } | null>(null);
   // On a phone the list and the message stack: opening one scrolls to it.
   const bodyRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -69,6 +84,13 @@ export function Inbox({ id }: { id?: string }) {
       go(`/contracts/${cur.fighter ?? ""}`);
       return;
     }
+    if (cur.kind === "contract" && a === "sign" && cur.ref) {
+      const o = w.career.contractOffers.find((x) => x.id === cur.ref && x.status === "open");
+      if (o) {
+        setSigning({ o, msg: cur.id });
+        return;
+      }
+    }
     if (a === "press:go") {
       // The questions are answered in the press room, one at a time.
       const s = openSession(w, cur);
@@ -80,12 +102,36 @@ export function Inbox({ id }: { id?: string }) {
     if (text) toast(text, a.startsWith("decline") || a === "reject" || a === "pull-out" ? "info" : "good");
     changed();
   };
+  // The decision answered, the next one waiting: one button away.
+  const nextUp = blocking(w).filter((m) => !m.past && m.id !== cur?.id);
+  // Keys 1 to 9 answer the open decision (not while typing, not with a modifier).
+  const pick = (a: { id: string }) => (cur?.kind === "offer" && a.id === "decline" ? setPicking(cur.id) : act(a.id));
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+      const t = e.target as HTMLElement | null;
+      if (t && t.closest("input, textarea, select, [contenteditable=true], [role=dialog]")) return;
+      if (!cur || !cur.actions || cur.done || picking === cur.id) {
+        if ((e.key === "n" || e.key === "N") && nextUp.length) go(`/inbox/${nextUp[0].id}`);
+        return;
+      }
+      const n = Number(e.key);
+      if (!Number.isInteger(n) || n < 1 || n > cur.actions.length) return;
+      e.preventDefault();
+      pick(cur.actions[n - 1]);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
   const markAll = () => {
     for (const m of w.inbox) m.read = true;
     changed();
   };
   return (
     <div className="panel">
+      {signing && w.fighters[signing.o.fighter] && (
+        <SignDialog w={w} f={w.fighters[signing.o.fighter]} offer={signing.o} sign={() => answer(w, signing.msg, "sign") ?? ""} onClose={() => { setSigning(null); changed(); }} />
+      )}
       <div className="panel-h">
         <Seg value={filter} onChange={setFilter} options={[{ v: "all", label: "All" }, { v: "decide", label: "Decisions" }, { v: "unread", label: "Unread" }, ...(past ? [{ v: "past" as const, label: `Earlier careers (${past})` }] : [])]} />
         <div className="acts">
@@ -98,7 +144,7 @@ export function Inbox({ id }: { id?: string }) {
           {list.map((m) => {
             const Ic = ICON[m.kind] ?? Icons.inbox;
             return (
-              <div key={m.id} className={`msg${cur?.id === m.id ? " on" : ""}${m.read ? "" : " unread"}${m.needs && !m.done ? " need" : ""}`} onClick={() => go(`/inbox/${m.id}`)}>
+              <div key={m.id} className={`msg tone-${TONE[m.kind] ?? "blue"}${cur?.id === m.id ? " on" : ""}${m.read ? "" : " unread"}${m.needs && !m.done ? " need" : ""}`} onClick={() => go(`/inbox/${m.id}`)}>
                 <div className="k"><Ic /> {m.needs && !m.done ? "Decision" : KIND[m.kind]}</div>
                 <div style={{ minWidth: 0 }}>
                   <div className="s">{m.subject}</div>
@@ -112,6 +158,16 @@ export function Inbox({ id }: { id?: string }) {
         <div className="msg-body" ref={bodyRef}>
           {cur ? (
             <>
+              {(() => {
+                const Ic = ICON[cur.kind] ?? Icons.inbox;
+                return (
+                  <div key={cur.id} className={`msg-banner tone-${TONE[cur.kind] ?? "blue"}${big(cur) ? " big" : ""}`}>
+                    <span className="msg-banner-i"><Ic /></span>
+                    <span className="msg-banner-k">{cur.needs && !cur.done ? `Decision · ${KIND[cur.kind]}` : KIND[cur.kind]}</span>
+                    {cur.needs && !cur.done && cur.actions && cur.actions.length > 1 && <span className="msg-banner-keys">Keys 1–{Math.min(9, cur.actions.length)} answer</span>}
+                  </div>
+                );
+              })()}
               <h3>{cur.subject}</h3>
               <div className="from">
                 {cur.past && <span className="badge" style={{ marginRight: 8 }}>{cur.past}</span>}
@@ -159,8 +215,9 @@ export function Inbox({ id }: { id?: string }) {
               })()}
               {cur.actions && !cur.done && picking !== cur.id && (
                 <div className="row" style={{ marginTop: 18 }}>
-                  {cur.actions.map((a) => (
-                    <button key={a.id} className={`btn${a.primary ? " primary" : a.danger ? " danger" : ""}`} onClick={() => (cur.kind === "offer" && a.id === "decline" ? setPicking(cur.id) : act(a.id))}>
+                  {cur.actions.map((a, i) => (
+                    <button key={a.id} className={`btn${a.primary ? " primary" : a.danger ? " danger" : ""}`} onClick={() => pick(a)}>
+                      {i < 9 && cur.actions!.length > 1 && <kbd className="key-hint">{i + 1}</kbd>}
                       {a.label}{cur.kind === "offer" && a.id === "decline" ? "…" : ""}
                     </button>
                   ))}
@@ -171,6 +228,17 @@ export function Inbox({ id }: { id?: string }) {
                 </div>
               )}
               {cur.done && (cur.done.length > 28 ? <p className="msg-done">{cur.done}</p> : <div className="badge" style={{ marginTop: 16 }}>{cur.done}</div>)}
+              {(cur.done || !cur.needs) && nextUp.length > 0 && (
+                <div className="next-decision">
+                  <span>{nextUp.length === 1 ? "One more decision waits" : `${nextUp.length} more decisions wait`}: <b>{nextUp[0].subject}</b></span>
+                  <button className="btn primary sm" onClick={() => go(`/inbox/${nextUp[0].id}`)}>Next decision <kbd className="key-hint">N</kbd></button>
+                </div>
+              )}
+              {cur.data?.away && (
+                <div style={{ marginTop: 16 }}>
+                  <Link to={`/away/${cur.id}`} className="btn primary">See the summary</Link>
+                </div>
+              )}
               {cur.kind === "result" && cur.ref && w.bouts[cur.ref] && (
                 <div style={{ marginTop: 16 }}>
                   <Link to={`/event/${w.bouts[cur.ref].ev}`} className="btn">See the card</Link>

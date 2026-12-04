@@ -43,25 +43,35 @@ import { dayOf } from "../../core/time";
 import { CallOutPanel } from "./Media";
 import { compact, followers, heatOf } from "../../career/rivals";
 
-type Tab = "overview" | "fights" | "stats" | "techniques";
-const TABS: Tab[] = ["overview", "fights", "stats", "techniques"];
+type Tab = "overview" | "story" | "fights" | "stats" | "techniques";
+const TABS: Tab[] = ["overview", "story", "fights", "stats", "techniques"];
 
 export function FighterPage({ id, tab }: { id: string; tab?: string }) {
   const w = useWorld();
   const f = w.fighters[id];
   // The tab is part of the address (#/fighter/<id>/stats): a link to a tab opens it, and
   // another fighter's page opens on the overview.
-  const t: Tab = TABS.includes(tab as Tab) ? (tab as Tab) : "overview";
+  // Your own fighter (or the one you retired) has a story tab: the brand, the rivals, the career card.
+  const storied = !!f && (f.ctrl || f.id === w.career.retiredFighter);
+  const t: Tab = TABS.includes(tab as Tab) && (tab !== "story" || storied) ? (tab as Tab) : "overview";
   const setT = (x: Tab) => go(`/fighter/${id}${x === "overview" ? "" : `/${x}`}`, { keepScroll: true });
   if (!f) return <div className="wrap page-body"><Empty title="Fighter not found" /></div>;
   return (
     <>
-      <Hero w={w} f={f} tabs={<Tabs<Tab> value={t} onChange={setT} tabs={[{ id: "overview", label: "Overview" }, { id: "stats", label: "Stats & records" }, { id: "fights", label: "Fight history" }, { id: "techniques", label: "Style & techniques" }]} />} />
+      <Hero w={w} f={f} tabs={<Tabs<Tab> value={t} onChange={setT} tabs={[{ id: "overview", label: "Overview" }, ...(storied ? [{ id: "story" as Tab, label: "Story" }] : []), { id: "stats", label: "Stats & records" }, { id: "fights", label: "Fight history" }, { id: "techniques", label: "Style & techniques" }]} />} />
       {t === "stats" ? (
         <Stats w={w} f={f} />
       ) : (
         <div className="wrap page-body">
           {t === "overview" && <Overview w={w} f={f} />}
+          {t === "story" && (
+            <div className="grid">
+              <div className="c8 stack">
+                {f.ctrl && <StoryPanel w={w} f={f} />}
+                <CareerCard w={w} f={f} />
+              </div>
+            </div>
+          )}
           {t === "fights" && <History w={w} f={f} />}
           {t === "techniques" && (
             <>
@@ -217,8 +227,6 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
     <div className="grid">
       <div className="c8 stack">
         {f.ctrl && w.career.mode === "manager" && <ChapterPanel w={w} f={f} />}
-        {f.ctrl && <StoryPanel w={w} f={f} />}
-        {(f.ctrl || f.id === w.career.retiredFighter) && <CareerCard w={w} f={f} />}
         <AttrPanel w={w} f={f} />
         <Panel title="Record" acts={<span className="row tight"><Link to={`/compare/${w.career.fighters[0] && w.career.fighters[0] !== f.id && w.fighters[w.career.fighters[0]] ? `${w.career.fighters[0]}/${f.id}` : `${f.id}/-`}`} className="btn sm">Compare</Link><Link to={`/editor/fighters/${f.id}`} className="btn sm ghost" title="Change this fighter's details in the data editor">Edit</Link></span>}>
           <div className="recbox" style={{ borderColor: "var(--line)", background: "var(--sheet-2)" }}>

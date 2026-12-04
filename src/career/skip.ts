@@ -16,6 +16,25 @@ export interface SkipSnap {
   f: Record<string, { rec: string; rank: number | null; ovr: number; pop: number }>;
 }
 
+/** What the summary page (#/away/<message>) reads: the fighters before and after, the money. */
+export interface AwayData {
+  from: number;
+  to: number;
+  why: string;
+  money: [number, number];
+  f: { id: string; was: SkipSnap["f"][string]; now: SkipSnap["f"][string] }[];
+  msgs: number;
+}
+
+export function readAway(data: Record<string, string | number> | undefined): AwayData | null {
+  if (!data?.away) return null;
+  try {
+    return JSON.parse(String(data.away)) as AwayData;
+  } catch {
+    return null;
+  }
+}
+
 export function snapshot(w: World): SkipSnap {
   const f: SkipSnap["f"] = {};
   for (const id of w.career.fighters) {
@@ -30,10 +49,12 @@ export function summarize(w: World, s: SkipSnap, why: string): string | null {
   const days = w.day - s.day;
   if (days < 8) return null;
   const lines: string[] = [];
+  const fs: AwayData["f"] = [];
   for (const [id, was] of Object.entries(s.f)) {
     const x = w.fighters[id];
     if (!x) continue;
     const now = { rec: recordText(x), rank: rankOf(w, x), ovr: ovrOf(x.attrs), pop: x.pop };
+    fs.push({ id, was, now });
     const bits: string[] = [];
     if (now.rec !== was.rec) bits.push(`${was.rec} → ${now.rec}`);
     if (now.rank !== was.rank) bits.push(now.rank === null ? "out of the rankings" : was.rank === null ? `ranked #${now.rank}` : now.rank === 0 ? "champion" : `#${was.rank} → #${now.rank}`);
@@ -49,6 +70,7 @@ export function summarize(w: World, s: SkipSnap, why: string): string | null {
   if (news.length) lines.push(`Headlines: ${news.map((n) => n.text).join(" · ")}`);
   const msgs = w.inbox.filter((m) => !s.inbox.has(m.id)).length;
   if (msgs) lines.push(`${msgs} new message${msgs === 1 ? "" : "s"} in the inbox.`);
-  const m = notify(w, { kind: "info", from: "Your team", subject: `${days} days on: ${why}`, body: `From ${fmtDate(s.day)} to ${fmtDate(w.day)}. ${lines.join(" ")}`, read: false });
+  const away: AwayData = { from: s.day, to: w.day, why, money: [s.money, w.career.money], f: fs, msgs };
+  const m = notify(w, { kind: "info", from: "Your team", subject: `${days} days on: ${why}`, body: `From ${fmtDate(s.day)} to ${fmtDate(w.day)}. ${lines.join(" ")}`, read: false, data: { away: JSON.stringify(away) } });
   return m.id;
 }

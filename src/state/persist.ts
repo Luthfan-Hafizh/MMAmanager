@@ -6,7 +6,7 @@ import { packNow, packSliced, unpack } from "./codec";
 import { OLDEST_SAVE, SAVE_VERSION } from "../world/saveversion";
 import { loadRoster } from "./roster";
 import { ymd } from "../core/time";
-import { fullName } from "../world/core";
+import { fullName, rankOf, recordText } from "../world/core";
 
 export interface SaveMeta {
   id: string;
@@ -17,6 +17,12 @@ export interface SaveMeta {
   savedAt: number;
   version: number;
   size: number;
+  /** The fighter at a glance, for the title screen (saves from before 4.1 have none of it). */
+  rec?: string;
+  div?: string;
+  promo?: string;
+  rank?: number | null;
+  clients?: number;
   /** A backup copy: the career it belongs to, and its slot. */
   backupOf?: string;
   slot?: number;
@@ -71,6 +77,11 @@ export function metaOf(w: World, size = 0): SaveMeta {
     savedAt: Date.now(),
     version: w.v,
     size,
+    rec: first ? recordText(first) : undefined,
+    div: first?.div,
+    promo: first?.promo ?? undefined,
+    rank: first ? rankOf(w, first) : undefined,
+    clients: w.career.mode === "manager" ? w.career.fighters.length : undefined,
   };
 }
 

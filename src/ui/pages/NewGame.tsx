@@ -28,6 +28,44 @@ import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, styleFit, stylesForArt, type Gra
 import { RANGE_K, jamOf, styleRangeProfile } from "../../engine/range";
 import { WEAK_WORD } from "../../data/matchups";
 import { huntersText } from "../stylematch";
+import { Rng } from "../../core/rng";
+import { COUNTRY_ARTS, DEFAULT_ARTS } from "../../data/styles";
+import { makeName } from "../../data/names";
+
+/** The title screen's shortcuts: #/new?mode=manager, ?challenge=hardcore, ?quick=1. */
+function newQuery(): URLSearchParams {
+  return new URLSearchParams(window.location.hash.split("?")[1] ?? "");
+}
+
+/** Quick start: a random 21-year-old prospect from a fighting country, ready for a pro debut. */
+export function randomCreated(seed = Math.floor(Math.random() * 2 ** 31)): CreatedFighter {
+  const rng = new Rng(`quick-${seed}`);
+  const lands = COUNTRY_LIST.filter((c) => c.talent >= 1);
+  const c = rng.weighted(lands, (x) => x.talent);
+  const sex: Sex = rng.chance(0.16) ? "F" : "M";
+  const divs = DIVISION_IDS.filter((d) => DIVISIONS[d].sex === sex && d !== "HW");
+  const div = divs[rng.int(0, divs.length - 1)];
+  const nm = makeName(rng, c.culture, sex);
+  const arts = COUNTRY_ARTS[c.code] ?? DEFAULT_ARTS;
+  const art = rng.weighted(arts, (a) => a[1])[0];
+  const height = Math.round(DIVISIONS[div].height + rng.normal(0, 1.4));
+  return {
+    first: nm.first,
+    surname: nm.last,
+    nick: "",
+    sex,
+    country: c.code,
+    hometown: c.cities[rng.int(0, Math.min(3, c.cities.length - 1))],
+    div,
+    age: rng.int(20, 23),
+    height,
+    reach: Math.round(height + rng.normal(1.5, 1.5)),
+    stance: rng.chance(0.24) ? "southpaw" : "orthodox",
+    art,
+    talent: "prospect",
+    start: "debut",
+  };
+}
 
 /** The styles a background offers first: its own, then the common ones. */
 function styleChoices(art: BaseArt, kind: StyleKind): StyleId[] {
@@ -201,9 +239,9 @@ function Tiles<T extends string>({ label, value, options, onChange, className }:
 
 export function NewGame() {
   const [step, setStep] = useState<Step>("mode");
-  const [mode, setMode] = useState<"fighter" | "manager">("fighter");
+  const [mode, setMode] = useState<"fighter" | "manager">(() => (newQuery().get("mode") === "manager" ? "manager" : "fighter"));
   const [difficulty, setDifficulty] = useState<NewGameOptions["difficulty"]>("normal");
-  const [challenge, setChallenge] = useState<ChallengeId>("none");
+  const [challenge, setChallenge] = useState<ChallengeId>(() => CHALLENGES.find((c) => c.v === newQuery().get("challenge"))?.v ?? "none");
   const [cf, setCf] = useState<CreatedFighter>({
     first: "",
     surname: "",
@@ -234,6 +272,16 @@ export function NewGame() {
 
   useEffect(() => {
     loadRoster().then(setRoster).catch((e) => toast(String(e), "bad"));
+    // Quick start from the title screen: a random prospect, straight into the career.
+    if (newQuery().get("quick")) {
+      const r = randomCreated();
+      void newGame({ name: "Career", seed: Math.floor(Math.random() * 2 ** 31), mode: "fighter", difficulty: "normal", created: finishCreated(r) })
+        .then((w) => {
+          go("/home");
+          toast(`Meet ${fullName(w.fighters[w.career.fighters[0]])}: a pro debut is next.`, "good");
+        })
+        .catch((e) => toast(String(e), "bad"));
+    }
   }, []);
 
   const real = takeover !== null || step === "real" || step === "review";

@@ -4,6 +4,7 @@ import { build } from "esbuild";
 import { spawnSync } from "node:child_process";
 import { basename } from "node:path";
 import { mkdirSync } from "node:fs";
+import { buildDefine } from "./buildinfo.mjs";
 
 const [entry, ...args] = process.argv.slice(2);
 if (!entry) {
@@ -21,7 +22,7 @@ await build({
   logLevel: "warning",
   jsx: "automatic",
   external: ["react", "react-dom", "react-dom/server"],
-  define: { "import.meta.env.BASE_URL": '"/"', "import.meta.env.DEV": "false" },
+  define: { "import.meta.env.BASE_URL": '"/"', "import.meta.env.DEV": "false", ...buildDefine(".") },
 });
 const r = spawnSync(process.execPath, [out, ...args], { stdio: "inherit" });
 process.exit(r.status ?? 1);

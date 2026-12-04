@@ -2,13 +2,15 @@
 // with the engine and the world, loaded once a career is open. The title screen comes up on
 // a fraction of the download.
 
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, type ReactNode } from "react";
 import { useStore } from "../state/store";
-import { useRoute } from "./router";
+import { go, useRoute } from "./router";
+import { tipFor } from "./tips";
 import { ConfirmHost, Loading } from "./components";
 import { Title } from "./pages/Title";
 
 const NewGame = lazy(() => import("./pages/NewGame").then((m) => ({ default: m.NewGame })));
+const Help = lazy(() => import("./pages/Help").then((m) => ({ default: m.Help })));
 const Shell = lazy(() => import("./GameShell").then((m) => ({ default: m.Shell })));
 
 export function App() {
@@ -17,7 +19,17 @@ export function App() {
   const t = useStore((s) => s.toast);
   const route = useRoute();
   let body: ReactNode;
-  if (!world) body = route.parts[0] === "new" ? <Suspense fallback={<Loading />}><NewGame /></Suspense> : <Title />;
+  // A tip under the spinner, a new one each time something long starts.
+  const tip = useMemo(() => (busy && /world|career|loading|building/i.test(busy) ? tipFor(Date.now() / 1000) : null), [busy]);
+  if (!world && route.parts[0] === "new") body = <Suspense fallback={<Loading />}><NewGame /></Suspense>;
+  else if (!world && route.parts[0] === "help")
+    body = (
+      <div className="title-help">
+        <div className="wrap"><button className="btn" onClick={() => go("/")}>← Back to the title screen</button></div>
+        <Suspense fallback={<Loading />}><Help /></Suspense>
+      </div>
+    );
+  else if (!world) body = <Title />;
   else body = <Suspense fallback={<Loading />}><Shell /></Suspense>;
   return (
     <>
@@ -28,6 +40,7 @@ export function App() {
           <div>
             <span className="spinner" /> {busy}
           </div>
+          {tip && <p className="busy-tip"><b>Tip</b> {tip}</p>}
         </div>
       )}
       {t && <div className={`toast ${t.kind}`} role="status">{t.text}</div>}

@@ -9,8 +9,11 @@ import { fmtDate, ymd } from "../core/time";
 import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import { ovr, ovrOf } from "../model/attributes";
-import type { Bout, BoutResult, Fighter, MMAEvent, Reign, World } from "../model/types";
-import { simulate, methodPhrase, roundWords, type Condition, type FightInput, type FightOutcome, isFinish } from "../engine/sim";
+import type { Bout, BoutResult, Camp, Fighter, FighterCareer, MMAEvent, Reign, World } from "../model/types";
+import { suggestPlan, type FightPlan } from "../engine/plan";
+import { assists } from "../career/difficulty";
+import { predictability, preparedPlan, sharpOf, sheetMisread } from "../career/intel";
+import { simulate, methodPhrase, roundWords, type Condition, type FightInput, type FightOutcome, type FitSide, isFinish } from "../engine/sim";
 import { addNews, fullName, isControlled, rankOf, ringRust, touch, touchRoster } from "./core";
 import { fightStyle } from "./fightstyle";
 import { packRounds } from "./report";
@@ -65,7 +68,8 @@ export function conditionFor(w: World, f: Fighter, b: Bout, rng: Rng): Partial<C
     c.cut = fc.campCut ?? 0.15;
     c.prep = fc.campPrep ?? 0;
     // Partners who fought like the opponent, unless the opponent changed.
-    if (fc.camp.drill && !(b.shortNotice && b.sub && b.sub !== f.id)) c.drill = fc.camp.drill;
+    // A scouting sheet that got the kind of fighter wrong brought partners who fight like somebody else.
+    if (fc.camp.drill && !(b.shortNotice && b.sub && b.sub !== f.id) && !(opp && sheetMisread(w, opp, b))) c.drill = fc.camp.drill;
     // Fighting on an injury: it hurts what that part of the body does.
     c.injury = hurt ? hurtOnNight(hurt, b.day) : 0;
     if (hurt) c.injuryArea = hurt.area;
@@ -111,13 +115,13 @@ export function fightInputFor(w: World, b: Bout, rng: Rng, seed: number, log: bo
   const a = w.fighters[b.a];
   const bb = w.fighters[b.b];
   const tierRank = { amateur: 0, local: 1, regional: 2, tryout: 3, league: 4, major: 5 }[PROMOTIONS[b.promo].tier];
-  const fcA = w.career.fc[a.id];
-  const fcB = w.career.fc[bb.id];
+  const plans = planSetup(w, b, a, bb);
   return {
     a,
     b: bb,
-    planA: fcA?.camp?.bout === b.id ? fcA.camp.plan : undefined,
-    planB: fcB?.camp?.bout === b.id ? fcB.camp.plan : undefined,
+    planA: plans.planA,
+    planB: plans.planB,
+    fit: plans.fit,
     condA: conditionFor(w, a, b, rng),
     condB: conditionFor(w, bb, b, rng),
     rounds: b.rounds,
@@ -134,6 +138,39 @@ export function fightInputFor(w: World, b: Bout, rng: Rng, seed: number, log: bo
     prior: b.odds,
     lean: judgingLean(w),
   };
+}
+
+/**
+ * The game plans for a fight, and how much each counts (engine/planfit.ts). The world's own fights
+ * leave both to the engine. In a fight with one of yours: your camp's plan, as sharp as the camp
+ * drilled it, its edge taken off by how predictable you've been when the other camp studied you
+ * (Very hard); the other camp's plan built for the opponent and, on Very hard, for your habits too.
+ */
+export function planSetup(w: World, b: Bout, a: Fighter, bb: Fighter): { planA?: FightPlan; planB?: FightPlan; fit?: [FitSide, FitSide] } {
+  const fcA = w.career.fc[a.id];
+  const fcB = w.career.fc[bb.id];
+  const campA = fcA?.camp?.bout === b.id ? fcA.camp : null;
+  const campB = fcB?.camp?.bout === b.id ? fcB.camp : null;
+  const mineA = w.career.fighters.includes(a.id);
+  const mineB = w.career.fighters.includes(bb.id);
+  if (!mineA && !mineB) return { planA: campA?.plan, planB: campB?.plan };
+  const as = assists(w);
+  const side = (me: Fighter, opp: Fighter, camp: Camp | null, mine: boolean, oppFc: FighterCareer | undefined): { plan?: FightPlan; fit: FitSide } => {
+    if (mine) {
+      const blunt = as.aiPrep && !w.career.fighters.includes(opp.id) ? predictability(w.career.fc[me.id]?.planLog) * 0.5 : 0;
+      return { plan: camp?.plan, fit: { k: as.impact * (0.55 + 0.45 * sharpOf(camp)), tells: true, blunt } };
+    }
+    // The other camp. On Very hard it studied the tape of your fights.
+    const log = oppFc?.planLog;
+    let plan = camp?.plan;
+    if (!plan && as.aiPrep && log && log.length >= 2) {
+      plan = preparedPlan(suggestPlan(me.attrs, opp.attrs, me.reach - opp.reach, undefined, { me: fightStyle(me), opp: fightStyle(opp) }), log);
+    }
+    return { plan, fit: { k: as.impact * 0.9, tells: as.aiPrep } };
+  };
+  const A = side(a, bb, campA, mineA, fcB);
+  const B = side(bb, a, campB, mineB, fcA);
+  return { planA: A.plan, planB: B.plan, fit: [A.fit, B.fit] };
 }
 
 /** The allowance over the limit: a pound, none in a title fight. */

@@ -34,6 +34,9 @@ import { scoutReport, type MethodSplit } from "../../world/scouting";
 import { useHistory } from "../../state/history";
 import { clock } from "../../core/time";
 import { MatchupPanel } from "../stylematch";
+import { FilmRoom, PlanRead, ScoutSheet } from "../filmroom";
+import { assists } from "../../career/difficulty";
+import { attrRange, fogWidth, setCampPlan } from "../../career/intel";
 
 export function NextFight({ id }: { id?: string }) {
   const w = useWorld();
@@ -67,18 +70,21 @@ export function NextFight({ id }: { id?: string }) {
             <TaleOfTheTape w={w} f={f} opp={opp} b={b} />
             <MatchupPanel me={f} opp={opp} />
             <Panel title="The range battle" hint="Where each one is at their best, and the edge there">
-              <RangeBattle me={f} opp={opp} plan={camp.plan} onPlan={(p) => { camp.plan = p; changed(); }} am={PROMOTIONS[b.promo].tier === "amateur"} />
+              <RangeBattle me={f} opp={opp} plan={camp.plan} onPlan={(p) => { setCampPlan(w, camp, p); changed(); }} am={PROMOTIONS[b.promo].tier === "amateur"} />
             </Panel>
             <Scouting w={w} opp={opp} me={f} />
+            <FilmRoom w={w} opp={opp} plan={camp.plan} />
+            <ScoutSheet w={w} opp={opp} b={b} />
           </div>
           <div className="c7 stack">
             <CampPanel w={w} f={f} b={b} camp={camp} />
-            <PlanEditor plan={camp.plan} onChange={(p) => { camp.plan = p; changed(); }} suggest={() => suggestPlan(f.attrs, opp.attrs, f.reach - opp.reach, edgesFor(f, opp, PROMOTIONS[b.promo].tier === "amateur"), { me: fightStyle(f), opp: fightStyle(opp) })} me={f} opp={opp} />
+            <PlanRead w={w} f={f} opp={opp} camp={camp} />
+            <PlanEditor plan={camp.plan} onChange={(p) => { setCampPlan(w, camp, p); changed(); }} suggest={!assists(w).suggest ? undefined : () => suggestPlan(f.attrs, opp.attrs, f.reach - opp.reach, edgesFor(f, opp, PROMOTIONS[b.promo].tier === "amateur"), { me: fightStyle(f), opp: fightStyle(opp) })} me={f} opp={opp} hideAdvice={!assists(w).suggest} />
             {/* Under the plan it plays: change "on top" or "on the bottom" and the numbers follow in view. */}
             <Panel title="The ground battle" hint={`Takedowns, top time and submissions in ${GROUND_FIGHTS} simulated fights with this plan`}>
               <GroundBattle w={w} b={b} me={f} opp={opp} plan={camp.plan} />
             </Panel>
-            <Odds w={w} b={b} f={f} />
+            {assists(w).odds && <Odds w={w} b={b} f={f} />}
           </div>
         </div>
       </div>
@@ -124,6 +130,10 @@ function FightHeader({ w, b, f, opp }: { w: World; b: Bout; f: Fighter; opp: Fig
 function TaleOfTheTape({ w, f, opp, b }: { w: World; f: Fighter; opp: Fighter; b: Bout }) {
   const age = (x: Fighter) => ageAt(x.birth, w.day);
   const layoff = (x: Fighter) => (x.lastFight === null ? 0 : b.day - x.lastFight);
+  // Very hard: his numbers are ranges until he is studied.
+  const fog = fogWidth(w, opp);
+  const est = fog ? (v: number) => `~${Math.round(v)}` : undefined;
+  const rng = (k: AttrKey) => { const [lo, hi] = attrRange(w, opp, k, fog); return { b: fog ? (lo + hi) / 2 : opp.attrs[k], fmtB: fog ? () => `${lo}–${hi}` : undefined }; };
   return (
     <Panel title="Tale of the tape">
       <div className="versus" style={{ marginBottom: 6 }}>
@@ -131,7 +141,7 @@ function TaleOfTheTape({ w, f, opp, b }: { w: World; f: Fighter; opp: Fighter; b
         <div className="m" />
         <div className="r row tight"><Flag code={opp.country} /> {opp.surname}</div>
       </div>
-      <Versus label="Overall" a={ovr(f.attrs)} b={ovr(opp.attrs)} />
+      <Versus label="Overall" a={ovr(f.attrs)} b={ovr(opp.attrs)} fmtB={est} />
       <Versus label="Age" a={age(f)} b={age(opp)} fmt={(v) => v.toFixed(0)} higher="bad" />
       <Versus label="Height" a={f.height} b={opp.height} fmt={heightText} higher="none" />
       <Versus label="Reach (in)" a={f.reach} b={opp.reach} />
@@ -139,11 +149,11 @@ function TaleOfTheTape({ w, f, opp, b }: { w: World; f: Fighter; opp: Fighter; b
       <Versus label="Wins" a={f.rec.w} b={opp.rec.w} />
       <Versus label="Losses" a={f.rec.l} b={opp.rec.l} higher="bad" />
       <Versus label="Finish rate" a={f.rec.w ? (f.rec.koW + f.rec.subW) / f.rec.w : 0} b={opp.rec.w ? (opp.rec.koW + opp.rec.subW) / opp.rec.w : 0} fmt={(v) => pct(v)} />
-      {PILLARS.map((p) => <Versus key={p} label={GROUP_NAMES[p]} a={pillarRating(f.attrs, p)} b={pillarRating(opp.attrs, p)} />)}
-      <Versus label="Power" a={f.attrs.power} b={opp.attrs.power} fmt={(v) => v.toFixed(0)} />
-      <Versus label="Chin" a={f.attrs.chin} b={opp.attrs.chin} fmt={(v) => v.toFixed(0)} />
-      <Versus label="Cardio" a={f.attrs.cardio} b={opp.attrs.cardio} fmt={(v) => v.toFixed(0)} />
-      <Versus label="Takedown defence" a={f.attrs.tdd} b={opp.attrs.tdd} fmt={(v) => v.toFixed(0)} />
+      {PILLARS.map((p) => <Versus key={p} label={GROUP_NAMES[p]} a={pillarRating(f.attrs, p)} b={pillarRating(opp.attrs, p)} fmtB={est} />)}
+      <Versus label="Power" a={f.attrs.power} {...rng("power")} fmt={(v) => v.toFixed(0)} />
+      <Versus label="Chin" a={f.attrs.chin} {...rng("chin")} fmt={(v) => v.toFixed(0)} />
+      <Versus label="Cardio" a={f.attrs.cardio} {...rng("cardio")} fmt={(v) => v.toFixed(0)} />
+      <Versus label="Takedown defence" a={f.attrs.tdd} {...rng("tdd")} fmt={(v) => v.toFixed(0)} />
       <Versus label="Since last fight" a={layoff(f)} b={layoff(opp)} fmt={(v) => (v ? durationText(v) : "debut")} higher="none" />
       <TraitsVersus a={f} b={opp} />
       {(f.stance !== opp.stance || f.stance === "switch") && <p className="small dim" style={{ marginTop: 8 }}>{f.stance === "switch" || opp.stance === "switch" ? "A switch hitter takes open stance when it suits" : "Southpaw against orthodox: an open-stance fight"}: the rear straight and the body kick to the open side land more for both, the jab less. In real fights neither stance wins more.</p>}
@@ -169,8 +179,10 @@ function MethodBar({ label, s }: { label: string; s: MethodSplit }) {
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function Scouting({ w, opp, me }: { w: World; opp: Fighter; me: Fighter }) {
-  const sorted = (Object.entries(opp.attrs) as [AttrKey, number][]).sort((a, b) => b[1] - a[1]);
-  const likely = suggestPlan(opp.attrs, me.attrs, opp.reach - me.reach, edgesFor(opp, me), { me: fightStyle(opp), opp: fightStyle(me) });
+  const fog = fogWidth(w, opp);
+  const mid = (k: AttrKey) => { const [lo, hi] = attrRange(w, opp, k, fog); return (lo + hi) / 2; };
+  const sorted = (Object.entries(opp.attrs) as [AttrKey, number][]).map(([k, v]) => [k, fog ? mid(k) : v] as [AttrKey, number]).sort((a, b) => b[1] - a[1]);
+  const likely = !assists(w).likely ? null : suggestPlan(opp.attrs, me.attrs, opp.reach - me.reach, edgesFor(opp, me), { me: fightStyle(opp), opp: fightStyle(me) });
   const hist = useHistory(opp.id, opp.real, w.start);
   const rep = scoutReport(w, opp, me, hist ?? null);
   const n = rep.numbers;
@@ -226,19 +238,19 @@ function Scouting({ w, opp, me }: { w: World; opp: Fighter; me: Fighter }) {
         <div>
           <div className="sc-dh-h good">Dangerous</div>
           {sorted.slice(0, 4).map(([k, v]) => (
-            <div key={k} className="sc-dh-row"><span>{ATTR_INFO[k].name}</span><AttrValue v={v} /></div>
+            <div key={k} className="sc-dh-row"><span>{ATTR_INFO[k].name}</span>{fog ? <b className="small">{attrRange(w, opp, k, fog).join("–")}</b> : <AttrValue v={v} />}</div>
           ))}
         </div>
         <div>
           <div className="sc-dh-h bad">Holes</div>
           {sorted.slice(-4).reverse().map(([k, v]) => (
-            <div key={k} className="sc-dh-row"><span>{ATTR_INFO[k].name}</span><AttrValue v={v} /></div>
+            <div key={k} className="sc-dh-row"><span>{ATTR_INFO[k].name}</span>{fog ? <b className="small">{attrRange(w, opp, k, fog).join("–")}</b> : <AttrValue v={v} />}</div>
           ))}
         </div>
       </div>
-      <p className="small muted" style={{ marginTop: 10 }}>
+      {likely && <p className="small muted" style={{ marginTop: 10 }}>
         Expected game plan: <b>{STYLE_NAMES[likely.style]}</b>, takedowns {TAKEDOWN_TEXT[likely.takedowns].toLowerCase()}, {TARGET_TEXT[likely.target].toLowerCase()}{likely.top !== "balanced" ? `, ${TOP_TEXT[likely.top].toLowerCase()} on top` : ""}{likely.bottom === "getup" ? ", straight back up from underneath" : likely.bottom === "guard" ? ", attacks off the back" : ""}.
-      </p>
+      </p>}
     </Panel>
   );
 }
@@ -340,7 +352,7 @@ function WayNote({ text, ok }: { text: string; ok: boolean }) {
   );
 }
 
-export function PlanEditor({ plan, onChange, suggest, me, opp, compact }: { plan: FightPlan; onChange: (p: FightPlan) => void; suggest?: () => FightPlan; me?: Fighter; opp?: Fighter; compact?: boolean }) {
+export function PlanEditor({ plan, onChange, suggest, me, opp, compact, hideAdvice }: { plan: FightPlan; onChange: (p: FightPlan) => void; suggest?: () => FightPlan; me?: Fighter; opp?: Fighter; compact?: boolean; hideAdvice?: boolean }) {
   const set = (p: FightPlan) => onChange(p);
   const way = me ? styleWay(me) : null;
   return (
@@ -391,7 +403,7 @@ export function PlanEditor({ plan, onChange, suggest, me, opp, compact }: { plan
           <label className="row small"><input type="checkbox" checked={plan.finish} onChange={(e) => set({ ...plan, finish: e.target.checked })} /> Go for the finish when they're hurt</label>
         </div>
       </div>
-      {!compact && me && opp && <PlanAdvice plan={plan} me={me} opp={opp} />}
+      {!compact && me && opp && !hideAdvice && <PlanAdvice plan={plan} me={me} opp={opp} />}
     </Panel>
   );
 }

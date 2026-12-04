@@ -23,6 +23,7 @@ import { RANGE_NAMES } from "../../engine/range";
 import { WinChart } from "../charts";
 import { Walkout } from "../walkout";
 import { boothCall } from "../../career/broadcast";
+import { assists } from "../../career/difficulty";
 
 /**
  * The watched fight's chance-to-win line, with the knockdowns marked. The time runs to the
@@ -490,7 +491,14 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
     sim.clearShout(mine, g);
     tick();
   };
+  const help = assists(w);
   const nextRound = () => {
+    // Easy: the corner puts what it sees into the plan on its own.
+    if (help.autoCorner && !fighterMode) {
+      let plan = me.base;
+      for (const n of sim.cornerNotes(mine)) if (n.shout && !used.includes(n.text)) plan = applyShout(plan, n.shout);
+      if (plan !== me.base) sim.setPlan(mine, plan);
+    }
     sim.corner(mine, focus);
     sim.nextRound();
     setUsed([]);
@@ -646,11 +654,12 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
               </p>
               <FightWin sim={sim} height={96} narrow />
               <div className="label" style={{ margin: "12px 0 6px" }}>What the corner sees</div>
+              {!help.cornerTips && <p className="tiny dim" style={{ margin: "0 0 6px" }}>On this difficulty the corner tells you what it sees, not what to do: change the plan yourself.</p>}
               <ul className="corner-notes">
                 {notes.map((n, i) => (
                   <li key={i}>
                     <span>{n.text}</span>
-                    {n.shout && (used.includes(n.text) ? <span className="badge">In the plan</span> : <button className="btn sm" onClick={() => useNote(n.shout!, n.text)}>Use it</button>)}
+                    {n.shout && help.cornerTips && (used.includes(n.text) ? <span className="badge">In the plan</span> : help.autoCorner && !fighterMode ? <span className="badge">Goes in next round</span> : <button className="btn sm" onClick={() => useNote(n.shout!, n.text)}>Use it</button>)}
                   </li>
                 ))}
               </ul>

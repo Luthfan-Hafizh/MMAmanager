@@ -5,6 +5,7 @@
 // the odds and the promotion's ceiling more accurately; a bold one leans
 // towards yes, a careful one towards no.
 
+import { assists } from "./difficulty";
 import { Rng, hashString } from "../core/rng";
 import { clamp, money, plural } from "../core/util";
 import { ageAt, fmtDate } from "../core/time";
@@ -129,10 +130,12 @@ export function adviseFight(w: World, f: Fighter, o: FightOffer): Advice {
   const est = clamp(pw + err(`${o.id}:p:${adv.name}`, adv.quality) * 0.12, 0.05, 0.95);
   const pct = Math.round(est * 100);
   score += (est - 0.5) * 6;
-  if (est >= 0.6) add(true, (est - 0.5) * 6, `You should win this: I make it about ${pct}%.`);
-  else if (est >= 0.45) add(null, 0.5, `It's an even fight: about ${pct}% for you.`);
-  else if (est >= 0.32) add(false, (0.5 - est) * 6, `${opp.surname} is the favourite: you're about a ${pct}% shot.`);
-  else add(false, (0.5 - est) * 6, `A long shot: maybe ${pct}%. ${opp.surname} is a level above right now.`);
+  // Hard and Very hard: the adviser gives a feeling, not a number.
+  const num = assists(w).odds;
+  if (est >= 0.6) add(true, (est - 0.5) * 6, num ? `You should win this: I make it about ${pct}%.` : "You should win this.");
+  else if (est >= 0.45) add(null, 0.5, num ? `It's an even fight: about ${pct}% for you.` : "It looks an even fight.");
+  else if (est >= 0.32) add(false, (0.5 - est) * 6, num ? `${opp.surname} is the favourite: you're about a ${pct}% shot.` : `${opp.surname} looks the favourite.`);
+  else add(false, (0.5 - est) * 6, num ? `A long shot: maybe ${pct}%. ${opp.surname} is a level above right now.` : `A long shot: ${opp.surname} is a level above right now.`);
 
   // What it does for the career.
   const title = o.kind === "title" || o.kind === "vacant" || o.kind === "interim";

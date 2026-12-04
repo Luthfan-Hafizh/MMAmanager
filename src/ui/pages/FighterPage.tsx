@@ -1,4 +1,5 @@
 import { AWARD_NAME, awardsOf } from "../../world/awards";
+import { fogWidth } from "../../career/intel";
 import { ageYears, fmtDate, fmtLong, fmtMonth, clock, yearOf } from "../../core/time";
 import { cmOf, heightText, plural } from "../../core/util";
 import { countryOf } from "../../data/countries";
@@ -86,7 +87,8 @@ export function FighterPage({ id, tab }: { id: string; tab?: string }) {
 }
 
 function Hero({ w, f, tabs }: { w: World; f: Fighter; tabs: React.ReactNode }) {
-  const o = ovr(f.attrs);
+  // Very hard: an unstudied fighter's overall is only an estimate.
+  const o = `${fogWidth(w, f) ? "~" : ""}${ovr(f.attrs)}`;
   const rank = rankLabel(w, f);
   const div = DIVISIONS[f.div];
   const r = f.amateur ? f.am : f.rec;

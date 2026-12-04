@@ -254,19 +254,10 @@ export function styleGround(st: FighterStyle, me: Attrs): { top: TopMode; bottom
 }
 
 /**
- * The plan a fighter's own camp would pick against this opponent. With the range
- * edges (engine/range.ts) the camp picks the range where the styles and the reach
- * favour them; without, the reach alone decides. With the fighters' styles, the
- * wrestling style sets how often they shoot and the grappling style what they do on
- * the mat: Belal Muhammad's camp plans to hold position, Charles Oliveira's to hunt.
+ * A fighter's own plan, before any opponent: the preset for how they fight, set by their styles.
+ * On Hard a camp starts here and the rest is up to you.
  */
-export function suggestPlan(me: Attrs, opp: Attrs, reachDiff: number, edges?: RangeEdges, styles?: PlanStyles): FightPlan {
-  const myS = groupScore(me, "striking");
-  const myG = groundScore(me);
-  const opS = groupScore(opp, "striking");
-  const opG = groundScore(opp);
-  const myWrest = (me.takedowns + me.clinchControl + me.topControl) / 3;
-  const opTdd = opp.tdd;
+export function stylePlan(me: Attrs, st?: FighterStyle): FightPlan {
   const tag = styleOf(me);
   let style: PlanStyle;
   switch (tag) {
@@ -282,9 +273,27 @@ export function suggestPlan(me: Attrs, opp: Attrs, reachDiff: number, edges?: Ra
     case "Submission specialist": style = "submission"; break;
     default: style = "balanced";
   }
-  const st = styles?.me;
   const p = st ? withStrikeStyle(preset(style), st.s) : preset(style);
   if (st) p.takedowns = clamp(Math.round((p.takedowns + STYLE_TD[st.w]) / 2), 0, 4);
+  return p;
+}
+
+/**
+ * The plan a fighter's own camp would pick against this opponent. With the range
+ * edges (engine/range.ts) the camp picks the range where the styles and the reach
+ * favour them; without, the reach alone decides. With the fighters' styles, the
+ * wrestling style sets how often they shoot and the grappling style what they do on
+ * the mat: Belal Muhammad's camp plans to hold position, Charles Oliveira's to hunt.
+ */
+export function suggestPlan(me: Attrs, opp: Attrs, reachDiff: number, edges?: RangeEdges, styles?: PlanStyles): FightPlan {
+  const myS = groupScore(me, "striking");
+  const myG = groundScore(me);
+  const opS = groupScore(opp, "striking");
+  const opG = groundScore(opp);
+  const myWrest = (me.takedowns + me.clinchControl + me.topControl) / 3;
+  const opTdd = opp.tdd;
+  const st = styles?.me;
+  const p = stylePlan(me, st);
   // Matchup adjustments, as a camp would make them.
   const grapplingEdge = myWrest - opTdd;
   const strikingEdge = myS - opS;

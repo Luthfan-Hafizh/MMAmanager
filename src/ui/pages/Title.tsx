@@ -2,6 +2,7 @@
 // it, the last career as the main event on the right, and the real world's cards running along
 // the bottom like a broadcast ticker.
 
+import { DIFFICULTY_NAMES, type Difficulty } from "../../career/difficulty";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { fmtDate } from "../../core/time";
 import { REGION_IDS } from "../../data/countries";
@@ -20,6 +21,8 @@ const AMATEUR = PROMO_IDS.filter((id) => PROMOTIONS[id].tier === "amateur").leng
 
 /** What changed in this version. */
 const WHATS_NEW: { h: string; t: string }[] = [
+  { h: "Game plans that win fights", t: "Opponents have habits: find them on tape, build the plan for them, and get a grade after." },
+  { h: "Four difficulties", t: "Easy runs the corner for you; Hard and Very hard make you scout. Very hard shows ranges, not numbers." },
   { h: "A new look", t: "The fight poster across the game: a sidebar, poster bands, Ctrl+K to jump anywhere, a tab bar on phones." },
   { h: "ONE Championship", t: "A third big league, mostly Asian, with its own champions and rankings." },
   { h: "Grand Prix", t: "Eight-fighter brackets: the PFL's $1M in even years, ONE's in odd years." },
@@ -263,7 +266,7 @@ export function Title() {
     return (
       <button className="ts-poster" onClick={() => load(s.id)}>
         <span className="ts-poster-top">
-          <span className="ts-kicker">Main event · carry on</span>
+          <span className="ts-kicker">Main event · carry on{s.diff && s.diff !== "normal" ? ` · ${DIFFICULTY_NAMES[s.diff as Difficulty] ?? s.diff}` : ""}</span>
           <kbd>Enter</kbd>
         </span>
         <span className="ts-poster-name">{s.who}</span>
@@ -294,7 +297,7 @@ export function Title() {
           <span className="ts-save-mode">{s.mode === "manager" ? "MGR" : "FTR"}</span>
           <span className="ts-save-who">
             <b>{s.who}</b>
-            <small>{[s.rec, p && `${p.short}${rk ? ` ${rk}` : ""}`, fmtDate(s.day)].filter(Boolean).join(" · ")}{!ok && " · old version"}</small>
+            <small>{[s.rec, p && `${p.short}${rk ? ` ${rk}` : ""}`, s.diff && s.diff !== "normal" ? DIFFICULTY_NAMES[s.diff as Difficulty] : null, fmtDate(s.day)].filter(Boolean).join(" · ")}{!ok && " · old version"}</small>
           </span>
           <span className="ts-save-when">{ago(s.savedAt)}</span>
         </button>

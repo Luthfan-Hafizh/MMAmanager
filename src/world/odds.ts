@@ -2,6 +2,7 @@
 // look at: ratings, the record of the moment, the matchup of styles, reach,
 // layoffs and age, with the bookmaker's margin added to the moneylines.
 
+import { assists } from "../career/difficulty";
 import { clamp } from "../core/util";
 import { yearOf } from "../core/time";
 import { PROMOTIONS, type Tier } from "../data/promotions";
@@ -127,6 +128,8 @@ export function preview(w: World, b: Bout): Preview {
   const A = w.fighters[b.a];
   const B = w.fighters[b.b];
   const keys: [string[], string[]] = [[], []];
+  // Very hard: the preview talks about the matchup, not the numbers.
+  const fog = assists(w).fog;
   const sides: [Fighter, Fighter, 0 | 1][] = [
     [A, B, 0],
     [B, A, 1],
@@ -136,12 +139,12 @@ export function preview(w: World, b: Bout): Preview {
     const myS = groupScore(me.attrs, "striking");
     const opS = groupScore(op.attrs, "striking");
     const wrestle = (me.attrs.takedowns + me.attrs.clinchControl) / 2;
-    if (wrestle - op.attrs.tdd > 2) k.push(`Take it down: ${NAME("takedowns")} ${Math.round(me.attrs.takedowns)} against ${op.surname}'s ${NAME("tdd")} ${Math.round(op.attrs.tdd)}.`);
-    if (myS - opS > 1.5) k.push(`Win the striking: the better hands and feet on paper (${myS.toFixed(1)} to ${opS.toFixed(1)}).`);
+    if (wrestle - op.attrs.tdd > 2) k.push(fog ? `Take it down: the wrestling is ahead of ${op.surname}'s defence.` : `Take it down: ${NAME("takedowns")} ${Math.round(me.attrs.takedowns)} against ${op.surname}'s ${NAME("tdd")} ${Math.round(op.attrs.tdd)}.`);
+    if (myS - opS > 1.5) k.push(`Win the striking: the better hands and feet on paper${fog ? "" : ` (${myS.toFixed(1)} to ${opS.toFixed(1)})`}.`);
     if (op.attrs.tdd - (op.attrs.takedowns + op.attrs.clinchControl) / 2 > 2 && myS > opS) k.push(`Keep it standing and make ${op.surname} strike.`);
-    if (me.attrs.power - op.attrs.chin > 3) k.push(`Land the big one: power ${Math.round(me.attrs.power)} against a chin of ${Math.round(op.attrs.chin)}.`);
+    if (me.attrs.power - op.attrs.chin > 3) k.push(fog ? "Land the big one: the power is there, and the chin may not be." : `Land the big one: power ${Math.round(me.attrs.power)} against a chin of ${Math.round(op.attrs.chin)}.`);
     if (me.attrs.cardio - op.attrs.cardio > 3) k.push(`Drag ${op.surname} into deep water: the better gas tank.`);
-    if (me.attrs.subs - op.attrs.subDef > 3) k.push(`Hunt the neck: submissions ${Math.round(me.attrs.subs)} against ${NAME("subDef")} ${Math.round(op.attrs.subDef)}.`);
+    if (me.attrs.subs - op.attrs.subDef > 3) k.push(fog ? "Hunt the neck: the submissions are better than the defence." : `Hunt the neck: submissions ${Math.round(me.attrs.subs)} against ${NAME("subDef")} ${Math.round(op.attrs.subDef)}.`);
     // The range battle: where this one has the edge, and the way to get it there.
     const e = rangeEdges(rangeSide(me), rangeSide(op));
     const best = bestRange(e);

@@ -786,6 +786,8 @@ export interface Camp {
   guest?: string;
   /** Partners brought in who fight like the opponent: the part of his game they copy. */
   drill?: Drill;
+  /** 0..1, how well the camp has drilled the plan (career/intel.ts); a big change late costs it. */
+  sharp?: number;
 }
 
 export type CampSite = "home" | "altitude" | "topgym";
@@ -838,6 +840,8 @@ export interface FighterCareer {
   /** Job security as last scored (world/jobsecurity.ts, career/job.ts), and the kind of fight the matchmaker gave on the bubble. */
   job?: { level: "safe" | "warned" | "last"; score: number; day: number; test?: "way" | "test" };
   camp: Camp | null;
+  /** The plans of the last fights, as opponents read them from the tape (career/intel.ts). */
+  planLog?: import("../career/intel").PlanHabit[];
   goals: string[];
   week?: { growth: Partial<Record<AttrKey, number>>; fatigue: number; injury?: string };
   progress: { day: number; ovr: number }[];
@@ -1093,6 +1097,14 @@ export interface RivalAgency {
 
 export interface Career {
   mode: "fighter" | "manager";
+  /** Missing in saves from before 4.3: Normal. */
+  difficulty?: import("../career/difficulty").Difficulty;
+  /** What the film room has found on other fighters, by fighter id (career/intel.ts). */
+  intel?: Record<string, import("../career/intel").Intel>;
+  /** Tapes watched this week. */
+  film?: { week: number; used: number };
+  /** The game plan's grade after each of your fights, by bout id. */
+  grades?: Record<string, import("../career/intel").PlanGrade>;
   name: string;
   fighters: string[];
   money: number;

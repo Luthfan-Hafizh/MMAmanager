@@ -1,4 +1,5 @@
 import { specialLabel } from "../../world/specialcards";
+import { BoutStudy } from "../filmroom";
 import { useState, Fragment } from "react";
 import { storyLabel } from "../../world/stories";
 import { clock, DOW, fmtDate, MONTHS, ymd } from "../../core/time";
@@ -310,6 +311,7 @@ export function BoutPreview({ w, b, tape = true }: { w: World; b: Bout; tape?: b
             Round-by-round numbers are kept for six months for small shows, a year on the big stages, and for good for their main events, in title fights and in your own fights.
           </p>
         )}
+        <BoutStudy w={w} b={b} />
       </div>
     );
   }

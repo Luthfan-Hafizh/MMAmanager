@@ -1,4 +1,5 @@
 import { CHALLENGES, type ChallengeId } from "../../career/modes";
+import { DIFFICULTY_DESC, DIFFICULTY_NAMES, type Difficulty } from "../../career/difficulty";
 import { useEffect, useMemo, useState } from "react";
 import { COUNTRY_LIST, REGIONS, countryOf } from "../../data/countries";
 import { DIVISIONS, DIVISION_IDS, typicalWalk, type DivisionId, type Sex } from "../../data/divisions";
@@ -388,8 +389,9 @@ export function NewGame() {
           </div>
           <div className="row" style={{ marginTop: 16 }}>
             <span className="small dim">Difficulty</span>
-            <Seg value={difficulty} onChange={setDifficulty} options={[{ v: "easy", label: "Easy" }, { v: "normal", label: "Normal" }, { v: "hard", label: "Hard" }]} />
+            <Seg value={difficulty} onChange={setDifficulty} options={[{ v: "easy", label: "Easy" }, { v: "normal", label: "Normal" }, { v: "hard", label: "Hard" }, { v: "veryhard", label: "Very hard" }]} />
           </div>
+          <p className="small dim diff-desc">{DIFFICULTY_DESC[difficulty]}</p>
           {mode === "fighter" && (() => {
             const ch = CHALLENGES.find((c) => c.v === challenge) ?? CHALLENGES[0];
             return (
@@ -460,7 +462,7 @@ export function NewGame() {
                 {START.find((s) => s.v === cf.start)?.label.toLowerCase()} at {startPromo(cf).name}.
               </p>
             )}
-            <p>Difficulty: {difficulty}. The game saves itself in this browser after every step of the calendar; export a save file from Settings to keep a copy.</p>
+            <p>Difficulty: {DIFFICULTY_NAMES[difficulty]}. The game saves itself in this browser after every step of the calendar; export a save file from Settings to keep a copy.</p>
           </div>
           <div className="row" style={{ marginTop: 12 }}>
             <button className="btn" onClick={() => setStep(takeover ? "real" : "create")}>Back</button>
@@ -807,7 +809,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
                 <div><span>Talent</span><b>{talent.label}</b></div>
                 <div><span>Start</span><b>{start.label} · {startPromo(cf).short}</b></div>
               </div>
-              <p className="rc-note">Difficulty: {difficulty}. The game saves itself in this browser after every step of the calendar; export a save file from Settings to keep a copy.</p>
+              <p className="rc-note">Difficulty: {DIFFICULTY_NAMES[difficulty as Difficulty] ?? difficulty}. The game saves itself in this browser after every step of the calendar; export a save file from Settings to keep a copy.</p>
             </section>
           </div>
         </div>

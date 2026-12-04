@@ -17,6 +17,7 @@ import type { TechId } from "../data/techniques";
 import { SUB_NAMES } from "../data/techniques";
 import { applyShouts, dialsOf, forOpponent, suggestPlan, weakness, SHOUT_BY_ID, type Dials, type FightPlan, type Shout, type ShoutGroup } from "./plan";
 import { signatureFlags, type SignatureFlags } from "../world/traits";
+import { fitMods, fitOf, TELLS, type PlanFactor } from "./planfit";
 import { countersOn, fightStyle, masteryCurve, traitsOf, withCounters } from "../world/fightstyle";
 import { FIGHT_STYLES, type StyleId, type Traits } from "../data/fightstyles";
 import { WEAK_WORD, type Counter } from "../data/matchups";
@@ -90,6 +91,19 @@ export interface FightInput {
   prior?: number;
   /** Where the judges lean this year (world/history.ts): above zero control counts more, below damage. */
   lean?: number;
+  /**
+   * The game plan read against the opponent (engine/planfit.ts), side by side: how much it
+   * counts (0 or missing: not at all, as in the world's own fights) and how much of the good
+   * is lost because the opponent prepared for it. Set for fights a player is part of.
+   */
+  fit?: [FitSide, FitSide];
+}
+
+export interface FitSide {
+  k: number;
+  blunt?: number;
+  /** The camp watched the tape: the opponent's habits count (off for the world's AI camps). */
+  tells?: boolean;
 }
 
 /**
@@ -195,6 +209,9 @@ export interface Side {
   craft: { s: number; w: number; g: number };
   /** This round, the times a weak spot was found: the corner's live calls read these. */
   hunted: Record<HuntKey, number>;
+  /** The plan read against the opponent, and the multipliers it puts on this side's attributes (both plans counted). */
+  fit: PlanFactor[];
+  pm: Partial<Record<AttrKey, number>>;
 }
 
 /** The weak spots the corner watches for: caught backing out, worn down on the fence, kept down, the neck. */
@@ -726,6 +743,7 @@ export class FightSim {
     this.s = [this.side(input.a, 0, planA, input.condA, trA, atA, edgeA), this.side(input.b, 1, planB, input.condB, trB, atB, edgeB)];
     this.s[0].counters = cA;
     this.s[1].counters = cB;
+    this.refit();
     this.s[0].drift = reachDiff * WANT.perInch;
     this.s[1].drift = -reachDiff * WANT.perInch;
     if (this.s[0].name === this.s[1].name) {
@@ -752,6 +770,11 @@ export class FightSim {
     for (const s of this.s) {
       const d = s.cond.drill;
       if (d) this.say(`${s.name}'s camp brought in partners who ${d === "strike" ? "strike" : "wrestle"} like ${this.other(s).name}.`, s.i, false, "corner");
+    }
+    // What the tape found: the habit the plan is built to walk through.
+    for (const s of this.s) {
+      const t = s.fit.find((x) => x.tell);
+      if (t?.tell) this.say(forOpponent(`${s.name}'s camp found it on the tape: ${this.other(s).name} ${TELLS[t.tell].text}. The plan is built for it.`, this.other(s).f.sex), s.i, false, "corner");
     }
     // Styles make fights: a counter is named before the first exchange.
     for (const s of this.s) {
@@ -792,6 +815,8 @@ export class FightSim {
       poked: 0,
       craft,
       hunted: blankHunted(),
+      fit: [],
+      pm: {},
     };
   }
 
@@ -817,6 +842,29 @@ export class FightSim {
 
   private rs(s: Side): RoundStat {
     return s.rs[this.round - 1];
+  }
+
+  /**
+   * Read both plans against the opponents again (engine/planfit.ts): at the start, and whenever
+   * a plan changes. Off unless the fight asks for it.
+   */
+  private refit() {
+    const fit = this.input.fit;
+    if (!fit || !this.s) return;
+    const mods = this.s.map((s) => {
+      const k = fit[s.i]?.k ?? 0;
+      s.fit = k > 0 ? fitOf(s.plan, s.f, this.other(s).f, !!fit[s.i]?.tells) : [];
+      return k > 0 ? fitMods(s.fit, k, fit[s.i]?.blunt ?? 0) : { me: {}, opp: {} };
+    });
+    for (const s of this.s) {
+      const pm: Partial<Record<AttrKey, number>> = {};
+      const add = (m: Partial<Record<AttrKey, number>>) => {
+        for (const [a, v] of Object.entries(m)) pm[a as AttrKey] = (pm[a as AttrKey] ?? 1) + (v as number);
+      };
+      add(mods[s.i].me);
+      add(mods[1 - s.i].opp);
+      s.pm = pm;
+    }
   }
 
   private other(s: Side): Side {
@@ -850,6 +898,8 @@ export class FightSim {
       if (hit) v *= 1 - s.cond.injury * 0.22;
     }
     if (s.cond.prep) v *= 1 + s.cond.prep * 0.025;
+    const pm = s.pm[k];
+    if (pm) v *= pm;
     // The other corner brought in partners who fight like this one.
     const seen = this.s[1 - s.i].cond.drill;
     if (seen && DRILLED[seen].has(k)) v *= DRILL_BLUNT[seen];
@@ -1112,9 +1162,16 @@ export class FightSim {
       else {
         s.plan = s.base;
         s.d = dialsOf(s.base);
+        this.refit();
       }
       s.noted.up = false;
       s.noted.down = false;
+      // The habit shows again, and the plan was ready for it (commentary only).
+      const tells = s.fit.filter((x) => x.tell);
+      if (this.logOn && tells.length && this.crng.next() < 0.5) {
+        const t = tells[Math.floor(this.crng.next() * tells.length)].tell!;
+        this.say(forOpponent(TELLS[t].line, this.other(s).f.sex), s.i, false, "read");
+      }
       // In the corner they reset their guard a little.
       for (let k = 0; k < 3; k++) s.read[k] = s.read[k] * 0.65 + BASE_READ[k] * 0.35;
     }
@@ -1135,6 +1192,7 @@ export class FightSim {
     s.base = plan;
     s.plan = applyShouts(plan, s.shouts);
     s.d = dialsOf(s.plan);
+    this.refit();
   }
 
   /** A shout from the corner, followed or not depending on discipline and damage. */
@@ -1150,6 +1208,7 @@ export class FightSim {
     s.shouts = { ...s.shouts, [def.group]: sh };
     s.plan = applyShouts(s.base, s.shouts);
     s.d = dialsOf(s.plan);
+    this.refit();
     if (sh === "check") s.read[2] = Math.min(0.5, s.read[2] + 0.1);
     if (sh === "defend") s.read[0] = Math.min(0.8, s.read[0] + 0.08);
     this.normRead(s);
@@ -1167,6 +1226,7 @@ export class FightSim {
     s.shouts = next;
     s.plan = applyShouts(s.base, s.shouts);
     s.d = dialsOf(s.plan);
+    this.refit();
   }
 
   private normRead(s: Side) {
@@ -1256,6 +1316,7 @@ export class FightSim {
     if (t !== null && open[t] < 0.85 && s.n.fightIQ > 0.45) p.target = "opening";
     s.plan = p;
     s.d = dialsOf(p);
+    this.refit();
   }
 
   /** What the corner sees between rounds: plain advice from the state of the fight. */
@@ -1539,6 +1600,7 @@ export class FightSim {
     s.shouts = { ...s.shouts, [def.group]: sh };
     s.plan = applyShouts(s.base, s.shouts);
     s.d = dialsOf(s.plan);
+    this.refit();
     if (sh === "check") s.read[2] = Math.min(0.5, s.read[2] + 0.1);
     if (sh === "defend") s.read[0] = Math.min(0.85, s.read[0] + 0.06);
     this.normRead(s);

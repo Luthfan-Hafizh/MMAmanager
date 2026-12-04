@@ -23,6 +23,8 @@ export interface SaveMeta {
   promo?: string;
   rank?: number | null;
   clients?: number;
+  /** The difficulty (4.3 on). */
+  diff?: string;
   /** A backup copy: the career it belongs to, and its slot. */
   backupOf?: string;
   slot?: number;
@@ -82,6 +84,7 @@ export function metaOf(w: World, size = 0): SaveMeta {
     promo: first?.promo ?? undefined,
     rank: first ? rankOf(w, first) : undefined,
     clients: w.career.mode === "manager" ? w.career.fighters.length : undefined,
+    diff: w.career.difficulty ?? "normal",
   };
 }
 

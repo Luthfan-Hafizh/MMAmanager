@@ -18,6 +18,7 @@ import { DIVISIONS } from "../data/divisions";
 import { fightStyle } from "../world/fightstyle";
 import { SESSIONS } from "../career/training";
 import { fmtDate } from "../core/time";
+import { attrRange, fogWidth } from "../career/intel";
 
 const GROUPS = Object.keys(ATTR_GROUPS) as AttrGroup[];
 const SIDE_KIND: Partial<Record<AttrGroup, StyleKind>> = { striking: "strike", wrestling: "wrestle", grappling: "grapple" };
@@ -79,6 +80,8 @@ export function AttrPanel({ w, f }: { w: World; f: Fighter }) {
   const elite = useMemo(() => eliteAverage(w, f), [w, f]);
   const top = cmp ? elite : null;
   const since = w.career.fc[f.id]?.since;
+  // Very hard: an opponent shows as ranges until he has been studied.
+  const fog = fogWidth(w, f);
   const st = fightStyle(f);
   // Which of the fighter's styles each attribute carries.
   const built = new Map<AttrKey, StyleId[]>();
@@ -107,12 +110,13 @@ export function AttrPanel({ w, f }: { w: World; f: Fighter }) {
       </div>
       <div className="panel">
         <div className="panel-b">
+          {fog > 0 && <p className="small dim" style={{ marginTop: 0 }}>Very hard: what you know of {f.surname} is a range, {fog} wide. Watching tape, a camp against {f.sex === "F" ? "her" : "him"} and a fight with {f.sex === "F" ? "her" : "him"} narrow it.</p>}
           {/* On a phone, one group at a time: a tab for each with its number. */}
           <div className="attr-tabs" role="tablist" aria-label="Attribute groups">
             {GROUPS.map((g) => (
               <button key={g} type="button" role="tab" aria-selected={tab === g} className={tab === g ? "on" : ""} onClick={() => setTab(g)}>
                 <span>{GROUP_NAMES[g]}</span>
-                <b className={`a-${attrBand(groupScore(f.attrs, g))}`}>{groupRating(f.attrs, g)}</b>
+                <b className={`a-${attrBand(groupScore(f.attrs, g))}`}>{fog ? "~" : ""}{groupRating(f.attrs, g)}</b>
               </button>
             ))}
           </div>
@@ -124,10 +128,11 @@ export function AttrPanel({ w, f }: { w: World; f: Fighter }) {
               return (
                 <div key={g} className={`attr-group${tab === g ? " on" : ""}`}>
                   <h4 title={`${rating} of 99, the number in the banner: the ${GROUP_NAMES[g].toLowerCase()} attributes, weighted as the overall weighs them`}>
-                    {GROUP_NAMES[g]} <span className={`a-${attrBand(groupScore(f.attrs, g))}`}>{rating}</span>
+                    {GROUP_NAMES[g]} <span className={`a-${attrBand(groupScore(f.attrs, g))}`}>{fog ? "~" : ""}{rating}</span>
                   </h4>
                   {(ATTR_GROUPS[g] as readonly AttrKey[]).map((k) => {
-                    const v = f.attrs[k];
+                    const [lo, hi] = attrRange(w, f, k, fog);
+                    const v = fog ? (lo + hi) / 2 : f.attrs[k];
                     const d = since ? v - since.attrs[k] : 0;
                     const moved = !!since && Math.abs(d) >= 0.05;
                     const styles = built.get(k);
@@ -144,7 +149,7 @@ export function AttrPanel({ w, f }: { w: World; f: Fighter }) {
                             ) : ATTR_INFO[k].name}
                           </span>
                           <b className={`a-${shownBand(v)}`}>
-                            {Math.round(v)}
+                            {fog ? `${lo}–${hi}` : Math.round(v)}
                             {moved && (
                               <span className={`delta ${d > 0 ? "good" : "bad"}`} aria-label={`${d > 0 ? "up" : "down"} ${Math.abs(d).toFixed(1)}`}>
                                 {d > 0 ? "▲" : "▼"}<span className="amt">{Math.abs(d).toFixed(1)}</span>
@@ -152,7 +157,7 @@ export function AttrPanel({ w, f }: { w: World; f: Fighter }) {
                             )}
                           </b>
                           <span className="meter-s" aria-hidden="true">
-                            <i className={`bg-a-${shownBand(v)}`} style={{ width: `${(v / 20) * 100}%` }} />
+                            {fog ? <i className={`bg-a-${shownBand(v)} fog`} style={{ left: `${((lo - 1) / 20) * 100}%`, width: `${((hi - lo + 1) / 20) * 100}%` }} /> : <i className={`bg-a-${shownBand(v)}`} style={{ width: `${(v / 20) * 100}%` }} />}
                             {top && <em style={{ left: `${(top[k] / 20) * 100}%` }} />}
                           </span>
                         </button>
@@ -171,7 +176,7 @@ export function AttrPanel({ w, f }: { w: World; f: Fighter }) {
                               {huntersOf(k).length > 0 && (
                                 <>
                                   <dt>Hunted by</dt>
-                                  <dd>{huntersOf(k).map((id) => FIGHT_STYLES[id].name).join(", ")}{weakness(v) > 0 ? <b className="bad"> · low enough for them to find</b> : <span className="dim"> · not low enough to find</span>}</dd>
+                                  <dd>{huntersOf(k).map((id) => FIGHT_STYLES[id].name).join(", ")}{fog ? <span className="dim"> · study the tape to know</span> : weakness(v) > 0 ? <b className="bad"> · low enough for them to find</b> : <span className="dim"> · not low enough to find</span>}</dd>
                                 </>
                               )}
                               {since && (

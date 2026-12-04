@@ -1,5 +1,7 @@
 // After the fight: the report, the money, the doctors, and the next step.
 
+import { gradeLine, gradePlan, habitOf } from "./intel";
+import { fitWord } from "../engine/planfit";
 import { nemesisAfterFight } from "./circle";
 import { signatureAfterFight } from "./arc";
 import type { Rng } from "../core/rng";
@@ -201,6 +203,17 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
       belt?.lead ?? (won ? `${fullName(f)} beat ${fullName(opp)} by ${how}${at}.` : lost ? `${fullName(f)} lost to ${fullName(opp)} by ${how}${at}.` : `${fullName(f)} and ${fullName(opp)} fought to a ${how}.`),
       `Significant strikes ${mine.sigL} of ${mine.sigA} (absorbed ${theirs.sigL}); takedowns ${mine.tdL} of ${mine.tdA}; control ${Math.floor(mine.ctrl / 60)}:${String(Math.round(mine.ctrl % 60)).padStart(2, "0")}${mine.kd ? `; ${mine.kd} knockdown${mine.kd > 1 ? "s" : ""}` : ""}.`,
     ];
+    // The game plan, graded: what it did, what it missed on the tape (career/intel.ts).
+    const camp = fc?.camp && fc.camp.bout === b.id ? fc.camp : null;
+    const grade = camp ? gradePlan(w, f, opp, b, camp.plan, won) : null;
+    if (grade && fc) {
+      const all = (w.career.grades ??= {});
+      all[b.id] = grade;
+      const keys = Object.keys(all);
+      if (keys.length > 40) for (const k of keys.slice(0, keys.length - 40)) delete all[k];
+      fc.planLog = [...(fc.planLog ?? []), habitOf(camp!.plan)].slice(-6);
+      lines.push(gradeLine(grade, opp.sex));
+    }
     if (f.susp > w.day + 8) lines.push(`Medical suspension until ${fmtDate(f.susp)}.`);
     if (f.injury && f.injury.until > w.day) lines.push(`Injury: ${f.injury.name.toLowerCase()}, out until about ${fmtDate(f.injury.until)}.`);
     // A knockout costs some of the chin for good; neck work builds a little back.
@@ -233,6 +246,7 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
       { k: "Ranking", v: r === 0 ? "Champion" : r ? `#${r}` : "Unranked" },
       { k: "Strikes", v: `${mine.sigL} of ${mine.sigA} landed, ${theirs.sigL} taken` },
       { k: "Takedowns", v: `${mine.tdL} of ${mine.tdA}` },
+      ...(grade ? [{ k: "Game plan", v: `${grade.grade}: ${fitWord(grade.fit)}${grade.sheet ? `, sheet ${grade.sheet.right}/${grade.sheet.of}` : ""}`, tone: (grade.grade <= "B" ? "good" : grade.grade >= "D" ? "bad" : undefined) as Fact["tone"] }] : []),
     ];
     const weeksOut = Math.round((f.susp - w.day) / 7);
     if (f.susp > w.day + 8) facts.push({ k: "Medical suspension", v: `To ${fmtDate(f.susp)} (${weeksOut} week${weeksOut === 1 ? "" : "s"})`, tone: f.susp - w.day > 60 ? "bad" : "warn" });

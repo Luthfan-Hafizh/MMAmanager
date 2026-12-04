@@ -2,12 +2,14 @@
 // opponent, a nutritionist for the cut, film study, and the game plan. On the
 // day before the fight, the scale.
 
+import { assists } from "./difficulty";
+import { sheetPrep } from "./intel";
 import { nutritionOf, siteCostPerWeek, sitePrep } from "./staff";
 import type { Rng } from "../core/rng";
 import { clamp } from "../core/util";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Camp, Drill, Fighter, World } from "../model/types";
-import { STYLE_NAMES, suggestPlan, TAKEDOWN_TEXT } from "../engine/plan";
+import { STYLE_NAMES, stylePlan, suggestPlan, TAKEDOWN_TEXT } from "../engine/plan";
 import { edgesFor } from "../engine/range";
 import { fullName } from "../world/core";
 import { fightStyle } from "../world/fightstyle";
@@ -49,7 +51,10 @@ export function startCamp(w: World, f: Fighter, b: Bout): Camp {
   const opp = w.fighters[b.a === f.id ? b.b : b.a];
   const weeks = clamp(Math.round((b.day - w.day) / 7), 1, 12);
   const tier = PROMOTIONS[b.promo].tier;
-  const plan = suggestPlan(f.attrs, opp.attrs, f.reach - opp.reach, edgesFor(f, opp, tier === "amateur"), { me: fightStyle(f), opp: fightStyle(opp) });
+  // Easy and Normal: the camp builds the plan for this opponent. Hard: it starts from how you fight, and the rest is yours.
+  const plan = assists(w).autoPlan
+    ? suggestPlan(f.attrs, opp.attrs, f.reach - opp.reach, edgesFor(f, opp, tier === "amateur"), { me: fightStyle(f), opp: fightStyle(opp) })
+    : stylePlan(f.attrs, fightStyle(f));
   const camp: Camp = {
     bout: b.id,
     start: w.day,
@@ -59,6 +64,7 @@ export function startCamp(w: World, f: Fighter, b: Bout): Camp {
     cut: "standard",
     plan,
     study: 0,
+    sharp: 0.35,
     cost: 0,
     paid: false,
     site: "home",
@@ -87,6 +93,8 @@ export function campWeek(w: World, f: Fighter, filmSessions: number, sparSession
   }
   // Partners who fight like him teach as much as the tape does.
   camp.study = clamp(camp.study + filmSessions * 0.09 + sparSessions * (0.03 * camp.sparring + (camp.drill ? 0.03 : 0)), 0, 1);
+  // A week of drilling the plan: sparring rounds run it, the film sessions rehearse it.
+  camp.sharp = clamp((camp.sharp ?? 0.35) + 0.12 + sparSessions * 0.015 + filmSessions * 0.02, 0, 1);
   if (!camp.paid && camp.cost > 0) {
     camp.paid = true;
     const opp = w.fighters[b.a === f.id ? b.b : b.a];
@@ -140,7 +148,10 @@ export function campPrep(w: World, f: Fighter, b: Bout): number {
   const fresh = f.fatigue > 60 ? -0.35 : f.fatigue > 45 ? -0.15 : f.fatigue < 25 ? 0.1 : 0;
   const spar = camp ? [0, 0.12, 0.22][camp.sparring] : 0;
   const study = camp ? camp.study * 0.25 : 0;
-  return clamp(-0.45 + full * 0.55 + sharp * 0.5 + fresh + spar + study + sitePrep(camp), -1, 1);
+  // Hard and Very hard: the scouting sheet, right or wrong.
+  const opp = w.fighters[b.a === f.id ? b.b : b.a];
+  const sheet = opp ? sheetPrep(w, opp, b) : 0;
+  return clamp(-0.45 + full * 0.55 + sharp * 0.5 + fresh + spar + study + sheet + sitePrep(camp), -1, 1);
 }
 
 /** Day before the fight: both fighters on the scale, the final numbers for the engine, then a decision. */

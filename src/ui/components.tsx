@@ -368,7 +368,7 @@ export function OvrStars({ f }: { f: Fighter }) {
   );
 }
 
-export function Versus({ label, a, b, fmt, higher = "good" }: { label: string; a: number; b: number; fmt?: (v: number) => string; higher?: "good" | "bad" | "none" }) {
+export function Versus({ label, a, b, fmt, fmtB, higher = "good" }: { label: string; a: number; b: number; fmt?: (v: number) => string; fmtB?: (v: number) => string; higher?: "good" | "bad" | "none" }) {
   const f = fmt ?? ((v: number) => String(Math.round(v)));
   const total = Math.abs(a) + Math.abs(b) || 1;
   const better = higher === "none" ? 0 : higher === "good" ? a - b : b - a;
@@ -377,7 +377,7 @@ export function Versus({ label, a, b, fmt, higher = "good" }: { label: string; a
       <div className="versus">
         <div className={`l ${better > 0 ? "good" : ""}`}>{f(a)}</div>
         <div className="m">{label}</div>
-        <div className={`r ${better < 0 ? "good" : ""}`}>{f(b)}</div>
+        <div className={`r ${better < 0 ? "good" : ""}`}>{(fmtB ?? f)(b)}</div>
       </div>
       <div className="vbar">
         <div className="a" style={{ width: `${(Math.abs(a) / total) * 100}%` }} />

@@ -2,6 +2,7 @@
 // amateur promotion filled with fighters of its own level, gyms in every
 // country, a calendar, and the player's career.
 
+import type { Difficulty } from "../career/difficulty";
 import { Rng, hashString } from "../core/rng";
 import { ageAt, dayOf } from "../core/time";
 import { clamp } from "../core/util";
@@ -527,7 +528,7 @@ export interface NewGameOptions {
   name: string;
   seed: number;
   mode: "fighter" | "manager";
-  difficulty: "easy" | "normal" | "hard";
+  difficulty: Difficulty;
   takeover?: string;
   created?: CreatedFighter;
   managerName?: string;
@@ -782,6 +783,7 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
   const day = startDayOf(roster);
   const career: Career = {
     mode: o.mode,
+    difficulty: o.difficulty,
     name: o.managerName ?? o.name,
     fighters: [],
     money: 0,
@@ -991,7 +993,7 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
 }
 
 function difficultyMoney(o: NewGameOptions, base: number): number {
-  return Math.round(base * (o.difficulty === "easy" ? 1.8 : o.difficulty === "hard" ? 0.6 : 1));
+  return Math.round(base * (o.difficulty === "easy" ? 1.8 : o.difficulty === "hard" ? 0.6 : o.difficulty === "veryhard" ? 0.45 : 1));
 }
 
 export function addControlled(w: World, f: Fighter): void {
@@ -1069,7 +1071,7 @@ export function createPlayerFighter(w: World, cf: CreatedFighter, o: NewGameOpti
   const region = countryOf(cf.country).region;
   const level = START_OVR[cf.start];
   const potBy: Record<Talent, number> = { average: 72, prospect: 82, phenom: 90 };
-  const pot = potBy[cf.talent] + (o.difficulty === "easy" ? 3 : o.difficulty === "hard" ? -3 : 0);
+  const pot = potBy[cf.talent] + (o.difficulty === "easy" ? 3 : o.difficulty === "hard" ? -3 : o.difficulty === "veryhard" ? -5 : 0);
   const f = withRng(w, (rng) => {
     // The chosen body shapes the fighter: height moves strength and footwork.
     const g = generateFighter(rng, { id: nextId(w, "p"), country: cf.country, region, div: cf.div, ovr: level, age: cf.age, day: w.day, art: cf.art, pot, height: cf.height, reach: cf.reach, build: cf.build, walk: cf.walk });

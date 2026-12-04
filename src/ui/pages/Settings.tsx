@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DIFFICULTY_DESC, DIFFICULTY_NAMES, difficultyOf, type Difficulty } from "../../career/difficulty";
 import { exportWorld } from "../../state/persist";
 import { changed, save, setWorld, toast, useWorld } from "../../state/store";
 import { go } from "../router";
@@ -39,6 +40,11 @@ export function Settings() {
             <button className="btn" onClick={() => exportWorld(w)}>Export save file</button>
             <button className="btn danger" onClick={() => { void save().then(() => { setWorld(null); go("/"); }); }}>Save and quit to the title screen</button>
           </div>
+        </Panel>
+        <Panel title="Difficulty" hint={DIFFICULTY_NAMES[difficultyOf(w)]}>
+          <Seg value={difficultyOf(w)} onChange={(v: Difficulty) => { w.career.difficulty = v; changed(); toast(`Difficulty: ${DIFFICULTY_NAMES[v]}.`, "good"); }} options={(Object.keys(DIFFICULTY_NAMES) as Difficulty[]).map((v) => ({ v, label: DIFFICULTY_NAMES[v] }))} />
+          <p className="muted" style={{ marginTop: 10 }}>{DIFFICULTY_DESC[difficultyOf(w)]}</p>
+          <p className="small dim">It can change at any time and counts from the next fight camp. The starting money and talent stay as they were.</p>
         </Panel>
         <Panel title="Media days and face-offs" hint="Who answers in fight week">
           <Seg value={w.career.teamMedia ? "team" : "me"} onChange={(v) => { w.career.teamMedia = v === "team"; changed(); toast(v === "team" ? "The team answers media days and face-offs now." : "Media days and face-offs wait for you again.", "good"); }} options={[{ v: "me", label: "I answer" }, { v: "team", label: "The team answers" }]} />

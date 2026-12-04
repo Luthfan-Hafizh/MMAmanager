@@ -37,6 +37,7 @@ import { lifeAfterEvent, lifeWeekly } from "../career/life";
 import { coolHeat } from "../career/rivals";
 import { driftRapport } from "../career/promoter";
 import { walkMonthly } from "../career/moves";
+import { gymAdviceMonthly } from "../career/gymfit";
 import { legacyMonthly } from "../world/legacy";
 import { retirementTalk } from "../career/retire";
 import { farewellAfterNight, farewellDaily } from "../career/farewell";
@@ -175,6 +176,7 @@ function* monthlySteps(w: World, rng: Rng): Steps<void> {
   }
   rankAchievements(w);
   walkMonthly(w);
+  gymAdviceMonthly(w);
   legacyMonthly(w);
   awardsMonthly(w);
   testingMonthly(w, rng);

@@ -6,6 +6,7 @@
 // sessions include neck work, the one thing that builds a chin.
 
 import { coachFor } from "./staff";
+import { ceilingOf, gymFit } from "./gymfit";
 import { Rng } from "../core/rng";
 import { clamp } from "../core/util";
 import { ageAt } from "../core/time";
@@ -243,14 +244,17 @@ export function trainingWeek(w: World, f: Fighter, plan: TrainingPlan, rng: Rng,
   // the peak (and a year past it, for what training still teaches), as for the
   // world's fighters but without their late slow-down: a fighter who keeps doing
   // the work can reach the ceiling. Good weeks, coaches and habits beat the pace.
-  const room = clamp((f.hid.pot - cur) * growthRate(monthsToPeak(f, age) + 12, age, false) * PACE_SCALE, 0.05, 2.8);
+  // The ceiling is the talent plus what the coaching and the room add (career/gymfit.ts).
+  const fit = gymFit(w, f);
+  const room = clamp((ceilingOf(w, f, fit) - cur) * growthRate(monthsToPeak(f, age) + 12, age, false) * PACE_SCALE, 0.05, 2.8);
   const pro = 0.75 + f.pers.professionalism / 40;
   const fatPenalty = fatigueGrowth(f.fatigue);
   const injured = f.injury && f.injury.until > w.day;
   // While it heals, only what the injury allows still counts.
   const hurtTrain = injured ? defOf(f.injury!).train : 1;
   const growth: Partial<Record<AttrKey, number>> = {};
-  const fac = gym ? 0.8 + gym.facilities / 250 : 0.9;
+  // The facilities, and the room: partners at the level and the chemistry with the gym.
+  const fac = (gym ? 0.8 + gym.facilities / 250 : 0.9) * fit.speed;
   // Weak attributes improve faster than strong ones; the pace sets the overall rate.
   const topOf = (k: AttrKey) => clamp((20.6 - f.attrs[k]) / 8, 0.05, 1.3);
   let tw = 0;

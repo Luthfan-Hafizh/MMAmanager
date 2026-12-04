@@ -203,7 +203,10 @@ export function openGym(w: World, f: Fighter, tier: number, name: string): strin
   touchRoster(w, f);
   // Settling in takes less time in a room you built.
   const fc = w.career.fc[f.id];
-  if (fc) fc.adapt = 2;
+  if (fc) {
+    fc.adapt = 2;
+    fc.gymSince = w.day;
+  }
   if (f.pop > 30) addNews(w, { kind: "other", fighters: [f.id], text: `${fullName(f)} opens a gym: ${g.name}, in ${g.city}.` });
   notify(w, {
     kind: "training",

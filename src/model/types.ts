@@ -847,6 +847,10 @@ export interface FighterCareer {
   callout?: { target: string; until: number; ok?: boolean };
   walkTarget?: number;
   adapt?: number;
+  /** The day the fighter joined the gym: the chemistry builds over a year (career/gymfit.ts). Missing: settled long ago. */
+  gymSince?: number;
+  /** The day the manager last said the gym was holding the fighter back. */
+  gymAdvice?: number;
   /** Day of the last short-notice call, so the phone doesn't ring every week. */
   lastCall?: number;
   /** A champion out injured who kept the belt: an interim title is fought meanwhile. */
@@ -1128,6 +1132,8 @@ export interface World {
   ids: Record<string, number>;
   p4p: string[];
   hof: { fighter: string; year: number }[];
+  /** Who holds each all-time record ("ufc:wins"), so a broken one makes the news once (world/legacy.ts). */
+  recordBook?: Record<string, { who: string; v: number }>;
   /** Year-end awards, every January for the year gone (world/awards.ts). */
   awards: Award[];
   /** Open and recent storylines between the world's fighters. */

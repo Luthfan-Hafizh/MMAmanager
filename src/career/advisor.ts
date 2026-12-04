@@ -16,6 +16,7 @@ import { ovrOf } from "../model/attributes";
 import type { Bout, ContractOffer, FightOffer, Fighter, World } from "../model/types";
 import { fullName, isChampion, isInterim, rankOf } from "../world/core";
 import { outlookRoom } from "../world/development";
+import { betterGyms } from "./gymfit";
 import { preview, winProb } from "../world/odds";
 import { boutLimit, cutCheck, noticeHurt, sizeEdge } from "./shortnotice";
 import { INJURY } from "../data/injuries";
@@ -436,7 +437,9 @@ export function ask(w: World, f: Fighter, id: string): Answer {
     else steps.push("Defend the belt and build the legacy.");
     if (room > 6) steps.push("You're still improving fast: train hard and don't rush into the wrong fights.");
     else if (age > 32) steps.push("The clock's running: take the fights that matter.");
-    if (g && (g.coaches.head < 60 || g.rep < 50) && o > 65) steps.push("A better gym would make a difference at this level.");
+    // A better room, named: the move that would do the most (career/gymfit.ts).
+    const move = g && (room > 1.5 || age < 30) ? betterGyms(w, f, 1)[0] : undefined;
+    if (move) steps.push(`${move.opt.g.name} would do more for you than ${g!.name}: training ${move.growth >= 0 ? "+" : ""}${Math.round(move.growth * 100)}%, a ceiling ${move.ceiling >= 0 ? "+" : ""}${move.ceiling} higher. Look at it on the Training page, under Gym.`);
     a = steps.join(" ");
   }
   return { q, a: `${a}` };

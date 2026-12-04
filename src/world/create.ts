@@ -16,6 +16,7 @@ import { defaultTraining } from "../career/training";
 import { ensureSchedule, fixVenues } from "./calendar";
 import { addNews, fullName, nextId, rankOf, touch, withRng, touchRoster, namesInUse } from "./core";
 import { generateFighter, makeRecord, pickCountry } from "./generate";
+import { seedRecords } from "./legacy";
 import { applyRealAmateur, currentStreak, potentialNoise, prospectRoom, realFighter, realGym, type RosterFile, leagueBalance } from "./real";
 import { entryElo, p4pOf, refitRankings, updateP4P, updateRankings } from "./rankings";
 import { managerPerson } from "../career/advisor";
@@ -458,6 +459,8 @@ export function repair(w: World): World {
     const ev = w.events[id];
     if (ev && ev.status !== "done") refreshCard(w, ev);
   }
+  // The all-time record book, written down so the next record passed makes the news.
+  seedRecords(w);
   return w;
 }
 
@@ -894,6 +897,7 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
     if (real) offerFight(w, new Rng(w.seed ^ 0x7ea1), real.ev, f, real.opp, real.title ? "title" : "regular");
   }
   welcome(w, o);
+  seedRecords(w);
   return w;
 }
 

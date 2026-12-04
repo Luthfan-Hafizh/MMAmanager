@@ -6,7 +6,8 @@ import { countryOf } from "../../data/countries";
 import { medalTable } from "../../world/championships";
 import { AWARD_NAME } from "../../world/awards";
 import { go } from "../router";
-import { goatList, legacyText, records } from "../../world/legacy";
+import { goatList, legacyText, realBook, records, type RecordScope } from "../../world/legacy";
+import { RECORDS_SOURCE } from "../../data/realrecords";
 import { careerRecap } from "../../career/retire";
 import { recordText, fullName } from "../../world/core";
 import { useWorld } from "../../state/store";
@@ -166,7 +167,10 @@ function Awards({ w }: { w: World }) {
 function Records({ w, promo }: { w: World; promo?: string }) {
   const ranked = PROMO_IDS.filter((p) => PROMOTIONS[p].rankSize > 0);
   const pick: PromoId | "all" = promo === "all" ? "all" : ranked.includes(promo as PromoId) ? (promo as PromoId) : "ufc";
-  const rec = records(w, pick);
+  const real = pick !== "all" && Object.keys(realBook(pick)).length > 0;
+  const [scope, setScope] = useState<RecordScope>("all");
+  const sc: RecordScope = real ? scope : "world";
+  const rec = records(w, pick, sc);
   return (
     <>
       <ScrollRow className="rk-divs" active={pick} label="Records at">
@@ -175,7 +179,18 @@ function Records({ w, promo }: { w: World; promo?: string }) {
         ))}
         <button type="button" className={`btn sm${pick === "all" ? " on" : ""}`} onClick={() => go("/legacy/records/all")}>Whole careers</button>
       </ScrollRow>
-      <p className="small dim" style={{ margin: "0 0 14px" }}>{pick === "all" ? "Over whole careers, every promotion counted." : `In the ${PROMOTIONS[pick].short} since the world began.`}</p>
+      {real && (
+        <div className="row wrap" style={{ margin: "0 0 10px", gap: 10 }}>
+          <Seg value={scope} onChange={setScope} options={[{ v: "all", label: "All time" }, { v: "world", label: "Since the world began" }]} />
+        </div>
+      )}
+      <p className="small dim" style={{ margin: "0 0 14px" }}>
+        {pick === "all"
+          ? "Over whole careers, every promotion counted."
+          : sc === "all"
+            ? `The real ${PROMOTIONS[pick].short} record book (${pick === "ufc" ? RECORDS_SOURCE : "title defences, with the WSOF before it"}) with every fight in this world on top. Legends who left before ${fmtLong(w.start)} keep their places until someone passes them; a number marked “before” is how much of it is real history.`
+            : `In the ${PROMOTIONS[pick].short} since the world began.`}
+      </p>
       {/* The record lists flow in two columns, each as long as its names: a list of three beside
           a list of ten no longer leaves a hole under the short one. */}
       <div className="flow-2">
@@ -188,10 +203,17 @@ function Records({ w, promo }: { w: World; promo?: string }) {
               <table className="tbl compact">
                 <tbody>
                   {r.rows.map((x, i) => (
-                    <tr key={`${x.f.id}-${i}`} className={x.f.ctrl ? "me" : ""}>
-                      <td className="c" style={{ width: 40 }}><span className="rank">{i + 1}</span></td>
-                      <td><Link to={`/fighter/${x.f.id}`} className="flink"><Flag code={x.f.country} /><span className="nm">{x.f.first} {x.f.surname}</span></Link></td>
-                      <td className="r"><b>{x.text}</b></td>
+                    <tr key={`${x.f?.id ?? x.name}-${i}`} className={x.f?.ctrl ? "me" : ""}>
+                      <td className="c" style={{ width: 40 }}><span className={`rank${i === 0 ? " c" : ""}`}>{i + 1}</span></td>
+                      <td>
+                        {x.f ? (
+                          <Link to={`/fighter/${x.f.id}`} className="flink"><Flag code={x.f.country} /><span className="nm">{x.name}</span></Link>
+                        ) : (
+                          <span className="flink"><Flag code={x.country} /><span className="nm" title="Not in this world: the real record stands">{x.name}</span></span>
+                        )}
+                        {x.note && <div className="small dim">{x.note}</div>}
+                      </td>
+                      <td className="r"><b>{x.text.split(" · ")[0]}</b>{x.text.includes(" · ") && <div className="small dim">{x.text.split(" · ")[1]}</div>}</td>
                     </tr>
                   ))}
                 </tbody>

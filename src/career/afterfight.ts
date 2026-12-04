@@ -13,7 +13,7 @@ import { notify } from "./inbox";
 import { payPurse } from "./money";
 import { ACHIEVEMENTS, achievementText, checkAchievements, grantQuiet } from "./achievements";
 import { clearCallout, offerMicrophone } from "./fightweek";
-import { offerPostFight } from "./media";
+import { offerFarewellPress, offerPostFight } from "./media";
 import { addHeat, addMoment, addPop, heatOf, ppvShare, stageMul } from "./rivals";
 import { boutLimit } from "./shortnotice";
 import { neckWork } from "./training";
@@ -271,9 +271,10 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
       addHeat(w, f, opp, close ? -heat * 0.1 : -heat * 0.45, won ? `Beat ${opp.surname}${close ? ", but it was close" : ""}` : `Lost to ${opp.surname}${close ? ", and it was close" : ""}`);
       addMoment(w, f, "life", won ? `Settled the rivalry with ${opp.surname} in the cage.` : `Lost the grudge match to ${opp.surname}.`, opp.id);
     }
-    // After the farewell there is no next fight to call for, and no press to face.
+    // After the farewell there is no next fight to call for: the last press conference says goodbye.
     if (won && !farewell) offerMicrophone(w, f, b);
-    if (!farewell) offerPostFight(w, f, b);
+    if (farewell) offerFarewellPress(w, f, b);
+    else offerPostFight(w, f, b);
     void rng;
   }
 }

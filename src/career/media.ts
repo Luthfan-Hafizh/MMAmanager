@@ -15,7 +15,8 @@ import { FIGHT_STYLES } from "../data/fightstyles";
 import { methodPhrase, roundWords } from "../engine/sim";
 import { groundScore, groupScore } from "../model/attributes";
 import type { AnswerTone, Bout, Fighter, MediaKind, MediaQuestion, MediaSession, Message, World } from "../model/types";
-import { addNews, fullName, isChampion, nextId, rankOf, recordText, touch, withRng } from "../world/core";
+import { addNews, fullName, isChampion, nextId, rankOf, recordText, stageFights, touch, withRng } from "../world/core";
+import { recordStanding } from "../world/legacy";
 import { fightStyle } from "../world/fightstyle";
 import { notify } from "./inbox";
 import { ledger } from "./money";
@@ -56,7 +57,7 @@ function pro(text: string, f: Fighter): string {
   return text.replace(/\{he\}/g, she ? "she" : "he").replace(/\{He\}/g, she ? "She" : "He").replace(/\{him\}/g, she ? "her" : "him").replace(/\{his\}/g, she ? "her" : "his");
 }
 
-type Q = { q: string; answers: { tone: AnswerTone; text: string; callout?: string }[] } | null;
+type Q = { q: string; answers: { tone: AnswerTone; text: string; callout?: string }[]; first?: number } | null;
 
 function sideOf(b: Bout, f: Fighter): "a" | "b" {
   return b.a === f.id ? "a" : "b";
@@ -83,6 +84,118 @@ function oppLinesFor(rng: Rng, opp: Fighter, f: Fighter, tone: AnswerTone, kind:
   return [pick(rng, [`${n} is a great fighter and I've prepared for a hard fight.`, `Nothing but respect. May the best one win.`])];
 }
 
+/** Fight week before the farewell: why now, the career, and whether it really is the last. */
+function farewellQuestions(w: World, f: Fighter, opp: Fighter): Q[] {
+  const promo = f.promo;
+  const s = promo ? PROMOTIONS[promo].short : "";
+  const n = promo ? stageFights(w, f, promo) : 0;
+  const champ = isChampion(w, f);
+  const belts = f.reigns > 0 ? `, ${f.reigns === 1 ? "a title reign" : `${f.reigns} title reigns`}` : "";
+  // A place in the all-time book, if there is one to mention.
+  const top = recordStanding(w, f)[0];
+  const book = top?.startsWith("Holds ") || top?.startsWith("Shares ") ? top.replace(/^(Holds|Shares) /, "").replace(/ (d+)$/, "") : top?.split(", ")[0];
+  const age = Math.floor(ageAt(f.birth, w.day));
+  return [
+    {
+      first: 3,
+      q: `This is billed as your last fight${champ ? ", and you're walking away as the champion" : ""}. Why now, at ${age}?`,
+      answers: [
+        { tone: "respect", text: champ ? "I want to hand the belt on in the cage, not have it taken from me in a year." : "My body told me before anyone else did. I'd rather leave on my own terms than be told." },
+        { tone: "confident", text: "Because I want to go out on top, and I will." },
+        { tone: "funny", text: "My family asked me to. They negotiate harder than any matchmaker." },
+        { tone: "deflect", text: "I'll talk about all of that after Saturday. There's still a fight to win." },
+      ],
+    },
+    {
+      first: 2,
+      q: `${recordText(f)}${n ? `, ${n} fights on ${s} cards` : ""}${belts}${book ? `, ${book}` : ""}. How do you want to be remembered?`,
+      answers: [
+        { tone: "respect", text: "As someone who showed up, fought anyone they put in front of me and never ducked a name." },
+        { tone: "confident", text: f.reigns > 0 ? "As one of the best to ever do it. The record says it for me." : "As someone nobody wanted to fight. Ask around." },
+        { tone: "funny", text: "As the one with the best walkout music." },
+        { tone: "deflect", text: "That's for you lot to write, not me." },
+      ],
+    },
+    {
+      q: "Fighters always come back. Is this really the last one?",
+      answers: [
+        { tone: "respect", text: "It's the last one. I've made my peace with it." },
+        { tone: "confident", text: "One more, then it's done. I don't do comebacks." },
+        { tone: "funny", text: "Ask me again in a year, when I'm bored." },
+        { tone: "deflect", text: "Saturday first. Everything else after." },
+      ],
+    },
+    {
+      q: `Why ${opp.surname} for the send-off?`,
+      answers: [
+        { tone: "respect", text: "{He}'s earned it. I wanted my last fight to mean something, against someone who'll test me." },
+        { tone: "confident", text: "I wanted a real fight to finish on, not a farewell tour. {He} is that." },
+        { tone: "trash", text: "I wanted to go out with a win, and {he} looked like one." },
+        { tone: "deflect", text: "The promotion asked, I said yes. That's all there is to it." },
+      ],
+    },
+  ];
+}
+
+/** After the farewell: the last words of the career. No callouts and no rematch: the gloves stay in the cage. */
+function farewellPost(w: World, f: Fighter, b: Bout, opp: Fighter): Q[] {
+  const res = b.res;
+  if (!res) return [];
+  const won = res.winner === sideOf(b, f);
+  const lost = res.winner !== null && !won;
+  const how = res.method === "DEC" ? "on the cards" : `by ${methodPhrase(res.method, res.detail)} in ${roundWords(res)}`;
+  const out: Q[] = [];
+  if (won)
+    out.push({
+      q: `You go out a winner, ${how}. What was going through your mind when you put the gloves down?`,
+      answers: [
+        { tone: "respect", text: "Gratitude. For my team, my family, and everyone who ever stood across from me, {him} too." },
+        { tone: "confident", text: "That I did it my way, from the first fight to the last." },
+        { tone: "funny", text: "Mostly that I never have to cut weight again." },
+        { tone: "deflect", text: "I'll need a few days before I can put that into words." },
+      ],
+    });
+  else
+    out.push({
+      q: lost ? `Not the ending you wanted: ${opp.surname} won ${how}. How does it feel to walk away on a loss?` : "The last fight ends without a winner. How does it feel to finish like that?",
+      answers: [
+        { tone: "respect", text: lost ? `It stings tonight. ${opp.surname} earned it, and I'm proud of the whole road.` : "A fight that close was a good way to say goodbye. I wouldn't change it." },
+        { tone: "confident", text: "One night doesn't change what I did in this sport." },
+        { tone: "funny", text: "At least I don't have to watch the replay with my coach on Monday." },
+        { tone: "deflect", text: "It hurts tonight. It won't in a year." },
+      ],
+    });
+  out.push({
+    q: "Who do you want to thank?",
+    answers: [
+      { tone: "respect", text: "My coaches, my training partners, and every fan who ever bought a ticket." },
+      { tone: "confident", text: "My family first. They took every hit with me, and never once got paid for it." },
+      { tone: "funny", text: "My cutman. Years of holding my face together." },
+      { tone: "deflect", text: "Everyone who was there. They know who they are." },
+    ],
+  });
+  if (lost)
+    out.push({
+      q: `Any advice for ${opp.surname}, on the way out?`,
+      answers: [
+        { tone: "respect", text: "Enjoy every one of these nights. It goes faster than you think." },
+        { tone: "confident", text: "Keep showing up and stay hungry. {He} has what it takes." },
+        { tone: "funny", text: "Save your money." },
+        { tone: "deflect", text: "{He} doesn't need advice from me tonight." },
+      ],
+    });
+  out.push({
+    q: "What's next for you?",
+    answers: [
+      { tone: "respect", text: "Giving back: coaching the ones coming up behind me." },
+      { tone: "confident", text: "Building something outside the cage as good as what I built inside it." },
+      { tone: "funny", text: "Sleep. A lot of sleep." },
+      { tone: "deflect", text: "Time with my family. The rest can wait." },
+    ],
+  });
+  return out;
+}
+
 export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fighter, otone: AnswerTone): Q[] {
   const ev = w.events[b.ev];
   const when = fmtDate(b.day, { year: false });
@@ -91,6 +204,20 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
   const r = f.rec;
   const or = opp.rec;
   const heat = heatOf(w, f.id, opp.id);
+  // A farewell: the last fight of the career (career/farewell.ts). No question about what's next.
+  const farewell = b.farewell === f.id;
+  if (farewell) out.push(...farewellQuestions(w, f, opp));
+  else if (b.farewell === opp.id)
+    out.push({
+      first: 3,
+      q: `It's ${opp.surname}'s last fight, and the whole arena will be there for ${opp.sex === "F" ? "her" : "him"}. Are you here to spoil the farewell?`,
+      answers: [
+        { tone: "respect", text: "It's an honour to share the cage with {him} on {his} last night. I'll give {him} the fight {he} deserves." },
+        { tone: "confident", text: "Somebody has to be the last name on {his} record. It'll be me." },
+        { tone: "trash", text: "I'm retiring {him} for real. {He} won't be thinking about a comeback." },
+        { tone: "deflect", text: "I'm here to win a fight. The send-off is {his} story, not mine." },
+      ],
+    });
   // The danger in front of them.
   if (or.koW + or.subW >= 3)
     out.push({
@@ -105,7 +232,7 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
   // What the opponent has been saying.
   if (otone === "trash")
     out.push({
-      q: `${opp.surname} says you're ${pick(rng, ["a paper tiger", "not on " + (opp.sex === "F" ? "her" : "his") + " level", "a gatekeeper at best", "one punch from retirement"])}. Your response?`,
+      q: `${opp.surname} says you're ${pick(rng, farewell ? ["finished long before this farewell", "living off old wins", "a name from another era"] : ["a paper tiger", "not on " + (opp.sex === "F" ? "her" : "his") + " level", "a gatekeeper at best", "one punch from retirement"])}. Your response?`,
       answers: [
         { tone: "respect", text: `{He} can say what {he} wants. I'll answer on ${when}.` },
         { tone: "confident", text: "Talk is cheap. I'll make {him} eat those words." },
@@ -144,7 +271,7 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
         { tone: "funny", text: "It'll look good next to my bed." },
       ],
     });
-  else if (b.order === 0 && ev)
+  else if (b.order === 0 && ev && !farewell)
     out.push({
       q: `You're headlining ${ev.name}. Is this the biggest night of your career?`,
       answers: [
@@ -237,7 +364,7 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
   });
   // What comes next.
   const rank = rankOf(w, f);
-  if (rank !== null && rank > 0 && rank <= 10 && !champ)
+  if (rank !== null && rank > 0 && rank <= 10 && !champ && !farewell)
     out.push({
       q: "Win this, and what's next? The title?",
       answers: [
@@ -280,7 +407,7 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
       ],
     });
   const age = ageAt(f.birth, w.day);
-  if (age >= 35)
+  if (age >= 35 && !farewell)
     out.push({
       q: `At ${Math.floor(age)}, how many more of these do you have in you?`,
       answers: [
@@ -293,7 +420,17 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
   return out;
 }
 
-function prediction(): Q {
+function prediction(farewell = false): Q {
+  if (farewell)
+    return {
+      q: "Last prediction of your career?",
+      answers: [
+        { tone: "respect", text: "However it ends, I'll leave everything I have in there." },
+        { tone: "confident", text: "I'm going out with my hand raised. Write it down." },
+        { tone: "trash", text: "{He}'s the last name on my record, and it goes in the win column." },
+        { tone: "funny", text: "A win, a speech, and the longest holiday of my life." },
+      ],
+    };
   return {
     q: "Prediction?",
     answers: [
@@ -411,12 +548,14 @@ export function startSession(w: World, rng: Rng, f: Fighter, b: Bout, kind: Medi
   const opp = w.fighters[b.a === f.id ? b.b : b.a];
   const otone = oppTone(w, rng, opp, f);
   let qs: Q[];
-  if (kind === "postfight") qs = postQuestions(w, f, b, opp);
+  if (kind === "postfight") qs = b.farewell === f.id ? farewellPost(w, f, b, opp) : postQuestions(w, f, b, opp);
   else {
     const pool = shuffle(rng, preQuestions(w, rng, f, b, opp, otone));
     // The opponent's words get asked about first; a prediction always ends it.
-    pool.sort((x, y) => (y?.q.startsWith(opp.surname + " says") ? 1 : 0) - (x?.q.startsWith(opp.surname + " says") ? 1 : 0));
-    qs = [...pool.slice(0, kind === "presser" ? 3 : 2), prediction()];
+    const lead = (q: Q) => q?.first ?? (q?.q.startsWith(opp.surname + " says") ? 1 : 0);
+    pool.sort((x, y) => lead(y) - lead(x));
+    // A farewell gets one more: it is the last time the press have the fighter.
+    qs = [...pool.slice(0, (kind === "presser" ? 3 : 2) + (b.farewell === f.id ? 1 : 0)), prediction(b.farewell === f.id)];
   }
   const s: MediaSession = {
     id: nextId(w, "ms"),
@@ -600,6 +739,8 @@ export function finishSession(w: World, s: MediaSession): string {
       }
     }
   });
+  const last = s.kind === "postfight" && b.farewell === f.id;
+  if (last) s.heat = 0;
   const gained = addPop(f, s.pop);
   const heat = s.heat ? addHeat(w, f, opp, s.heat, `${KIND_NAME[s.kind]}${ev ? `, ${ev.name}` : ""}`) : heatOf(w, f.id, opp.id);
   if (s.kind !== "postfight") {
@@ -615,7 +756,7 @@ export function finishSession(w: World, s: MediaSession): string {
   const best = s.questions.map((q) => (q.picked !== undefined ? q.answers[q.picked] : null)).find((a) => a && (a.tone === "trash" || a.tone === "funny" || a.callout)) ?? (s.questions[0].picked !== undefined ? s.questions[0].answers[s.questions[0].picked] : null);
   if (best) addMoment(w, f, "press", `${KIND_NAME[s.kind]}${ev ? `, ${ev.name}` : ""}: "${best.text}"`, opp.id);
   const mood = s.prep > 0.008 ? "focused" : s.prep < -0.004 ? "wound up" : "settled";
-  s.summary = [`Popularity ${gained >= 0 ? "+" : ""}${gained.toFixed(1)}.`, `Heat with ${opp.surname}: ${heat}.`, s.kind !== "postfight" ? `${f.surname} leaves ${mood}.` : "", ...parts].filter(Boolean).join(" ");
+  s.summary = [`Popularity ${gained >= 0 ? "+" : ""}${gained.toFixed(1)}.`, last ? `The last words of the career, and the sport hears them.` : `Heat with ${opp.surname}: ${heat}.`, s.kind !== "postfight" ? `${f.surname} leaves ${mood}.` : "", ...parts].filter(Boolean).join(" ");
   s.done = true;
   closeMsg(w, s, s.summary);
   touch(w);
@@ -655,6 +796,27 @@ export function autoPlay(w: World, m: Message): string {
     answerQuestion(w, s, i, k >= 0 ? k : 0);
   });
   return finishSession(w, s);
+}
+
+/** The last press conference: after the farewell, win or lose, on any stage. */
+export function offerFarewellPress(w: World, f: Fighter, b: Bout): void {
+  if (!b.res) return;
+  const won = b.res.winner === sideOf(b, f);
+  const lost = b.res.winner !== null && !won;
+  const opp = w.fighters[b.a === f.id ? b.b : b.a];
+  notify(w, {
+    kind: "media",
+    fighter: f.id,
+    ref: b.id,
+    from: `${PROMOTIONS[b.promo].short} media team`,
+    subject: "The last press conference",
+    body: `${won ? `The win over ${opp.surname} was the last one` : lost ? `The loss to ${opp.surname} was the last fight` : "That was the last fight"}, and the gloves stay in the cage. The press want a few words on the career, the people behind it and what comes after. You don't have to go.`,
+    actions: [
+      { id: "press:go", label: "Say goodbye", primary: true },
+      { id: "press:skip", label: "Leave it to the fight" },
+    ],
+    data: { kind: "postfight", bout: b.id },
+  });
 }
 
 /** The post-fight press conference: offered after the big fights. */

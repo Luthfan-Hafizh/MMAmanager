@@ -37,7 +37,7 @@ let seed = 4100;
 
 // ---------- 1. Each style fights its own way ----------
 if (want("shape")) {
-  const N = nArg || (quick ? 120 : 800);
+  const N = nArg || (quick ? 240 : 800);
   const ref = make("Ref", REF);
   const mirror = fights(make("Mirror", REF), ref, N, seed++);
   console.log(`\n== Each style against the plain one (${N} fights each), mastery 70 ==`);

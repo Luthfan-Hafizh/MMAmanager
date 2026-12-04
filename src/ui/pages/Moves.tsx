@@ -5,6 +5,7 @@ import { DIVISIONS, neighbourDivisions } from "../../data/divisions";
 import type { Fighter, World } from "../../model/types";
 import { askFirst, askMove, canAsk, canMove, gymFee, gymOptions, gymQuality, joinGym, moveCase, moveDivision, moveOutlook, trainingPartners, walkRange } from "../../career/moves";
 import { fmtDate } from "../../core/time";
+import { compareGym, gymFit } from "../../career/gymfit";
 import { PROMOTIONS } from "../../data/promotions";
 import { rankLabel, fullName, gymPlace } from "../../world/core";
 import { changed, toast } from "../../state/store";
@@ -16,6 +17,7 @@ export function GymPanel({ w, f }: { w: World; f: Fighter }) {
   const g = w.gyms[f.gym];
   const fc = w.career.fc[f.id];
   const partners = g ? trainingPartners(w, f) : [];
+  const fit = gymFit(w, f);
   return (
     <Panel title="Gym" acts={<button className="btn sm" onClick={() => setOpen(true)}>Find a new gym</button>}>
       {g ? (
@@ -30,6 +32,15 @@ export function GymPanel({ w, f }: { w: World; f: Fighter }) {
             <div className="tile"><div className="k">Strength</div><div className="v">{g.coaches.sc}</div></div>
             <div className="tile"><div className="k">Purse cut</div><div className="v">{g.fee}%</div></div>
           </div>
+          <div className="stat-tiles" style={{ marginTop: 8 }}>
+            <div className="tile" title="The coaching you get here: the gym's coaches, or your own where better, with the one-on-one a private coach adds"><div className="k">Your coaching</div><div className="v">{fit.coaching}</div></div>
+            <div className="tile" title="Partners at your weight or one class either side, at your level or better, and any champion, make every week count for more"><div className="k">Sparring room</div><div className={`v ${fit.speed >= 1.03 ? "good" : fit.speed < 0.98 ? "warn" : ""}`}>{fit.speed >= 1 ? "+" : ""}{Math.round((fit.speed - 1) * 100)}%</div></div>
+            <div className="tile" title="Elite coaching and a strong room lift how far training can take you, above the talent you were born with (at most +4)"><div className="k">Ceiling</div><div className={`v ${fit.lift.total > 0 ? "good" : ""}`}>+{fit.lift.total}</div></div>
+            <div className="tile" title="The chemistry with a gym builds over a year; a move starts it again"><div className="k">Settled in</div><div className="v">{Math.round(fit.chem * 100)}%</div></div>
+          </div>
+          <p className="tiny dim" style={{ marginTop: 6 }}>
+            Ceiling +{fit.lift.coach} from the coaching{fit.coaching < 66 ? " (it starts above 66)" : ""}, +{fit.lift.room} from the room: {fit.partners.length ? `${fit.partners.length} partner${fit.partners.length === 1 ? "" : "s"} near your weight, ${fit.partners.filter((p) => p.gap >= -3).length} at your level or better${fit.partners.some((p) => p.champ) ? ", a champion among them" : ""}` : "nobody near your weight to spar with"}.
+          </p>
           {fc?.adapt ? <p className="small warn" style={{ marginTop: 10 }}>Settling in: {fc.adapt} more week{fc.adapt === 1 ? "" : "s"} at reduced training speed.</p> : null}
           {partners.length > 0 && (
             <div className="gym-mates">
@@ -59,8 +70,12 @@ export function GymPanel({ w, f }: { w: World; f: Fighter }) {
 function GymBrowser({ w, f, onClose }: { w: World; f: Fighter; onClose: () => void }) {
   const [region, setRegion] = useState<RegionId | "all">(countryOf(f.country).region);
   const [q, setQ] = useState("");
-  const list = useMemo(() => gymOptions(w, f), [w, f, w.stamp]);
-  const shown = list.filter((o) => (region === "all" || countryOf(o.g.country).region === region) && (!q || o.g.name.toLowerCase().includes(q.toLowerCase()))).slice(0, 60);
+  const list = useMemo(() => {
+    const now = gymFit(w, f);
+    return gymOptions(w, f).map((o) => compareGym(w, f, o, now));
+  }, [w, f, w.stamp]);
+  const [sort, setSort] = useState<"room" | "growth">("growth");
+  const shown = list.slice().sort((a, b) => (sort === "growth" ? b.growth * 10 + b.ceiling - (a.growth * 10 + a.ceiling) : b.opt.quality - a.opt.quality)).map((c) => ({ ...c.opt, c })).filter((o) => (region === "all" || countryOf(o.g.country).region === region) && (!q || o.g.name.toLowerCase().includes(q.toLowerCase()))).slice(0, 60);
   return (
     <Modal title="Find a gym" onClose={onClose}>
       <div className="row" style={{ marginBottom: 10 }}>
@@ -69,10 +84,11 @@ function GymBrowser({ w, f, onClose }: { w: World; f: Fighter; onClose: () => vo
           {Object.values(REGIONS).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
         </select>
         <input className="input" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Seg value={sort} onChange={setSort} options={[{ v: "growth", label: "Best for you" }, { v: "room", label: "Best room" }]} />
       </div>
       <div style={{ maxHeight: "60vh", overflowY: "auto" }}>
         <table className="tbl compact">
-          <thead><tr><th>Gym</th><th className="c">Room</th><th className="c">Cut</th><th className="r">Move</th><th className="r">Chance</th><th /></tr></thead>
+          <thead><tr><th>Gym</th><th className="c">Room</th><th className="c" title="Training speed against your gym now">Training</th><th className="c" title="How far training can take you, against your gym now">Ceiling</th><th className="c">Cut</th><th className="r">Move</th><th className="r">Chance</th><th /></tr></thead>
           <tbody>
             {shown.map((o) => (
               <tr key={o.g.id}>
@@ -86,6 +102,8 @@ function GymBrowser({ w, f, onClose }: { w: World; f: Fighter; onClose: () => vo
                   </div>
                 </td>
                 <td className="c"><b className="num" style={{ fontSize: 18 }}>{o.quality}</b></td>
+                <td className={`c num ${o.c.growth >= 0.05 ? "good" : o.c.growth <= -0.05 ? "bad" : ""}`}>{o.c.growth >= 0 ? "+" : ""}{Math.round(o.c.growth * 100)}%</td>
+                <td className={`c num ${o.c.ceiling > 0 ? "good" : o.c.ceiling < 0 ? "bad" : ""}`}>{o.c.ceiling >= 0 ? "+" : ""}{o.c.ceiling}</td>
                 <td className="c">{gymFee(o.g)}%</td>
                 <td className="r">{money(o.cost)}</td>
                 <td className="r" title={o.why}>{Math.round(o.chance * 100)}%</td>
@@ -97,7 +115,7 @@ function GymBrowser({ w, f, onClose }: { w: World; f: Fighter; onClose: () => vo
           </tbody>
         </table>
       </div>
-      <p className="tiny dim" style={{ marginTop: 10 }}>Better rooms make better fighters: coach quality sets how fast each session improves you. Elite gyms are choosy and take a bigger cut. Moving costs money and a few weeks of settling in.</p>
+      <p className="tiny dim" style={{ marginTop: 10 }}>Training and Ceiling compare each gym with yours now, for you: the coaching (your own coaches count wherever you go), the facilities and the partners near your weight. Elite gyms are choosy and take a bigger cut. Moving costs money, a few weeks of settling in, and the chemistry with a gym takes a year to build again.</p>
     </Modal>
   );
 }

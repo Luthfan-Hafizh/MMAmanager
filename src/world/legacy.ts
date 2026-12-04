@@ -9,6 +9,8 @@ import { clamp } from "../core/util";
 import { PROMOTIONS, type PromoId } from "../data/promotions";
 import type { Bout, Fighter, World } from "../model/types";
 import { addNews, fullName, rankOf } from "./core";
+import { slug } from "../core/util";
+import { PFL_RECORDS, UFC_RECORDS, type RealRecord, type RecordKey } from "../data/realrecords";
 
 const TIER_W: Record<string, number> = { amateur: 0.05, local: 0.15, regional: 0.3, tryout: 0.5, league: 0.6, major: 1 };
 const TITLE_PTS: Record<string, [number, number]> = { major: [20, 7], league: [10, 3], regional: [3, 1], local: [1, 0.3], amateur: [0.5, 0], tryout: [0, 0] };
@@ -90,103 +92,280 @@ function induct(w: World): void {
   }
 }
 
-export interface RecordRow {
-  label: string;
-  rows: { f: Fighter; v: number; text: string }[];
+export type RecordScope = "all" | "world";
+
+export interface RecordEntry {
+  /** The fighter, when they are in the world; a legend of the real book is a name and a flag. */
+  f?: Fighter;
+  name: string;
+  country: string;
+  v: number;
+  text: string;
+  /** How much of it came before the world began (the real record book). */
+  before?: number;
+  /** For a fastest finish: the fight. */
+  note?: string;
 }
 
-/** All-time numbers in this world (since October 2026) and career numbers for the active. */
-/** Records since the world began at one promotion, or over whole careers ("all"). */
-export function records(w: World, promo: PromoId | "all" = "ufc"): RecordRow[] {
-  const all = Object.values(w.fighters);
-  const top = (m: Map<string, number>, label: string, unit: string, n = 10): RecordRow => ({
-    label,
-    rows: [...m.entries()].filter(([id, v]) => v > 0 && w.fighters[id]).sort((a, b) => b[1] - a[1]).slice(0, n).map(([id, v]) => ({ f: w.fighters[id], v, text: `${v} ${unit}` })),
-  });
-  if (promo === "all") {
-    const by = (k: (f: Fighter) => number) => new Map(all.map((f) => [f.id, k(f)] as [string, number]));
-    const streaks = all.filter((f) => (f.bestStreak ?? 0) > 0).sort((a, b) => (b.bestStreak ?? 0) - (a.bestStreak ?? 0)).slice(0, 10);
-    return [
-      top(by((f) => f.rec.w), "Most professional wins", "wins"),
-      top(by((f) => f.rec.koW + f.rec.subW), "Most finishes", "finishes"),
-      top(by((f) => f.rec.koW), "Most knockouts", "KO/TKO"),
-      top(by((f) => f.rec.subW), "Most submissions", "submissions"),
-      { label: "Longest win streaks", rows: streaks.map((f) => ({ f, v: f.bestStreak ?? 0, text: `${f.bestStreak} in a row` })) },
-      top(by((f) => f.reigns), "Most title reigns (UFC and PFL)", "reigns"),
-    ];
-  }
+export interface RecordRow {
+  key: RecordKey | "reigns";
+  label: string;
+  rows: RecordEntry[];
+  /** Smaller is better (fastest finishes). */
+  low?: boolean;
+}
+
+const RECORD_LABELS: [RecordKey, string, string][] = [
+  ["wins", "Most wins", "wins"],
+  ["finishes", "Most finishes", "finishes"],
+  ["kos", "Most knockouts", "KO/TKO"],
+  ["subs", "Most submissions", "submissions"],
+  ["titleWins", "Most title-fight wins", "title-fight wins"],
+  ["reign", "Most defences in one reign", "defences"],
+  ["streak", "Longest win streak", "in a row"],
+  ["bonuses", "Most bonuses", "bonuses"],
+  ["fastest", "Fastest finishes", ""],
+  ["fights", "Most fights", "fights"],
+];
+
+/** The real record book a promotion brings into the world. */
+export function realBook(promo: PromoId | "all"): Partial<Record<RecordKey, RealRecord[]>> {
+  return promo === "ufc" ? UFC_RECORDS : promo === "pfl" ? PFL_RECORDS : {};
+}
+
+const clockOf = (t: number) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, "0")}`;
+
+/** Counts on one promotion's stage since the world began, fighter by fighter. */
+function worldCounts(w: World, promo: PromoId) {
   const inc = (m: Map<string, number>, id: string, n = 1) => m.set(id, (m.get(id) ?? 0) + n);
-  const wins = new Map<string, number>();
-  const fin = new Map<string, number>();
-  const kos = new Map<string, number>();
-  const subs = new Map<string, number>();
-  const titles = new Map<string, number>();
-  const bonuses = new Map<string, number>();
-  const fights = new Map<string, number>();
+  const c = {
+    wins: new Map<string, number>(), finishes: new Map<string, number>(), kos: new Map<string, number>(), subs: new Map<string, number>(),
+    titleWins: new Map<string, number>(), bonuses: new Map<string, number>(), fights: new Map<string, number>(),
+  };
   const fastest: { id: string; secs: number; b: Bout }[] = [];
   const mine = new Map<string, Bout[]>();
   for (const b of Object.values(w.bouts)) {
     if (b.promo !== promo || b.status !== "done" || !b.res) continue;
     for (const id of [b.a, b.b]) {
-      inc(fights, id);
+      inc(c.fights, id);
       (mine.get(id) ?? mine.set(id, []).get(id)!).push(b);
     }
     for (const x of b.res.bonus ?? []) {
       if (x === "fotn") {
-        inc(bonuses, b.a);
-        inc(bonuses, b.b);
-      } else if (x === "potn-a") inc(bonuses, b.a);
-      else if (x === "potn-b") inc(bonuses, b.b);
+        inc(c.bonuses, b.a);
+        inc(c.bonuses, b.b);
+      } else if (x === "potn-a") inc(c.bonuses, b.a);
+      else if (x === "potn-b") inc(c.bonuses, b.b);
     }
     const id = b.res.winner === "a" ? b.a : b.res.winner === "b" ? b.b : null;
     if (!id || b.res.method === "NC") continue;
-    inc(wins, id);
+    inc(c.wins, id);
     if (isFinish(b.res.method)) {
-      inc(fin, id);
+      inc(c.finishes, id);
       fastest.push({ id, secs: (b.res.round - 1) * b.roundSec + b.res.time, b });
     }
-    if (b.res.method === "KO" || b.res.method === "TKO") inc(kos, id);
-    if (b.res.method === "SUB") inc(subs, id);
-    if (b.kind === "title" || b.kind === "vacant" || b.kind === "interim") inc(titles, id);
+    if (b.res.method === "KO" || b.res.method === "TKO") inc(c.kos, id);
+    if (b.res.method === "SUB") inc(c.subs, id);
+    if (b.kind === "title" || b.kind === "vacant" || b.kind === "interim") inc(c.titleWins, id);
   }
-  // The longest run of wins on this stage.
-  const streak = new Map<string, number>();
-  for (const [id, list] of mine) {
-    let run = 0;
-    let best = 0;
-    for (const b of list.sort((x, y) => x.day - y.day)) {
-      const won = (b.res!.winner === "a" ? b.a : b.res!.winner === "b" ? b.b : null) === id;
-      if (b.res!.method === "NC") continue;
-      run = won ? run + 1 : 0;
-      best = Math.max(best, run);
+  return { ...c, fastest, mine };
+}
+
+/** The longest run of wins in a list of bouts, starting from a run already going. */
+function bestRun(id: string, list: Bout[], seed: number): number {
+  let run = seed;
+  let best = seed;
+  for (const b of list.slice().sort((x, y) => x.day - y.day)) {
+    if (b.res!.method === "NC") continue;
+    const won = (b.res!.winner === "a" ? b.a : b.res!.winner === "b" ? b.b : null) === id;
+    run = won ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  return best;
+}
+
+/**
+ * Every fighter's number for each record at one promotion, best first: the whole list, not
+ * the top ten (the fighter page says where anyone stands). "all": the real record book before
+ * the world with the world's fights on top; "world": only what happened since it began.
+ */
+export function recordLists(w: World, promo: PromoId, scope: RecordScope = "all"): RecordRow[] {
+  const book = scope === "all" ? realBook(promo) : {};
+  const c = worldCounts(w, promo);
+  const before = ` before ${ymd(w.start).y}`;
+  // A real name finds its fighter by the roster's ids.
+  const find = (name: string): Fighter | undefined => w.fighters[`${promo}-${slug(name)}`];
+  const entry = (f: Fighter | undefined, name: string, country: string, v: number, text: string, real = 0): RecordEntry => ({ f, name: f ? fullName(f) : name, country: f?.country ?? country, v, text, before: real > 0 ? real : undefined });
+  const rows = (key: RecordKey, unit: string, world: Map<string, number>, extra?: (id: string) => number): RecordEntry[] => {
+    const list: RecordEntry[] = [];
+    const seen = new Set<string>();
+    const top = book[key] ?? [];
+    for (const r of top) {
+      const f = find(r.name);
+      if (f) seen.add(f.id);
+      const v = r.v + (f ? world.get(f.id) ?? 0 : 0);
+      list.push(entry(f, r.name, r.c, v, `${v} ${unit}`, r.v));
     }
-    if (best > 1) streak.set(id, best);
+    // Below the book's last place: a known real number is kept under it (the book would list it otherwise).
+    const floor = top.length ? Math.min(...top.map((r) => r.v)) : Infinity;
+    const ids = new Set([...world.keys(), ...(extra ? Object.keys(w.fighters) : [])]);
+    for (const id of ids) {
+      const f = w.fighters[id];
+      if (!f || seen.has(id)) continue;
+      const real = extra ? Math.min(extra(id), floor) : 0;
+      const v = real + (world.get(id) ?? 0);
+      if (v > 0) list.push(entry(f, "", "", v, `${v} ${unit}`, real));
+    }
+    return list.sort((a, b) => b.v - a.v);
+  };
+  // Title history the roster knows: a belt won and each defence, a title fight won.
+  const knownTitles = (id: string) => (promo === "ufc" && w.fighters[id]?.joined <= w.start && KNOWN_TITLES[id] ? KNOWN_TITLES[id][0] + KNOWN_TITLES[id][1] : 0);
+  const out: RecordRow[] = [];
+  for (const [key, label, unit] of RECORD_LABELS) {
+    if (key === "reign") {
+      const best = new Map<string, number>();
+      for (const r of w.promos[promo]?.reigns ?? []) {
+        if (r.interim || !w.fighters[r.fighter]) continue;
+        if (scope === "world" && r.won < w.start) continue;
+        best.set(r.fighter, Math.max(best.get(r.fighter) ?? 0, r.defenses));
+      }
+      const list: RecordEntry[] = [];
+      const seen = new Set<string>();
+      for (const r of book.reign ?? []) {
+        const f = find(r.name);
+        if (f) seen.add(f.id);
+        const v = Math.max(r.v, f ? best.get(f.id) ?? 0 : 0);
+        list.push(entry(f, r.name, r.c, v, `${v} defence${v === 1 ? "" : "s"}`, v === r.v ? r.v : 0));
+      }
+      for (const [id, v] of best) if (!seen.has(id) && v > 0) list.push(entry(w.fighters[id], "", "", v, `${v} defence${v === 1 ? "" : "s"}`, scope === "all" && w.promos[promo].reigns.some((r) => r.fighter === id && r.won < w.start && r.defenses === v) ? v : 0));
+      out.push({ key, label, rows: list.sort((a, b) => b.v - a.v) });
+      continue;
+    }
+    if (key === "streak") {
+      const list: RecordEntry[] = [];
+      const seen = new Set<string>();
+      for (const r of book.streak ?? []) {
+        const f = find(r.name);
+        if (f) seen.add(f.id);
+        // A run still going when the book was printed goes on with the world's wins.
+        const v = f ? Math.max(r.v, bestRun(f.id, c.mine.get(f.id) ?? [], r.live ? r.v : 0)) : r.v;
+        list.push(entry(f, r.name, r.c, v, `${v} ${unit}`, v === r.v || r.live ? r.v : 0));
+      }
+      for (const [id, bs] of c.mine) {
+        if (seen.has(id) || !w.fighters[id]) continue;
+        const v = bestRun(id, bs, 0);
+        if (v > 1) list.push(entry(w.fighters[id], "", "", v, `${v} ${unit}`));
+      }
+      out.push({ key, label, rows: list.sort((a, b) => b.v - a.v) });
+      continue;
+    }
+    if (key === "fastest") {
+      const list: RecordEntry[] = (book.fastest ?? []).map((r) => ({ ...entry(find(r.name), r.name, r.c, r.v, `${clockOf(r.v)}`, r.v), note: r.note }));
+      for (const x of c.fastest) {
+        const f = w.fighters[x.id];
+        if (!f) continue;
+        const opp = w.fighters[x.b.a === x.id ? x.b.b : x.b.a];
+        list.push({ ...entry(f, "", "", x.secs, clockOf(x.secs)), note: `${x.b.res!.method === "SUB" ? "SUB" : "KO"} v ${opp?.surname ?? ""}` });
+      }
+      out.push({ key, label, low: true, rows: list.sort((a, b) => a.v - b.v) });
+      continue;
+    }
+    out.push({ key, label, rows: rows(key, unit, c[key], key === "titleWins" && scope === "all" ? knownTitles : undefined) });
   }
-  const defences = new Map<string, number>();
-  for (const r of w.promos[promo]?.reigns ?? []) if (r.won >= w.start && !r.interim) defences.set(r.fighter, Math.max(defences.get(r.fighter) ?? 0, r.defenses));
-  const clockOf = (t: number) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, "0")}`;
+  for (const r of out) for (const e of r.rows) if (e.before && e.before !== e.v && !r.low) e.text += ` · ${e.before}${before}`;
+  return out;
+}
+
+/** The record book at one promotion (the top ten of each list), or over whole careers ("all"). */
+export function records(w: World, promo: PromoId | "all" = "ufc", scope: RecordScope = "all"): RecordRow[] {
+  if (promo !== "all") return recordLists(w, promo, scope).map((r) => ({ ...r, rows: r.rows.slice(0, 10) }));
+  const all = Object.values(w.fighters);
+  const top = (key: RecordKey | "reigns", k: (f: Fighter) => number, label: string, unit: string): RecordRow => ({
+    key,
+    label,
+    rows: all.map((f) => ({ f, v: k(f) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 10).map(({ f, v }) => entry0(f, v, `${v} ${unit}`)),
+  });
   return [
-    top(wins, "Most wins", "wins"),
-    top(fin, "Most finishes", "finishes"),
-    top(kos, "Most knockouts", "KO/TKO"),
-    top(subs, "Most submissions", "submissions"),
-    top(titles, "Most title-fight wins", "title-fight wins"),
-    { label: "Most defences in one reign", rows: [...defences.entries()].filter(([id, v]) => v > 0 && w.fighters[id]).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([id, v]) => ({ f: w.fighters[id], v, text: `${v} defence${v === 1 ? "" : "s"}` })) },
-    top(streak, "Longest win streak", "in a row"),
-    top(bonuses, "Most bonuses", "bonuses"),
-    {
-      label: "Fastest finishes",
-      rows: fastest
-        .filter((x) => w.fighters[x.id])
-        .sort((a, b) => a.secs - b.secs)
-        .slice(0, 10)
-        .map((x) => {
-          const opp = w.fighters[x.b.a === x.id ? x.b.b : x.b.a];
-          return { f: w.fighters[x.id], v: x.secs, text: `${clockOf(x.secs)} · ${x.b.res!.method === "SUB" ? "SUB" : "KO"} v ${opp?.surname ?? ""}` };
-        }),
-    },
-    top(fights, "Most fights", "fights"),
+    top("wins", (f) => f.rec.w, "Most professional wins", "wins"),
+    top("finishes", (f) => f.rec.koW + f.rec.subW, "Most finishes", "finishes"),
+    top("kos", (f) => f.rec.koW, "Most knockouts", "KO/TKO"),
+    top("subs", (f) => f.rec.subW, "Most submissions", "submissions"),
+    top("streak", (f) => f.bestStreak ?? 0, "Longest win streaks", "in a row"),
+    top("reigns", (f) => f.reigns, "Most title reigns (UFC and PFL)", "reigns"),
   ];
+}
+
+const entry0 = (f: Fighter, v: number, text: string): RecordEntry => ({ f, name: fullName(f), country: f.country, v, text });
+
+const ORD = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
+const STANDING_KEYS: RecordKey[] = ["wins", "finishes", "kos", "subs", "titleWins", "reign", "streak", "bonuses", "fights"];
+const STANDING_WORD: Partial<Record<RecordKey, string>> = { wins: "wins", finishes: "finishes", kos: "knockouts", subs: "submissions", titleWins: "title-fight wins", reign: "defences in one reign", streak: "win streak", bonuses: "bonuses", fights: "fights" };
+
+/** Where a fighter stands in the all-time book at their promotion: the top ten places they hold. */
+export function recordStanding(w: World, f: Fighter, lists?: RecordRow[]): string[] {
+  // A retired fighter stands in the book of the stage they last fought on.
+  const last = f.bouts.map((id) => w.bouts[id]).filter((b) => b?.status === "done" && PROMOTIONS[b.promo].rankSize).pop();
+  const promo = f.promo && PROMOTIONS[f.promo].rankSize ? f.promo : last?.promo ?? f.prior?.promo;
+  if (!promo || !PROMOTIONS[promo].rankSize) return [];
+  const short = PROMOTIONS[promo].short;
+  const out: { i: number; text: string }[] = [];
+  for (const r of lists ?? recordLists(w, promo)) {
+    if (!STANDING_KEYS.includes(r.key as RecordKey)) continue;
+    const i = r.rows.findIndex((x) => x.f === f);
+    if (i < 0 || i >= 10) continue;
+    const me = r.rows[i];
+    const word = STANDING_WORD[r.key as RecordKey];
+    // Ties share the place.
+    const place = r.rows.findIndex((x) => x.v === me.v);
+    if (place === 0) {
+      const tied = r.rows.filter((x) => x.v === me.v).length > 1;
+      out.push({ i: place, text: `${tied ? "Shares" : "Holds"} the ${short} record for ${word} (${me.v})` });
+    } else {
+      const ahead = r.rows[place - 1];
+      const gap = ahead.v - me.v;
+      out.push({ i: place, text: `${ORD(place + 1)} all-time in ${short} ${word}, ${gap} behind ${ahead.name}` });
+    }
+  }
+  return out.sort((a, b) => a.i - b.i).map((x) => x.text);
+}
+
+/** Writes the book down as it stands, with no news: a new world, or a save from before the book. */
+export function seedRecords(w: World): void {
+  if (w.recordBook) return;
+  for (const p of WATCHED) checkRecords(w, p, undefined, true);
+}
+
+/** The books kept for news: the promotions with a real book behind them. */
+const WATCHED: PromoId[] = ["ufc", "pfl"];
+const NEWS_KEYS: RecordKey[] = ["wins", "finishes", "kos", "subs", "titleWins", "reign", "streak", "bonuses", "fights", "fastest"];
+
+/**
+ * After an event: a record broken makes the news once, earns its holder legacy and, for the
+ * player's fighter, a note in the inbox. The first look only writes the book down.
+ */
+export function checkRecords(w: World, promo: PromoId, onBreak?: (f: Fighter, label: string, v: number, was: RecordEntry) => void, quiet = false): void {
+  if (!WATCHED.includes(promo)) return;
+  const book = (w.recordBook ??= {});
+  const real = realBook(promo);
+  for (const r of recordLists(w, promo)) {
+    // Only a record with real history behind it is news: a book of a few seasons is not.
+    if (!NEWS_KEYS.includes(r.key as RecordKey) || !real[r.key as RecordKey] || !r.rows.length) continue;
+    const k = `${promo}:${r.key}`;
+    const top = r.rows[0];
+    const who = top.f?.id ?? top.name;
+    const held = book[k];
+    // A tie does not break a record, and the holder adding to it is no news.
+    const beaten = held && held.who !== who && (r.low ? top.v < held.v : top.v > held.v);
+    if (!quiet && held && beaten && top.f) {
+      const was = r.rows.find((x) => (x.f?.id ?? x.name) === held.who) ?? { name: held.who, country: "", v: held.v, text: "" };
+      top.f.legacy = Math.round(((top.f.legacy ?? 0) + 5) * 10) / 10;
+      const short = PROMOTIONS[promo].short;
+      const what = r.low ? `the fastest finish in ${short} history (${clockOf(top.v)})` : `the ${short} record for ${STANDING_WORD[r.key as RecordKey] ?? r.label.toLowerCase()}: ${top.v}`;
+      addNews(w, { kind: "other", promo, fighters: [top.f.id], big: true, text: `${fullName(top.f)} sets ${what}, passing ${was.name}${r.low ? ` (${clockOf(held.v)})` : ` (${held.v})`}.` });
+      onBreak?.(top.f, what, top.v, was);
+    }
+    if (!held || held.who !== who || held.v !== top.v) book[k] = { who, v: top.v };
+  }
 }
 
 export function legacyText(v: number): string {

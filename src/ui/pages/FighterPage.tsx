@@ -22,7 +22,7 @@ import { go, Link } from "../router";
 import { Empty, FighterLink, Flag, Form, Panel, Stars, Tabs, confirmBox } from "../components";
 import { AttrPanel, shownBand } from "../attrs";
 import { Band, BodyTarget, Donut, Mark } from "../art";
-import { goatRank } from "../../world/legacy";
+import { goatRank, recordStanding } from "../../world/legacy";
 import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, masteryName, slotOf, styleFit, styleTraits, TRAIT_NAMES, type StyleId, type StyleKind, type TraitKey } from "../../data/fightstyles";
 import { StyleEdges, huntersText } from "../stylematch";
 import { WEAK_WORD } from "../../data/matchups";
@@ -557,11 +557,28 @@ function Medals({ f }: { f: Fighter }) {
   );
 }
 
+/** Where the fighter stands in the promotion's all-time record book, real history included. */
+function RecordBook({ w, f }: { w: World; f: Fighter }) {
+  const lines = recordStanding(w, f);
+  if (!lines.length || !f.promo) return null;
+  return (
+    <section className="sec">
+      <div className="sec-h"><h2>In the record book</h2><div className="acts"><Link to={`/legacy/records/${f.promo}`} className="btn sm">All-time records</Link></div></div>
+      <div className="panel">
+        <table className="tbl compact">
+          <tbody>{lines.map((t) => <tr key={t}><td className={t.startsWith("Holds") || t.startsWith("Shares") ? "good" : ""}>{t.startsWith("Holds") || t.startsWith("Shares") ? <b>{t}</b> : t}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 function History({ w, f }: { w: World; f: Fighter }) {
   const bouts = boutsOf(w, f).filter((b) => b.status === "done").reverse();
   const hist = useHistory(f.id, f.real, w.start);
   return (
     <>
+    <RecordBook w={w} f={f} />
     <Belts w={w} f={f} hist={hist ?? null} />
     <Medals f={f} />
     <section className="sec">

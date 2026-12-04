@@ -20,7 +20,7 @@ import { orderCard, refreshCard } from "./matchmaking";
 import { afterFightCareer, payControlled } from "../career/afterfight";
 import { vacate } from "./titles";
 import { mediaPrep } from "../career/fightweek";
-import { legacyAfterFight } from "./legacy";
+import { checkRecords, legacyAfterFight } from "./legacy";
 import { boutLimit, cutCheck, noticeHurt, sizeEdge } from "../career/shortnotice";
 import { fightInjuryDef, hurtOnNight, makeInjury, type InjuryDef } from "../data/injuries";
 import { lc, playerInjured } from "../career/injury";
@@ -715,6 +715,17 @@ export function finishEvent(w: World, rng: Rng, ev: MMAEvent): void {
     updateRankings(w, ev.promo, divs);
     nameContenders(w, ev.promo);
     for (const d of divs) rankingNews(w, ev.promo, d);
+    // The all-time book: a record passed makes the news, and the player hears of their own.
+    checkRecords(w, ev.promo, (f, what, _v, was) => {
+      if (!isControlled(w, f.id)) return;
+      notify(w, {
+        kind: "news",
+        fighter: f.id,
+        from: `${PROMOTIONS[ev.promo].short} record book`,
+        subject: "A record of your own",
+        body: `${w.career.mode === "manager" ? `${fullName(f)} holds` : "You hold"} ${what}, passing ${was.name}. It goes in the book under ${w.career.mode === "manager" ? "that" : "your"} name, and it counts toward the legacy (+5).`,
+      });
+    });
   }
   if (ev.promo === "ufc") updateP4P(w);
   orderCard(w, ev);

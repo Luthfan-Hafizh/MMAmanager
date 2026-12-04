@@ -11,6 +11,7 @@ import { answerLife } from "./life";
 import type { DeclineReason } from "./promoter";
 import { answerTryout } from "./tryout";
 import { answerWeight } from "./moves";
+import { answerGym } from "./gymfit";
 import { answerRtu } from "../world/roadtoufc";
 import { answerChamp } from "../world/championships";
 import { answerIfw } from "./ifw";
@@ -57,6 +58,8 @@ export function answer(w: World, msgId: string, action: string): string {
     text = answerScale(w, m, action);
   } else if (action.startsWith("weight:")) {
     text = answerWeight(w, m, action);
+  } else if (action.startsWith("gym:")) {
+    text = answerGym(w, m, action);
   } else if (action.startsWith("life:")) {
     text = answerLife(w, m, action.slice(5));
   } else if ((action.startsWith("callout:") || action === "titleshot" || action === "bmfcall" || action === "superfight") && m.fighter) {

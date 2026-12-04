@@ -56,6 +56,8 @@ const DRILLED: Record<Drill, ReadonlySet<AttrKey>> = {
 };
 /** How much is taken off: a little more on the mat, where less of a fight is spent. */
 const DRILL_BLUNT: Record<Drill, number> = { strike: 0.94, grapple: 0.93 };
+/** Seconds from the start of a round to the first exchange (the walk to the centre). */
+const MEET_SEC = 4;
 
 /** How a short camp tells: 1 with a day's notice, 0 with three weeks. */
 const snHurt = (days?: number) => 1 - clamp(days ?? 21, 0, 21) / 21;
@@ -791,7 +793,10 @@ export class FightSim {
   }
 
   private startRoundStats() {
-    this.place.push([0, 0, 0, 0, 0]);
+    // The referee's "fight!" and the walk to the centre: nothing lands in the first seconds. Without
+    // them one fight in 180 ended inside seven seconds, ten times the UFC's own rate (four ever).
+    this.t = MEET_SEC;
+    this.place.push([MEET_SEC, 0, 0, 0, 0]);
     for (const s of this.s) {
       s.rg.push([0, 0, 0]);
       s.rs.push(blankRound());

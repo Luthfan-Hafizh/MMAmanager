@@ -103,13 +103,18 @@ export function joinGym(w: World, f: Fighter, gymId: string): string {
   const ok = withRng(w, (rng) => rng.chance(opt.chance));
   if (!ok) return `${g.name} passed for now. Win a couple more and ask again.`;
   const old = w.gyms[f.gym];
+  // Leaving a gym of two years or more is leaving people: the morale takes it.
+  const years = fc.gymSince === undefined ? 3 : (w.day - fc.gymSince) / 365;
+  const loyal = old && years >= 2;
+  if (loyal) fc.morale = Math.max(0, (fc.morale ?? 60) - 6);
   f.gym = g.id;
   touchRoster(w, f);
   g.fee = gymFee(g);
   fc.adapt = 4;
+  fc.gymSince = w.day;
   if (w.career.mode === "fighter") ledger(w, { amount: -opt.cost, what: `Moving to ${g.name}`, cat: "travel", fighter: f.id });
   else ledger(w, { amount: -Math.round(opt.cost * 0.3), what: `Share of ${fullName(f)}'s move to ${g.name}`, cat: "travel", fighter: f.id });
-  notify(w, { kind: "training", fighter: f.id, from: coachOf(g), subject: `Welcome to ${g.name}`, body: `${fullName(f)} joins ${g.name} in ${gymPlace(g)}${old ? `, leaving ${old.name}` : ""}. Expect a few weeks of settling in before training runs at full speed. The gym takes ${g.fee}% of purses.` });
+  notify(w, { kind: "training", fighter: f.id, from: coachOf(g), subject: `Welcome to ${g.name}`, body: `${fullName(f)} joins ${g.name} in ${gymPlace(g)}${old ? `, leaving ${old.name}` : ""}. Expect a few weeks of settling in before training runs at full speed, and about a year before the room feels like home. The gym takes ${g.fee}% of purses.${loyal ? ` Saying goodbye at ${old!.name} after ${Math.floor(years)} years is hard on everyone.` : ""}` });
   if (f.pop > 30) addNews(w, { kind: "signing", fighters: [f.id], text: `${fullName(f)} moves camps to ${g.name}.` });
   touch(w);
   return `Joined ${g.name}.`;

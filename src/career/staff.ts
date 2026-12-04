@@ -78,14 +78,22 @@ export function sitePrep(camp: Camp | null | undefined): number {
 type Area = SessionDef["area"];
 
 /** The coach for a kind of session: the gym's, a top gym's during an away camp, or your own, whichever is best. */
+/**
+ * What a private coach adds on top of the better of the two coaches: one-on-one time the
+ * gym's coach, with a room to run, can't give. A good coach 2, a very good one 4, an elite one 6.
+ */
+export function oneOnOne(q: number): number {
+  return Math.max(0, Math.round((2 + (q - 60) / 6) * 10) / 10);
+}
+
 export function coachFor(w: World, f: Fighter, area: Area, base: (g: Gym | undefined, a: Area) => number): number {
   const fc = w.career.fc[f.id];
   let q = base(w.gyms[f.gym], area);
   const camp = fc?.camp;
   if (camp?.site === "topgym" && camp.guest && w.gyms[camp.guest]) q = Math.max(q, base(w.gyms[camp.guest], area));
   const own = area === "head" ? undefined : fc?.team?.[area as TeamRole];
-  if (own) q = Math.max(q, own);
-  return q;
+  if (own) q = Math.max(q, own) + oneOnOne(own);
+  return Math.min(99, q);
 }
 
 /** The weight-cut help in this camp: the camp's own, or the team's nutritionist. */

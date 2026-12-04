@@ -26,6 +26,7 @@ import { campWeek, fightEve } from "../career/camp";
 import { blocking, notify } from "../career/inbox";
 import { monthlyMoney } from "../career/money";
 import { careerInterest, expireOffers, startSignedDeals } from "../career/offers";
+import { weightAskDaily } from "../career/moves";
 import { trainingWeek } from "../career/training";
 import { rankAchievements } from "../career/achievements";
 import { monthlySponsors, weeklySponsors } from "../career/sponsors";
@@ -262,6 +263,7 @@ export function* advanceDaySteps(w: World): Steps<Stop[]> {
     heal(w);
     expireOffers(w);
     startSignedDeals(w);
+    weightAskDaily(w);
     farewellDaily(w);
     campInjuries(w, rng);
     bookingPass(w, rng);

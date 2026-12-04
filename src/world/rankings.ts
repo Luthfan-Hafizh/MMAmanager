@@ -79,6 +79,16 @@ export function unrank(w: World, f: Fighter, promo: PromoId): void {
 }
 
 /** Proven here: has fought on this stage (or was on the roster when the world began). */
+/**
+ * Moved weight and yet to win at the new one (career/moves.ts): no ranking there until
+ * then, as in the UFC. A champion's or former champion's name, or a place already earned
+ * there with a win, is ranked straight away.
+ */
+export function outUntilFight(f: Fighter, promo: PromoId, d: DivisionId): boolean {
+  const m = f.moved;
+  return !!m && m.promo === promo && f.div === d && !m.star && !m.earned;
+}
+
 function provenHere(w: World, f: Fighter, promo: PromoId): boolean {
   if (f.promo === promo && f.joined <= w.start) return true;
   return fightsInPromo(w, f, promo) >= 1;
@@ -139,7 +149,7 @@ export function updateRankings(w: World, promo: PromoId, divs?: DivisionId[]): v
   for (const d of divs ?? p.divisions) {
     const champ = ps.champs[d] ?? null;
     const interim = ps.interim[d] ?? null;
-    const pool = rosterOf(w, promo, d).filter((f) => f.id !== champ && f.id !== interim && f.status === "active");
+    const pool = rosterOf(w, promo, d).filter((f) => f.id !== champ && f.id !== interim && f.status === "active" && !outUntilFight(f, promo, d));
     const scored = [
       ...pool.filter((f) => provenHere(w, f, promo)).map((f) => ({ f, s: rankScore(w, f) })),
       // Fighters from the weights either side who beat someone here.

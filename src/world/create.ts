@@ -316,6 +316,22 @@ export function repair(w: World): World {
   // Promotions added since the save was made (Road to UFC).
   for (const id of PROMO_IDS) if (!w.promos[id]) w.promos[id] = blankPromo(id);
   tidyGyms(w);
+  // A move of weight made before moves waited for a fight (career/moves.ts): out of the rankings
+  // at the new weight until a fight there, and the first fight matched by the rank it holds now.
+  for (const id of w.career?.fighters ?? []) {
+    const f = w.fighters[id];
+    const promo = f?.promo;
+    if (!f || !promo || f.moved || f.status !== "active" || !PROMOTIONS[promo].rankSize) continue;
+    const ps = w.promos[promo];
+    if (ps.champs[f.div] === f.id || ps.interim[f.div] === f.id) continue;
+    const last = f.bouts.map((b) => w.bouts[b]).filter((b) => b?.status === "done" && b.promo === promo).pop();
+    // The last fight here at another weight, and not a one-off there (that leaves a place at that weight).
+    if (!last || last.div === f.div || f.xw?.some((x) => x.div === last.div)) continue;
+    const r = rankOf(w, f);
+    const star = ps.reigns.some((x) => x.fighter === f.id) || (f.reigns > 0 && f.joined <= w.start);
+    f.moved = { promo, from: last.div, day: w.day, rank: r !== null && r > 0 ? r : null, star: star || undefined };
+    updateRankings(w, promo, [f.div]);
+  }
   // A Contender Series fight or invitation kept after signing with the UFC is let go.
   for (const id of w.career?.fighters ?? []) {
     const f = w.fighters[id];

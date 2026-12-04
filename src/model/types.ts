@@ -49,6 +49,42 @@ export interface FightRecord {
 }
 
 /** A fighter's results at a weight other than their own, at one promotion. */
+/**
+ * A move to another weight at a ranked promotion, until the first fight there
+ * (career/moves.ts): out of the rankings at the new weight (a champion's name
+ * aside), and the first fight matched by the standing brought along.
+ */
+export interface WeightMove {
+  promo: PromoId;
+  from: DivisionId;
+  day: number;
+  /** The standing that picks the first opponent: the rank left behind (or held here before), null unranked. */
+  rank: number | null;
+  /** Champion at the weight left. */
+  champ?: boolean;
+  /** A champion or former champion: ranked at the new weight straight away. */
+  star?: boolean;
+  /** Wins already at the new weight. */
+  wins?: number;
+  /** A place at the new weight already earned with a win there: ranked straight away. */
+  earned?: boolean;
+  /** The promotion said "prove it": the first opponent a step lower. */
+  prove?: boolean;
+  /** Moved over the promotion's no: an unranked opponent first. */
+  forced?: boolean;
+  /** Lost the first fight there: still out of the rankings until a win. */
+  lost?: boolean;
+}
+
+/** The standing left at another weight, kept eighteen months for a move back. */
+export interface OldStanding {
+  promo: PromoId;
+  div: DivisionId;
+  rank: number | null;
+  champ?: boolean;
+  day: number;
+}
+
 export interface CrossWeight {
   promo: PromoId;
   div: DivisionId;
@@ -220,6 +256,10 @@ export interface Fighter {
   prior?: { promo: PromoId; n: number };
   /** Fights at another weight: who was beaten there, for a place in that division's rankings too. */
   xw?: CrossWeight[];
+  /** Moved weight and not yet fought at the new one (career/moves.ts). */
+  moved?: WeightMove;
+  /** The standing left behind at other weights. */
+  standing?: OldStanding[];
   /** How they strike and grapple, and how well they know each style. */
   style?: FighterStyle;
   /** Traits picked at the start or earned in a career (world/traits.ts); the rest are read from the record and attributes. */
@@ -854,6 +894,8 @@ export interface FighterCareer {
   next?: SignedNext;
   /** The Contender Series: this season's invitation, the answer, and the week. */
   tryout?: { season: number; day: number; yes?: boolean; ev?: string; done?: boolean };
+  /** A move of weight put to the promotion: the answer comes on the due day. */
+  weightAsk?: { to: DivisionId; day: number; due: number; outcome?: "yes" | "prove" | "no" };
   /** A Road to UFC invitation: the bracket, the day asked, the answer. */
   rtu?: { id: string; day: number; yes?: boolean };
   /** Took a supplement nobody checked: a drug test until this day may come back positive. */

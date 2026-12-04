@@ -175,6 +175,8 @@ function bestOpponent(w: World, rng: Rng, f: Fighter, pool: Fighter[], promo: Pr
  */
 function debutOpponent(w: World, rng: Rng, f: Fighter, pool: Fighter[], promo: PromoId, band: DebutBand): Fighter | null {
   const n = PROMOTIONS[promo].rankSize;
+  // The unranked: a first fight at a new weight with nothing to bring along.
+  if (band.lo === 0) return bestOpponent(w, rng, f, pool.filter((x) => rankOf(w, x) === null), promo, new Set());
   const bands: [number, number][] = [[band.lo, band.hi], [Math.max(1, band.lo - 2), Math.min(n, band.hi + 3)], [1, n]];
   for (const [lo, hi] of bands) {
     const fits = pool.filter((x) => {
@@ -895,7 +897,13 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
   // A first fight against the ranked, or a fight at the other weight where the fighter is ranked too.
   const facts: Fact[] = [];
   let extraText = "";
-  if (rankedDebut) {
+  if (rankedDebut && f.moved && f.moved.promo === ev.promo) {
+    // The first fight at a new weight, matched by the standing brought along.
+    const at = DIVISIONS[bd].name.toLowerCase();
+    const ro = rankLabel(w, o);
+    extraText += ` The first fight at ${at}, matched by ${rankedDebut}: ${ro ? `the ${ro} there` : "an unranked opponent"}. Win it and the rankings at ${at} take ${f.ctrl && w.career.mode === "fighter" ? "you" : f.surname} in at that level.`;
+    facts.push({ k: "First at the weight", v: ro ? `Against the ${ro} at ${at}` : `Against an unranked opponent at ${at}`, tone: ro ? "good" : undefined }, { k: "Matched by", v: rankedDebut });
+  } else if (rankedDebut) {
     extraText += ` A ranked opponent first time out (${rankLabel(w, o) || "ranked"}): ${rankedDebut} earned it.`;
     facts.push({ k: "Debut", v: `Against the ${rankLabel(w, o) || "ranked"} at ${DIVISIONS[bd].name.toLowerCase()}`, tone: "good" }, { k: "Earned by", v: rankedDebut });
   }
@@ -911,7 +919,7 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
     fighter: f.id,
     ref: offer.id,
     from: `${p.short} matchmaker`,
-    subject: `${p.short} offer: ${fullName(o)}${stakeFor(w, bout, f.id) ? ` (${stakeFor(w, bout, f.id)!.toLowerCase()})` : rankedDebut ? " (ranked debut)" : bd !== f.div ? ` (at ${DIVISIONS[bd].name.toLowerCase()})` : ""}`,
+    subject: `${p.short} offer: ${fullName(o)}${stakeFor(w, bout, f.id) ? ` (${stakeFor(w, bout, f.id)!.toLowerCase()})` : rankedDebut && f.moved ? ` (first at ${DIVISIONS[bd].name.toLowerCase()})` : rankedDebut ? " (ranked debut)" : bd !== f.div ? ` (at ${DIVISIONS[bd].name.toLowerCase()})` : ""}`,
     body: `${p.name} offers ${you} ${kindText} against ${fullName(o)} (${rec}) at ${ev.name} on ${fmtDate(ev.day)} in ${ev.city}. ${bout.rounds} rounds. ${purse}${grudge ? ` The bad blood sells: ${money(grudge)} of that is for the grudge.` : ""}${extraText}`,
     needs: true,
     actions: [

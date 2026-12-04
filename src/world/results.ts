@@ -336,6 +336,8 @@ export function applyResult(w: World, rng: Rng, b: Bout, o: FightOutcome): void 
   const cross = m !== "NC" && PROMOTIONS[b.promo].rankSize > 0 && (A.div !== b.div || B.div !== b.div);
   const before = cross ? { a: rankScore(w, A), b: rankScore(w, B) } : null;
   if (m !== "NC") eloUpdate(w, b, winner, A, B);
+  // The first fight after a move of weight (career/moves.ts).
+  if (m !== "NC") for (const f of [A, B]) if (f.moved && f.moved.promo === b.promo && b.div === f.div) firstAtWeight(w, f, b, winner);
   if (before) {
     if (A.div !== b.div) crossWeight(w, A, b, winner === A ? { id: B.id, score: before.b } : null, !!winner && winner !== A);
     if (B.div !== b.div) crossWeight(w, B, b, winner === B ? { id: A.id, score: before.a } : null, !!winner && winner !== B);
@@ -791,6 +793,27 @@ function dwcsContracts(w: World, rng: Rng, ev: MMAEvent): void {
 function bigStage(promo: string): boolean {
   const t = PROMOTIONS[promo as keyof typeof PROMOTIONS].tier;
   return t !== "amateur" && t !== "local";
+}
+
+/**
+ * The first fight at a new weight: a win puts the fighter into the rankings there at the
+ * level of the one beaten (no higher on the rating brought along), a loss keeps them out
+ * until a win, a draw counts as a start.
+ */
+function firstAtWeight(w: World, f: Fighter, b: Bout, winner: Fighter | null): void {
+  const mv = f.moved!;
+  const opp = w.fighters[b.a === f.id ? b.b : b.a];
+  if (winner && winner !== f) {
+    mv.lost = true;
+    return;
+  }
+  f.moved = undefined;
+  if (!winner || !opp) return;
+  if (!mv.star && !mv.earned) f.elo = Math.min(f.elo, opp.elo + 5);
+  const or = b.a === f.id ? b.rankB : b.rankA;
+  if (mv.rank !== null || mv.champ || f.pop > 25) {
+    addNews(w, { kind: "other", promo: b.promo, fighters: [f.id, opp.id], text: `${fullName(f)} wins first time out at ${DIVISIONS[b.div].name.toLowerCase()}, beating ${or ? `the #${or}, ` : ""}${fullName(opp)}.` });
+  }
 }
 
 export function signTo(w: World, f: Fighter, promo: "ufc" | "pfl" | string, rng: Rng, opts: { fights?: number; show?: number } = {}): void {

@@ -3,7 +3,8 @@ import { money } from "../../core/util";
 import { countryOf, REGIONS, type RegionId } from "../../data/countries";
 import { DIVISIONS, neighbourDivisions } from "../../data/divisions";
 import type { Fighter, World } from "../../model/types";
-import { canMove, gymFee, gymOptions, gymQuality, joinGym, moveDivision, trainingPartners, walkRange } from "../../career/moves";
+import { askFirst, askMove, canAsk, canMove, gymFee, gymOptions, gymQuality, joinGym, moveCase, moveDivision, moveOutlook, trainingPartners, walkRange } from "../../career/moves";
+import { fmtDate } from "../../core/time";
 import { PROMOTIONS } from "../../data/promotions";
 import { rankLabel, fullName, gymPlace } from "../../world/core";
 import { changed, toast } from "../../state/store";
@@ -108,13 +109,18 @@ export function WeightPanel({ w, f }: { w: World; f: Fighter }) {
   const target = fc?.walkTarget ?? f.walk;
   const nb = neighbourDivisions(f.div);
   const cut = ((f.walk - d.limit) / f.walk) * 100;
+  // At the UFC or the PFL a move is the promotion's call: the fighter asks, the matchmaker answers.
+  const ask = askFirst(f);
+  const short = f.promo ? PROMOTIONS[f.promo].short : "";
   const move = async (to: typeof f.div) => {
-    const chk = canMove(w, f, to);
+    const chk = ask ? canAsk(w, f, to) : canMove(w, f, to);
     if (!chk.ok) return toast(chk.why, "bad");
-    if (chk.vacates && !(await confirmBox({ title: "Give up the belt?", body: `Moving to ${DIVISIONS[to].name.toLowerCase()} vacates the ${DIVISIONS[f.div].name.toLowerCase()} title.`, ok: "Move and vacate", danger: true }))) return;
-    toast(moveDivision(w, f, to), "good");
+    if (chk.vacates && !(await confirmBox({ title: "Give up the belt?", body: `Moving to ${DIVISIONS[to].name.toLowerCase()} vacates the ${DIVISIONS[f.div].name.toLowerCase()} title${ask ? `, if the ${short} agrees` : ""}.`, ok: ask ? "Ask anyway" : "Move and vacate", danger: true }))) return;
+    toast(ask ? askMove(w, f, to) : moveDivision(w, f, to), "good");
     changed();
   };
+  const pending = fc?.weightAsk && fc.weightAsk.outcome === undefined ? fc.weightAsk : null;
+  const dirs = [nb.down, nb.up].filter((x): x is typeof f.div => !!x && canMove(w, f, x).ok);
   return (
     <Panel title="Weight class">
       <div className="spread">
@@ -132,9 +138,26 @@ export function WeightPanel({ w, f }: { w: World; f: Fighter }) {
       </div>
       <p className="tiny dim">Bulking adds about 1.5 lb a month and a little strength; slimming down takes off about 2.5 lb a month. A lighter walking weight makes the cut easier, and makes moving down possible.</p>
       <div className="row" style={{ marginTop: 8 }}>
-        {nb.down && <button className="btn sm" onClick={() => void move(nb.down!)} title={canMove(w, f, nb.down).why}>Down to {DIVISIONS[nb.down].name.replace("Women's ", "")}</button>}
-        {nb.up && <button className="btn sm" onClick={() => void move(nb.up!)} title={canMove(w, f, nb.up).why}>Up to {DIVISIONS[nb.up].name.replace("Women's ", "")}</button>}
+        {nb.down && <button className="btn sm" disabled={!!pending} onClick={() => void move(nb.down!)} title={canMove(w, f, nb.down).why}>{ask ? `Ask the ${short}: down to ` : "Down to "}{DIVISIONS[nb.down].name.replace("Women's ", "")}</button>}
+        {nb.up && <button className="btn sm" disabled={!!pending} onClick={() => void move(nb.up!)} title={canMove(w, f, nb.up).why}>{ask ? `Ask the ${short}: up to ` : "Up to "}{DIVISIONS[nb.up].name.replace("Women's ", "")}</button>}
       </div>
+      {pending && <p className="tiny" style={{ marginTop: 6 }}>Asked the {short} about {DIVISIONS[pending.to].name.toLowerCase()}: the answer comes by {fmtDate(pending.due)}.</p>}
+      {ask && !pending && fc?.weightAsk?.outcome === "no" && w.day < fc.weightAsk.day + 90 && <p className="tiny warn" style={{ marginTop: 6 }}>The {short} said no on {fmtDate(fc.weightAsk.day)}: ask again from {fmtDate(fc.weightAsk.day + 90)}.</p>}
+      {f.promo && PROMOTIONS[f.promo].rankSize > 0 && dirs.map((to) => {
+        const o = moveOutlook(w, f, to);
+        const c = ask ? moveCase(w, f, to) : null;
+        return (
+          <div key={to} className="move-outlook" style={{ marginTop: 10 }}>
+            <div className="label">If {f.surname} moves to {DIVISIONS[to].name.toLowerCase()}</div>
+            <ul className="tiny" style={{ margin: "4px 0 0 16px", padding: 0 }}>
+              {o.gives.map((g) => <li key={g}>Gives up: {g}</li>)}
+              <li>{o.ranks}</li>
+              <li>First fight: {o.first}</li>
+              {c && <li>The {short} is likely to say <b className={c.verdict === "yes" ? "good" : c.verdict === "prove" ? "warn" : "bad"}>{c.verdict === "yes" ? "yes" : c.verdict === "prove" ? "yes, after a test" : "no"}</b> ({c.score} of 100{c.reasons[0] ? `: ${c.reasons[0].text.toLowerCase()}` : ""})</li>}
+            </ul>
+          </div>
+        );
+      })}
       {nb.down && !canMove(w, f, nb.down).ok && <p className="tiny warn" style={{ marginTop: 6 }}>{canMove(w, f, nb.down).why}</p>}
     </Panel>
   );

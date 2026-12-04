@@ -102,6 +102,12 @@ function Hero({ w, f, tabs }: { w: World; f: Fighter; tabs: React.ReactNode }) {
               {rank ? "Also" : "Ranked"} #{x.rank} at {DIVISIONS[x.div].name.toLowerCase()}
             </span>
           ))}
+          {(f.standing ?? []).filter((s) => s.promo === f.promo && s.div !== f.div && w.day - s.day <= 548).map((s) => (
+            <span key={`was-${s.div}`} className="also" title={`Kept eighteen months after the move, until ${fmtDate(s.day + 548)}: a move back is matched by it`}>
+              {s.champ ? "Former champion" : `#${s.rank}`} at {DIVISIONS[s.div].name.toLowerCase()} (former)
+            </span>
+          ))}
+          {f.moved && !rank && f.moved.promo === f.promo && <span className="also" title="Out of the rankings at the new weight until a win there">Unranked until a win at {div.name.toLowerCase()}</span>}
           {f.ctrl && <span className="mine">Your fighter</span>}
         </>
       }

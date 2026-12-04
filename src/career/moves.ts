@@ -3,18 +3,20 @@
 // cut, the strength of the opposition and the rankings.
 
 import { clamp, money } from "../core/util";
-import { ageAt } from "../core/time";
+import { ageAt, fmtDate } from "../core/time";
 import { countryOf } from "../data/countries";
 import { DIVISIONS, ladderOf, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, TIER_RANK } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Fighter, Gym, World } from "../model/types";
-import { addNews, coachOf, fullName, gymMembers, gymPlace, isChampion, rankOf, touch, withRng, touchRoster } from "../world/core";
+import { addNews, coachOf, fullName, gymMembers, gymPlace, isChampion, rankOf, rosterOf, touch, withRng, touchRoster } from "../world/core";
 import { vacate } from "../world/titles";
 import { activityScore, updateRankings } from "../world/rankings";
 import { notify } from "./inbox";
 import { ledger } from "./money";
 import { declineFight } from "./offers";
+import { adjustRapport, rapport } from "./promoter";
+import { moveStep, standingText, stepBand, stepText } from "./standing";
 
 export function gymQuality(g: Gym): number {
   const c = g.coaches;
@@ -135,18 +137,233 @@ export function canMove(w: World, f: Fighter, to: DivisionId): MoveCheck {
   return { ok: true, why: j > i ? "Bigger opponents, an easier cut." : "Smaller opponents, a harder cut.", vacates: isChampion(w, f) };
 }
 
-export function moveDivision(w: World, f: Fighter, to: DivisionId): string {
+/** Eighteen months: how long the standing left at a weight is kept for a move back. */
+const KEEP_STANDING = 548;
+
+/** The standing the fighter would bring to a weight: one held there in the last eighteen months, else the rank left behind. */
+function standingFor(w: World, f: Fighter, to: DivisionId): { rank: number | null; champ: boolean; back: boolean } {
+  const old = f.promo ? f.standing?.find((s) => s.promo === f.promo && s.div === to && w.day - s.day <= KEEP_STANDING) : undefined;
+  if (old) return { rank: old.rank, champ: !!old.champ, back: true };
+  const r = rankOf(w, f);
+  return { rank: r !== null && r > 0 ? r : null, champ: isChampion(w, f) || r === 0, back: false };
+}
+
+/** A champion now or before, at this promotion: ranked at the new weight straight away. */
+function starOf(w: World, f: Fighter): boolean {
+  if (!f.promo) return false;
+  // The world's own reigns, or a real fighter's from before it began, at the promotion they started at.
+  return isChampion(w, f) || w.promos[f.promo].reigns.some((r) => r.fighter === f.id) || (f.reigns > 0 && f.joined <= w.start);
+}
+
+/** A promotion with rankings, where a move needs its say: the UFC and the PFL. */
+export function askFirst(f: Fighter): boolean {
+  if (!f.promo) return false;
+  const p = PROMOTIONS[f.promo];
+  return p.rankSize > 0 && (p.tier === "major" || p.tier === "league");
+}
+
+export interface MoveOutlook {
+  /** What is given up. */
+  gives: string[];
+  /** The rankings at the new weight. */
+  ranks: string;
+  /** Who the first fight is likely against. */
+  first: string;
+}
+
+/** What a move would mean, for the weight panel. */
+export function moveOutlook(w: World, f: Fighter, to: DivisionId, opts: { prove?: boolean; forced?: boolean } = {}): MoveOutlook {
+  const from = DIVISIONS[f.div].name.toLowerCase();
+  const at = DIVISIONS[to].name.toLowerCase();
+  const gives: string[] = [];
+  const r = rankOf(w, f);
+  if (isChampion(w, f)) gives.push(`The ${from} title: it is vacated`);
+  else if (r !== null && r > 0) gives.push(`The #${r} ranking at ${from} (kept as a former standing for eighteen months, for a move back)`);
+  if (!f.promo || !PROMOTIONS[f.promo].rankSize) return { gives, ranks: "No rankings here", first: "The matchmaker's usual pick" };
+  const n = PROMOTIONS[f.promo].rankSize;
+  const st = standingFor(w, f, to);
+  const xw = f.xw?.find((x) => x.promo === f.promo && x.div === to);
+  const earned = !!xw && xw.score !== undefined && xw.beat.length > xw.lost;
+  const ranks = starOf(w, f) ? `Ranked at ${at} straight away: a champion's name counts` : earned ? `Ranked at ${at} straight away: the win there already counts` : `Unranked at ${at} until the first fight there. Win it and you come in at the level of the one you beat`;
+  const step = moveStep(st.rank, st.champ, { wins: xw?.beat.length, ...opts });
+  const names = movePool(w, f, to, step).slice(0, 2).map((x) => x.surname);
+  const by = st.back ? `${standingText(st.rank, st.champ, to)} from before` : standingText(st.rank, st.champ, f.div);
+  return { gives, ranks, first: `${stepText(step, n)}${names.length ? ` (${names.join(", ")})` : ""}, matched by ${by}${opts.prove ? " and a test first" : ""}` };
+}
+
+function movePool(w: World, f: Fighter, to: DivisionId, step: number): Fighter[] {
+  if (!f.promo) return [];
+  const [lo, hi] = stepBand(step, PROMOTIONS[f.promo].rankSize);
+  const ids = w.promos[f.promo].ranks[to] ?? [];
+  if (lo === 0) return [];
+  return ids.map((id, i) => ({ x: w.fighters[id], n: i + 1 })).filter((y) => y.x && y.n >= lo && y.n <= hi && y.x.status === "active").map((y) => y.x);
+}
+
+export function moveDivision(w: World, f: Fighter, to: DivisionId, opts: { prove?: boolean; forced?: boolean } = {}): string {
   const chk = canMove(w, f, to);
   if (!chk.ok) return chk.why;
   const from = f.div;
   const up = DIVISIONS[to].order > DIVISIONS[from].order;
+  const promo = f.promo;
+  const ranked = !!promo && PROMOTIONS[promo].rankSize > 0;
+  // What the fighter brings along, before the move takes it away.
+  const st = standingFor(w, f, to);
+  const left = { rank: rankOf(w, f), champ: isChampion(w, f) };
+  const star = starOf(w, f);
+  const xw = f.xw?.find((x) => x.promo === promo && x.div === to);
+  const earned = !!xw && xw.score !== undefined && xw.beat.length > xw.lost;
+  // What the first fight will be, read before the move takes the standing away.
+  const out = ranked ? moveOutlook(w, f, to, opts) : null;
   if (chk.vacates) vacate(w, f, "moved");
   for (const o of w.career.fightOffers) if (o.fighter === f.id && o.status === "open") declineFight(w, o.id, true, "moved");
+  if (ranked && promo) {
+    // The place left behind is kept eighteen months, for a move back.
+    const keep = (f.standing ?? []).filter((s) => s.div !== from && s.div !== to && w.day - s.day <= KEEP_STANDING);
+    if (left.rank !== null || left.champ) keep.push({ promo, div: from, rank: left.rank !== null && left.rank > 0 ? left.rank : null, champ: left.champ || left.rank === 0, day: w.day });
+    f.standing = keep.length ? keep : undefined;
+    f.moved = { promo, from, day: w.day, rank: st.rank, champ: st.champ || undefined, star: star || undefined, wins: xw?.beat.length || undefined, earned: earned || undefined, prove: opts.prove || undefined, forced: opts.forced || undefined };
+  } else f.moved = undefined;
   shiftWeight(w, f, to);
   const r = rankOf(w, f);
-  notify(w, { kind: "info", fighter: f.id, from: "Head coach", subject: `${up ? "Up" : "Down"} to ${DIVISIONS[to].name.toLowerCase()}`, body: `${fullName(f)} now fights at ${DIVISIONS[to].name.toLowerCase()} (${DIVISIONS[to].limit} lb).${chk.vacates ? " The belt at the old weight is vacated." : ""} ${r ? `The win here already counts: #${r} in the rankings.` : "The rankings start again: win here to climb."}` });
-  if (f.pop > 25 || chk.vacates) addNews(w, { kind: "other", promo: f.promo ?? undefined, fighters: [f.id], text: `${fullName(f)} moves ${up ? "up" : "down"} to ${DIVISIONS[to].name.toLowerCase()}.` });
+  const at = DIVISIONS[to].name.toLowerCase();
+  const rankLine = !ranked ? "" : r ? ` Ranked #${r} at ${at} straight away${star ? ": a champion's name counts" : ": the win here already counts"}.` : ` Unranked at ${at} until the first fight there: win it and the rankings take ${f.surname} in at the level of the one beaten.`;
+  const firstLine = f.moved && out ? ` The first fight: ${out.first.replace(/^./, (c) => c.toLowerCase())}.` : "";
+  notify(w, { kind: "info", fighter: f.id, from: "Head coach", subject: `${up ? "Up" : "Down"} to ${at}`, body: `${fullName(f)} now fights at ${at} (${DIVISIONS[to].limit} lb).${chk.vacates ? " The belt at the old weight is vacated." : ""}${rankLine}${firstLine}` });
+  // The news, with the standing that comes along.
+  const was = left.champ ? `${DIVISIONS[from].name.toLowerCase()} champion ` : left.rank ? `#${left.rank} ${DIVISIONS[from].name.toLowerCase()} ` : "";
+  if (was || f.pop > 25 || chk.vacates) addNews(w, { kind: "other", promo: promo ?? undefined, fighters: [f.id], big: !!left.champ, text: `${was ? `${left.champ ? "The" : "Former"} ${was}` : ""}${fullName(f)} moves ${up ? "up" : "down"} to ${at}.` });
   return `Moved to ${DIVISIONS[to].name}.`;
+}
+
+// ---------- asking the promotion ----------
+
+/** A promotion's answer to a move: yes, a test first, or not now. */
+export type MoveVerdict = "yes" | "prove" | "no";
+
+export interface MoveCase {
+  score: number;
+  verdict: MoveVerdict;
+  reasons: { text: string; d: number }[];
+}
+
+const COOL_OFF = 90;
+
+/** Why the promotion would say yes or no to a move: the case, scored. */
+export function moveCase(w: World, f: Fighter, to: DivisionId): MoveCase {
+  const R: { text: string; d: number }[] = [];
+  const add = (d: number, text: string) => {
+    const v = Math.round(d);
+    if (v) R.push({ text, d: v });
+  };
+  const promo = f.promo!;
+  const p = PROMOTIONS[promo];
+  const r = rankOf(w, f);
+  if (isChampion(w, f)) add(-22, "The promotion would rather keep its champion where the belt is");
+  else if (r !== null && r > 0) add(r <= 5 ? 18 : 10, `Ranked #${r}: a name for the new division`);
+  if (starOf(w, f) && !isChampion(w, f)) add(10, "A former champion");
+  if (f.streak > 0) add(Math.min(f.streak, 3) * 5, `${f.streak} win${f.streak === 1 ? "" : "s"} in a row`);
+  else if (f.streak < 0) add(f.streak * 12, `${-f.streak} loss${f.streak === -1 ? "" : "es"} in a row: it looks like running away`);
+  add((f.pop - 30) * 0.4, f.pop >= 30 ? "A name that sells" : "Not much of a draw yet");
+  // How the new division stands: thin, it wants fighters; crowded, it doesn't.
+  const sizes = p.divisions.map((d) => rosterOf(w, promo, d).length).filter((n) => n > 0);
+  const avg = sizes.reduce((a, n) => a + n, 0) / Math.max(1, sizes.length);
+  const ratio = rosterOf(w, promo, to).length / Math.max(1, avg);
+  if (ratio < 0.85) add(10, `${DIVISIONS[to].name} needs fighters`);
+  else if (ratio > 1.15) add(-10, `${DIVISIONS[to].name} is crowded`);
+  const rp = rapport(w, f.id, promo);
+  if (Math.abs(rp - 50) >= 5) add((rp - 50) * 0.4, rp > 50 ? "A good relationship with the matchmaker" : "A poor relationship with the matchmaker");
+  const last = f.standing?.filter((s) => s.promo === promo).sort((a, b) => b.day - a.day)[0];
+  if (last && w.day - last.day < 365) add(-20, "Moved weight less than a year ago");
+  if (standingFor(w, f, to).back) add(6, "Fought there before");
+  const score = Math.round(clamp(45 + R.reduce((a, x) => a + x.d, 0), 0, 100));
+  R.sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
+  return { score, verdict: score >= 60 ? "yes" : score >= 40 ? "prove" : "no", reasons: R };
+}
+
+/** Whether the fighter can ask now, or why not. */
+export function canAsk(w: World, f: Fighter, to: DivisionId): MoveCheck {
+  const chk = canMove(w, f, to);
+  if (!chk.ok) return chk;
+  const a = w.career.fc[f.id]?.weightAsk;
+  if (a && a.outcome === undefined) return { ok: false, why: `Waiting for the ${PROMOTIONS[f.promo!].short}'s answer about ${DIVISIONS[a.to].name.toLowerCase()} (by ${fmtDate(a.due)}).` };
+  if (a && a.outcome === "no" && w.day < a.day + COOL_OFF) return { ok: false, why: `The ${PROMOTIONS[f.promo!].short} said no on ${fmtDate(a.day)}: ask again from ${fmtDate(a.day + COOL_OFF)}.` };
+  return chk;
+}
+
+/** Put a move to the promotion: the matchmaker answers in a few days. */
+export function askMove(w: World, f: Fighter, to: DivisionId): string {
+  const chk = canAsk(w, f, to);
+  if (!chk.ok) return chk.why;
+  const fc = w.career.fc[f.id];
+  if (!fc) return "";
+  const due = w.day + withRng(w, (rng) => rng.int(2, 4));
+  fc.weightAsk = { to, day: w.day, due };
+  touch(w);
+  return `Asked the ${PROMOTIONS[f.promo!].short} about ${DIVISIONS[to].name.toLowerCase()}: the answer comes by ${fmtDate(due)}.`;
+}
+
+/** Daily: the answers that are due. */
+export function weightAskDaily(w: World): void {
+  for (const id of w.career.fighters) {
+    const f = w.fighters[id];
+    const a = w.career.fc[id]?.weightAsk;
+    if (!f || !a || a.outcome !== undefined || w.day < a.due) continue;
+    const short = f.promo ? PROMOTIONS[f.promo].short : "";
+    const chk = f.promo && askFirst(f) ? canMove(w, f, a.to) : null;
+    if (!chk?.ok) {
+      a.outcome = "no";
+      a.day = w.day - COOL_OFF;
+      notify(w, { kind: "contract", fighter: f.id, from: `${short || "The"} matchmaker`, subject: "About the move", body: `The move to ${DIVISIONS[a.to].name.toLowerCase()} can't happen now${chk ? `: ${chk.why.toLowerCase()}` : ""}.` });
+      continue;
+    }
+    const c = moveCase(w, f, a.to);
+    a.outcome = c.verdict;
+    a.day = w.day;
+    const at = DIVISIONS[a.to].name.toLowerCase();
+    const facts = [{ k: "The case", v: `${c.score} of 100`, tone: c.verdict === "yes" ? ("good" as const) : c.verdict === "prove" ? ("warn" as const) : ("bad" as const) }, ...c.reasons.slice(0, 4).map((r) => ({ k: r.text, v: `${r.d > 0 ? "+" : ""}${r.d}`, tone: r.d > 0 ? ("good" as const) : ("bad" as const) }))];
+    if (c.verdict === "no") {
+      notify(w, {
+        kind: "contract",
+        fighter: f.id,
+        from: `${short} matchmaker`,
+        subject: `No to ${at}, for now`,
+        body: `The ${short} doesn't want ${f.surname} at ${at} yet. Moving anyway is possible, but the matchmaker won't forget it: the relationship takes a hit, and the first fight there is against an unranked opponent, with nothing brought along. Ask again from ${fmtDate(w.day + COOL_OFF)}.`,
+        needs: true,
+        actions: [
+          { id: "weight:stay", label: "Stay at the weight", primary: true },
+          { id: "weight:force", label: `Move to ${at} anyway`, danger: true },
+        ],
+        data: { to: a.to },
+        facts,
+      });
+      continue;
+    }
+    const prove = c.verdict === "prove";
+    const out = moveOutlook(w, f, a.to, { prove });
+    moveDivision(w, f, a.to, { prove });
+    notify(w, {
+      kind: "contract",
+      fighter: f.id,
+      from: `${short} matchmaker`,
+      subject: prove ? `${DIVISIONS[a.to].name}: yes, but prove it` : `${DIVISIONS[a.to].name}: yes`,
+      body: prove
+        ? `The ${short} agrees to the move, on one condition: a test first. The first fight at ${at} will be ${out.first.replace(/^./, (x) => x.toLowerCase())}.`
+        : `The ${short} likes the move and has a first fight in mind: ${out.first.replace(/^./, (x) => x.toLowerCase())}.`,
+      facts,
+    });
+  }
+}
+
+/** The answer to a no: stay, or move anyway. */
+export function answerWeight(w: World, m: { fighter?: string; data?: Record<string, unknown> }, action: string): string {
+  const f = m.fighter ? w.fighters[m.fighter] : null;
+  const to = m.data?.to as DivisionId | undefined;
+  if (!f || !to) return "";
+  if (action === "weight:stay") return `Staying at ${DIVISIONS[f.div].name.toLowerCase()}.`;
+  const chk = canMove(w, f, to);
+  if (!chk.ok) return chk.why;
+  if (f.promo) adjustRapport(w, f, f.promo, -8, `Moved to ${DIVISIONS[to].name.toLowerCase()} after the matchmaker said no`);
+  return moveDivision(w, f, to, { forced: true });
 }
 
 /**

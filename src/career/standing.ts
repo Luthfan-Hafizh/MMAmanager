@@ -82,9 +82,51 @@ export function reignText(r: TitleRun): string {
 }
 
 export interface DebutBand {
+  /** The band of the rankings; 0 to 0 is the unranked. */
   lo: number;
   hi: number;
   why: string;
+}
+
+/**
+ * How far down the rankings a fighter who moved weight starts, from the standing
+ * brought along: 0 a champion (the top five), 1 the top five (3 to 8), 2 the rest of
+ * the ranked (8 down), 3 the unranked. Wins already at the new weight count a step up;
+ * a "prove it" from the promotion a step down; a move over its no, the unranked.
+ */
+export function moveStep(rank: number | null, champ: boolean, opts: { wins?: number; prove?: boolean; forced?: boolean } = {}): number {
+  if (opts.forced) return 3;
+  let s = champ ? 0 : rank !== null && rank > 0 && rank <= 5 ? 1 : rank !== null && rank > 0 ? 2 : 3;
+  if (opts.wins && s > 0) s--;
+  if (opts.prove) s++;
+  return Math.min(3, s);
+}
+
+export function stepBand(step: number, n: number): [number, number] {
+  return step <= 0 ? [1, 5] : step === 1 ? [3, 8] : step === 2 ? [8, n] : [0, 0];
+}
+
+/** The band as words: "someone ranked 3 to 8". */
+export function stepText(step: number, n: number): string {
+  const [lo, hi] = stepBand(step, n);
+  return lo === 0 ? "an unranked opponent" : lo === 1 ? "a top-five opponent" : `someone ranked ${lo} to ${hi}`;
+}
+
+/** What the standing brought along is: "the #4 ranking at featherweight". */
+export function standingText(rank: number | null, champ: boolean | undefined, div: DivisionId): string {
+  const where = DIVISIONS[div].name.toLowerCase();
+  return champ ? `the ${where} title` : rank ? `the #${rank} ranking at ${where}` : `a record at ${where}`;
+}
+
+function moveBand(f: Fighter, promo: PromoId): DebutBand | null | undefined {
+  const m = f.moved;
+  if (!m || m.promo !== promo || m.lost || f.div === m.from) return undefined;
+  const n = PROMOTIONS[promo].rankSize;
+  if (!n) return undefined;
+  const step = moveStep(m.rank, !!m.champ, m);
+  const [lo, hi] = stepBand(step, n);
+  const why = m.forced ? "a move the promotion didn't back" : `${standingText(m.rank, m.champ, m.from)}${m.prove ? ", and a promotion that wants to see it first" : ""}`;
+  return { lo, hi, why };
 }
 
 /**
@@ -96,6 +138,9 @@ export interface DebutBand {
  * unranked and wins a way in.
  */
 export function debutBand(w: World, f: Fighter, promo: PromoId): DebutBand | null {
+  // A move of weight: the standing brought along picks the first fight there.
+  const mv = moveBand(f, promo);
+  if (mv !== undefined) return mv;
   const p = PROMOTIONS[promo];
   if (!p.rankSize || (p.tier !== "major" && p.tier !== "league")) return null;
   // A debut: no fights on this stage, in this world or before it began.

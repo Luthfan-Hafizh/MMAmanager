@@ -389,13 +389,31 @@ export function NewGame() {
           <div className="row" style={{ marginTop: 16 }}>
             <span className="small dim">Difficulty</span>
             <Seg value={difficulty} onChange={setDifficulty} options={[{ v: "easy", label: "Easy" }, { v: "normal", label: "Normal" }, { v: "hard", label: "Hard" }]} />
-            {mode === "fighter" && (
-              <>
-                <span className="small dim">Challenge</span>
-                <Seg value={challenge} onChange={setChallenge} options={CHALLENGES.map((c) => ({ v: c.v, label: c.label }))} />
-              </>
-            )}
-            <div style={{ flex: 1 }} />
+          </div>
+          {mode === "fighter" && (() => {
+            const ch = CHALLENGES.find((c) => c.v === challenge) ?? CHALLENGES[0];
+            return (
+              <div className="ch-pick">
+                <div className="label">Challenge</div>
+                <div className="ch-grid" role="radiogroup" aria-label="Challenge">
+                  {CHALLENGES.map((c) => (
+                    <button key={c.v} role="radio" aria-checked={challenge === c.v} className={`choice ch-card${challenge === c.v ? " on" : ""}`} onClick={() => setChallenge(c.v)}>
+                      <b>{c.label}</b>
+                      <span>{c.what}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="ch-detail" key={ch.v}>
+                  <div className="ch-row"><span className="label">Goal</span><p>{ch.goal}</p></div>
+                  <div className="ch-row"><span className="label">Rules</span><ul>{ch.rules.map((r) => <li key={r}>{r}</li>)}</ul></div>
+                  <div className="ch-row"><span className="label">Start</span><p>{ch.start}</p></div>
+                  <div className="ch-row"><span className="label">Tip</span><p>{ch.tip}</p></div>
+                  {ch.v !== "none" && <p className="tiny dim">For a fighter you create. Taking over a real fighter plays without a challenge.</p>}
+                </div>
+              </div>
+            );
+          })()}
+          <div className="row" style={{ marginTop: 16, justifyContent: "flex-end" }}>
             <button className="btn primary" onClick={() => setStep(mode === "fighter" ? "origin" : "agency")}>Next</button>
           </div>
         </Panel>

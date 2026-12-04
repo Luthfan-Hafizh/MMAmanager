@@ -137,12 +137,6 @@ export function ContractPaper({ w, f, t, state, onSign, note }: { w: World; f: F
           <span>{fullName(f)}</span>
           <small>The Fighter{agent ? `, by the agency` : ""}</small>
         </div>
-        {(state === "signed" || state === "on-file") && (
-          <div className={`paper-stamp${state === "on-file" ? " still" : ""}`} aria-hidden="true">
-            <span>Signed</span>
-            <small>{fmtDate(signedDay)}</small>
-          </div>
-        )}
       </footer>
       {note && <p className={`paper-note${state === "failed" ? " bad" : ""}`}>{note}</p>}
     </article>

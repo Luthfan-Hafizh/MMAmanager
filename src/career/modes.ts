@@ -129,10 +129,57 @@ export function ownedRoster(w: World): Fighter[] {
 // ---------- challenges ----------
 
 export const CHALLENGES = [
-  { v: "none", label: "None", what: "The ordinary career." },
-  { v: "hardcore", label: "Hardcore", what: "Three professional losses and the career is over. No second chances." },
-  { v: "belts", label: "Belt collector", what: "Win the belts of three different regional promotions." },
-  { v: "noscene", label: "No scene", what: "A garage gym, no coaches worth the name, almost no money. Build it from nothing." },
+  {
+    v: "none",
+    label: "None",
+    what: "The ordinary career.",
+    goal: "Whatever you want it to be: a belt, a legacy, a pay day.",
+    rules: ["No extra rules. Lose, regroup and come back as many times as it takes."],
+    start: "The start you pick on the next screens.",
+    tip: "The best way to learn the game.",
+  },
+  {
+    v: "hardcore",
+    label: "Hardcore",
+    what: "Three professional losses and the career is over. No second chances.",
+    goal: "A whole career with fewer than three professional losses.",
+    rules: [
+      "The third professional loss ends the career on the spot: your fighter retires.",
+      "Amateur losses, draws and no contests don't count.",
+      "A disputed decision that's overturned on appeal gives the loss back.",
+      "Your fighter's Story panel counts the losses left.",
+    ],
+    start: "The start you pick: the same fighter, the same world.",
+    tip: "Choosing fights is the game now. Turn down bad style matchups and short-notice gambles, and use the towel before a beating becomes a loss you can't afford.",
+  },
+  {
+    v: "belts",
+    label: "Belt collector",
+    what: "Win the belts of three different regional promotions.",
+    goal: "Hold the title of three different regional promotions (Cage Warriors, LFA and the like).",
+    rules: [
+      "Any reign counts, interim ones too, even if it's lost in the first defence.",
+      "UFC, PFL and ONE belts don't count: it's about the regional scene.",
+      "When the third belt is won, the challenge is complete and the career goes on.",
+      "Your fighter's Story panel counts the belts.",
+    ],
+    start: "The start you pick. A pro debut at a regional show is the quickest road.",
+    tip: "Don't rush to the big leagues. Win a belt, then let the contract run out and sign with a promotion in another region.",
+  },
+  {
+    v: "noscene",
+    label: "No scene",
+    what: "A garage gym, no coaches worth the name, almost no money. Build it from nothing.",
+    goal: "Make it with nothing behind you. No end point: how far can a garage take you?",
+    rules: [
+      "Your fighter trains at a garage gym in their home city: reputation 22, facilities 18, coaches rated 25 to 30.",
+      "The bank starts at $800 at most.",
+      "Growth is slower than in a real camp, and good sparring is hard to find.",
+      "You can move to a better gym once the money and the results allow it.",
+    ],
+    start: "Your created fighter, in the garage, with $800.",
+    tip: "Early purses and a cheap sponsor pay for the first real gym. Win the local shows first.",
+  },
 ] as const;
 export type ChallengeId = (typeof CHALLENGES)[number]["v"];
 

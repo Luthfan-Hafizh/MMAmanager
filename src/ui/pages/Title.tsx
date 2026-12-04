@@ -1,4 +1,8 @@
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+// The opening screen, built like a fight poster: the name across the top, the way in right under
+// it, the last career as the main event on the right, and the real world's cards running along
+// the bottom like a broadcast ticker.
+
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { fmtDate } from "../../core/time";
 import { REGION_IDS } from "../../data/countries";
 import { DIVISIONS, type DivisionId } from "../../data/divisions";
@@ -10,23 +14,29 @@ import { go } from "../router";
 import { confirmBox } from "../components";
 
 const B = __BUILD__;
+const VERSION = B.version.replace(/\.0$/, "");
 const PRO = PROMO_IDS.filter((id) => ["major", "league", "regional", "local"].includes(PROMOTIONS[id].tier)).length;
 const AMATEUR = PROMO_IDS.filter((id) => PROMOTIONS[id].tier === "amateur").length;
 
-/** What changed in this version: the box on the title screen. */
+/** What changed in this version. */
 const WHATS_NEW: { h: string; t: string }[] = [
-  { h: "ONE Championship", t: "A third big league, mostly Asian, with its own champions, rankings and a lighter weight cut." },
+  { h: "ONE Championship", t: "A third big league, mostly Asian, with its own champions and rankings." },
   { h: "Grand Prix", t: "Eight-fighter brackets: the PFL's $1M in even years, ONE's in odd years." },
-  { h: "Fight night", t: "The walkout, the crowd, the commentary booth, the towel, and robbed decisions you can appeal." },
-  { h: "Your story", t: "A nemesis, a signature finish, a brand, training trips, temptations and a shareable career card." },
-  { h: "New ways to play", t: "Coach a protégé, buy a promotion, take a challenge, or play a scenario from the editor." },
-  { h: "Contracts on paper", t: "Every deal reads like the real thing, and you sign it at the bottom." },
+  { h: "Fight night", t: "The walkout, the crowd, the booth, the towel, and robbed decisions to appeal." },
+  { h: "Your story", t: "A nemesis, a signature finish, a brand, trips abroad and a career card to share." },
+  { h: "New ways to play", t: "Coach a protégé, buy a promotion, take a challenge, play a scenario." },
+  { h: "Contracts on paper", t: "Every deal reads like the real thing, signed in each fighter's own hand." },
 ];
 
-const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const PATHS: { to: string; icon: keyof typeof Icons; h: string; t: string }[] = [
+  { to: "/new", icon: "glove", h: "Fighter", t: "Create a fighter or take over a real one. Amateurs to a belt." },
+  { to: "/new?mode=manager", icon: "briefcase", h: "Manager", t: "Run an agency: sign clients, get them fights, take your cut." },
+  { to: "/new?challenge=hardcore", icon: "alert", h: "Challenge", t: "Hardcore, the belt collector or the garage gym." },
+];
 
-/** A number that counts up once when the page opens (still for reduced motion). */
-function CountUp({ to, ms = 900, fmt = (n: number) => n.toLocaleString("en-US") }: { to: number; ms?: number; fmt?: (n: number) => string }) {
+const reduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+function CountUp({ to, ms = 1000 }: { to: number; ms?: number }) {
   const [n, setN] = useState(() => (reduced() ? to : 0));
   useEffect(() => {
     if (reduced()) return;
@@ -40,10 +50,10 @@ function CountUp({ to, ms = 900, fmt = (n: number) => n.toLocaleString("en-US") 
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
   }, [to, ms]);
-  return <>{fmt(n)}</>;
+  return <>{n.toLocaleString("en-US")}</>;
 }
 
-const savedWhen = (t: number) => {
+const ago = (t: number) => {
   const mins = Math.round((Date.now() - t) / 60_000);
   if (mins < 1) return "just now";
   if (mins < 60) return `${mins} min ago`;
@@ -53,68 +63,55 @@ const savedWhen = (t: number) => {
   return d < 8 ? `${d} day${d === 1 ? "" : "s"} ago` : new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 };
 
-/** "UFC Lightweight #4", "PFL Welterweight champion", "Manager · 5 clients". */
-function standing(s: SaveMeta): string | null {
-  if (s.mode === "manager") return s.clients ? `${s.clients} client${s.clients === 1 ? "" : "s"}` : null;
-  const promo = s.promo && s.promo in PROMOTIONS ? PROMOTIONS[s.promo as PromoId].short : null;
-  const div = s.div && s.div in DIVISIONS ? DIVISIONS[s.div as DivisionId].name : null;
-  if (!promo && !div) return null;
-  const r = s.rank === 0 ? " champion" : s.rank ? ` #${s.rank}` : "";
-  return [promo, div].filter(Boolean).join(" ") + r;
-}
+const shortDate = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
-/** The real world the career starts in: its champions and the real cards ahead, as a slow ticker. */
-function Ticker() {
-  const items: [string, string, string][] = [
-    ...B.ahead.map(([p, name, date, city, a, b]): [string, string, string] => [p.toUpperCase(), `${name} · ${fmtShort(date)} · ${city}:`, `${a} vs ${b}`]),
-    ...B.champs.map(([p, d, who]): [string, string, string] => [p.toUpperCase(), `${DIVISIONS[d as DivisionId]?.name ?? d} champion:`, who]),
-  ];
-  if (!items.length) return null;
-  const run = (copy: boolean): ReactNode[] => items.map(([p, t, b], i) => <span key={`${copy ? "d" : "a"}${i}`} aria-hidden={copy || undefined}><em>{p}</em> {t} <b>{b}</b></span>);
-  return (
-    <div className="title-ticker" aria-label="The real world on day one">
-      <span className="title-ticker-h">Day one</span>
-      <div className="title-ticker-track">
-        <div className="title-ticker-run">{run(false)}{run(true)}</div>
-      </div>
-    </div>
-  );
-}
+const promoOf = (s: SaveMeta) => (s.promo && s.promo in PROMOTIONS ? PROMOTIONS[s.promo as PromoId] : null);
+const divOf = (s: SaveMeta) => (s.div && s.div in DIVISIONS ? DIVISIONS[s.div as DivisionId] : null);
+const rankWord = (s: SaveMeta) => (s.rank === 0 ? "Champion" : s.rank ? `#${s.rank}` : null);
 
-function fmtShort(iso: string): string {
-  const d = new Date(`${iso}T12:00:00Z`);
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-}
-
-/** The cage behind the title: an octagon drawn in thin lines. */
+/** The cage behind it all: an octagon in thin lines, turning very slowly. */
 function Cage() {
-  const pts = Array.from({ length: 8 }, (_, i) => {
-    const a = (Math.PI / 8) * (2 * i + 1);
-    return `${(50 + 48 * Math.cos(a)).toFixed(2)},${(50 + 48 * Math.sin(a)).toFixed(2)}`;
-  }).join(" ");
-  const inner = Array.from({ length: 8 }, (_, i) => {
-    const a = (Math.PI / 8) * (2 * i + 1);
-    return `${(50 + 30 * Math.cos(a)).toFixed(2)},${(50 + 30 * Math.sin(a)).toFixed(2)}`;
-  }).join(" ");
+  const ring = (r: number) =>
+    Array.from({ length: 8 }, (_, i) => {
+      const a = (Math.PI / 8) * (2 * i + 1);
+      return `${(50 + r * Math.cos(a)).toFixed(2)},${(50 + r * Math.sin(a)).toFixed(2)}`;
+    }).join(" ");
   return (
-    <svg className="title-cage" viewBox="0 0 100 100" aria-hidden="true">
-      <polygon points={pts} />
-      <polygon points={inner} />
+    <svg className="ts-cage" viewBox="0 0 100 100" aria-hidden="true">
+      <polygon points={ring(48)} />
+      <polygon points={ring(44)} className="thin" />
+      <polygon points={ring(28)} />
       {Array.from({ length: 8 }, (_, i) => {
         const a = (Math.PI / 8) * (2 * i + 1);
-        return <line key={i} x1={50 + 30 * Math.cos(a)} y1={50 + 30 * Math.sin(a)} x2={50 + 48 * Math.cos(a)} y2={50 + 48 * Math.sin(a)} />;
+        return <line key={i} x1={50 + 28 * Math.cos(a)} y1={50 + 28 * Math.sin(a)} x2={50 + 48 * Math.cos(a)} y2={50 + 48 * Math.sin(a)} />;
       })}
-      <circle cx="50" cy="50" r="9" />
+      <circle cx="50" cy="50" r="8" className="red" />
     </svg>
   );
 }
 
-const MODES: { to: string; icon: keyof typeof Icons; h: string; t: string; primary?: boolean }[] = [
-  { to: "/new", icon: "glove", h: "Fighter career", t: "Create a fighter or take over a real one, from the amateurs to a belt.", primary: true },
-  { to: "/new?mode=manager", icon: "briefcase", h: "Manager", t: "Run an agency: sign clients, get them fights, take your cut." },
-  { to: "/new?challenge=hardcore", icon: "alert", h: "Challenge", t: "Hardcore, the belt collector or the garage gym: a career with rules." },
-  { to: "/new?quick=1", icon: "bolt", h: "Quick start", t: "A random prospect, a pro debut next. No setup, straight in." },
-];
+/** The real world on day one: the cards ahead and the champions, as a broadcast ticker. */
+function Ticker() {
+  const items: [string, string, string][] = [
+    ...B.ahead.map(([p, name, date, city, a, b]): [string, string, string] => [p.toUpperCase(), `${name} · ${shortDate(date)} · ${city}`, `${a} vs ${b}`]),
+    ...B.champs.map(([p, d, who]): [string, string, string] => [p.toUpperCase(), `${DIVISIONS[d as DivisionId]?.name ?? d} champion`, who]),
+  ];
+  if (!items.length) return null;
+  const run = (copy: boolean) =>
+    items.map(([p, t, b], i) => (
+      <span key={`${copy ? "b" : "a"}${i}`} className="ts-tick" aria-hidden={copy || undefined}>
+        <em>{p}</em>{t} <b>{b}</b>
+      </span>
+    ));
+  return (
+    <div className="ts-ticker" aria-label="The real world on day one">
+      <span className="ts-ticker-h"><i />Day one</span>
+      <div className="ts-ticker-track">
+        <div className="ts-ticker-run">{run(false)}{run(true)}</div>
+      </div>
+    </div>
+  );
+}
 
 export function Title() {
   const [saves, setSaves] = useState<SaveMeta[] | null>(null);
@@ -124,20 +121,102 @@ export function Title() {
   const [baks, setBaks] = useState<SaveMeta[]>([]);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [drag, setDrag] = useState(false);
-  const [news, setNews] = useState(() => {
+  const [newsOpen, setNewsOpen] = useState(false);
+  const [seen, setSeen] = useState(() => {
     try {
-      return localStorage.getItem("mmam:seen") !== B.version;
+      return localStorage.getItem("mmam:seen") === B.version;
     } catch {
       return true;
     }
   });
-  const closeNews = () => {
-    setNews(false);
-    try {
-      localStorage.setItem("mmam:seen", B.version);
-    } catch {
-      /* private mode */
+  const openNews = () => {
+    setNewsOpen((o) => !o);
+    if (!seen) {
+      setSeen(true);
+      try {
+        localStorage.setItem("mmam:seen", B.version);
+      } catch {
+        /* private mode */
+      }
     }
+  };
+
+  const load = async (id: string, to: string | null = "/home") => {
+    setBusy("Loading the career…");
+    try {
+      const w = await loadWorld(id);
+      if (!w) {
+        if (to === null) {
+          forgetCareer(id);
+          return;
+        }
+        throw new Error("Save not found.");
+      }
+      setWorld(w);
+      if (to) go(to);
+    } catch (e) {
+      toast(String((e as Error).message), "bad");
+    } finally {
+      setBusy(null);
+    }
+  };
+  useEffect(() => {
+    document.title = "MMA Manager";
+    void refresh();
+    // A reload on one of the game's pages (#/fighter/..., #/fightnight) picks the career it
+    // belongs to up again, on that page; the bare address and #/ still open this screen.
+    const at = window.location.hash.replace(/^#/, "");
+    const last = lastCareer();
+    if (last && at && at !== "/" && !at.startsWith("/new") && !at.startsWith("/help")) void load(last, null);
+  }, []);
+
+  // Menus and the what's-new card close on a click elsewhere, and on Escape.
+  useEffect(() => {
+    if (!menuFor && !newsOpen) return;
+    const off = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.key !== "Escape") return;
+      if (e.target instanceof Element && e.target.closest(".ts-menu, .ts-news, .ts-news-btn")) return;
+      setMenuFor(null);
+      setNewsOpen(false);
+    };
+    document.addEventListener("click", off);
+    document.addEventListener("keydown", off);
+    return () => {
+      document.removeEventListener("click", off);
+      document.removeEventListener("keydown", off);
+    };
+  }, [menuFor, newsOpen]);
+
+  const last = saves?.find((s) => compatible(s)) ?? null;
+  // Enter carries on the last career.
+  useEffect(() => {
+    if (!last) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && t.closest("button, a, input, textarea, select, [role=dialog]")) return;
+      e.preventDefault();
+      void load(last.id);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [last?.id]);
+
+  const onImport = async (f: File) => {
+    try {
+      const w = await importFile(f);
+      setWorld(w);
+      go("/home");
+      toast("Career imported.", "good");
+    } catch (e) {
+      toast(String((e as Error).message), "bad");
+    }
+  };
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    setDrag(false);
+    const f = e.dataTransfer.files?.[0];
+    if (f) void onImport(f);
   };
   const showBackups = async (id: string) => {
     setMenuFor(null);
@@ -161,81 +240,6 @@ export function Title() {
       setBusy(null);
     }
   };
-  useEffect(() => {
-    document.title = "MMA Manager";
-    void refresh();
-    // A reload on one of the game's pages (#/fighter/..., #/fightnight) picks the career it
-    // belongs to up again, on that page; the bare address and #/ still open the title screen.
-    const at = window.location.hash.replace(/^#/, "");
-    const last = lastCareer();
-    if (last && at && at !== "/" && !at.startsWith("/new") && !at.startsWith("/help")) void load(last, null);
-  }, []);
-  // The "⋯" menu closes on any click outside it, and on Escape.
-  useEffect(() => {
-    if (!menuFor) return;
-    const off = (e: Event) => {
-      if (e instanceof KeyboardEvent && e.key !== "Escape") return;
-      if (e.target instanceof Element && e.target.closest(".save-menu")) return;
-      setMenuFor(null);
-    };
-    document.addEventListener("click", off);
-    document.addEventListener("keydown", off);
-    return () => {
-      document.removeEventListener("click", off);
-      document.removeEventListener("keydown", off);
-    };
-  }, [menuFor]);
-  const load = async (id: string, to: string | null = "/home") => {
-    setBusy("Loading the career…");
-    try {
-      const w = await loadWorld(id);
-      if (!w) {
-        if (to === null) {
-          forgetCareer(id);
-          return;
-        }
-        throw new Error("Save not found.");
-      }
-      setWorld(w);
-      if (to) go(to);
-    } catch (e) {
-      toast(String((e as Error).message), "bad");
-    } finally {
-      setBusy(null);
-    }
-  };
-  const onImport = async (f: File) => {
-    try {
-      const w = await importFile(f);
-      setWorld(w);
-      go("/home");
-      toast("Career imported.", "good");
-    } catch (e) {
-      toast(String((e as Error).message), "bad");
-    }
-  };
-  const last = saves?.find((s) => compatible(s)) ?? null;
-  // Enter on the title screen carries on the last career.
-  useEffect(() => {
-    if (!last) return;
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "Enter" || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
-      const t = e.target as HTMLElement | null;
-      if (t && (t.closest("button, a, input, textarea, select, [role=dialog]"))) return;
-      e.preventDefault();
-      void load(last.id);
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [last?.id]);
-
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault();
-    setDrag(false);
-    const f = e.dataTransfer.files?.[0];
-    if (f) void onImport(f);
-  };
-
   const exportSave = async (s: SaveMeta) => {
     setMenuFor(null);
     const w = await loadWorld(s.id);
@@ -246,41 +250,57 @@ export function Title() {
     if (!(await confirmBox({ title: "Delete this career?", body: `The career of ${s.who} is deleted for good. Export it first to keep a copy.`, ok: "Delete", danger: true }))) return;
     await deleteSave(s.id);
     forgetCareer(s.id);
+    if (bakFor === s.id) setBakFor(null);
     void refresh();
   };
 
-  // The last career, first thing on the screen: beside the title on a wide screen, under it on a phone.
-  const continueCard = (s: SaveMeta, where: "wide" | "narrow") => (
-    <button className={`title-continue ${where}`} onClick={() => load(s.id)}>
-      <span className="label">Carry on{where === "wide" ? " · press Enter" : ""}</span>
-      <span className="title-continue-who">{s.who}</span>
-      <span className="title-continue-meta">{[s.mode === "manager" ? "Manager" : s.rec, standing(s), fmtDate(s.day)].filter(Boolean).join(" · ")}</span>
-      <span className="title-continue-go">Continue {Icons.arrow()}</span>
-    </button>
-  );
-  const row = (s: SaveMeta) => {
-    const st = standing(s);
+  /** The last career as the main event: the name big, the record, where it stands. */
+  const poster = (s: SaveMeta) => {
+    const p = promoOf(s);
+    const d = divOf(s);
+    const rk = rankWord(s);
     return (
-      <div className="save-row" key={s.id}>
-        <div className="save-who">
-          <div className="disp up ellip" style={{ fontSize: 20 }}>{s.who}</div>
-          <div className="save-meta">
-            <span className="save-mode">{s.mode === "manager" ? "Manager" : "Fighter"}</span>
-            {s.rec && <span>{s.rec}</span>}
-            {st && <span>{st}</span>}
-            <span>{fmtDate(s.day)}</span>
-            <span className="save-when">saved {savedWhen(s.savedAt)}</span>
-          </div>
-        </div>
-        {compatible(s) ? (
-          <button className="btn primary sm" onClick={() => load(s.id)}>Continue</button>
-        ) : (
-          <span className="badge bad" title="Saved by a version too old to load">Old version</span>
-        )}
-        <div className="save-menu">
-          <button className="btn sm icon-btn" aria-label={`More for ${s.who}`} aria-haspopup="menu" aria-expanded={menuFor === s.id} onClick={() => setMenuFor(menuFor === s.id ? null : s.id)}>⋯</button>
+      <button className="ts-poster" onClick={() => load(s.id)}>
+        <span className="ts-poster-top">
+          <span className="ts-kicker">Main event · carry on</span>
+          <kbd>Enter</kbd>
+        </span>
+        <span className="ts-poster-name">{s.who}</span>
+        <span className="ts-poster-tape">
+          {s.mode === "manager" ? (
+            <span><b>{s.clients ?? "—"}</b><small>Clients</small></span>
+          ) : (
+            <span><b>{s.rec ?? "—"}</b><small>Record</small></span>
+          )}
+          <span><b>{rk ?? (p ? "—" : "Amateur")}</b><small>{d ? d.name : "Standing"}</small></span>
+          <span><b>{p ? p.short : s.mode === "manager" ? "Agency" : "—"}</b><small>{s.mode === "manager" ? "Manager" : "Promotion"}</small></span>
+        </span>
+        <span className="ts-poster-foot">
+          <span>{fmtDate(s.day)} · saved {ago(s.savedAt)}</span>
+          <span className="ts-poster-go">Continue {Icons.arrow()}</span>
+        </span>
+      </button>
+    );
+  };
+
+  const row = (s: SaveMeta) => {
+    const p = promoOf(s);
+    const rk = rankWord(s);
+    const ok = compatible(s);
+    return (
+      <li className={`ts-save${s.id === last?.id ? " is-last" : ""}`} key={s.id}>
+        <button className="ts-save-main" onClick={() => ok && load(s.id)} disabled={!ok} title={ok ? `Continue ${s.who}` : "Saved by a version too old to load"}>
+          <span className="ts-save-mode">{s.mode === "manager" ? "MGR" : "FTR"}</span>
+          <span className="ts-save-who">
+            <b>{s.who}</b>
+            <small>{[s.rec, p && `${p.short}${rk ? ` ${rk}` : ""}`, fmtDate(s.day)].filter(Boolean).join(" · ")}{!ok && " · old version"}</small>
+          </span>
+          <span className="ts-save-when">{ago(s.savedAt)}</span>
+        </button>
+        <div className="ts-menu">
+          <button className="ts-dots" aria-label={`More for ${s.who}`} aria-haspopup="menu" aria-expanded={menuFor === s.id} onClick={() => setMenuFor(menuFor === s.id ? null : s.id)}>⋯</button>
           {menuFor === s.id && (
-            <div className="save-pop" role="menu">
+            <div className="ts-menu-pop" role="menu">
               <button role="menuitem" onClick={() => void showBackups(s.id)}>{bakFor === s.id ? "Hide backups" : "Backups"}</button>
               <button role="menuitem" onClick={() => void exportSave(s)}>Export the save</button>
               <button role="menuitem" className="danger" onClick={() => void remove(s)}>Delete…</button>
@@ -288,106 +308,125 @@ export function Title() {
           )}
         </div>
         {bakFor === s.id && (
-          <div className="save-baks">
+          <div className="ts-baks">
             {baks.length === 0 ? (
-              <span className="small" style={{ color: "var(--band-ink-3)" }}>No backups yet: one is kept each month of game time, the last three.</span>
+              <span>No backups yet: one is kept each month of game time, the last three.</span>
             ) : (
               baks.map((b) => (
-                <div key={b.slot} className="save-bak">
-                  <span>{fmtDate(b.day)} <span style={{ color: "var(--band-ink-3)" }}>· saved {savedWhen(b.savedAt)}</span></span>
-                  <button className="btn sm" onClick={() => void restore(b)}>Restore</button>
+                <div key={b.slot} className="ts-bak">
+                  <span>{fmtDate(b.day)} <small>· saved {ago(b.savedAt)}</small></span>
+                  <button className="ts-link" onClick={() => void restore(b)}>Restore</button>
                 </div>
               ))
             )}
           </div>
         )}
-      </div>
+      </li>
     );
   };
 
   return (
     <div
-      className={`title-screen${drag ? " dragging" : ""}`}
+      className={`ts${drag ? " is-drag" : ""}`}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
         setDrag(true);
       }}
       onDragLeave={(e) => {
-        if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node)) setDrag(false);
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrag(false);
       }}
       onDrop={onDrop}
     >
-      <Cage />
-      <div className="title-wrap">
-        <div className="title-hero">
-          <div className="title-top">
-            <Logo size={40} />
-            <span className="label">Version {B.version.replace(/\.0$/, "")} · updated {fmtShort(B.date)} {B.date.slice(0, 4)}</span>
-            <a className="title-link" href="#/help">{Icons.help()} How to play</a>
-          </div>
-          <h1>
-            MMA
-            <span>Manager</span>
-          </h1>
-          {last && continueCard(last, "narrow")}
-          <p className="lede">
-            Take a fighter from the amateur circuit to a UFC belt, run a management stable, coach a protégé or buy a promotion. The real UFC, PFL and ONE, an engine tuned to the UFC's own numbers, and camps, cuts and contracts that work the way the sport does.
-          </p>
-          <div className="title-facts">
-            <div><b><CountUp to={B.roster} /></b><span>Real UFC and PFL fighters</span></div>
-            <div><b><CountUp to={PRO} ms={700} /></b><span>Pro promotions in {REGION_IDS.length} regions, {AMATEUR} amateur circuits</span></div>
-            <div><b>30 / 19 / 50</b><span>KO, sub and decision %, as in the UFC</span></div>
-          </div>
-          {news && (
-            <div className="title-news">
-              <div className="title-news-h">
-                <span className="label">What's new in {B.version.replace(/\.0$/, "")}</span>
-                <button className="title-news-x" onClick={closeNews} aria-label="Hide what's new">{Icons.x()}</button>
-              </div>
-              <ul>
-                {WHATS_NEW.map((x) => <li key={x.h}><b>{x.h}.</b> {x.t}</li>)}
-              </ul>
-            </div>
-          )}
-        </div>
-        <div className="title-side stack">
-          {last && continueCard(last, "wide")}
-          <div className="panel">
-            <div className="panel-h"><h3>{last ? "Start another" : "Play"}</h3></div>
-            <div className="panel-b">
-              <div className="title-modes">
-                {MODES.map((m) => (
-                  <button key={m.to} className={`title-mode${m.primary && !last ? " primary" : ""}`} onClick={() => go(m.to)}>
-                    <span className="title-mode-i">{Icons[m.icon]()}</span>
-                    <span className="title-mode-h">{m.h}</span>
-                    <span className="title-mode-t">{m.t}</span>
-                  </button>
-                ))}
-              </div>
-              <button className="btn title-import" onClick={() => file.current?.click()}>Import a save file <span>or drop it anywhere here</span></button>
-              <input ref={file} type="file" accept=".json,.gz,application/json" hidden onChange={(e) => e.target.files?.[0] && onImport(e.target.files[0])} />
-            </div>
-          </div>
-          {saves === null ? (
-            <div className="panel"><div className="empty">Looking for saves…</div></div>
-          ) : saves.length > 0 ? (
-            <div className="panel">
-              <div className="panel-h"><h3>Saved careers</h3><span className="hint">{saves.length}</span></div>
-              {saves.map(row)}
-            </div>
-          ) : (
-            <p className="title-first">Your career saves itself in this browser as you play. Export it from the menu to keep a copy or move it to another device.</p>
-          )}
-          <p className="tiny title-legal">
-            An unofficial fan game, not affiliated with or endorsed by the UFC, the PFL, ONE or any promotion named. Real names are used for identification only.
-          </p>
-        </div>
+      <div className="ts-bg" aria-hidden="true">
+        <Cage />
+        <div className="ts-glow" />
+        <div className="ts-grain" />
       </div>
+
+      <header className="ts-top">
+        <span className="ts-brand"><Logo size={34} /><span>MMA Manager</span></span>
+        <span className="ts-ver">v{VERSION} · {shortDate(B.date)} {B.date.slice(0, 4)}</span>
+        <nav className="ts-nav">
+          <button className={`ts-news-btn${seen ? "" : " fresh"}`} onClick={openNews} aria-expanded={newsOpen}>
+            What's new{!seen && <i aria-label="new" />}
+          </button>
+          <a href="#/help">{Icons.help()} How to play</a>
+        </nav>
+        {newsOpen && (
+          <div className="ts-news" role="dialog" aria-label={`What's new in ${VERSION}`}>
+            <div className="ts-kicker">New in {VERSION}</div>
+            <ul>
+              {WHATS_NEW.map((x) => <li key={x.h}><b>{x.h}</b>{x.t}</li>)}
+            </ul>
+          </div>
+        )}
+      </header>
+
+      <main className="ts-main">
+        <section className="ts-hero">
+          <p className="ts-eyebrow"><span />The MMA career and management sim</p>
+          <h1 className="ts-title">
+            <span className="ts-solid">MMA</span>
+            <span className="ts-outline">Manager</span>
+          </h1>
+          <p className="ts-lede">
+            From the amateur circuit to a UFC belt, or a stable of champions. The real UFC, PFL and ONE, an engine tuned to the UFC's own numbers, and camps, cuts and contracts that work the way the sport does.
+          </p>
+          <div className="ts-ctas">
+            <button className="ts-btn primary" onClick={() => go("/new")}>New career {Icons.arrow()}</button>
+            <button className="ts-btn" onClick={() => go("/new?quick=1")}>{Icons.bolt()} Quick start</button>
+            <button className="ts-btn ghost" onClick={() => file.current?.click()}>Import a save</button>
+            <input ref={file} type="file" accept=".json,.gz,application/json" hidden onChange={(e) => e.target.files?.[0] && onImport(e.target.files[0])} />
+          </div>
+          <dl className="ts-stats">
+            <div><dt>Real UFC and PFL fighters</dt><dd><CountUp to={B.roster} /></dd></div>
+            <div><dt>Pro promotions, {REGION_IDS.length} regions</dt><dd><CountUp to={PRO} ms={700} /><small>+{AMATEUR} amateur</small></dd></div>
+            <div><dt>KO / sub / decision %, as in the UFC</dt><dd>30<i>/</i>19<i>/</i>50</dd></div>
+          </dl>
+        </section>
+
+        <aside className="ts-side">
+          {saves === null ? (
+            <div className="ts-card ts-wait">Looking for saves…</div>
+          ) : last ? (
+            poster(last)
+          ) : (
+            <div className="ts-card ts-paths">
+              <div className="ts-card-h"><span className="ts-kicker">Pick your path</span></div>
+              {PATHS.map((x) => (
+                <button key={x.to} className="ts-path" onClick={() => go(x.to)}>
+                  <span className="ts-path-i">{Icons[x.icon]()}</span>
+                  <span><b>{x.h}</b><small>{x.t}</small></span>
+                  <span className="ts-path-go">{Icons.arrow()}</span>
+                </button>
+              ))}
+              <p className="ts-note">Your career saves itself in this browser as you play. Export it from the menu to keep a copy.</p>
+            </div>
+          )}
+          {saves && saves.length > 0 && (
+            <div className="ts-card">
+              <div className="ts-card-h">
+                <span className="ts-kicker">Your careers</span>
+                <span className="ts-count">{saves.length}</span>
+              </div>
+              <ul className="ts-saves">{saves.map(row)}</ul>
+              <div className="ts-card-f">
+                <button className="ts-link" onClick={() => go("/new?mode=manager")}>New agency</button>
+                <button className="ts-link" onClick={() => go("/new?challenge=hardcore")}>A challenge run</button>
+                <span>Drop a save file anywhere to import it</span>
+              </div>
+            </div>
+          )}
+          <p className="ts-legal">An unofficial fan game, not affiliated with or endorsed by the UFC, the PFL, ONE or any promotion named. Real names are used for identification only.</p>
+        </aside>
+      </main>
+
       <Ticker />
+
       {drag && (
-        <div className="title-drop" aria-hidden="true">
-          <div>{Icons.contract()} Drop the save file to load it</div>
+        <div className="ts-drop" aria-hidden="true">
+          <div>{Icons.contract()}<span>Drop the save file to load it</span></div>
         </div>
       )}
     </div>

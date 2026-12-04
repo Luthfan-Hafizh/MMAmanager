@@ -16,6 +16,7 @@ const PARTS: Part[] = [
     title: "The week",
     lines: [
       "Continue moves the world on, up to a week at a time (Ctrl+Space does it from any page). It stops for anything that needs you: an offer, a contract, an injury in camp, media day, the weigh-ins, fight night.",
+      "The sidebar holds every page: your career on top, the sport below; fold it to a rail of icons from its foot. Ctrl+K (or Search in the top bar) jumps to any page, fighter or promotion by name. On a phone the five places you go most sit in the tab bar at the bottom, the rest under Menu.",
       ["Messages and decisions arrive in the ", "Inbox", "/inbox"],
       "A decision left unanswered is answered for you when it runs out, usually the careful way. The game saves by itself in a quiet moment and whenever you leave the tab.",
     ],

@@ -20,6 +20,7 @@ const AMATEUR = PROMO_IDS.filter((id) => PROMOTIONS[id].tier === "amateur").leng
 
 /** What changed in this version. */
 const WHATS_NEW: { h: string; t: string }[] = [
+  { h: "A new look", t: "The fight poster across the game: a sidebar, poster bands, Ctrl+K to jump anywhere, a tab bar on phones." },
   { h: "ONE Championship", t: "A third big league, mostly Asian, with its own champions and rankings." },
   { h: "Grand Prix", t: "Eight-fighter brackets: the PFL's $1M in even years, ONE's in odd years." },
   { h: "Fight night", t: "The walkout, the crowd, the booth, the towel, and robbed decisions to appeal." },

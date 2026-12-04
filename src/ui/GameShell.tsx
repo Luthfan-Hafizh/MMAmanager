@@ -1,7 +1,8 @@
-// The game shell, loaded once a career is open (ui/App.tsx): a black broadcast bar (date, bank, Continue) over a white navigation
-// strip, then the page. Every page opens with a dark hero band.
+// The game shell, loaded once a career is open (ui/App.tsx): a dark sidebar with the career's pages and the
+// sport's, a broadcast bar on top (where you are, the date, the bank, Continue), then the page under a poster band.
+// Ctrl+K jumps to any page or fighter; on a phone a tab bar sits at the foot and the sidebar slides in.
 
-import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { fmtDate, DOW, ymd } from "../core/time";
 import { money } from "../core/util";
 import { DIVISIONS } from "../data/divisions";
@@ -46,7 +47,7 @@ const Away = lazy(() => import("./pages/Away").then((m) => ({ default: m.Away })
 const Editor = lazy(() => import("./pages/Editor").then((m) => ({ default: m.Editor })));
 
 import type { World } from "../model/types";
-import { fullName } from "../world/core";
+import { fOvr, fullName, recordText } from "../world/core";
 
 
 interface PageDef {
@@ -224,158 +225,246 @@ function Ticker({ w }: { w: World }) {
 interface NavItem {
   to: string;
   label: string;
+  icon: () => ReactNode;
   count?: number;
   /** The count is news rather than a decision: a quieter badge. */
   soft?: boolean;
-  /** A rule before it: the career's pages, then the sport's. */
-  sep?: boolean;
+  /** Words the quick jump also matches. */
+  keys?: string;
 }
 
 const navOn = (at: string, to: string) => at === to.split("/")[1];
 
-/**
- * The main navigation: as many pages as fit on one line, in order, and the rest under
- * More (the guide and the settings sit in the top bar, or under More on a phone). A
- * hidden row measures every item, so the line is worked out before it is painted.
- */
-function MainNav({ items, at }: { items: NavItem[]; at: string }) {
-  const innerRef = useRef<HTMLDivElement>(null);
-  const measureRef = useRef<HTMLDivElement>(null);
-  const moreRef = useRef<HTMLButtonElement>(null);
-  const boxRef = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState(items.length);
-  const [open, setOpen] = useState(false);
-  const active = items.findIndex((i) => navOn(at, i.to));
-  const sig = `${items.map((i) => `${i.label}:${i.count ?? ""}`).join("|")}|${active}`;
-  useLayoutEffect(() => {
-    const inner = innerRef.current;
-    const m = measureRef.current;
-    if (!inner || !m) return;
-    const calc = () => {
-      const cs = getComputedStyle(inner);
-      const room = inner.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 8;
-      const kids = Array.from(m.children) as HTMLElement[];
-      // The last two measure More as it reads normally, and as it reads holding the page you're on.
-      const [plain, holding] = kids.splice(-2, 2).map((k) => k.offsetWidth + 2);
-      const widths = kids.map((k) => k.offsetWidth + 2);
-      if (widths.reduce((s, x) => s + x, 0) <= room) return setFit(widths.length);
-      const place = (moreW: number) => {
-        let used = 0;
-        let n = 0;
-        for (const x of widths) {
-          if (used + x + moreW > room) break;
-          used += x;
-          n++;
-        }
-        return Math.max(1, n);
-      };
-      let n = place(plain);
-      if (active >= n) n = place(holding);
-      setFit(n);
-    };
-    calc();
-    const ro = new ResizeObserver(calc);
-    ro.observe(inner);
-    ro.observe(m);
-    void document.fonts?.ready.then(calc);
-    return () => ro.disconnect();
-  }, [sig]);
-  // The menu closes on a new page, a click or a tap elsewhere, Escape, or when everything fits.
-  useEffect(() => setOpen(false), [at]);
-  useEffect(() => {
-    if (fit >= items.length) setOpen(false);
-  }, [fit, items.length]);
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: PointerEvent) => {
-      if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        moreRef.current?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", down);
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("pointerdown", down);
-      document.removeEventListener("keydown", key);
-    };
-  }, [open]);
-  const shown = items.slice(0, fit);
-  const hidden = items.slice(fit);
-  const activeHidden = active >= fit;
-  // On a phone the guide and the settings live under More (the top bar has no room for them).
-  const toolOn = navOn(at, "/help") || navOn(at, "/settings");
-  const hiddenCount = hidden.reduce((s, i) => s + (i.count ?? 0), 0);
-  const badge = (i: NavItem) => !!i.count && <span className={`dot${i.soft ? " soft" : ""}`}>{i.count}</span>;
+/** The pages, in two groups: your own career, then the sport around it. */
+function navGroups(w: World): { title: string; items: NavItem[] }[] {
+  const decide = blocking(w).length;
+  const u = unread(w);
+  const mine: NavItem[] =
+    w.career.mode === "fighter"
+      ? [
+          { to: "/fighter", label: "Profile", icon: Icons.user, keys: "me fighter stats attributes" },
+          { to: "/training", label: "Training", icon: Icons.training, keys: "gym camp week" },
+          { to: "/fight", label: "Fight", icon: Icons.glove, keys: "next fight plan opponent" },
+          { to: "/media", label: "Media", icon: Icons.mic, keys: "press hype interview" },
+          { to: "/contracts", label: "Contracts", icon: Icons.contract, keys: "deal offer sign" },
+          { to: "/finances", label: "Money", icon: Icons.money, keys: "finances bank purse sponsor" },
+        ]
+      : [
+          { to: "/agency", label: "Clients", icon: Icons.users, keys: "agency stable roster" },
+          { to: "/scouting", label: "Scouting", icon: Icons.binoculars, keys: "sign pitch prospect" },
+          { to: "/training", label: "Training", icon: Icons.training, keys: "gym camp week" },
+          { to: "/fight", label: "Fights", icon: Icons.glove, keys: "next fight plan opponent" },
+          { to: "/media", label: "Media", icon: Icons.mic, keys: "press hype interview" },
+          { to: "/contracts", label: "Contracts", icon: Icons.contract, keys: "deal offer sign" },
+          { to: "/finances", label: "Money", icon: Icons.money, keys: "finances bank purse sponsor" },
+        ];
+  return [
+    {
+      title: w.career.mode === "fighter" ? "Your career" : "Your agency",
+      items: [
+        { to: "/home", label: "Home", icon: Icons.home, keys: "dashboard overview" },
+        { to: "/inbox", label: "Inbox", icon: Icons.inbox, count: decide || u, soft: !decide, keys: "messages decisions mail" },
+        ...mine,
+      ],
+    },
+    {
+      title: "The sport",
+      items: [
+        { to: "/events", label: "Events", icon: Icons.calendar, keys: "schedule cards results" },
+        { to: "/rankings", label: "Rankings", icon: Icons.trophy, keys: "top 15 champions divisions p4p" },
+        { to: "/amateur", label: "Amateur", icon: Icons.medal, keys: "immaf circuit" },
+        { to: "/fighters", label: "Athletes", icon: Icons.search, keys: "fighters search roster" },
+        { to: "/news", label: "News", icon: Icons.news, keys: "headlines results" },
+        { to: "/promotions", label: "Promotions", icon: Icons.building, keys: "ufc pfl one ladder" },
+        { to: "/promoter", label: "Promoter", icon: Icons.briefcase, keys: "own promotion tickets" },
+        { to: "/legacy", label: "Legacy", icon: Icons.belt, keys: "records hall of fame history" },
+      ],
+    },
+  ];
+}
+
+/** Who the career is about, at the top of the sidebar: the fighter (or the agency) at a glance. */
+function SideCard({ w }: { w: World }) {
+  const me = w.career.fighters[0] ? w.fighters[w.career.fighters[0]] : undefined;
+  if (w.career.mode === "manager")
+    return (
+      <Link to="/agency" className="side-me" title="Your agency">
+        <span className="side-me-ovr agency"><Icons.briefcase /></span>
+        <span className="side-me-t">
+          <b>{w.career.agency?.name ?? w.career.name}</b>
+          <small>{w.career.fighters.length} client{w.career.fighters.length === 1 ? "" : "s"}</small>
+        </span>
+      </Link>
+    );
+  if (!me) return null;
+  const o = Math.round(fOvr(me));
   return (
-    <nav className="bar-nav" aria-label="Main">
-      <div className="inner" ref={innerRef}>
-        <div className="nav-row">
-          {shown.map((i) => (
-            <Fragment key={i.to}>
-              {i.sep && <span className="sep" />}
-              <Link to={i.to} className={navOn(at, i.to) ? "on" : ""} aria-current={navOn(at, i.to) ? "page" : undefined}>
-                {i.label}
-                {badge(i)}
-              </Link>
-            </Fragment>
-          ))}
+    <Link to="/fighter" className="side-me" title="Your profile">
+      <span className="side-me-ovr">{o}</span>
+      <span className="side-me-t">
+        <b>{fullName(me)}</b>
+        <small>{recordText(me)} · {DIVISIONS[me.div].short}{me.promo ? ` · ${PROMOTIONS[me.promo].short}` : ""}</small>
+      </span>
+    </Link>
+  );
+}
+
+/**
+ * The sidebar: the career's pages, then the sport's, with the guide and settings at the foot.
+ * On a desktop it folds to a rail of icons; on a phone it slides in over the page.
+ */
+function Sidebar({ w, at, open, rail, onRail, onClose, onJump }: { w: World; at: string; open: boolean; rail: boolean; onRail: () => void; onClose: () => void; onJump: () => void }) {
+  const groups = navGroups(w);
+  const badge = (i: NavItem) => !!i.count && <span className={`side-dot${i.soft ? " soft" : ""}`}>{i.count}</span>;
+  const item = (i: NavItem) => (
+    <Link key={i.to} to={i.to} className={`side-a${navOn(at, i.to) ? " on" : ""}`} aria-current={navOn(at, i.to) ? "page" : undefined} title={rail ? i.label : undefined}>
+      <span className="side-i">{i.icon()}</span>
+      <span className="side-l">{i.label}</span>
+      {badge(i)}
+    </Link>
+  );
+  return (
+    <>
+      <div className={`side-scrim${open ? " open" : ""}`} onClick={onClose} aria-hidden="true" />
+      <aside className={`side${open ? " open" : ""}`} aria-label="Main">
+        <div className="side-top">
+          <Link to="/home" className="side-brand" aria-label="MMA Manager: home">
+            <Logo size={30} />
+            <span className="side-word">MMA<b>Manager</b></span>
+          </Link>
+          <button className="side-close" onClick={onClose} aria-label="Close the menu"><Icons.x /></button>
         </div>
-        {hidden.length > 0 && (
-          <div className="nav-more" ref={boxRef}>
-            <button ref={moreRef} type="button" className={`nav-more-btn${activeHidden ? " on" : ""}${toolOn ? " on-phone" : ""}`} aria-expanded={open} aria-controls="nav-more-menu" onClick={() => setOpen((o) => !o)}>
-              {activeHidden ? items[active].label : "More"}
-              {hiddenCount > 0 && !activeHidden && <span className="dot soft">{hiddenCount}</span>}
-              <Icons.chevron />
-            </button>
-            {open && (
-              <div className="nav-menu" id="nav-more-menu">
-                {hidden.map((i, k) => (
-                  <Fragment key={i.to}>
-                    {i.sep && k > 0 && <span className="nav-menu-sep" />}
-                    <Link to={i.to} className={navOn(at, i.to) ? "on" : ""} aria-current={navOn(at, i.to) ? "page" : undefined}>
-                      {i.label}
-                      {badge(i)}
-                    </Link>
-                  </Fragment>
-                ))}
-                <span className="nav-menu-sep phone-only" />
-                <Link to="/help" className={`phone-only${navOn(at, "/help") ? " on" : ""}`} aria-current={navOn(at, "/help") ? "page" : undefined}>
-                  Guide
-                  <Icons.help />
-                </Link>
-                <Link to="/settings" className={`phone-only${navOn(at, "/settings") ? " on" : ""}`} aria-current={navOn(at, "/settings") ? "page" : undefined}>
-                  Settings
-                  <Icons.settings />
-                </Link>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-      <div className="nav-measure-box" aria-hidden="true">
-        <div className="nav-measure" ref={measureRef}>
-          {items.map((i) => (
-            <span key={i.to} className="nm">
-              {i.sep && <span className="sep" />}
-              <a>
-                {i.label}
-                {badge(i)}
-              </a>
-            </span>
+        <SideCard w={w} />
+        <button className="side-jump" onClick={onJump} title="Jump to a page or a fighter (Ctrl+K)">
+          <Icons.search />
+          <span className="side-l">Jump to…</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+        <nav className="side-nav">
+          {groups.map((g) => (
+            <div key={g.title} className="side-g">
+              <div className="side-h">{g.title}</div>
+              {g.items.map(item)}
+            </div>
           ))}
-          <span className="nm">
-            <span className="nav-more-btn">More<Icons.chevron /></span>
-          </span>
-          <span className="nm">
-            <span className="nav-more-btn">{active >= 0 ? items[active].label : "More"}<Icons.chevron /></span>
-          </span>
+        </nav>
+        <div className="side-foot">
+          {item({ to: "/help", label: "Guide", icon: Icons.help })}
+          {item({ to: "/settings", label: "Settings", icon: Icons.settings })}
+          <button className="side-a side-fold" onClick={onRail} aria-label={rail ? "Widen the menu" : "Fold the menu"} title={rail ? "Widen the menu" : "Fold the menu"}>
+            <span className="side-i"><Icons.rail /></span>
+            <span className="side-l">Fold the menu</span>
+          </button>
         </div>
-      </div>
+      </aside>
+    </>
+  );
+}
+
+/** The phone's tab bar: the five places a career goes most, the rest under Menu. */
+function TabBar({ w, at, onMenu }: { w: World; at: string; onMenu: () => void }) {
+  const decide = blocking(w).length;
+  const u = unread(w);
+  const fighter = w.career.mode === "fighter";
+  const tabs: NavItem[] = [
+    { to: "/home", label: "Home", icon: Icons.home },
+    { to: "/inbox", label: "Inbox", icon: Icons.inbox, count: decide || u, soft: !decide },
+    { to: "/fight", label: fighter ? "Fight" : "Fights", icon: Icons.glove },
+    fighter ? { to: "/fighter", label: "Profile", icon: Icons.user } : { to: "/agency", label: "Clients", icon: Icons.users },
+  ];
+  return (
+    <nav className="tabbar" aria-label="Quick">
+      {tabs.map((i) => (
+        <Link key={i.to} to={i.to} className={navOn(at, i.to) ? "on" : ""} aria-current={navOn(at, i.to) ? "page" : undefined}>
+          <span className="tb-i">{i.icon()}{!!i.count && <span className={`side-dot${i.soft ? " soft" : ""}`}>{i.count}</span>}</span>
+          {i.label}
+        </Link>
+      ))}
+      <button onClick={onMenu}>
+        <span className="tb-i"><Icons.menu /></span>
+        Menu
+      </button>
     </nav>
+  );
+}
+
+interface JumpHit {
+  key: string;
+  to: string;
+  label: string;
+  sub: string;
+  icon: ReactNode;
+}
+
+/** Jump to: a page, a fighter or a promotion, typed. Ctrl+K anywhere. */
+function Jump({ w, onClose }: { w: World; onClose: () => void }) {
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => input.current?.focus(), []);
+  const norm = (x: string) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const t = norm(q.trim());
+  const pages: JumpHit[] = [...navGroups(w).flatMap((g) => g.items), { to: "/help", label: "Guide", icon: Icons.help, keys: "how to play help" }, { to: "/settings", label: "Settings", icon: Icons.settings, keys: "theme save quit" }, { to: "/titles", label: "Title history", icon: Icons.belt, keys: "champions belts lineage" }, { to: "/compare", label: "Compare", icon: Icons.scale, keys: "versus head to head" }]
+    .filter((i) => !t || norm(`${i.label} ${i.keys ?? ""}`).includes(t))
+    .map((i) => ({ key: `p:${i.to}`, to: i.to, label: i.label, sub: "Page", icon: i.icon() }));
+  let fighters: JumpHit[] = [];
+  let promos: JumpHit[] = [];
+  if (t.length >= 2) {
+    const mine = new Set(w.career.fighters);
+    fighters = Object.values(w.fighters)
+      .filter((f) => f.status !== "retired" && norm(`${fullName(f)} ${f.nick ?? ""}`).includes(t))
+      .sort((a, b) => Number(mine.has(b.id)) - Number(mine.has(a.id)) || b.pop - a.pop)
+      .slice(0, 8)
+      .map((f) => ({ key: `f:${f.id}`, to: `/fighter/${f.id}`, label: fullName(f), sub: `${recordText(f)} · ${DIVISIONS[f.div].name}${f.promo ? ` · ${PROMOTIONS[f.promo].short}` : ""}`, icon: <span className="jump-ovr">{Math.round(fOvr(f))}</span> }));
+    promos = (Object.keys(PROMOTIONS) as PromoId[])
+      .filter((id) => norm(`${PROMOTIONS[id].name} ${PROMOTIONS[id].short}`).includes(t))
+      .slice(0, 5)
+      .map((id) => ({ key: `o:${id}`, to: `/promotions/${id}`, label: PROMOTIONS[id].name, sub: "Promotion", icon: <Icons.building /> }));
+  }
+  const hits = [...pages.slice(0, t ? 6 : 20), ...fighters, ...promos];
+  const pick = (h: JumpHit | undefined) => {
+    if (!h) return;
+    onClose();
+    go(h.to);
+  };
+  useEffect(() => setSel(0), [q]);
+  useEffect(() => {
+    list.current?.querySelector<HTMLElement>(`[data-i="${sel}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [sel]);
+  return (
+    <div className="jump-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="jump" role="dialog" aria-modal="true" aria-label="Jump to">
+        <div className="jump-in">
+          <Icons.search />
+          <input
+            ref={input}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="A page, a fighter, a promotion…"
+            aria-label="Jump to"
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown") { e.preventDefault(); setSel((s) => Math.min(hits.length - 1, s + 1)); }
+              else if (e.key === "ArrowUp") { e.preventDefault(); setSel((s) => Math.max(0, s - 1)); }
+              else if (e.key === "Enter") pick(hits[sel]);
+              else if (e.key === "Escape") onClose();
+            }}
+          />
+          <kbd>Esc</kbd>
+        </div>
+        <div className="jump-list" ref={list} role="listbox">
+          {hits.length === 0 && <div className="jump-none">Nothing by that name. Try a surname.</div>}
+          {hits.map((h, i) => (
+            <button key={h.key} data-i={i} role="option" aria-selected={i === sel} className={`jump-hit${i === sel ? " on" : ""}`} onMouseMove={() => setSel(i)} onClick={() => pick(h)}>
+              <span className="jump-i">{h.icon}</span>
+              <span className="jump-t"><b>{h.label}</b><small>{h.sub}</small></span>
+              {i === sel && <Icons.arrow />}
+            </button>
+          ))}
+        </div>
+        <div className="jump-foot"><span><kbd>↑</kbd><kbd>↓</kbd> to move</span><span><kbd>Enter</kbd> to open</span><span><kbd>Ctrl</kbd><kbd>Space</kbd> continues the week</span></div>
+      </div>
+    </div>
   );
 }
 
@@ -385,88 +474,94 @@ export function Shell() {
   const route = useRoute();
   const page = pageFor(route.parts);
   const t = ymd(w.day);
-  const at = route.parts[0] ?? "home";
-  const decide = blocking(w).length;
-  const u = unread(w);
+  // Another fighter's page belongs under Athletes; your own under Profile.
+  const p0 = route.parts[0] ?? "home";
+  const at = p0 === "fighter" && route.parts[1] && !w.career.fighters.includes(route.parts[1]) ? "fighters" : p0;
   const mode = w.career.mode;
+  const [open, setOpen] = useState(false);
+  const [jump, setJump] = useState(false);
+  const [rail, setRail] = useState(() => {
+    try {
+      return localStorage.getItem("mmam:rail") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleRail = () =>
+    setRail((r) => {
+      try {
+        localStorage.setItem("mmam:rail", r ? "0" : "1");
+      } catch {
+        /* private mode */
+      }
+      return !r;
+    });
   useEffect(() => {
     document.title = `${page.title} · MMA Manager`;
   }, [page.title]);
+  // A new page closes the phone's menu and starts at the top.
+  useEffect(() => setOpen(false), [route.parts.join("/")]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setJump((j) => !j);
+      } else if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  useEffect(() => {
+    document.body.classList.toggle("side-locked", open);
+  }, [open]);
   const me = w.career.fighters[0] ? w.fighters[w.career.fighters[0]] : undefined;
-  const items: NavItem[] = [
-    { to: "/home", label: "Home" },
-    { to: "/inbox", label: "Inbox", count: decide || u, soft: !decide },
-    ...(mode === "fighter"
-      ? [
-          { to: "/fighter", label: "Profile" },
-          { to: "/training", label: "Training" },
-          { to: "/fight", label: "Fight" },
-          { to: "/media", label: "Media" },
-          { to: "/contracts", label: "Contracts" },
-          { to: "/finances", label: "Money" },
-        ]
-      : [
-          { to: "/agency", label: "Clients" },
-          { to: "/scouting", label: "Scouting" },
-          { to: "/training", label: "Training" },
-          { to: "/fight", label: "Fights" },
-          { to: "/media", label: "Media" },
-          { to: "/contracts", label: "Contracts" },
-          { to: "/finances", label: "Money" },
-        ]),
-    { to: "/events", label: "Events", sep: true },
-    { to: "/rankings", label: "Rankings" },
-    { to: "/amateur", label: "Amateur" },
-    { to: "/fighters", label: "Athletes" },
-    { to: "/news", label: "News" },
-    { to: "/promotions", label: "Promotions" },
-    { to: "/promoter", label: "Promoter" },
-    { to: "/legacy", label: "Legacy" },
-  ];
+  const week = Math.floor((w.day - w.start) / 7) + 1;
   return (
-    <>
+    <div className={`app${rail ? " rail" : ""}`}>
       <a className="skip" href="#main">Skip to content</a>
-      <header className="bar-top">
-        <div className="inner">
-          <Link to="/home" className="wordmark" aria-label="MMA Manager: home">
-            <Logo size={28} />
-            <span className="full">MMA <b>Manager</b></span>
-          </Link>
-          <div className="bar-tools">
-            <Link to="/help" className={navOn(at, "/help") ? "on" : ""} aria-label="Guide: how to play" title="Guide: how to play" aria-current={navOn(at, "/help") ? "page" : undefined}>
-              <Icons.help />
-              <span>Guide</span>
-            </Link>
-            <Link to="/settings" className={navOn(at, "/settings") ? "on" : ""} aria-label="Settings" title="Settings" aria-current={navOn(at, "/settings") ? "page" : undefined}>
-              <Icons.settings />
-              <span>Settings</span>
-            </Link>
-          </div>
-          <div className="bar-date">
-            <div className="d"><span className="dow">{DOW[t.dow]} </span>{fmtDate(w.day, { year: false })}<span className="yr"> {t.y}</span></div>
-            <div className="s">
-              {mode === "manager" ? w.career.agency?.name : me ? `${me.surname} · ${DIVISIONS[me.div].short}${me.promo ? ` · ${PROMOTIONS[me.promo].short}` : ""}` : "Career"}
+      <Sidebar w={w} at={at} open={open} rail={rail} onRail={toggleRail} onClose={() => setOpen(false)} onJump={() => { setOpen(false); setJump(true); }} />
+      <div className="col">
+        <header className="bar-top">
+          <div className="inner">
+            <button className="menu-btn" onClick={() => setOpen(true)} aria-label="Open the menu"><Icons.menu /></button>
+            <Link to="/home" className="bar-logo" aria-label="MMA Manager: home"><Logo size={26} /></Link>
+            <div className="bar-where">
+              <span className="bar-crumb">{mode === "manager" ? w.career.agency?.name ?? "Agency" : me ? fullName(me) : "Career"}</span>
+              <span className="bar-page">{page.title}</span>
             </div>
+            <button className="bar-search" onClick={() => setJump(true)} aria-label="Jump to a page or a fighter" title="Jump to (Ctrl+K)">
+              <Icons.search />
+              <span>Search</span>
+              <kbd>Ctrl K</kbd>
+            </button>
+            <div className="bar-date" title={`Week ${week} of the career`}>
+              <div className="d"><span className="dow">{DOW[t.dow]} </span>{fmtDate(w.day, { year: false })}<span className="yr"> {t.y}</span></div>
+              <div className="s">Week {week}</div>
+            </div>
+            <div className={`bar-money${w.career.money < 0 ? " neg" : ""}`} title="Bank balance">
+              <span className="s">Bank</span>
+              {money(w.career.money)}
+            </div>
+            <SkipMenu />
+            <ContinueButton />
           </div>
-          <div className={`bar-money${w.career.money < 0 ? " neg" : ""}`} title="Bank balance">{money(w.career.money)}</div>
-          <SkipMenu />
-          <ContinueButton />
-        </div>
-      </header>
-      <MainNav items={items} at={at} />
-      <Ticker w={w} />
-      <main id="main">
-        <Suspense fallback={<Loading />}>
-          {page.custom ? (
-            page.el
-          ) : (
-            <>
-              <Band eyebrow={page.eyebrow} title={page.title} sub={page.sub} />
-              <div className="wrap page-body">{page.el}</div>
-            </>
-          )}
-        </Suspense>
-      </main>
-    </>
+        </header>
+        <Ticker w={w} />
+        <main id="main" key={route.parts[0] ?? "home"}>
+          <Suspense fallback={<Loading />}>
+            {page.custom ? (
+              page.el
+            ) : (
+              <>
+                <Band eyebrow={page.eyebrow} title={page.title} sub={page.sub} word={page.title} />
+                <div className="wrap page-body">{page.el}</div>
+              </>
+            )}
+          </Suspense>
+        </main>
+      </div>
+      <TabBar w={w} at={at} onMenu={() => setOpen(true)} />
+      {jump && <Jump w={w} onClose={() => setJump(false)} />}
+    </div>
   );
 }

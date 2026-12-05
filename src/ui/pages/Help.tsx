@@ -155,6 +155,7 @@ const PARTS: Part[] = [
 /** The essentials, for a first read: what to press and where things are. */
 const START: { icon: keyof typeof Icons; h: string; t: string; key?: string }[] = [
   { icon: "arrow", h: "Continue", t: "Moves the world on, up to a week. It stops for anything that needs you.", key: "Ctrl+Space" },
+  { icon: "arrow", h: "Other sports", t: "Invitations to grappling, wrestling, sambo and the ring come to the inbox. They sharpen that part of the game (wrestling feeds the takedowns, jiu-jitsu the submissions) but tire and can hurt. Under a big contract, ask first: grappling is usually allowed, anything with strikes rarely." },
   { icon: "arrow", h: "Keyboard and controller", t: "G then a letter opens a page (G I the inbox, G F the fight), [ and ] change tabs, and a controller plays the whole game: the d-pad moves, A presses, B goes back, Start continues.", key: "?" },
   { icon: "inbox", h: "Inbox", t: "Offers, contracts and decisions. One left too long is answered the careful way." },
   { icon: "training", h: "Training", t: "Ten sessions a week, the intensity and a technique to drill." },

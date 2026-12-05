@@ -142,8 +142,13 @@ export function fightInputFor(w: World, b: Bout, rng: Rng, seed: number, log: bo
     // The closing line, for the live chance to win.
     prior: b.odds,
     lean: judgingLean(w),
-    met: metBefore(w, b),
+    met: metBefore(w, b) + metOnMats(w, b),
   };
+}
+
+/** Met in another sport (a grappling match, career/xsport.ts): they know each other a little. */
+function metOnMats(w: World, b: Bout): number {
+  return (w.fighters[b.a]?.xrec ?? []).some((m) => m.oppId === b.b && m.day < b.day) ? 1 : 0;
 }
 
 /** How many times the two have fought before this bout (a rematch: the thinking fighter remembers). */

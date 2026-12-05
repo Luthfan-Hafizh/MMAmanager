@@ -272,10 +272,53 @@ export interface Fighter {
   medals?: Medal[];
   /** A background at the top of another combat sport (an Olympian wrestler, a world judo medallist). */
   pedigree?: Pedigree;
+  /** Matches in the other combat sports (career/xsport.ts): grappling, sambo, boxing and the rest. */
+  xrec?: XMatch[];
   /** The agency that manages a fighter of the world (world/agencies.ts); the player's clients have none. */
   agent?: string;
   /** The day a fighter became a free agent (released, or a deal run out), for Scouting. */
   freeSince?: number;
+}
+
+/** A match in another combat sport (career/xsport.ts). */
+export interface XMatch {
+  day: number;
+  sport: import("../data/xsports").XSport;
+  /** The competition: "ADCC Submission Fighting World Championship". */
+  comp: string;
+  /** The opponent's name, and their id when they're a fighter of the world. */
+  opp: string;
+  oppId?: string;
+  /** true a win, false a loss, null a draw. */
+  won: boolean | null;
+  /** "by heel hook", "on points, 6-2". */
+  how: string;
+  /** The round of a bracket: "Final", "Semifinal", "Quarterfinal". */
+  stage?: string;
+  /** A tournament's medal, on the fighter's last match of it. */
+  medal?: "gold" | "silver" | "bronze";
+}
+
+/** An invitation to another sport accepted, and its day (career/xsport.ts). */
+export interface XPlan {
+  comp: string;
+  name: string;
+  sport: import("../data/xsports").XSport;
+  kind: import("../data/xsports").XCompKind;
+  rounds: number;
+  day: number;
+  purse: number;
+  /** How it was cleared: the fighter's own promotion's event, no contract, the promotion said yes, or without asking. */
+  ok: "own" | "free" | "yes" | "defied";
+  /** The promotion's cut of a crossover it allowed (0 to 1). */
+  cut?: number;
+  /** Called to the national team. */
+  team?: boolean;
+  city: string;
+  /** A match made with this fighter of the world (a challenge on the mats). */
+  vs?: string;
+  /** The promotion that runs it, when it's a promotion's own event. */
+  own?: "ufc" | "one";
 }
 
 /** A medal at an amateur championship. */
@@ -953,6 +996,13 @@ export interface FighterCareer {
   /** The brand's endorsement tier reached, a boxing night signed and the boxing record, the temptations offered, a loan out (career/brand.ts). */
   brandTier?: number;
   boxing?: { day: number; purse: number };
+  /** Another sport's event accepted, waiting for its day (career/xsport.ts). */
+  xs?: XPlan;
+  /** The last invitation to another sport, and the yearly championships already asked about ("adcc:2028"). */
+  xsLast?: number;
+  xsAsked?: string[];
+  /** The last challenge on the mats. */
+  xsCh?: number;
   boxRec?: { w: number; l: number };
   temptDay?: number;
   tempted?: string[];

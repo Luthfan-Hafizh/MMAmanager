@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { AWARD_NAME, awardsOf } from "../../world/awards";
 import { fogWidth } from "../../career/intel";
 import { ageYears, fmtDate, fmtLong, fmtMonth, clock, yearOf } from "../../core/time";
@@ -43,6 +44,9 @@ import { agencyById } from "../../world/agencies";
 import { dayOf } from "../../core/time";
 import { CallOutPanel } from "./Media";
 import { compact, followers, heatOf } from "../../career/rivals";
+import { challengeOnMats, matsVenue, xsummary } from "../../career/xsport";
+import { XSPORTS } from "../../data/xsports";
+import type { Fighter as XF, World as XW } from "../../model/types";
 
 type Tab = "overview" | "story" | "fights" | "stats" | "techniques";
 const TABS: Tab[] = ["overview", "story", "fights", "stats", "techniques"];
@@ -277,9 +281,11 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
             <dt>Walks around</dt><dd>{Math.round(f.walk)} lb · fights at {DIVISIONS[f.div].limit} lb</dd>
           </dl>
         </Panel>
+        <OtherSports w={w} f={f} />
+        {caller && caller.id !== f.id && f.status === "active" && <MatsPanel w={w} me={caller} x={f} />}
         {awardsOf(w, f.id).length > 0 && (
           <Panel title="Honours">
-            <ul className="honours">
+            <ul className={`honours${f.ctrl || w.career.fc[f.id] ? " mine" : ""}`}>
               {awardsOf(w, f.id).map((a) => (
                 <li key={`${a.year}-${a.promo}-${a.kind}`}>
                   <b>{AWARD_NAME[a.kind]} {a.year}</b> <span className="dim">· {PROMOTIONS[a.promo].short}</span>
@@ -902,5 +908,56 @@ function StyleSection({ f }: { f: Fighter }) {
         <p className="small dim" style={{ marginTop: 10 }}>Also knows: {known.map(([id, m]) => `${FIGHT_STYLES[id].name} (${Math.round(m)})`).join(", ")}.</p>
       )}
     </section>
+  );
+}
+
+/** Grappling, sambo, boxing and the rest: the record outside MMA, the medals and the latest matches. */
+function OtherSports({ w, f }: { w: XW; f: XF }) {
+  const sum = xsummary(f);
+  if (!sum.length) return null;
+  const recent = [...(f.xrec ?? [])].reverse().slice(0, 6);
+  const mine = !!f.ctrl || !!w.career.fc[f.id];
+  return (
+    <Panel title="Other sports" hint="Grappling, sambo, the ring">
+      <div className="xs-sum">
+        {sum.map((s) => (
+          <div key={s.sport} className="xs-sport">
+            <span className="label">{XSPORTS[s.sport].name}</span>
+            <b>{s.w}-{s.l}{s.d ? `-${s.d}` : ""}</b>
+            {s.medals.length > 0 && (
+              <span className="xs-medals">
+                {s.medals.map((m, i) => <i key={i} className={`xs-medal ${m.medal}`} title={`${m.medal} · ${m.comp}, ${fmtDate(m.day)}`} />)}
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+      <ul className={`xs-list${mine ? " mine" : ""}`}>
+        {recent.map((m, i) => (
+          <li key={i} className={m.won === true ? "w" : m.won === false ? "l" : "d"}>
+            <span className="xs-res">{m.won === true ? "W" : m.won === false ? "L" : "D"}</span>
+            <span>
+              {m.oppId && w.fighters[m.oppId] ? <Link to={`/fighter/${m.oppId}`}>{m.opp}</Link> : <b>{m.opp}</b>} <span className="dim">{m.how}</span>
+              <span className="tiny dim" style={{ display: "block" }}>{m.stage ? `${m.stage} · ` : ""}{m.comp} · {fmtDate(m.day)}{m.medal ? ` · ${m.medal} medal` : ""}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
+/** Challenge this fighter to a grappling match: where it could happen, and the answer. */
+function MatsPanel({ w, me, x }: { w: XW; me: XF; x: XF }) {
+  const [res, setRes] = useState<string | null>(null);
+  const v = matsVenue(me, x);
+  return (
+    <Panel title="On the mats" hint="A grappling match, outside MMA">
+      <p className="small" style={{ marginTop: 0 }}>{v.why}</p>
+      <button className="btn" disabled={!v.comp || !!res} onClick={() => { setRes(challengeOnMats(w, me, x)); changed(); }}>
+        Challenge {x.surname} to a grappling match
+      </button>
+      {res && <div className="callout-res">{res}</div>}
+    </Panel>
   );
 }

@@ -15,6 +15,7 @@ import { Link } from "../router";
 import { Empty, Flag, ScrollRow, Seg, Tabs } from "../components";
 import { LEADER_MIN, statLeaders, type LeaderScope, type LeaderSide } from "../../world/statleaders";
 import { Band } from "../art";
+import { Icons } from "../icons";
 import { History } from "../history";
 import { fmtLong } from "../../core/time";
 
@@ -195,6 +196,8 @@ const AWARD_ORDER: AwardKind[] = ["fighter", "fight", "ko", "sub", "upset", "new
 /** Year-end awards: the UFC's six, and a Fighter of the Year in every other ranked promotion. */
 function Awards({ w }: { w: World }) {
   const years = [...new Set((w.awards ?? []).map((a) => a.year))].sort((a, b) => b - a);
+  // Yours: a fighter of this career (still yours, or retired from it).
+  const yours = (a: { fighters: string[] }) => a.fighters.some((id) => w.fighters[id]?.ctrl || !!w.career.fc[id]);
   if (!years.length) return <div className="panel"><Empty title="No awards yet">Every January the year just gone gets its awards: the UFC's Fighter, Fight, Knockout, Submission, Upset and Newcomer of the Year, and a Fighter of the Year in every other ranked promotion.</Empty></div>;
   return (
     <div className="stack">
@@ -202,17 +205,23 @@ function Awards({ w }: { w: World }) {
         const list = (w.awards ?? []).filter((a) => a.year === y);
         const ufc = list.filter((a) => a.promo === "ufc").sort((a, b) => AWARD_ORDER.indexOf(a.kind) - AWARD_ORDER.indexOf(b.kind));
         const rest = list.filter((a) => a.promo !== "ufc");
+        const won = list.filter(yours).length;
         return (
           <section key={y} className="sec">
-            <div className="sec-h"><h2>{y} awards</h2><span className="hint">Handed out in January {y + 1}</span></div>
+            <div className="sec-h">
+              <h2>{y} awards</h2>
+              {won > 0 && <span className="award-won">{Icons.trophy()} {won === 1 ? "Your fighter won one" : `Your fighters won ${won}`}</span>}
+              <span className="hint">Handed out in January {y + 1}</span>
+            </div>
             <div className="grid">
               {ufc.map((a) => (
-                <div key={`${a.kind}`} className={`c4 panel award${a.fighters.some((id) => w.fighters[id]?.ctrl) ? " me" : ""}`}>
+                <div key={`${a.kind}`} className={`c4 panel award${yours(a) ? " me" : ""}`}>
                   <div className="panel-b">
+                    {yours(a) && <span className="award-badge">{Icons.trophy()} Your fighter</span>}
                     <div className="label">UFC · {AWARD_NAME[a.kind]}</div>
                     <div className="award-who">
                       {a.fighters.map((id, i) => (
-                        <span key={id}>{i > 0 && <span className="dim"> and </span>}<Link to={`/fighter/${id}`}>{w.fighters[id]?.first} {w.fighters[id]?.surname}</Link></span>
+                        <span key={id}>{i > 0 && <span className="dim"> and </span>}<Link to={`/fighter/${id}`} className={w.fighters[id]?.ctrl || w.career.fc[id] ? "mine" : undefined}>{w.fighters[id]?.first} {w.fighters[id]?.surname}</Link></span>
                       ))}
                     </div>
                     <div className="small dim">{a.why}</div>
@@ -226,8 +235,8 @@ function Awards({ w }: { w: World }) {
                 <table className="tbl compact">
                   <tbody>
                     {rest.map((a) => (
-                      <tr key={`${a.promo}-${a.kind}`} className={a.fighters.some((id) => w.fighters[id]?.ctrl) ? "me" : ""}>
-                        <td style={{ width: 160 }}><b>{PROMOTIONS[a.promo].short}</b></td>
+                      <tr key={`${a.promo}-${a.kind}`} className={yours(a) ? "award-row-me" : ""}>
+                        <td style={{ width: 160 }}><b>{PROMOTIONS[a.promo].short}</b>{yours(a) && <span className="award-badge sm">{Icons.trophy()} Yours</span>}</td>
                         <td><Link to={`/fighter/${a.fighters[0]}`} className="flink"><Flag code={w.fighters[a.fighters[0]]?.country ?? "US"} /><span className="nm">{w.fighters[a.fighters[0]]?.first} {w.fighters[a.fighters[0]]?.surname}</span></Link></td>
                         <td className="small dim">{a.why}</td>
                       </tr>

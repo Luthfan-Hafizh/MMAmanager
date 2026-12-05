@@ -68,6 +68,7 @@ import { monthlyPromises } from "../career/promises";
 import { ifwMonthly } from "../career/ifw";
 import { shiftsMonthly } from "../world/shifts";
 import { jobMonthly } from "../career/job";
+import { xsportDaily, xsportMonthly } from "../career/xsport";
 
 export interface Stop {
   kind: "decision" | "fight" | "week" | "message" | "retired";
@@ -182,6 +183,7 @@ function* monthlySteps(w: World, rng: Rng): Steps<void> {
   monthlyNeeds(w, rng);
   monthlyAgencies(w, rng);
   ifwMonthly(w);
+  xsportMonthly(w, own(w, "xsport"));
   shiftsMonthly(w);
   jobMonthly(w);
   if (w.career.mode === "manager") {
@@ -286,6 +288,7 @@ export function* advanceDaySteps(w: World): Steps<Stop[]> {
     startSignedDeals(w);
     weightAskDaily(w);
     farewellDaily(w);
+    xsportDaily(w);
     yearInReview(w);
     brandDaily(w, own(w, "boxing"));
     challengeDaily(w);

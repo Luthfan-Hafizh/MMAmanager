@@ -1725,7 +1725,8 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 
 /* Year-end awards and honours */
 .award .award-who { font-stretch: 62%; font-weight: 900; font-size: 26px; line-height: 1; text-transform: uppercase; margin: 8px 0 6px; }
-.award.me { box-shadow: inset 3px 0 0 var(--red), var(--shadow); }
+.award.me { position: relative; border-top: 3px solid var(--gold); background: linear-gradient(160deg, color-mix(in srgb, var(--gold) 22%, var(--sheet)), color-mix(in srgb, var(--gold) 6%, var(--sheet)) 65%); box-shadow: inset 0 0 0 1.5px var(--gold), 0 6px 22px color-mix(in srgb, var(--gold) 28%, transparent); }
+.award.me .award-who a.mine { color: color-mix(in srgb, var(--gold) 70%, var(--ink)); }
 .honours { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .honours b { font-stretch: 75%; font-weight: 800; }
 
@@ -3216,3 +3217,31 @@ body.pad-mode { cursor: none; }
 /* A rematch or a trilogy: how the series stands. */
 .series-line { margin: 8px 0 0; padding: 6px 10px; border-left: 3px solid var(--gold); background: color-mix(in srgb, var(--gold) 8%, transparent); }
 .band-series { margin-top: 14px; font-size: 13px; max-width: 640px; }
+
+/* Your fighter's yearly award: gold, with a badge, so it stands out among the others. */
+.award-badge { display: inline-flex; align-items: center; gap: 5px; float: right; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; padding: 3px 8px; border-radius: 2px; background: var(--gold); color: #1b1404; }
+.award-badge svg { width: 14px; height: 14px; }
+.award-badge.sm { float: none; margin-left: 8px; padding: 1px 6px; font-size: 10px; vertical-align: middle; }
+.award-won { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gold); border: 1.5px solid var(--gold); padding: 3px 9px; border-radius: 2px; }
+.award-won svg { width: 15px; height: 15px; }
+.tbl tr.award-row-me td { background: color-mix(in srgb, var(--gold) 16%, var(--sheet)); }
+.tbl tr.award-row-me td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
+.honours.mine li { padding: 6px 10px; border-left: 3px solid var(--gold); background: color-mix(in srgb, var(--gold) 10%, transparent); }
+
+/* A message with paragraphs of its own (a tournament, match by match). */
+.msg-body .text { white-space: pre-line; }
+
+/* Other sports on the fighter page. */
+.xs-sum { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 10px; }
+.xs-sport { display: flex; flex-direction: column; gap: 2px; min-width: 110px; }
+.xs-sport b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.xs-medals { display: flex; gap: 3px; }
+.xs-medal { width: 12px; height: 12px; border-radius: 50%; display: inline-block; box-shadow: inset 0 -2px 0 rgba(0,0,0,0.2); }
+.xs-medal.gold { background: #d6a417; }
+.xs-medal.silver { background: #b9bec6; }
+.xs-medal.bronze { background: #b8743d; }
+.xs-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.xs-list li { display: grid; grid-template-columns: 26px 1fr; gap: 8px; align-items: start; font-size: 13px; }
+.xs-res { font-weight: 900; text-align: center; border-radius: 2px; padding: 1px 0; color: #fff; background: var(--ink-3, #888); }
+.xs-list li.w .xs-res { background: #2e8b57; }
+.xs-list li.l .xs-res { background: var(--red); }

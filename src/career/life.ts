@@ -1496,7 +1496,8 @@ const LIFE: LifeDef[] = [
     rare: true,
     cooldown: 1500,
     pub: true,
-    weight: (w, c) => (c.f.pop >= 65 && (c.rank === 0 || c.f.pop >= 75) && !c.f.booked && !c.inCamp ? 0.18 : 0),
+    // Now career/xsport.ts: the crossover comes with the other sports' invitations.
+    weight: () => 0,
     make: (w, rng, c) => {
       const purse = Math.round((1500000 + (c.f.pop - 60) * 120000) / 100000) * 100000;
       return {

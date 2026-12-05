@@ -25,6 +25,7 @@ import { answerArc } from "./arc";
 import { answerTwist } from "./twists";
 import { answerBrand } from "./brand";
 import { answerSpecial } from "../world/specialcards";
+import { answerXs } from "./xsport";
 
 export function answer(w: World, msgId: string, action: string): string {
   const m = w.inbox.find((x) => x.id === msgId);
@@ -54,6 +55,8 @@ export function answer(w: World, msgId: string, action: string): string {
     text = answerRtu(w, m, action);
   } else if (action.startsWith("champ:")) {
     text = answerChamp(w, m, action);
+  } else if (action.startsWith("xs:")) {
+    text = answerXs(w, m, action);
   } else if (action.startsWith("ifw:")) {
     text = answerIfw(w, m, action);
   } else if (m.kind === "contract" && m.ref) {

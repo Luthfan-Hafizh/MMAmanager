@@ -10,6 +10,7 @@ import { PROMOTIONS, type PromoId } from "../data/promotions";
 import type { Bout, Fighter, World } from "../model/types";
 import { addNews, fullName, rankOf } from "./core";
 import { notify } from "../career/inbox";
+import { xtitles } from "../career/xsport";
 import { DIVISIONS } from "../data/divisions";
 import { slug } from "../core/util";
 import { PFL_RECORDS, UFC_RECORDS, type RealRecord, type RecordKey } from "../data/realrecords";
@@ -166,6 +167,7 @@ export function hofCase(w: World, f: Fighter): HofCase {
     titles.length ? `${titles.length > 1 ? "Champion at more than one weight or stage" : `Champion: ${titles[0]}`}${defenses ? `, with ${defenses} successful defence${defenses === 1 ? "" : "s"}` : ""}.` : "Never held the big belt, and never needed it to be remembered.",
     best.length ? `Beat ${best.slice(0, 3).map((x) => fullName(x.f)).join(", ").replace(/, ([^,]*)$/, " and $1")}.` : "",
     finishRate >= 0.7 && f.rec.w >= 10 ? `Finished ${Math.round(finishRate * 100)}% of the wins.` : "",
+    xtitles(f).length ? `Outside MMA: ${xtitles(f).slice(0, 3).join(", ")}.` : "",
   ].filter(Boolean).join(" ");
   return { titles, defenses, wins: best, finishes, years, citation };
 }

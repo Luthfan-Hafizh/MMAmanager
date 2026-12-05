@@ -18,6 +18,8 @@ import { realFighter, startDayOf, type RosterFile } from "../../world/real";
 import { fmtLong } from "../../core/time";
 import { potentialText } from "../../world/development";
 import { loadRoster, newGame, setBusy, setWorld, toast } from "../../state/store";
+import { databasePack, databaseSize, readDatabase } from "../../state/database";
+import { loadPack } from "../../world/editor";
 import { saveWorld } from "../../state/persist";
 import { clamp, heightText } from "../../core/util";
 import { go } from "../router";
@@ -276,7 +278,7 @@ export function NewGame() {
     // Quick start from the title screen: a random prospect, straight into the career.
     if (newQuery().get("quick")) {
       const r = randomCreated();
-      void newGame({ name: "Career", seed: Math.floor(Math.random() * 2 ** 31), mode: "fighter", difficulty: "normal", created: finishCreated(r) })
+      void newGame({ name: "Career", seed: Math.floor(Math.random() * 2 ** 31), mode: "fighter", difficulty: "normal", created: finishCreated(r) }, databasePack())
         .then((w) => {
           go("/home");
           toast(`Meet ${fullName(w.fighters[w.career.fighters[0]])}: a pro debut is next.`, "good");
@@ -305,13 +307,19 @@ export function NewGame() {
     }
   });
 
+  // Your database (the title screen's Editor): in by default once it changes anything.
+  const [dbSize] = useState(() => databaseSize(readDatabase()));
+  const hasDb = dbSize.fighters + dbSize.gyms > 0;
+  const [useDb, setUseDb] = useState<"official" | "mine">(hasDb ? "mine" : "official");
+  const pack = () => (useDb === "mine" ? databasePack() : undefined);
+
   // Chosen up front so the real-fighter list shows the potential this world will have.
   const [seed] = useState(() => Math.floor(Math.random() * 2 ** 31));
 
   const start = async () => {
     if (mode === "fighter") {
       if (takeover) {
-        await newGame({ name: "Career", seed, mode, difficulty, takeover });
+        await newGame({ name: "Career", seed, mode, difficulty, takeover }, pack());
       } else {
         if (!cf.first.trim() || !cf.surname.trim()) {
           toast("Give your fighter a name.", "bad");
@@ -319,7 +327,7 @@ export function NewGame() {
           setPart(0);
           return;
         }
-        await newGame({ name: "Career", seed, mode, difficulty, created: finishCreated(cf), challenge });
+        await newGame({ name: "Career", seed, mode, difficulty, created: finishCreated(cf), challenge }, pack());
       }
       go("/home");
     } else if (draft) {
@@ -337,6 +345,8 @@ export function NewGame() {
     try {
       const ros = await loadRoster();
       const w = createWorld(ros, { name: "Career", seed: Math.floor(Math.random() * 2 ** 31), mode: "manager", difficulty, agency, managerName: managerName || "You" });
+      const p = pack();
+      if (p) loadPack(w, p);
       setDraft(w);
       setPicks([]);
       setStep("clients");
@@ -392,6 +402,15 @@ export function NewGame() {
             <Seg value={difficulty} onChange={setDifficulty} options={[{ v: "easy", label: "Easy" }, { v: "normal", label: "Normal" }, { v: "hard", label: "Hard" }, { v: "veryhard", label: "Very hard" }]} />
           </div>
           <p className="small dim diff-desc">{DIFFICULTY_DESC[difficulty]}</p>
+          {hasDb && (
+            <>
+              <div className="row" style={{ marginTop: 16 }}>
+                <span className="small dim">Database</span>
+                <Seg value={useDb} onChange={setUseDb} options={[{ v: "official", label: "Official" }, { v: "mine", label: "My database" }]} />
+              </div>
+              <p className="small dim diff-desc">{useDb === "mine" ? `The real fighters and gyms with your changes from the Editor: ${dbSize.fighters} fighter${dbSize.fighters === 1 ? "" : "s"}, ${dbSize.gyms} gym${dbSize.gyms === 1 ? "" : "s"}.` : "The real fighters and gyms as they are, without your changes."}</p>
+            </>
+          )}
           {mode === "fighter" && (() => {
             const ch = CHALLENGES.find((c) => c.v === challenge) ?? CHALLENGES[0];
             return (

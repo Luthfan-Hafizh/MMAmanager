@@ -230,7 +230,7 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
       <div className="c8 stack">
         {f.ctrl && w.career.mode === "manager" && <ChapterPanel w={w} f={f} />}
         <AttrPanel w={w} f={f} />
-        <Panel title="Record" acts={<span className="row tight"><Link to={`/compare/${w.career.fighters[0] && w.career.fighters[0] !== f.id && w.fighters[w.career.fighters[0]] ? `${w.career.fighters[0]}/${f.id}` : `${f.id}/-`}`} className="btn sm">Compare</Link><Link to={`/editor/fighters/${f.id}`} className="btn sm ghost" title="Change this fighter's details in the data editor">Edit</Link></span>}>
+        <Panel title="Record" acts={<span className="row tight"><Link to={`/compare/${w.career.fighters[0] && w.career.fighters[0] !== f.id && w.fighters[w.career.fighters[0]] ? `${w.career.fighters[0]}/${f.id}` : `${f.id}/-`}`} className="btn sm">Compare</Link></span>}>
           <div className="recbox" style={{ borderColor: "var(--line)", background: "var(--sheet-2)" }}>
             <div style={{ borderColor: "var(--line)" }}><div className="label">W-L-D</div><div className="num" style={{ fontSize: 26 }}>{recordText(f)}</div></div>
             <div style={{ borderColor: "var(--line)" }}><div className="label">(T)KO</div><div className="num" style={{ fontSize: 26 }}>{r.koW}-{r.koL}</div></div>

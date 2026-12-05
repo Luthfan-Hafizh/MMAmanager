@@ -13,6 +13,8 @@ import { compatible, deleteSave, exportWorld, importFile, listBackups, listSaves
 import { install, useCanInstall } from "../../state/app";
 import { canFull, toggleFull, useFull } from "../../state/screen";
 import { desktop } from "../../state/desktop";
+import { databaseSize, readDatabase } from "../../state/database";
+import { openEditor } from "../../state/store";
 import { forgetCareer, lastCareer, save, setBusy, setWorld, toast } from "../../state/store";
 import { Icons, Logo } from "../icons";
 import { go } from "../router";
@@ -129,6 +131,12 @@ export function Title() {
   const [baks, setBaks] = useState<SaveMeta[]>([]);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const canInstall = useCanInstall();
+  const dbLine = (() => {
+    const d = readDatabase();
+    if (!d.edits.length) return "Your database: change real fighters and gyms for new careers";
+    const n = databaseSize(d);
+    return `My database: ${n.fighters} fighter${n.fighters === 1 ? "" : "s"}, ${n.gyms} gym${n.gyms === 1 ? "" : "s"} changed`;
+  })();
   const full = useFull();
   // The row menu floats over the page, held to its button: the list scrolls, the menu is not cut.
   const [menuAt, setMenuAt] = useState<{ x: number; y: number; up: boolean } | null>(null);
@@ -188,7 +196,7 @@ export function Title() {
     // belongs to up again, on that page; the bare address and #/ still open this screen.
     const at = window.location.hash.replace(/^#/, "");
     const last = lastCareer();
-    if (last && at && at !== "/" && !at.startsWith("/new") && !at.startsWith("/help")) void load(last, null);
+    if (last && at && at !== "/" && !at.startsWith("/new") && !at.startsWith("/help") && !at.startsWith("/editor")) void load(last, null);
   }, []);
 
   // Menus and the what's-new card close on a click elsewhere, and on Escape.
@@ -289,6 +297,21 @@ export function Title() {
       setBusy(null);
     }
   };
+  const editWorld = async (s: SaveMeta) => {
+    setMenuFor(null);
+    if (!compatible(s)) return toast("Saved by a version too old to load.", "bad");
+    setBusy("Opening the editor…");
+    try {
+      const w = await loadWorld(s.id);
+      if (!w) throw new Error("Career not found.");
+      openEditor(w, "career");
+      go("/editor");
+    } catch (e) {
+      toast(String((e as Error).message), "bad");
+    } finally {
+      setBusy(null);
+    }
+  };
   const exportSave = async (s: SaveMeta) => {
     setMenuFor(null);
     const w = await loadWorld(s.id);
@@ -353,6 +376,7 @@ export function Title() {
               style={{ right: menuAt.x, ...(menuAt.up ? { bottom: menuAt.y } : { top: menuAt.y }) }}>
               <span className="ts-menu-h">{s.who}</span>
               <button role="menuitem" onClick={() => void showBackups(s.id)}>{Icons.calendar()}<span>{bakFor === s.id ? "Hide backups" : "Backups"}<small>Go back to an earlier month</small></span></button>
+              <button role="menuitem" onClick={() => void editWorld(s)}>{Icons.pen()}<span>Edit this world<small>Fighters and gyms, without playing</small></span></button>
               <button role="menuitem" onClick={() => void exportSave(s)}>{Icons.contract()}<span>Export the save<small>A file to keep or move</small></span></button>
               <hr />
               <button role="menuitem" className="danger" onClick={() => void remove(s)}>{Icons.x()}<span>Delete…<small>For good, after a check</small></span></button>
@@ -446,6 +470,16 @@ export function Title() {
             <button className="ts-btn" onClick={() => go("/new?quick=1")}>{Icons.bolt()} Quick start</button>
             <button className="ts-btn ghost" onClick={() => file.current?.click()}>Import a save</button>
             <input ref={file} type="file" accept=".json,.gz,application/json" hidden onChange={(e) => e.target.files?.[0] && onImport(e.target.files[0])} />
+          </div>
+          <div className="ts-more">
+            <a className="ts-more-a" href="#/help">
+              <span className="ts-more-i">{Icons.book()}</span>
+              <span><b>How to play</b><small>Read before your first fight: the essentials in two minutes</small></span>
+            </a>
+            <a className="ts-more-a" href="#/editor">
+              <span className="ts-more-i">{Icons.pen()}</span>
+              <span><b>Editor</b><small>{dbLine}</small></span>
+            </a>
           </div>
           <dl className="ts-stats">
             <div><dt>Real UFC and PFL fighters</dt><dd><CountUp to={B.roster} /></dd></div>

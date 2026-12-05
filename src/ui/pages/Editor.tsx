@@ -1,12 +1,15 @@
-// The data editor: a fighter's or a gym's details changed in this world, and the changes
-// saved as a data pack to load into another career (world/editor.ts).
+// The data editor, opened from the title screen as in FIFA: on your database (changes to the
+// real fighters and gyms, put into new careers that start with it) or on a career's world
+// without playing it. The changes travel as data-pack files (world/editor.ts).
 
 import { useMemo, useRef, useState } from "react";
 import { ageYears } from "../../core/time";
 import { COUNTRY_LIST, countryOf } from "../../data/countries";
 import { ATTR_GROUPS, ATTR_INFO, GROUP_NAMES, ovr, type AttrGroup, type AttrKey } from "../../model/attributes";
 import type { Fighter, Gym } from "../../model/types";
-import { changed, toast, useWorld } from "../../state/store";
+import { changed, closeEditor, toast, useWorld } from "../../state/store";
+import { clearDatabase, databasePack } from "../../state/database";
+import { confirmBox } from "../components";
 import { fullName } from "../../world/core";
 import { applyEdit, FIGHTER_FIELDS, fighterValue, GYM_FIELDS, gymValue, loadPack, packOf, type EditValue } from "../../world/editor";
 import { downloadText } from "../download";
@@ -15,17 +18,22 @@ import { go, Link } from "../router";
 import { Empty, Flag, Ovr, Panel, Tabs } from "../components";
 
 type Tab = "fighters" | "gyms" | "pack" | "scenarios";
+/** What is being edited: your database (only the real fighters and gyms, the same in every career) or a career. */
+export type Scope = "database" | "career";
 
-export function Editor({ tab, id }: { tab?: string; id?: string }) {
+export function Editor({ tab, id, scope = "career" }: { tab?: string; id?: string; scope?: Scope }) {
   const w = useWorld();
-  const t: Tab = tab === "gyms" || tab === "pack" || tab === "scenarios" ? tab : "fighters";
+  const db = scope === "database";
+  const t: Tab = tab === "gyms" || tab === "pack" || (tab === "scenarios" && !db) ? tab : "fighters";
   const n = w.edits?.length ?? 0;
+  const tabs: { id: Tab; label: string }[] = [{ id: "fighters", label: "Fighters" }, { id: "gyms", label: "Gyms" }, { id: "pack", label: db ? (n ? `My database (${n})` : "My database") : n ? `Data pack (${n})` : "Data pack" }];
+  if (!db) tabs.push({ id: "scenarios", label: "Scenarios" });
   return (
     <div className="stack">
-      <Tabs<Tab> value={t} onChange={(x) => go(`/editor/${x}`)} tabs={[{ id: "fighters", label: "Fighters" }, { id: "gyms", label: "Gyms" }, { id: "pack", label: n ? `Data pack (${n})` : "Data pack" }, { id: "scenarios", label: "Scenarios" }]} />
-      {t === "fighters" && <FighterEditor id={id} />}
-      {t === "gyms" && <GymEditor id={id} />}
-      {t === "pack" && <PackPanel />}
+      <Tabs<Tab> value={t} onChange={(x) => go(`/editor/${x}`)} tabs={tabs} />
+      {t === "fighters" && <FighterEditor id={id} db={db} />}
+      {t === "gyms" && <GymEditor id={id} db={db} />}
+      {t === "pack" && (db ? <DatabasePanel /> : <PackPanel />)}
       {t === "scenarios" && <ScenarioPanel />}
     </div>
   );
@@ -81,17 +89,17 @@ function bounds(spec: (typeof FIGHTER_FIELDS)[string]): [number, number] {
   return spec.t === "num" ? [spec.min, spec.max] : [0, 0];
 }
 
-function FighterEditor({ id }: { id?: string }) {
+function FighterEditor({ id, db }: { id?: string; db: boolean }) {
   const w = useWorld();
   const [q, setQ] = useState("");
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (s.length < 2) return [];
     return Object.values(w.fighters)
-      .filter((f) => `${fullName(f)} ${f.nick ?? ""}`.toLowerCase().includes(s))
+      .filter((f) => (!db || f.real) && `${fullName(f)} ${f.nick ?? ""}`.toLowerCase().includes(s))
       .sort((a, b) => Number(b.status === "active") - Number(a.status === "active") || b.pop - a.pop)
       .slice(0, 12);
-  }, [q, w, w.stamp]);
+  }, [q, w, w.stamp, db]);
   const f = id ? w.fighters[id] : undefined;
   return (
     <div className="grid">
@@ -107,9 +115,9 @@ function FighterEditor({ id }: { id?: string }) {
             {q.trim().length >= 2 && !hits.length && <p className="small dim">Nobody by that name.</p>}
           </div>
         </Panel>
-        <p className="small dim">A change is made in this career's world at once and kept for the data pack. Your own fighter can be edited too: that one is on you.</p>
+        <p className="small dim">{db ? "The real fighters, as every new career starts them. A change is kept in your database at once, for careers that start with it." : "A change is made in this career's world at once and kept for the data pack. Your own fighter can be edited too: that one is on you."}</p>
       </div>
-      <div className="c8">{f ? <FighterForm key={`${f.id}:${w.stamp}`} f={f} /> : <Empty title="Pick a fighter">Search a name, or open the editor from a fighter's page.</Empty>}</div>
+      <div className="c8">{f ? <FighterForm key={`${f.id}:${w.stamp}`} f={f} /> : <Empty title="Pick a fighter">Search a name: a real fighter{db ? "" : " or one of the world's own"}.</Empty>}</div>
     </div>
   );
 }
@@ -135,7 +143,7 @@ function FighterForm({ f }: { f: Fighter }) {
     } else toast("Nothing changed.");
   };
   return (
-    <Panel title={fullName(f)} acts={<span className="row tight"><span className="small dim">Overall</span> <Ovr v={ovr(attrs)} sm /> <Link to={`/fighter/${f.id}`} className="btn sm ghost">Fighter page</Link></span>}>
+    <Panel title={fullName(f)} acts={<span className="row tight"><span className="small dim">Overall</span> <Ovr v={ovr(attrs)} sm /></span>}>
       <div className="stack">
         <div className="grid">
           <div className="c4"><Text label="First name" value={d.first} onChange={(v) => set("first", v)} /></div>
@@ -184,17 +192,17 @@ function FighterForm({ f }: { f: Fighter }) {
   );
 }
 
-function GymEditor({ id }: { id?: string }) {
+function GymEditor({ id, db }: { id?: string; db: boolean }) {
   const w = useWorld();
   const [q, setQ] = useState("");
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (s.length < 2) return [];
     return Object.values(w.gyms)
-      .filter((g) => `${g.name} ${g.city}`.toLowerCase().includes(s))
+      .filter((g) => (!db || g.real) && `${g.name} ${g.city}`.toLowerCase().includes(s))
       .sort((a, b) => Number(!!b.real) - Number(!!a.real) || b.rep - a.rep)
       .slice(0, 12);
-  }, [q, w, w.stamp]);
+  }, [q, w, w.stamp, db]);
   const g = id ? w.gyms[id] : undefined;
   return (
     <div className="grid">
@@ -289,6 +297,64 @@ function GymForm({ g }: { g: Gym }) {
         </div>
       </div>
     </Panel>
+  );
+}
+
+/** Your database: what it changes, a file of it to keep or share, a file to add, and back to the official data. */
+function DatabasePanel() {
+  const w = useWorld();
+  const file = useRef<HTMLInputElement>(null);
+  const edits = w.edits ?? [];
+  const fighters = edits.filter((e) => e.k === "fighter").length;
+  const load = async (fl: File) => {
+    try {
+      const r = loadPack(w, JSON.parse(await fl.text()));
+      changed();
+      toast(`Added to your database: ${r.fields} change${r.fields === 1 ? "" : "s"} to ${r.applied} real fighter${r.applied === 1 ? "" : "s"} and gym${r.applied === 1 ? "" : "s"}${r.missing ? `; ${r.missing} left out (not real ones)` : ""}.`, "good");
+    } catch (e) {
+      toast(e instanceof SyntaxError ? "That file isn't a data pack." : (e as Error).message, "bad");
+    }
+  };
+  const reset = async () => {
+    if (!(await confirmBox({ title: "Back to the official data?", body: "Every change in your database is removed. Careers already started keep theirs. Export it first to keep a copy.", ok: "Remove my changes", danger: true }))) return;
+    clearDatabase();
+    await closeEditor();
+    go("/editor");
+    toast("Your database is the official data again.", "good");
+  };
+  return (
+    <div className="grid">
+      <div className="c6 stack">
+        <Panel title="What it changes">
+          {edits.length ? (
+            <div className="ed-list">
+              {edits.slice(-60).reverse().map((e) => {
+                const name = e.k === "fighter" ? (w.fighters[e.id] ? fullName(w.fighters[e.id]) : e.id) : w.gyms[e.id]?.name ?? e.id;
+                return (
+                  <div key={`${e.k}:${e.id}`} className="ed-row">
+                    <Link to={`/editor/${e.k === "fighter" ? "fighters" : "gyms"}/${e.id}`}><b>{name}</b></Link>
+                    <span className="small dim">{Object.keys(e.set).map(fieldName).join(", ").replace(/^./, (c) => c.toUpperCase())}</span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="muted">The official data, unchanged. Edit a real fighter or gym and the change is listed here.</p>
+          )}
+        </Panel>
+      </div>
+      <div className="c6 stack">
+        <Panel title="My database" hint="For new careers">
+          <p className="muted">{edits.length ? `${fighters} fighter${fighters === 1 ? "" : "s"} and ${edits.length - fighters} gym${edits.length - fighters === 1 ? "" : "s"} changed.` : "No changes yet."} Start a career with it from New career: "My database". Careers already started keep the data they began with; to change one, use "Edit this world" in its menu on the title screen.</p>
+          <div className="row">
+            <button className="btn" disabled={!edits.length} onClick={() => { downloadText("mma-manager-database.json", JSON.stringify(databasePack({ edits, at: 0 }), null, 1), "application/json"); toast("Database saved as a file.", "good"); }}>Export as a file</button>
+            <button className="btn" onClick={() => file.current?.click()}>Add a file</button>
+            <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => { const fl = e.target.files?.[0]; if (fl) void load(fl); e.target.value = ""; }} />
+          </div>
+          {edits.length > 0 && <div className="row"><button className="btn danger" onClick={() => void reset()}>Back to the official data</button></div>}
+        </Panel>
+      </div>
+    </div>
   );
 }
 

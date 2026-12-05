@@ -45,7 +45,6 @@ const Help = lazy(() => import("./pages/Help").then((m) => ({ default: m.Help })
 const Compare = lazy(() => import("./pages/Compare").then((m) => ({ default: m.Compare })));
 const Amateur = lazy(() => import("./pages/Amateur").then((m) => ({ default: m.Amateur })));
 const Away = lazy(() => import("./pages/Away").then((m) => ({ default: m.Away })));
-const Editor = lazy(() => import("./pages/Editor").then((m) => ({ default: m.Editor })));
 
 import type { World } from "../model/types";
 import { fOvr, fullName, recordText } from "../world/core";
@@ -105,8 +104,6 @@ function pageFor(parts: string[]): PageDef {
         : { title: "Promotions", eyebrow: "The ladder", sub: "Amateur circuits, local shows, regional promotions, the Contender Series, the PFL and the UFC.", el: <Promotions /> };
     case "settings":
       return { title: "Settings", eyebrow: "The game", el: <Settings /> };
-    case "editor":
-      return { title: "Data editor", eyebrow: "The game", sub: "Change a fighter's or a gym's details in this world, and save the changes as a data pack for another career.", el: <Editor tab={p1} id={p2} /> };
     case "titles":
       return { title: "Title history", el: <Titles promo={p1} div={p2} />, custom: true };
     case "compare":

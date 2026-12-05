@@ -9,6 +9,8 @@ import type { AdvanceResult } from "../sim/advance";
 import { runSliced } from "../core/steps";
 import { saveWorld } from "./persist";
 import { loadRoster } from "./roster";
+import type { DataPack } from "../world/editor";
+import { writeDatabase } from "./database";
 
 type Listener = () => void;
 
@@ -18,9 +20,11 @@ interface State {
   busy: string | null;
   toast: { text: string; kind: "info" | "good" | "bad"; id: number } | null;
   lastStop: AdvanceResult["stop"];
+  /** The editor from the title screen: your database (a world never saved as a career), or a career's world. */
+  editing: "database" | "career" | null;
 }
 
-const state: State = { world: null, version: 0, busy: null, toast: null, lastStop: null };
+const state: State = { world: null, version: 0, busy: null, toast: null, lastStop: null, editing: null };
 const listeners = new Set<Listener>();
 
 function emit() {
@@ -87,6 +91,23 @@ export function setWorld(w: World | null): void {
   }
   state.world = w;
   state.lastStop = null;
+  state.editing = null;
+  emit();
+}
+
+/** The editor outside a career: on your database's world, or on a career's world without playing it. */
+export function openEditor(w: World, kind: "database" | "career"): void {
+  state.world = w;
+  state.lastStop = null;
+  state.editing = kind;
+  emit();
+}
+
+/** Back to the title screen from the editor; a career's changes are saved first. */
+export async function closeEditor(): Promise<void> {
+  if (state.editing === "career") await save();
+  state.world = null;
+  state.editing = null;
   emit();
 }
 
@@ -104,13 +125,15 @@ export function toast(text: string, kind: "info" | "good" | "bad" = "info"): voi
 
 export { loadRoster };
 
-export async function newGame(o: NewGameOptions): Promise<World> {
+export async function newGame(o: NewGameOptions, pack?: DataPack): Promise<World> {
   state.busy = "Building the world…";
   emit();
   await new Promise((r) => setTimeout(r, 30));
   const [ros, { createWorld }] = await Promise.all([loadRoster(), import("../world/create")]);
   const w = createWorld(ros, o);
+  if (pack?.edits.length) (await import("../world/editor")).loadPack(w, pack);
   state.world = w;
+  state.editing = null;
   state.busy = null;
   emit();
   void saveWorld(w);
@@ -129,6 +152,11 @@ let gaveWay = 0;
 async function saveNow(mode: SaveMode): Promise<boolean> {
   const w = state.world;
   if (!w) return false;
+  // Your database's world is never a career: only its changes to the real fighters and gyms are kept.
+  if (state.editing === "database") {
+    writeDatabase((w.edits ?? []).filter((e) => (e.k === "fighter" ? w.fighters[e.id]?.real : w.gyms[e.id]?.real)));
+    return true;
+  }
   try {
     if (mode === "idle" && gaveWay < 3) {
       const v = state.version;

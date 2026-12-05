@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { DIFFICULTY_DESC, DIFFICULTY_NAMES, difficultyOf, type Difficulty } from "../../career/difficulty";
 import { exportWorld } from "../../state/persist";
-import { changed, save, setWorld, toast, useWorld } from "../../state/store";
+import { changed, openEditor, save, setWorld, toast, useWorld } from "../../state/store";
 import { go } from "../router";
 import { Panel, Seg } from "../components";
 import { TWIST_RATES } from "../../career/twists";
@@ -62,10 +62,10 @@ export function Settings() {
           <p className="muted" style={{ marginTop: 10 }}>{TWIST_RATES.find((x) => x.v === (w.career.twists ?? "normal"))!.what}</p>
           <p className="small dim">Fight week (a fire alarm, a stranded coach, a broken scale, a storm), fight night (an accidental foul, a call-out, a war) and the years between (a legend's comeback, a rich new league, a merger). Every one is a decision.</p>
         </Panel>
-        <Panel title="Data editor" hint="Names, nationalities, gyms, coaches, attributes">
-          <p className="muted">Change any fighter's or gym's details in this world, as in Football Manager's in-game editor, and save the changes as a data pack to load into another career.{w.edits?.length ? ` ${w.edits.length} changed so far.` : ""}</p>
+        <Panel title="Editor" hint="Outside the game, as in FIFA">
+          <p className="muted">Names, nationalities, gyms, coaches and attributes are changed outside the game: the title screen's Editor makes your database for new careers, and a career's menu there edits its world without playing it.{w.edits?.length ? ` This career has ${w.edits.length} change${w.edits.length === 1 ? "" : "s"}.` : ""}</p>
           <div className="row">
-            <button className="btn" onClick={() => go("/editor")}>Open the data editor</button>
+            <button className="btn" onClick={() => { void save().then(() => { openEditor(w, "career"); go("/editor"); }); }}>Save and edit this world</button>
           </div>
         </Panel>
         <Panel title="The world as spreadsheets" hint="CSV files for Excel, Google Sheets or Numbers">

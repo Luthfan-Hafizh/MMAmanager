@@ -1,11 +1,16 @@
-// How to play: the game in one page, from the first week to a world title.
+// How to play: the game in one page, from the first week to a world title. Read inside a career
+// (its links go to the pages) or from the title screen before the first fight (plain words).
 
-import { Link } from "../router";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { go, Link } from "../router";
+import { Icons, Logo } from "../icons";
 import { Band } from "../art";
 
 interface Part {
   id: string;
   title: string;
+  /** What the part is about, in a line. */
+  lede: string;
   lines: (string | [string, string, string])[];
 }
 
@@ -14,6 +19,7 @@ const PARTS: Part[] = [
   {
     id: "week",
     title: "The week",
+    lede: "Continue moves time on, and the game stops whenever it needs you.",
     lines: [
       "Continue moves the world on, up to a week at a time (Ctrl+Space does it from any page). It stops for anything that needs you: an offer, a contract, an injury in camp, media day, the weigh-ins, fight night.",
       "The sidebar holds every page: your career on top, the sport below; fold it to a rail of icons from its foot. Ctrl+K (or Search in the top bar) jumps to any page, fighter or promotion by name. On a phone the five places you go most sit in the tab bar at the bottom, the rest under Menu.",
@@ -24,6 +30,7 @@ const PARTS: Part[] = [
   {
     id: "fighter",
     title: "Your fighter",
+    lede: "How a fighter gets better, and older: attributes, training, coaches, styles and the body clock.",
     lines: [
       "Attributes run from 1 to 20 and add up to the overall. A fighter grows toward a hidden ceiling until the prime, in the late twenties, and fades after it; scouting words on the fighter page hint at the room left.",
       ["Ten sessions a week, an intensity and a technique to drill are set on ", "Training", "/training"],
@@ -39,6 +46,7 @@ const PARTS: Part[] = [
   {
     id: "ladder",
     title: "The road to a title",
+    lede: "How a career climbs, from an amateur circuit to the UFC.",
     lines: [
       "Most careers start on an IMMAF amateur circuit, turn pro on a local show, and move up to the region's promotion, with rankings and a belt. From there: a Contender Series invitation, a direct UFC signing for a champion with a run of defences, or the PFL.",
       "Prospects from Asia and Oceania can be invited to Road to UFC: four brackets of eight every year, the opening round in May and the semifinals in August in Shanghai, the final on a UFC card, and a UFC contract for each winner. In a bracket, there are no other fights until you're out, and a fight level after three rounds goes to an extra round that decides it.",
@@ -54,6 +62,7 @@ const PARTS: Part[] = [
   {
     id: "camp",
     title: "Camp and fight week",
+    lede: "From a signed fight to fight night: the plan, the camp and fight week.",
     lines: [
       ["A signed fight starts the camp. Set the fight plan (the style, the instructions, a plan B) on ", "Next fight", "/fight"],
       "Bring in partners who fight like the opponent (their striking, or their wrestling and grappling): what they copy is no surprise on the night. The coaches say which, from the game plan they expect.",
@@ -68,6 +77,7 @@ const PARTS: Part[] = [
   {
     id: "night",
     title: "Fight night",
+    lede: "Live or simulated: the corner, the scorebug, the judges and the fouls.",
     lines: [
       "Watch it live or simulate it. Live, the corner calls what it sees (answer with keys 1 to 3, or let the corner or instinct decide), you change what your fighter does round by round, and between rounds you use the minute and adjust the plan. On the mat the scorebug says what's going on: riding, passing, ground and pound, or a submission attempt from on top or off the back.",
       "The scorebug shows each side's chance to win from here: the betting line at first, then more and more the cards, the round under way and the state of both fighters (a model fitted on thousands of simulated fights). The Stats tab and the minute between rounds chart it over the fight, knockdowns marked.",
@@ -80,6 +90,7 @@ const PARTS: Part[] = [
   {
     id: "money",
     title: "Contracts and money",
+    lede: "Purses, deals, pitches and what you keep.",
     lines: [
       "A contract is a number of fights at a show and a win purse. Out of every purse come the gym's cut, the manager's, licence fees, travel and tax; the UFC adds bonuses and fight-week pay.",
       ["Deals, renewals, rival offers and your manager's advice are on ", "Contracts", "/contracts"],
@@ -94,6 +105,7 @@ const PARTS: Part[] = [
   {
     id: "rank",
     title: "Rankings and belts",
+    lede: "How rankings move, and how belts are won, defended and lost.",
     lines: [
       "Rankings work like the UFC's rating model: who you beat counts most, a finish adds a little, activity helps, and a winner always moves above the fighter beaten. A win over a ranked fighter a division away ranks you there too.",
       "Champions only fight for their belts; a champion out long enough gets an interim title made, and one away too long is stripped. Every January the year's awards are handed out.",
@@ -106,6 +118,7 @@ const PARTS: Part[] = [
   {
     id: "manager",
     title: "Manager mode",
+    lede: "Running an agency instead of one fighter.",
     lines: [
       "Run an agency instead of one fighter: scout fighters at every level, pitch to sign them, negotiate their deals and take your cut of their purses. Reputation, your cut and the stable you already have decide who says yes.",
       "A retired fighter can open an agency in the same world; a gym of their own comes along, and the clients train there with no gym cut.",
@@ -116,46 +129,157 @@ const PARTS: Part[] = [
     ],
   },
   {
+    id: "editor",
+    title: "The editor",
+    lede: "Change the real fighters and gyms outside the game, as in FIFA.",
+    lines: [
+      "The title screen's Editor makes your database: names, nationalities, bodies, gyms, potential and attributes of the real fighters, and the real gyms' names, places, coaches and levels. A change is kept at once.",
+      "New career asks which data to start with: Official, or My database. A career keeps the data it began with.",
+      "To change a career that's already going, open its menu (the ⋯ on the title screen) and pick Edit this world: its fighters and gyms, the world's own made-up ones too, without playing it.",
+      "Your database and a career's changes travel as data-pack files: export one to keep or share it, and add one someone made.",
+    ],
+  },
+  {
     id: "saves",
     title: "Saves and backups",
+    lede: "Where careers live, and how to keep a copy.",
     lines: [
-      "Careers are saved in this browser. The game keeps a backup each month of game time (the last three), which the title screen can restore; export the career now and then to keep a copy outside the browser.",
+      "Careers save themselves in this browser (in the PC game, on the computer). The game keeps a backup each month of game time (the last three), which the title screen can restore from the career's menu; export the career now and then to keep a copy.",
       ["Export, import and the save button are in ", "Settings", "/settings"],
     ],
   },
 ];
 
-export function Help() {
+/** The essentials, for a first read: what to press and where things are. */
+const START: { icon: keyof typeof Icons; h: string; t: string; key?: string }[] = [
+  { icon: "arrow", h: "Continue", t: "Moves the world on, up to a week. It stops for anything that needs you.", key: "Ctrl+Space" },
+  { icon: "inbox", h: "Inbox", t: "Offers, contracts and decisions. One left too long is answered the careful way." },
+  { icon: "training", h: "Training", t: "Ten sessions a week, the intensity and a technique to drill." },
+  { icon: "glove", h: "Next fight", t: "The game plan, the camp, and the opponent's habits on tape." },
+  { icon: "play", h: "Fight night", t: "Watch it live and corner round by round (keys 1 to 3), or simulate it." },
+  { icon: "search", h: "Find anything", t: "Any page, fighter or promotion by name.", key: "Ctrl+K" },
+];
+
+/** "Stance: a southpaw..." reads as a heading and its text: the words before a short colon in bold. */
+function lead(text: string): ReactNode {
+  const m = /^([^:.()]{3,32}):\s/.exec(text);
+  return m ? <><b className="hp-lead">{m[1]}:</b> {text.slice(m[0].length)}</> : text;
+}
+
+/** The searched words marked. */
+function mark(text: string, q: string): ReactNode {
+  if (!q) return lead(text);
+  const i = text.toLowerCase().indexOf(q);
+  if (i < 0) return lead(text);
+  return <>{text.slice(0, i)}<mark>{text.slice(i, i + q.length)}</mark>{text.slice(i + q.length)}</>;
+}
+
+const lineText = (l: Part["lines"][number]) => (typeof l === "string" ? l : `${l[0]}${l[1]}.`);
+
+export function Help({ outside = false }: { outside?: boolean }) {
+  const [q, setQ] = useState("");
+  const [at, setAt] = useState(PARTS[0].id);
+  const s = q.trim().toLowerCase();
+  const shown = useMemo(
+    () =>
+      PARTS.map((p) => ({ ...p, lines: s.length < 2 ? p.lines : p.lines.filter((l) => lineText(l).toLowerCase().includes(s)) })).filter(
+        (p) => s.length < 2 || p.lines.length || p.title.toLowerCase().includes(s),
+      ),
+    [s],
+  );
+  const hits = s.length < 2 ? null : shown.reduce((n, p) => n + p.lines.length, 0);
+
+  // The contents follow the reading: the part on screen is lit.
+  useEffect(() => {
+    const els = PARTS.map((p) => document.getElementById(`help-${p.id}`)).filter(Boolean) as HTMLElement[];
+    if (!els.length || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (es) => {
+        const v = es.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (v) setAt(v.target.id.replace("help-", ""));
+      },
+      { rootMargin: "-15% 0px -70% 0px" },
+    );
+    els.forEach((e) => io.observe(e));
+    return () => io.disconnect();
+  }, [shown]);
+
+  const jump = (id: string) => document.getElementById(`help-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+
   return (
-    <>
-      <Band word="Guide" eyebrow="New here?" title="How to play" sub="The game in one page: the week, your fighter, the road to a title, fight night, money and belts." />
-      <div className="wrap page-body">
-        <nav className="help-toc" aria-label="Sections">
-          {PARTS.map((p) => (
-            <a key={p.id} href={`#/help`} onClick={(e) => { e.preventDefault(); document.getElementById(`help-${p.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>{p.title}</a>
-          ))}
-        </nav>
-        <div className="help-grid">
-          {PARTS.map((p, i) => (
-            <section key={p.id} id={`help-${p.id}`} className="panel help-part">
-              <div className="panel-b">
-                <div className="help-n">{String(i + 1).padStart(2, "0")}</div>
-                <h2>{p.title}</h2>
-                {p.lines.map((l, k) =>
-                  typeof l === "string" ? (
-                    <p key={k}>{l}</p>
-                  ) : (
-                    <p key={k}>
-                      {l[0]}
-                      <Link to={l[2]} className="textlink">{l[1]}</Link>.
-                    </p>
-                  ),
-                )}
+    <div className={`hp${outside ? " hp-out" : ""}`}>
+      {outside ? (
+        <header className="band hp-top">
+          <div className="wrap hp-top-in">
+            <button className="hp-back" onClick={() => go("/")} aria-label="Back to the title screen"><Logo size={30} /></button>
+            <div className="hp-top-h">
+              <span className="hp-eyebrow">Before your first fight</span>
+              <h1>How to play</h1>
+            </div>
+            <div className="hp-top-acts">
+              <button className="btn sm ghost" onClick={() => go("/")}>Title screen</button>
+              <button className="btn sm primary" onClick={() => go("/new")}>Start a career</button>
+            </div>
+          </div>
+        </header>
+      ) : (
+        <Band word="Guide" eyebrow="New here?" title="How to play" sub="Everything in one page. Start with the six essentials; the rest is there when you need it." />
+      )}
+      <div className="wrap page-body hp-body">
+        <aside className="hp-side">
+          <label className="hp-search">
+            {Icons.search()}
+            <input type="search" placeholder="Search the guide" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the guide" />
+          </label>
+          {hits !== null && <p className="hp-hits">{hits ? `${hits} paragraph${hits === 1 ? "" : "s"} found` : "Nothing found"}</p>}
+          <nav className="hp-toc" aria-label="Sections">
+            {shown.map((p) => (
+              <a key={p.id} href="#/help" className={at === p.id ? "on" : ""} aria-current={at === p.id ? "true" : undefined} onClick={(e) => { e.preventDefault(); jump(p.id); }}>
+                <span>{String(PARTS.indexOf(PARTS.find((x) => x.id === p.id)!) + 1).padStart(2, "0")}</span>
+                {p.title}
+              </a>
+            ))}
+          </nav>
+        </aside>
+        <div className="hp-main">
+          {s.length < 2 && (
+            <section className="hp-start" aria-labelledby="hp-start-h">
+              <h2 id="hp-start-h">Start here</h2>
+              <p className="hp-lede">Six things to know before the first week. Everything else in this guide can wait until it comes up.</p>
+              <div className="hp-cards">
+                {START.map((c) => (
+                  <div key={c.h} className="hp-card">
+                    <span className="hp-card-i">{Icons[c.icon]()}</span>
+                    <div>
+                      <b>{c.h}{c.key && <kbd>{c.key}</kbd>}</b>
+                      <p>{c.t}</p>
+                    </div>
+                  </div>
+                ))}
               </div>
             </section>
+          )}
+          {shown.map((p) => (
+            <section key={p.id} id={`help-${p.id}`} className="hp-part">
+              <div className="hp-n">{String(PARTS.indexOf(PARTS.find((x) => x.id === p.id)!) + 1).padStart(2, "0")}</div>
+              <h2>{p.title}</h2>
+              <p className="hp-lede">{p.lede}</p>
+              {p.lines.map((l, k) =>
+                typeof l === "string" ? (
+                  <p key={k}>{mark(l, s.length < 2 ? "" : s)}</p>
+                ) : (
+                  <p key={k} className="hp-go">
+                    {l[0]}
+                    {outside ? <b>{l[1]}</b> : <Link to={l[2]} className="textlink">{l[1]}</Link>}
+                    .
+                  </p>
+                ),
+              )}
+            </section>
           ))}
+          {!shown.length && <p className="hp-lede">Nothing in the guide matches “{q.trim()}”.</p>}
         </div>
       </div>
-    </>
+    </div>
   );
 }

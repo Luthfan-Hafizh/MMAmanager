@@ -22,6 +22,7 @@ import { answerGp } from "../world/grandprix";
 import { answerCircle } from "./circle";
 import { answerVerdict } from "./broadcast";
 import { answerArc } from "./arc";
+import { answerTwist } from "./twists";
 import { answerBrand } from "./brand";
 import { answerSpecial } from "../world/specialcards";
 
@@ -83,6 +84,8 @@ export function answer(w: World, msgId: string, action: string): string {
     text = answerGym(w, m, action);
   } else if (action.startsWith("life:")) {
     text = answerLife(w, m, action.slice(5));
+  } else if (action.startsWith("tw:")) {
+    text = answerTwist(w, m, action);
   } else if ((action.startsWith("callout:") || action === "titleshot" || action === "bmfcall" || action === "superfight") && m.fighter) {
     text = answerMicrophone(w, w.fighters[m.fighter], action);
   } else if (action.startsWith("belts:keep:")) {

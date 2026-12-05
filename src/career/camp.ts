@@ -16,6 +16,7 @@ import { fightStyle } from "../world/fightstyle";
 import { ledger } from "./money";
 import { boutLimit, cutCheck, noticeHurt } from "./shortnotice";
 import { scaleDay, type ScaleResult } from "./weighin";
+import { twistOppScale, twistScale } from "./twists";
 
 export const SPARRING_NAMES = ["Gym partners", "Brought-in partners", "Elite partners"];
 export const NUTRITION_NAMES = ["Do it yourself", "Nutritionist", "Full cut team"];
@@ -164,14 +165,32 @@ export function fightEve(w: World, rng: Rng, b: Bout): void {
     const fc = w.career.fc[id];
     if (!f?.ctrl || !fc) continue;
     if (!fc.camp || fc.camp.bout !== b.id) startCamp(w, f, b);
-    const r = weighInPlayer(w, rng, f, b);
+    const r = onBrokenScale(f, b, side, weighInPlayer(w, rng, f, b));
     fc.weighed = r.weight;
     fc.campCut = r.drain;
     fc.campPrep = campPrep(w, f, b);
     fc.campBout = b.id;
     mine[side] = r;
   }
-  if (mine.a || mine.b) scaleDay(w, rng, b, mine);
+  // An opponent on a broken scale, or one who couldn't make the weight (career/twists.ts).
+  const force: Partial<Record<"a" | "b", { weight: number; miss: boolean }>> = {};
+  for (const side of ["a", "b"] as const) {
+    if (mine[side]) continue;
+    const t = twistOppScale(w, rng, b, side);
+    if (t) force[side] = t;
+  }
+  if (mine.a || mine.b) scaleDay(w, rng, b, mine, force);
+}
+
+/** The commission's backup scale reads heavy (career/twists.ts): the reading, and maybe the miss, change. */
+function onBrokenScale(f: Fighter, b: Bout, side: "a" | "b", r: ScaleResult): ScaleResult {
+  const add = twistScale(b, side).add;
+  if (!add) return r;
+  const title = b.kind === "title" || b.kind === "interim" || b.kind === "vacant";
+  const top = boutLimit(b) + (title ? 0 : 1);
+  const weight = Math.round((r.weight + add) * 10) / 10;
+  if (weight <= top) return { ...r, weight, text: `${fullName(f)} made weight at ${weight.toFixed(1)} lb on the commission's backup scale.` };
+  return { ...r, weight, made: false, drain: r.drain * 0.85, text: `${fullName(f)} came in at ${weight.toFixed(1)} lb on the commission's backup scale, ${(weight - top).toFixed(1)} lb over the ${title ? "title " : ""}limit. The scale reads heavy, but the scale is the scale.` };
 }
 
 export function prepText(p: number): string {

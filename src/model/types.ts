@@ -444,6 +444,8 @@ export interface Bout {
   farewell?: string;
   /** Moved up to headline the card after the main event fell out (career/life.ts). */
   headline?: boolean;
+  /** What the unexpected did to this fight, per side, and a main event kept at three rounds (career/twists.ts). */
+  tw?: { a?: import("../career/twists").TwistEdge; b?: import("../career/twists").TwistEdge; three?: boolean };
 }
 
 export type EventKind = "numbered" | "fightnight" | "standard" | "tryout" | "amateur" | "tournament";
@@ -894,6 +896,8 @@ export interface FighterCareer {
    * and when each teammate was last part of one (mates), so the same story doesn't keep coming back.
    */
   life?: { last: number; seen: Record<string, number>; fam?: Record<string, number>; flags?: Record<string, string | number>; n?: Record<string, number>; mates?: Record<string, number> };
+  /** The unexpected (career/twists.ts): what has happened, and what is still running. */
+  tw?: import("../career/twists").TwistState;
   /** A rival promotion's interest used at the table (a life event): the next deal from this one comes in higher. */
   leverage?: number;
   /** A call for the BMF title, alive until this day. */
@@ -1144,6 +1148,8 @@ export interface Career {
   promises?: ClientPromise[];
   /** International Fight Week in Las Vegas: the year, the week, the meetings left. */
   ifw?: { year: number; from: number; to: number; going?: boolean; meetings: number };
+  /** How often the unexpected happens (Settings): calm, normal (missing) or chaos. */
+  twists?: "calm" | "normal" | "chaos";
   /** The team answers media days and face-offs (Settings): the day runs and a note says how it went. */
   teamMedia?: boolean;
 }

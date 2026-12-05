@@ -304,7 +304,7 @@ export function orderCard(w: World, ev: MMAEvent): void {
     b.order = i;
     // Title fights and the BMF go five rounds wherever they sit on the card.
     const title = isBeltFight(b);
-    b.rounds = b.gp?.round === 2 ? 5 : roundsFor(p, title, i === 0 && b.status !== "cancelled" && !(b.rtu && b.promo === "ufc"));
+    b.rounds = b.tw?.three ? 3 : b.gp?.round === 2 ? 5 : roundsFor(p, title, i === 0 && b.status !== "cancelled" && !(b.rtu && b.promo === "ufc"));
   });
   if (ev.promo === "ufc" && ev.kind === "fightnight") {
     const main = list.find((b) => b.status !== "cancelled" && !b.rtu);

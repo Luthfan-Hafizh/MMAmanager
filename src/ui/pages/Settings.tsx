@@ -4,6 +4,7 @@ import { exportWorld } from "../../state/persist";
 import { changed, save, setWorld, toast, useWorld } from "../../state/store";
 import { go } from "../router";
 import { Panel, Seg } from "../components";
+import { TWIST_RATES } from "../../career/twists";
 import { EXPORTS } from "../../world/export";
 import { downloadText } from "../download";
 import { fmtLong } from "../../core/time";
@@ -49,6 +50,11 @@ export function Settings() {
         <Panel title="Media days and face-offs" hint="Who answers in fight week">
           <Seg value={w.career.teamMedia ? "team" : "me"} onChange={(v) => { w.career.teamMedia = v === "team"; changed(); toast(v === "team" ? "The team answers media days and face-offs now." : "Media days and face-offs wait for you again.", "good"); }} options={[{ v: "me", label: "I answer" }, { v: "team", label: "The team answers" }]} />
           <p className="muted" style={{ marginTop: 10 }}>{w.career.teamMedia ? "The team takes the questions and the stare-downs: calm and respectful, a confident prediction from a fighter who likes the cameras, a handshake when real bad blood meets a short temper. Continue never stops for them, and a note in the inbox says how it went." : "Media day and the face-off each stop Continue with a decision: what to say, how to face the opponent. Hand them to the team to keep the weeks moving."}</p>
+        </Panel>
+        <Panel title="The unexpected" hint="Fire alarms, arrests, storms, call-outs">
+          <Seg value={w.career.twists ?? "normal"} onChange={(v: "calm" | "normal" | "chaos") => { w.career.twists = v === "normal" ? undefined : v; changed(); toast(`The unexpected: ${TWIST_RATES.find((x) => x.v === v)!.label}.`, "good"); }} options={TWIST_RATES.map((x) => ({ v: x.v, label: x.label }))} />
+          <p className="muted" style={{ marginTop: 10 }}>{TWIST_RATES.find((x) => x.v === (w.career.twists ?? "normal"))!.what}</p>
+          <p className="small dim">Fight week (a fire alarm, a stranded coach, a broken scale, a storm), fight night (an accidental foul, a call-out, a war) and the years between (a legend's comeback, a rich new league, a merger). Every one is a decision.</p>
         </Panel>
         <Panel title="Data editor" hint="Names, nationalities, gyms, coaches, attributes">
           <p className="muted">Change any fighter's or gym's details in this world, as in Football Manager's in-game editor, and save the changes as a data pack to load into another career.{w.edits?.length ? ` ${w.edits.length} changed so far.` : ""}</p>

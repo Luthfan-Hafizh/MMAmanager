@@ -36,6 +36,7 @@ import { monthlyAgency } from "../career/agency";
 import { fightWeekDaily } from "../career/fightweek";
 import { pressDaily } from "../career/media";
 import { lifeAfterEvent, lifeWeekly } from "../career/life";
+import { twistGrowth, twistsDaily } from "../career/twists";
 import { coolHeat } from "../career/rivals";
 import { driftRapport } from "../career/promoter";
 import { walkMonthly } from "../career/moves";
@@ -102,7 +103,7 @@ function weekly(w: World, rng: Rng): void {
     if (!f || !fc || f.status !== "active") continue;
     const plan = { ...fc.plan, week: [...fc.plan.week] };
     if (fc.dayJob) for (let k = 6; k < 10; k++) plan.week[k] = "rest";
-    const r = trainingWeek(w, f, plan, rng, true, fc.adapt ? 0.75 : 1);
+    const r = trainingWeek(w, f, plan, rng, true, (fc.adapt ? 0.75 : 1) * twistGrowth(w, fc));
     if (fc.adapt) fc.adapt--;
     fc.week = { growth: r.growth, fatigue: r.fatigue, injury: r.injury?.name };
     // Technique drilling.
@@ -296,6 +297,7 @@ export function* advanceDaySteps(w: World): Steps<Stop[]> {
     if (w.day % 3 === 0) fillGaps(w, rng);
     fightWeekDaily(w, rng);
     pressDaily(w, rng);
+    twistsDaily(w, isMonday(w.day));
     if (isMonday(w.day)) weekly(w, rng);
     yield;
     if (isFirstOfMonth(w.day)) yield* monthlySteps(w, rng);

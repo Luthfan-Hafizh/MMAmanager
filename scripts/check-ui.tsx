@@ -90,6 +90,7 @@ import { fightsInPromo, rosterOf } from "../src/world/core";
 import type { Bout } from "../src/model/types";
 import { scaleDay } from "../src/career/weighin";
 import { forceLife, LIFE_IDS } from "../src/career/life";
+import { forceTwist, TWIST_IDS } from "../src/career/twists";
 import { boutLimit } from "../src/career/shortnotice";
 import { makeBout } from "../src/world/matchmaking";
 import { bmfPairing } from "../src/world/belts";
@@ -776,6 +777,17 @@ if (yearDone) {
     if (!text) fail(`life event ${id} gave no answer`);
   }
   console.log(`Life events: ${made} of ${LIFE_IDS.length} possible for ${me.surname} right now, all answered`);
+  // The unexpected (career/twists.ts): every one that can happen now, answered.
+  let twists = 0;
+  for (const id of TWIST_IDS) {
+    const m = forceTwist(sw2, me, id);
+    if (!m) continue;
+    twists++;
+    if (twists === 1) check("Inbox (the unexpected)", <Inbox id={m.id} />);
+    const text = answer(sw2, m.id, m.actions![m.actions!.length - 1].id);
+    if (!text) fail(`unexpected event ${id} gave no answer`);
+  }
+  console.log(`The unexpected: ${twists} of ${TWIST_IDS.length} possible for ${me.surname} right now, all answered`);
   // Fight talk about the division.
   play(sw2, 35);
   const talk = talkableFights(sw2, me, 3);

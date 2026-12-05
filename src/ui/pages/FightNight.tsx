@@ -24,6 +24,7 @@ import { WinChart } from "../charts";
 import { Walkout } from "../walkout";
 import { boothCall } from "../../career/broadcast";
 import { assists } from "../../career/difficulty";
+import { twistCorner } from "../../career/twists";
 
 /**
  * The watched fight's chance-to-win line, with the knockdowns marked. The time runs to the
@@ -60,7 +61,8 @@ function doneTonight(w: World): MMAEvent | null {
 
 /** How good the head coach's eye is: it decides how sharp the corner's calls are. */
 function coachEye(w: World, b: Bout, mine: 0 | 1): number {
-  return clamp((w.gyms[w.fighters[mine === 0 ? b.a : b.b]?.gym]?.coaches.head ?? 55) / 100, 0.2, 1);
+  // A stand-in corner, or a head coach out of sorts, sees less (career/twists.ts).
+  return clamp(((w.gyms[w.fighters[mine === 0 ? b.a : b.b]?.gym]?.coaches.head ?? 55) / 100) * twistCorner(w, b, mine === 0 ? "a" : "b"), 0.1, 1);
 }
 
 export function FightNight() {
@@ -669,10 +671,19 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
                   <span className="sn-why">{me.cut >= 3 ? "That cut is bad: the doctor could stop it right now, and another round of it likely will. Spend the minute on the cut." : "The cut is getting worse. The cutman needs the minute, or the doctor will be in next time."}</span>
                 </div>
               )}
+              {sim.canClaimFoul(mine) && (
+                <div className="sn-strip" style={{ margin: "10px 0" }} role="status">
+                  <b>Fouled</b>
+                  <span className="sn-why">{sim.round < (sim.rounds >= 5 ? 3 : 2) ? "It was accidental, so the rules give a way out: say it's no good, and the fight is a no contest. Fight on, and the foul is still in the body." : "It was accidental, and past halfway: say it's no good, and it goes to the judges' cards as they stand, a technical decision."}</span>
+                </div>
+              )}
               <div className="small dim" style={{ margin: "12px 0 6px" }}>Use the minute for</div>
               <Seg value={focus} onChange={setFocus} options={[{ v: "recover", label: "Breathing" }, { v: "cut", label: "The cut" }, { v: "head", label: "Clear the head" }, { v: "tactics", label: "Tactics" }]} />
               <div className="row" style={{ marginTop: 14 }}>
                 <button className="btn primary lg" onClick={nextRound}>{sim.ot && sim.round === sim.scheduled ? "Start the extra round" : `Start round ${sim.round + 1}`}</button>
+                {sim.canClaimFoul(mine) && (
+                  <button className="btn" onClick={() => { const nc = sim.round < (sim.rounds >= 5 ? 3 : 2); if (window.confirm(nc ? "Tell the doctor it's no good? The fight ends as a no contest." : "Tell the doctor it's no good? The fight goes to the judges' cards: a technical decision.")) { sim.claimFoul(mine); tick(); } }} title="After an accidental foul a fighter who can't go on ends the fight: a no contest early, the cards after halfway">{sim.round < (sim.rounds >= 5 ? 3 : 2) ? "Can't go on: no contest" : "Can't go on: to the cards"}</button>
+                )}
                 {(me.head < 40 || me.cut >= 3 || roundLead <= -2) && (
                   <button className="btn danger" onClick={() => { if (window.confirm("Stop the fight? It goes in the books as a TKO loss (corner stoppage).")) { sim.towel(mine); tick(); } }} title="Stop the fight from the corner: a TKO loss, and a fighter who lives to fight again">Throw in the towel</button>
                 )}

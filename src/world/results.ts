@@ -38,6 +38,7 @@ import { verdictAfterFight, walkoutAfter, walkoutPrep } from "../career/broadcas
 import { specialResults } from "./specialcards";
 import { promoterAfterEvent } from "../career/modes";
 import { champResults } from "./championships";
+import { twistEdge, twistKnown, twistsAfterEvent } from "../career/twists";
 
 export { ringRust } from "./core";
 
@@ -108,6 +109,10 @@ export function conditionFor(w: World, f: Fighter, b: Bout, rng: Rng): Partial<C
   c.prep = clamp((c.prep ?? 0) + mediaPrep(b, b.a === f.id ? "a" : "b", f), -1, 1);
   if (c.cut) c.cut *= cutFactor(w, b.promo);
   c.prep = clamp((c.prep ?? 0) + walkoutPrep(b, b.a === f.id ? "a" : "b"), -1, 1);
+  // The unexpected (career/twists.ts): a sleepless night, a corner missing, an extra cut.
+  const tw = twistEdge(w, b, f);
+  if (tw.prep) c.prep = clamp((c.prep ?? 0) + tw.prep, -1, 1);
+  if (tw.cut) c.cut = clamp((c.cut ?? 0) + tw.cut, 0, 0.9);
   return c;
 }
 
@@ -157,16 +162,19 @@ export function planSetup(w: World, b: Bout, a: Fighter, bb: Fighter): { planA?:
   const as = assists(w);
   const side = (me: Fighter, opp: Fighter, camp: Camp | null, mine: boolean, oppFc: FighterCareer | undefined): { plan?: FightPlan; fit: FitSide } => {
     if (mine) {
-      const blunt = as.aiPrep && !w.career.fighters.includes(opp.id) ? predictability(w.career.fc[me.id]?.planLog) * 0.5 : 0;
+      // An opponent who knows the fighter's habits (an ex-teammate, an old training partner) takes more of the plan's edge.
+      const known = !w.career.fighters.includes(opp.id) && twistKnown(w, b, me);
+      const blunt = (as.aiPrep && !w.career.fighters.includes(opp.id) ? predictability(w.career.fc[me.id]?.planLog) * 0.5 : 0) + (known ? 0.2 : 0);
       return { plan: camp?.plan, fit: { k: as.impact * (0.55 + 0.45 * sharpOf(camp)), tells: true, blunt } };
     }
     // The other camp. On Very hard it studied the tape of your fights.
     const log = oppFc?.planLog;
     let plan = camp?.plan;
-    if (!plan && as.aiPrep && log && log.length >= 2) {
+    const knows = twistKnown(w, b, opp);
+    if (!plan && (as.aiPrep || knows) && log && log.length >= (knows ? 1 : 2)) {
       plan = preparedPlan(suggestPlan(me.attrs, opp.attrs, me.reach - opp.reach, undefined, { me: fightStyle(me), opp: fightStyle(opp) }), log);
     }
-    return { plan, fit: { k: as.impact * 0.9, tells: as.aiPrep } };
+    return { plan, fit: { k: as.impact * 0.9, tells: as.aiPrep || knows } };
   };
   const A = side(a, bb, campA, mineA, fcB);
   const B = side(bb, a, campB, mineB, fcA);
@@ -752,6 +760,7 @@ export function finishEvent(w: World, rng: Rng, ev: MMAEvent): void {
   }
   // Pay the player's fighters now the bonuses are known.
   for (const b of done) if (isControlled(w, b.a) || isControlled(w, b.b)) payControlled(w, b);
+  twistsAfterEvent(w, ev);
   if (ev.promo === "dwcs") dwcsContracts(w, rng, ev);
   rtuResults(w, rng, ev);
   gpResults(w, ev);

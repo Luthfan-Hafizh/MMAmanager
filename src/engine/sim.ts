@@ -202,6 +202,8 @@ export interface Side {
   ded: number[];
   /** Seconds left seeing badly after an eye poke. */
   poked: number;
+  /** The round an accidental low blow or eye poke was taken and fought on: between rounds the fighter may say they can't go on. */
+  fouled?: number;
   /**
    * How well the fighter knows each style, as craft around an ordinary pro's (about mastery
    * 55): a mastered style lands more and gives away less with its own tools, a raw one less.
@@ -555,6 +557,7 @@ export type TapeOp =
   | ["corner", 0 | 1, CornerFocus]
   | ["next"]
   | ["towel", 0 | 1]
+  | ["foulout", 0 | 1]
   | ["advice", 0 | 1, number]
   | ["feedback", 0 | 1]
   | ["call", CornerCall];
@@ -1091,6 +1094,9 @@ export class FightSim {
       case "towel":
         this.towel(op[1]);
         break;
+      case "foulout":
+        this.claimFoul(op[1]);
+        break;
       case "advice":
         this.liveAdvice(op[1], op[2]);
         break;
@@ -1148,6 +1154,38 @@ export class FightSim {
     this.finish(this.other(s), "TKO", "Corner stoppage");
     this.endTime = this.roundSec;
     this.say(`${s.name}'s corner has seen enough and waves it off. The fight is over.`, this.other(s).i, true, "finish");
+    this.settleWin();
+  }
+
+  /** Between rounds: the fighter fouled (a low blow, an eye poke) in the round just over may still say they can't go on. */
+  canClaimFoul(i: 0 | 1): boolean {
+    return this.between && !this.over && this.s[i].fouled === this.round;
+  }
+
+  /**
+   * The fighter can't go on after the accidental foul: a no contest before the halfway mark
+   * (two rounds of three, three of five), the scorecards after it, a technical decision.
+   */
+  claimFoul(i: 0 | 1) {
+    if (!this.canClaimFoul(i)) return;
+    this.rec(["foulout", i]);
+    const s = this.s[i];
+    this.between = false;
+    this.t = this.roundSec;
+    const half = this.rounds >= 5 ? 3 : 2;
+    if (this.round < half) {
+      this.over = true;
+      this.winner = null;
+      this.method = "NC";
+      this.detail = "Accidental foul";
+      this.endRound = this.round;
+      this.endTime = this.roundSec;
+      this.say(`${s.name} tells the doctor it's no good after the accidental foul. The fight is waved off: a no contest.`, undefined, true, "finish");
+      return;
+    }
+    this.decide(true);
+    this.endTime = this.roundSec;
+    this.say(`${s.name} tells the doctor it's no good after the accidental foul. It goes to the scorecards: a technical decision.`, undefined, true, "finish");
     this.settleWin();
   }
 
@@ -3485,6 +3523,7 @@ export class FightSim {
       this.foulStop(att, def, foul);
       return;
     }
+    if (foul.poke || foul.low) def.fouled = this.round;
     if (foul.poke || foul.low) this.say(`${def.name} takes the time to recover${foul.low ? ", up to the five minutes allowed" : ""}, and they go again.`, def.i, false, "foul");
     // The referee: a warning first, a point for a repeat or a flagrant foul, out after three points.
     const point = this.rng.chance(foul.flagrant) || (att.fouls >= 2 && this.rng.chance(0.8)) || att.fouls >= 3;

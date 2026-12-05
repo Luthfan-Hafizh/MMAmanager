@@ -2,6 +2,8 @@
 // sport's, a broadcast bar on top (where you are, the date, the bank, Continue), then the page under a poster band.
 // Ctrl+K jumps to any page or fighter; on a phone a tab bar sits at the foot and the sidebar slides in.
 
+import { SoundToggle } from "./Sound";
+import { pushMusic } from "../state/sound";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { fmtDate, DOW, ymd } from "../core/time";
 import { money } from "../core/util";
@@ -162,7 +164,7 @@ function ContinueButton() {
       </button>
     );
   return (
-    <button className="go" onClick={onClick} disabled={!!busy} title="Continue (Ctrl+Space)">
+    <button className="go" data-snd="continue" onClick={onClick} disabled={!!busy} title="Continue (Ctrl+Space)">
       <span>Continue<small>to the next event</small></span>
       <Icons.arrow />
     </button>
@@ -481,6 +483,8 @@ function Jump({ w, onClose }: { w: World; onClose: () => void }) {
 }
 
 export function Shell() {
+  // Quiet music in a career, if it's switched on in Settings.
+  useEffect(() => pushMusic("game"), []);
   useVersion();
   const w = getState().world!;
   const route = useRoute();
@@ -541,6 +545,7 @@ export function Shell() {
               <span className="bar-crumb">{mode === "manager" ? w.career.agency?.name ?? "Agency" : me ? fullName(me) : "Career"}</span>
               <span className="bar-page">{page.title}</span>
             </div>
+            <SoundToggle className="bar-snd" />
             <button className="bar-search" onClick={() => setJump(true)} aria-label="Jump to a page or a fighter" title="Jump to (Ctrl+K)">
               <Icons.search />
               <span>Search</span>

@@ -20,6 +20,8 @@ import { Icons, Logo } from "../icons";
 import { go } from "../router";
 import { confirmBox } from "../components";
 import { VersionLine } from "../Update";
+import { SoundToggle } from "../Sound";
+import { pushMusic } from "../../state/sound";
 
 const B = __BUILD__;
 const VERSION = B.version.replace(/\.0$/, "");
@@ -125,6 +127,8 @@ function Ticker() {
 }
 
 export function Title() {
+  // The title screen's music (it starts with the first click: browsers wait for one).
+  useEffect(() => pushMusic("title"), []);
   const [saves, setSaves] = useState<SaveMeta[] | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const refresh = () => listSaves().then(setSaves);
@@ -429,6 +433,7 @@ export function Title() {
           <button className={`ts-news-btn${seen ? "" : " fresh"}`} onClick={openNews} aria-expanded={newsOpen}>
             What's new{!seen && <i aria-label="new" />}
           </button>
+          <SoundToggle className="ts-snd" />
           <a href="#/help">{Icons.help()} How to play</a>
           {canFull() && (
             <button className="ts-full" onClick={() => void toggleFull()} aria-label={full ? "Leave full screen" : "Full screen"} title={`${full ? "Leave full screen" : "Full screen"} (Alt+Enter)`}>

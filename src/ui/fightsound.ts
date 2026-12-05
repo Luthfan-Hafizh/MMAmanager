@@ -1,0 +1,157 @@
+// Fight night's sound, read from the fight as it's shown: the bell and the referee at each round,
+// the clapper with ten seconds left, the shots landing, a knockdown and the roar, a slam, the
+// "ooh" when a submission is on, boos for a round with nothing in it, the crowd rising with the
+// action and the result at the end. Nothing plays for what happened before the page opened.
+
+import { useEffect, useRef } from "react";
+import type { FightSim } from "../engine/sim";
+import { applause, bell, boo, clapper, knockdown, ooh, pushAmbience, referee, roar, setCrowd, slam, sting, strike } from "../state/sound";
+
+const landedOf = (sim: FightSim) => sim.s[0].rs.reduce((a, r) => a + r.sigL, 0) + sim.s[1].rs.reduce((a, r) => a + r.sigL, 0);
+
+/** mine: the player's side; title: a belt on it; shownT: the clock as it's on screen. */
+export function useFightSound(sim: FightSim, mine: 0 | 1, paused: boolean, shownT: number, title: boolean): void {
+  const st = useRef({
+    seen: sim.log.length,
+    started: sim.steps > 0,
+    between: sim.between,
+    over: sim.over,
+    landed: landedOf(sim),
+    clapR: -1,
+    booR: -1,
+    lastAct: sim.t,
+    energy: 0.3,
+    at: performance.now(),
+    finished: false,
+  });
+
+  useEffect(() => {
+    const pop = pushAmbience("arena", 0.35);
+    return () => {
+      pop();
+      try {
+        window.speechSynthesis?.cancel();
+      } catch {
+        /* no voice */
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const s = st.current;
+    const now = performance.now();
+    s.energy *= Math.exp(-(now - s.at) / 7000);
+    s.at = now;
+
+    // The first bell, and every round after.
+    if ((!s.started && sim.steps > 0) || (s.between && !sim.between && !sim.over)) {
+      s.started = true;
+      referee(sim.round === 1 ? "Let's get it on!" : "Fight!");
+      window.setTimeout(() => bell(1), 650);
+      s.lastAct = sim.t;
+      s.energy = Math.max(s.energy, 0.45);
+    }
+
+    // What the commentary said since the last look.
+    const fresh = sim.log.slice(s.seen);
+    s.seen = sim.log.length;
+    // A skip to the bell or a fast-forward: only the big moments, never a burst of every shot.
+    const flood = fresh.length > 8;
+    for (const l of fresh) {
+      if (l.r !== sim.round && !sim.over) continue;
+      switch (l.kind) {
+        case "kd":
+          knockdown();
+          s.energy = 1;
+          s.lastAct = l.t;
+          break;
+        case "rock":
+          if (!flood) strike(0.95);
+          roar(0.6);
+          s.energy = Math.max(s.energy, 0.8);
+          s.lastAct = l.t;
+          break;
+        case "finish":
+          if (!s.finished) {
+            s.finished = true;
+            roar(1);
+            s.energy = 1;
+          }
+          break;
+        case "td":
+          if (!flood) slam(0.6);
+          ooh(0.3);
+          s.energy = Math.min(1, s.energy + 0.25);
+          s.lastAct = l.t;
+          break;
+        case "sub":
+          ooh(0.8);
+          s.energy = Math.min(1, s.energy + 0.4);
+          s.lastAct = l.t;
+          break;
+        case "sweep":
+        case "pass":
+          if (!flood) ooh(0.2);
+          s.lastAct = l.t;
+          break;
+        case "foul":
+          boo(0.35);
+          break;
+        default:
+          if (l.big && !flood) {
+            roar(0.45);
+            s.energy = Math.min(1, s.energy + 0.3);
+          }
+      }
+    }
+
+    // The shots landing: a few at a time, never the whole round at once.
+    const landed = landedOf(sim);
+    const d = landed - s.landed;
+    s.landed = landed;
+    if (d > 0 && !flood && !sim.over) {
+      for (let k = 0; k < Math.min(d, 3); k++) strike(0.3 + Math.random() * 0.35, Math.random() < 0.3, k * 0.13);
+      s.energy = Math.min(1, s.energy + 0.06 * d);
+      s.lastAct = sim.t;
+    }
+
+    // Ten seconds left: the clapper.
+    if (!sim.between && !sim.over && !paused && sim.roundSec - shownT <= 10 && sim.roundSec - shownT > 0 && s.clapR !== sim.round) {
+      s.clapR = sim.round;
+      clapper();
+    }
+
+    // Nothing happening for most of a minute on the feet: the boos.
+    if (!sim.between && !sim.over && !paused && sim.pos !== "ground" && sim.t - s.lastAct > 55 && s.booR !== sim.round) {
+      s.booR = sim.round;
+      boo(0.45);
+    }
+
+    // The end of a round.
+    if (!s.between && sim.between && !sim.over) {
+      bell(3);
+      window.setTimeout(() => applause(3, 0.35 + 0.5 * s.energy), 400);
+    }
+    s.between = sim.between;
+
+    // The end of the fight: the bell for a decision, then the result.
+    if (!s.over && sim.over) {
+      const out = sim.outcome();
+      const dec = out.method === "DEC" || out.method === "DRAW";
+      if (dec) bell(3);
+      const side = out.winner === "a" ? 0 : out.winner === "b" ? 1 : null;
+      window.setTimeout(() => {
+        sting(side === null ? "draw" : side === mine ? (title ? "title" : "win") : "loss");
+        if (side !== null) {
+          roar(side === mine ? 0.8 : 0.5);
+          applause(4, 0.7);
+        } else boo(0.3);
+      }, dec ? 1400 : 1800);
+    }
+    s.over = sim.over;
+
+    // The crowd: up with the action, down when it's quiet, and between rounds a buzz.
+    const late = !sim.between && sim.roundSec - shownT < 30 ? 0.12 : 0;
+    setCrowd(sim.over ? 0.55 : paused ? 0.15 : sim.between ? 0.3 : Math.min(1, 0.25 + 0.55 * s.energy + late));
+  });
+}

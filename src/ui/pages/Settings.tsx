@@ -12,6 +12,7 @@ import { canFull, setStartFull, startFull, toggleFull, useFull } from "../../sta
 import { desktop } from "../../state/desktop";
 import { setTheme, theme, type Theme } from "../../state/theme";
 import { UpdatePanel } from "../Update";
+import { SoundPanel } from "../Sound";
 
 export function Settings() {
   const w = useWorld();
@@ -27,6 +28,9 @@ export function Settings() {
       <div className="c6 stack">
         <Panel title="Appearance">
           <Seg value={shade} onChange={applyTheme} options={[{ v: "light", label: "Day" }, { v: "dark", label: "Night" }]} />
+        </Panel>
+        <Panel title="Sound" hint="Made by the game, nothing to download">
+          <SoundPanel />
         </Panel>
         {canFull() && (
           <Panel title="Full screen" hint={desktop() ? "Alt+Enter or F11 switches it any time" : "Alt+Enter switches it any time"}>

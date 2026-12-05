@@ -1,5 +1,6 @@
 import { InjuryCard } from "../advice";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { pushAmbience } from "../../state/sound";
 import { ATTR_INFO, type AttrKey } from "../../model/attributes";
 import type { Fighter, FighterCareer, SessionId, World } from "../../model/types";
 import { INTENSITY_NAMES, SESSIONS, SESSION_IDS, SLOT_NAMES, STYLE_COACH, TEMPLATES, coachQuality, fatigueLabel, neckNote, planPreview, styleSessions, templatePlan, trainingWeek } from "../../career/training";
@@ -35,6 +36,8 @@ function gain(x: number): string | null {
 }
 
 export function Training({ id }: { id?: string }) {
+  // The gym, faint under the page.
+  useEffect(() => pushAmbience("gym", 0.5), []);
   const w = useWorld();
   const fid = id && w.career.fc[id] ? id : w.career.fighters[0];
   const f = w.fighters[fid];

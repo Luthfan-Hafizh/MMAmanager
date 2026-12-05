@@ -22,6 +22,8 @@ import { RangeLive } from "../range";
 import { RANGE_NAMES } from "../../engine/range";
 import { WinChart } from "../charts";
 import { Walkout } from "../walkout";
+import { useFightSound } from "../fightsound";
+import { sting } from "../../state/sound";
 import { boothCall } from "../../career/broadcast";
 import { assists } from "../../career/difficulty";
 import { twistCorner } from "../../career/twists";
@@ -113,6 +115,8 @@ export function FightNight() {
       keepLive(w, b);
     } else out = quickSim(w, b);
     commit(b, out);
+    const mineSide = w.fighters[b.a].ctrl ? "a" : "b";
+    sting(!out.winner ? "draw" : out.winner === mineSide ? (b.kind === "title" || b.kind === "vacant" || b.kind === "interim" ? "title" : "win") : "loss");
     toast(`${out.winner ? fullName(w.fighters[out.winner === "a" ? b.a : b.b]) + " wins" : out.method === "NC" ? "No contest" : "Draw"}: ${methodText(out.method, out.detail)}`, "info");
   };
   const done = ev.bouts.map((id) => w.bouts[id]).filter((b) => b.status === "done");
@@ -402,6 +406,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
     const now = paused ? c.pausedAt ?? performance.now() : performance.now();
     return c.from + (c.to - c.from) * clamp((now - c.at) / c.dur, 0, 1);
   })();
+  useFightSound(sim, mine, paused, shownT, b.kind === "title" || b.kind === "vacant" || b.kind === "interim");
   const togglePause = () => {
     const c = clockRef.current;
     const now = performance.now();

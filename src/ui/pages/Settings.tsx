@@ -13,6 +13,8 @@ import { desktop } from "../../state/desktop";
 import { setTheme, theme, type Theme } from "../../state/theme";
 import { UpdatePanel } from "../Update";
 import { SoundPanel } from "../Sound";
+import { SavesPanel } from "../Saves";
+import { openControls, padConnected } from "../controls";
 
 export function Settings() {
   const w = useWorld();
@@ -44,6 +46,13 @@ export function Settings() {
             </div>
           </Panel>
         )}
+        <Panel title="Keyboard and controller">
+          <p className="muted" style={{ marginTop: 0 }}>The whole game plays from the keyboard or a controller (Xbox, PlayStation and most others): plug one in and press a button. {padConnected() ? <b>A controller is connected.</b> : null}</p>
+          <button className="btn" onClick={openControls}>Show the controls <kbd className="kbd-s">?</kbd></button>
+        </Panel>
+        <Panel title="Saves" hint="Copies to come back to, and the monthly backups">
+          <SavesPanel />
+        </Panel>
         <Panel title="This career">
           <p className="muted">Careers save themselves {desktop() ? "on this computer" : "in this browser"} after every Continue. Export a file to keep a copy or move to another device.</p>
           <div className="row">

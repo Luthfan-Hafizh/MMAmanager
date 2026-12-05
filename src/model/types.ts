@@ -987,6 +987,8 @@ export interface Rivalry {
   since: number;
   last: number;
   notes: { day: number; text: string }[];
+  /** The most heat it ever had: a real rivalry (40 or more) is kept once it cools, as history. */
+  peak?: number;
 }
 
 export interface Moment {

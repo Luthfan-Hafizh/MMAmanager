@@ -1,7 +1,7 @@
 import { specialLabel } from "../../world/specialcards";
 import { BoutStudy } from "../filmroom";
 import { useState, Fragment } from "react";
-import { storyLabel } from "../../world/stories";
+import { billing, seriesLine, storyLabel } from "../../world/stories";
 import { clock, DOW, fmtDate, MONTHS, ymd } from "../../core/time";
 import { countryOf } from "../../data/countries";
 import { DIVISIONS } from "../../data/divisions";
@@ -128,7 +128,7 @@ function EventRow({ w, e }: { w: World; e: MMAEvent }) {
       <div className="when"><span>{DOW[t.dow]}</span><b>{t.d}</b><span>{MONTHS[t.m]} {t.y}</span></div>
       <div style={{ minWidth: 0 }}>
         <div className="nm">{e.name}{stake && stake !== "Title eliminator" ? ` · ${stake}` : ""}</div>
-        <div className="headline">{main ? `${w.fighters[main.a]?.surname} vs ${w.fighters[main.b]?.surname}` : e.status === "done" ? "No fights" : "Card to be announced"}</div>
+        <div className="headline">{main ? billing(w, main, "vs") : e.status === "done" ? "No fights" : "Card to be announced"}</div>
         <div className="where">{specialLabel(e) && <b>{specialLabel(e)} · </b>}{e.venue}, {e.city} · {p.name}{e.status === "planned" ? ` · ${e.day - w.day > p.lead ? `the rest of the card about ${Math.round(p.lead / 7)} weeks out` : "more fights to be added"}` : ""}</div>
       </div>
       <div className="acts"><span className="btn sm">{e.status === "done" ? "Results" : "Fight card"}</span></div>
@@ -163,7 +163,7 @@ export function EventPage({ id }: { id: string }) {
         word={e.city}
         eyebrow={<><span>{p.name}</span><span className="dim">·</span><span>{fmtDate(e.day, { dow: true })}</span></>}
         first={main ? e.name.replace(/:\s*[^:]+ vs\.? [^:]+$/i, "") : e.name}
-        title={main ? `${w.fighters[main.a]?.surname} vs ${w.fighters[main.b]?.surname}` : "Card to be announced"}
+        title={main ? billing(w, main, "vs") : "Card to be announced"}
         sub={`${specialLabel(e) ? `${specialLabel(e)} · ` : ""}${e.venue}, ${e.city}${e.status === "done" ? " · Final results" : e.status === "planned" ? (e.day - w.day > p.lead ? ` · ${main ? "The rest of the card is" : "The card is"} made about ${Math.round(p.lead / 7)} weeks out` : ` · ${main ? "More fights are" : "The card is"} being added`) : ""}`}
         right={
           main && odds && main.status !== "done" ? (
@@ -256,7 +256,7 @@ function BoutRow({ w, b }: { w: World; b: Bout }) {
       <div className={`bout${mine ? " mine" : ""}${b.status === "cancelled" ? " cancel" : ""}${title ? " title-bout" : ""}`} onClick={() => b.status !== "cancelled" && setOpen((o) => !o)} aria-expanded={open}>
         <Corner w={w} b={b} id={b.a} side="a" result={ra} bonus={bonus.includes("potn-a")} />
         <div className="mid">
-          <div className={`wc${b.kind === "bmf" ? " bmf-t" : ""}`}>{stakeLabel(b, true) ?? `${DIVISIONS[b.div].name} bout`}{storyLabel(b) && <span className="story-tag">{storyLabel(b)}</span>}</div>
+          <div className={`wc${b.kind === "bmf" ? " bmf-t" : ""}`}>{stakeLabel(b, true) ?? `${DIVISIONS[b.div].name} bout`}{storyLabel(b, w) && <span className="story-tag" title={seriesLine(w, b) ?? undefined}>{storyLabel(b, w)}</span>}</div>
           {done ? (
             <>
               <div className="res">{methodText(b.res!.method, b.res!.detail)}</div>

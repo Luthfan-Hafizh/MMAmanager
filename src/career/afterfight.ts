@@ -18,7 +18,7 @@ import { payPurse } from "./money";
 import { ACHIEVEMENTS, achievementText, checkAchievements, grantQuiet } from "./achievements";
 import { clearCallout, offerMicrophone } from "./fightweek";
 import { offerFarewellPress, offerPostFight } from "./media";
-import { addHeat, addMoment, addPop, heatOf, ppvShare, stageMul } from "./rivals";
+import { addHeat, addMoment, addPop, heatOf, ppvShare, REAL_RIVALRY, rivalry, seriesOf, stageMul } from "./rivals";
 import { boutLimit } from "./shortnotice";
 import { neckWork } from "./training";
 import { beltNote, currentReign } from "../world/belts";
@@ -282,12 +282,27 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
     clearCallout(w, f, opp.id);
     if (b.kind === "bmf" && fc) fc.bmfCall = undefined;
     // A rivalry settled in the cage: the winner cashes in, and the heat cools unless it was close.
+    // A loss leaves the rematch to want; one win apiece makes the trilogy.
     const heat = heatOf(w, f.id, opp.id);
-    if (heat >= 25 && (won || lost)) {
-      if (won) addPop(f, (heat / 25) * stageMul(f));
+    const rv = rivalry(w, f.id, opp.id);
+    const feud = heat >= 25 || (rv?.peak ?? 0) >= REAL_RIVALRY;
+    if (feud && (won || lost)) {
+      if (won) addPop(f, (Math.max(heat, 25) / 25) * stageMul(f));
       const close = o.verdict === "split" || o.verdict === "majority";
-      addHeat(w, f, opp, close ? -heat * 0.1 : -heat * 0.45, won ? `Beat ${opp.surname}${close ? ", but it was close" : ""}` : `Lost to ${opp.surname}${close ? ", and it was close" : ""}`);
-      addMoment(w, f, "life", won ? `Settled the rivalry with ${opp.surname} in the cage.` : `Lost the grudge match to ${opp.surname}.`, opp.id);
+      const s = seriesOf(w, f.id, opp.id);
+      const score = s.fights.length > 1 ? ` (${s.w}–${s.l}${s.d ? `–${s.d}` : ""} between them)` : "";
+      const level = s.fights.length >= 2 && s.w === s.l;
+      if (level) {
+        addHeat(w, f, opp, 15, `${won ? "Beat" : "Lost to"} ${opp.surname}: one apiece, and the trilogy sells itself`);
+        addMoment(w, f, "life", `${won ? "Evened" : "Lost"} the series with ${opp.surname}${score}. There's only one way to settle it.`, opp.id);
+      } else if (lost) {
+        // The loser wants it back: the heat barely drops, a close one even rises.
+        addHeat(w, f, opp, close ? 6 : -heat * 0.1, `Lost to ${opp.surname}${close ? ", and it was close" : ""}: wants the rematch${score}`);
+        addMoment(w, f, "life", `Lost the grudge match to ${opp.surname}${score}. It isn't over.`, opp.id);
+      } else {
+        addHeat(w, f, opp, close ? -heat * 0.1 : -heat * 0.45, `Beat ${opp.surname}${close ? ", but it was close" : ""}${score}`);
+        addMoment(w, f, "life", close ? `Beat ${opp.surname}${score}, but ${opp.surname}'s camp is already asking for the rematch.` : `Settled the rivalry with ${opp.surname} in the cage${score}.`, opp.id);
+      }
     }
     // After the farewell there is no next fight to call for: the last press conference says goodbye.
     if (won && !farewell) offerMicrophone(w, f, b);

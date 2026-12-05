@@ -16,6 +16,7 @@ import { methodPhrase, roundWords } from "../engine/sim";
 import { groundScore, groupScore } from "../model/attributes";
 import type { AnswerTone, Bout, Fighter, MediaKind, MediaQuestion, MediaSession, Message, World } from "../model/types";
 import { addNews, fullName, isChampion, nextId, rankOf, recordText, stageFights, touch, withRng } from "../world/core";
+import { billNo } from "../world/stories";
 import { recordStanding } from "../world/legacy";
 import { fightStyle } from "../world/fightstyle";
 import { notify } from "./inbox";
@@ -603,7 +604,7 @@ export function pressDaily(w: World, rng: Rng): void {
       fighter: f.id,
       ref: b.id,
       from: `${PROMOTIONS[b.promo].short} media team`,
-      subject: `Press conference: ${f.surname} vs ${opp.surname}`,
+      subject: `Press conference: ${f.surname} vs ${opp.surname}${billNo(w, b)}`,
       body: `${PROMOTIONS[b.promo].name} is selling ${ev?.name ?? "the event"} with a press conference ${ev ? `in ${ev.city}` : ""}, ${days} days before the fight. ${opp.surname} will be there. The press will ask about the fight, the run you're on and whatever ${opp.sex === "F" ? "she" : "he"}'s been saying. Skipping it costs a fine and the promotion remembers.`,
       needs: true,
       actions: [

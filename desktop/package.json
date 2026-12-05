@@ -1,14 +1,15 @@
 {
   "name": "mma-manager-desktop",
   "productName": "MMA Manager",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "MMA Manager as a PC game: a full-screen window around the game, which updates itself.",
   "author": "MMA Manager",
   "private": true,
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis"
+    "dist": "electron-builder --win nsis && node checksums.cjs",
+    "checksums": "node checksums.cjs"
   },
   "build": {
     "appId": "com.mmamanager.game",
@@ -37,6 +38,15 @@
       "shortcutName": "MMA Manager",
       "runAfterFinish": true,
       "artifactName": "MMA-Manager-Setup-${version}.${ext}"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
     }
   },
   "devDependencies": {

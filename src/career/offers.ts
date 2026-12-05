@@ -13,6 +13,7 @@ import { countryOf } from "../data/countries";
 import { ovr, ovrOf } from "../model/attributes";
 import type { BidEnd, ContractOffer, Fact, FightOffer, Fighter, World } from "../model/types";
 import { addNews, fullName, nextId, rankOf, touch, isChampion, isInterim, withRng, touchRoster } from "../world/core";
+import { billNo, rematchOf } from "../world/stories";
 import { dropInterim, vacate } from "../world/titles";
 import { promoteInterim, refreshDivision } from "../world/belts";
 import { callOff, cancelBout, withdraw } from "../world/matchmaking";
@@ -101,13 +102,13 @@ export function acceptFight(w: World, offerId: string): string {
       ref: b.id,
       from: "Head coach",
       subject: `Camp starts: ${fullName(opp)}, ${fmtDate(o.day)}`,
-      body: `It's signed: ${fw ? "the last one. " : ""}${fullName(f)} vs ${fullName(opp)} at ${ev?.name}${fw ? ", billed as the farewell" : ""}. ${plural(Math.max(1, Math.round(days / 7)), "week")} to get ready${fw ? ": make it a camp to remember" : ""}. Set the camp (sparring partners, the cut, the game plan) on the Next fight page, and switch the training week to a fight camp.`,
+      body: `It's signed: ${fw ? "the last one. " : ""}${fullName(f)} vs ${fullName(opp)}${billNo(w, b)} at ${ev?.name}${rematchOf(w, b)}${fw ? ", billed as the farewell" : ""}. ${plural(Math.max(1, Math.round(days / 7)), "week")} to get ready${fw ? ": make it a camp to remember" : ""}. Set the camp (sparring partners, the cut, the game plan) on the Next fight page, and switch the training week to a fight camp.`,
     });
   }
   if (fw) {
     addNews(w, { kind: "booking", promo: o.promo, ev: o.ev, fighters: [f.id, opp.id], big: true, text: `${fullName(f)} will retire after ${ev?.name}: the farewell fight is against ${fullName(opp)}${ev ? ` in ${ev.city}` : ""}${b.kind === "title" ? ", with the title on the line one last time" : ""}.` });
   } else if (PROMOTIONS[o.promo].tier === "major" || PROMOTIONS[o.promo].tier === "league" || o.kind === "title") {
-    addNews(w, { kind: "booking", promo: o.promo, ev: o.ev, fighters: [f.id, opp.id], text: `${fullName(f)} vs. ${fullName(opp)} is set for ${ev?.name}${o.kind === "title" ? ", with the title on the line" : ""}.` });
+    addNews(w, { kind: "booking", promo: o.promo, ev: o.ev, fighters: [f.id, opp.id], text: `${fullName(f)} vs. ${fullName(opp)}${billNo(w, b)} is set for ${ev?.name}${rematchOf(w, b)}${o.kind === "title" ? ", with the title on the line" : ""}.` });
   }
   touch(w);
   return "Fight accepted.";

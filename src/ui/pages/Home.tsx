@@ -12,6 +12,7 @@ import { answer } from "../../career/actions";
 import { askForFight } from "../../career/offers";
 import { upcomingOf } from "../../world/calendar";
 import { fullName, isChampion, otherRanks, p4pRank, rankLabel, rankNumber, recordText, nameLines } from "../../world/core";
+import { billNo } from "../../world/stories";
 import { changed, toast, useWorld } from "../../state/store";
 import { Link, go } from "../router";
 import { qualifyLine } from "../../world/championships";
@@ -529,7 +530,7 @@ function ManagerHome({ w }: { w: World }) {
                     <div className="list-row" key={f.id} onClick={() => go(`/fight/${f.id}`)} style={{ cursor: "pointer" }}>
                       <div className="date"><b>{t.d}</b><span>{MONTHS[t.m]}</span></div>
                       <div style={{ minWidth: 0 }}>
-                        <div className="disp up" style={{ fontSize: 17 }}>{f.surname} vs {opp?.surname}</div>
+                        <div className="disp up" style={{ fontSize: 17 }}>{f.surname} vs {opp?.surname}{billNo(w, b)}</div>
                         <div className="tiny dim">{ev?.name}{ev ? ` · ${ev.city}` : ""}</div>
                       </div>
                     </div>

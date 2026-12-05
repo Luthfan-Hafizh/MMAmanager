@@ -17,6 +17,7 @@ import { CUT_NAMES, NUTRITION_NAMES, SPARRING_NAMES, campCost, campPrep, prepTex
 import { fightInputFor, ringRust } from "../../world/results";
 import { cardStanding } from "../../world/amateur";
 import { withRng } from "../../world/core";
+import { billNo, seriesLine, storyLabel } from "../../world/stories";
 import { changed, useWorld } from "../../state/store";
 import { Link } from "../router";
 import { AttrValue, Empty, FighterLink, Flag, Panel, Seg, TraitsVersus, Versus } from "../components";
@@ -103,9 +104,9 @@ function FightHeader({ w, b, f, opp }: { w: World; b: Bout; f: Fighter; opp: Fig
   const them = cardStanding(w, opp, ev?.promo);
   return (
     <Band
-      eyebrow={<>{title && <span className={`tag ${b.kind === "bmf" ? "bmf" : "gold"}`}>{stakeFor(w, b, f.id, true)}</span>}{b.farewell === f.id && <span className="tag gold">Farewell fight</span>}<span>{ev?.name}</span><span className="dim">·</span><span>{fmtDate(b.day, { dow: true })}</span></>}
+      eyebrow={<>{title && <span className={`tag ${b.kind === "bmf" ? "bmf" : "gold"}`}>{stakeFor(w, b, f.id, true)}</span>}{b.farewell === f.id && <span className="tag gold">Farewell fight</span>}{storyLabel(b, w) && !b.farewell && <span className="tag">{storyLabel(b, w)}</span>}<span>{ev?.name}</span><span className="dim">·</span><span>{fmtDate(b.day, { dow: true })}</span></>}
       first={`${f.surname} vs`}
-      title={opp.surname}
+      title={`${opp.surname}${billNo(w, b)}`}
       sub={`${ev?.venue}, ${ev?.city} · ${b.rounds} × ${b.roundSec / 60} min · ${b.limit ? `${b.limit} lb catchweight` : `${DIVISIONS[b.div].name} (${DIVISIONS[b.div].limit} lb)`}${b.shortNotice && b.sub === f.id ? ` · stepped in on ${b.notice !== undefined ? noticeText(b.notice) : "short notice"}` : b.shortNotice ? " · new opponent on short notice" : ""}`}
       word={opp.surname}
       right={
@@ -123,6 +124,7 @@ function FightHeader({ w, b, f, opp }: { w: World; b: Bout; f: Fighter; opp: Fig
         <div><div className="n">{me.rec}</div><div className="k">{me.am ? "Amateur · " : ""}{me.rank} · you</div></div>
         <div><div className="n">{them.rec}</div><div className="k">{them.am ? "Amateur · " : ""}{them.rank} · <Link to={`/fighter/${opp.id}`} className="link">profile</Link></div></div>
       </div>
+      {seriesLine(w, b) && <p className="series-line band-series">{seriesLine(w, b)}</p>}
     </Band>
   );
 }

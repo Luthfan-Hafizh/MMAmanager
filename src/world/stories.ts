@@ -9,6 +9,7 @@ import { PROMOTIONS, PROMO_IDS } from "../data/promotions";
 import { DIVISIONS } from "../data/divisions";
 import type { Bout, Fighter, MMAEvent, Story, World } from "../model/types";
 import { addNews, fullName, rankOf } from "./core";
+import { ymd } from "../core/time";
 
 const KEEP = 540;
 
@@ -124,8 +125,121 @@ export function storiesMonthly(w: World, rng: Rng): void {
   }
 }
 
-/** For the event page: what the bout is billed as. */
-export function storyLabel(b: Bout): string | null {
+// ---------------------------------------------------------------- the series between two fighters
+
+/** Their finished fights before this one, oldest first. */
+export function meetingsBefore(w: World, b: Bout): Bout[] {
+  const A = w.fighters[b.a];
+  if (!A) return [];
+  return A.bouts
+    .map((id) => w.bouts[id])
+    .filter((x) => x && x.id !== b.id && x.status === "done" && x.res && x.day <= b.day && ((x.a === b.a && x.b === b.b) || (x.a === b.b && x.b === b.a)))
+    .sort((x, y) => x.day - y.day);
+}
+
+const winnerOf = (x: Bout) => (x.res?.winner === "a" ? x.a : x.res?.winner === "b" ? x.b : null);
+
+/** Wins each, from b's corners, over the fights before it. */
+function scoreOf(past: Bout[], a: string, b: string): { a: number; b: number; d: number } {
+  let wa = 0, wb = 0, d = 0;
+  for (const x of past) {
+    const win = winnerOf(x);
+    if (win === a) wa++;
+    else if (win === b) wb++;
+    else d++;
+  }
+  return { a: wa, b: wb, d };
+}
+
+/** Which meeting this is: 1 for the first, 2 for the rematch. */
+export function meetingNo(w: World, b: Bout): number {
+  return meetingsBefore(w, b).length + 1;
+}
+
+/** The fight as the poster bills it: "Holloway vs. Poirier 2", with the number from the second meeting on. */
+export function billing(w: World, b: Bout, vs = "vs."): string {
+  const A = w.fighters[b.a];
+  const B = w.fighters[b.b];
+  const n = meetingNo(w, b);
+  return `${A?.surname ?? "?"} ${vs} ${B?.surname ?? "?"}${n > 1 ? ` ${n}` : ""}`;
+}
+
+/** The number on the poster for a fight one of the fighters is in ("" for a first meeting). */
+export const billNo = (w: World, b: Bout | null | undefined) => {
+  if (!b) return "";
+  const n = meetingNo(w, b);
+  return n > 1 ? ` ${n}` : "";
+};
+
+/** For the event page: what the bout is billed as, the series it's part of first. */
+export function storyLabel(b: Bout, w?: World): string | null {
+  const past = w ? meetingsBefore(w, b) : [];
+  if (past.length) {
+    const s = scoreOf(past, b.a, b.b);
+    const last = past[past.length - 1];
+    const level = s.a === s.b;
+    const quick = b.day - last.day <= 240;
+    const kind = past.length === 1 ? (quick ? "Immediate rematch" : "Rematch") : past.length === 2 ? (level ? "Trilogy: the decider" : "Trilogy") : `Fight ${past.length + 1}${level ? ": the decider" : ""}`;
+    return b.farewell ? `Farewell · ${kind.toLowerCase()}` : kind;
+  }
   if (b.farewell) return b.story === "trilogy" ? "Farewell trilogy" : "Farewell fight";
   return b.story === "trilogy" ? "Trilogy" : b.story === "rematch" ? "Rematch" : b.story === "grudge" ? "Grudge match" : null;
+}
+
+const methodShort = (x: Bout) => {
+  const m = x.res?.method;
+  if (!m) return "";
+  if (m === "DEC") return `${x.res!.verdict === "split" ? "split" : x.res!.verdict === "majority" ? "majority" : "unanimous"} decision`;
+  return m === "KO" || m === "TKO" ? "knockout" : m === "SUB" ? "submission" : m === "DQ" ? "disqualification" : m === "DRAW" ? "draw" : "no contest";
+};
+
+/** How the series stands before this fight, and how the last one went, for the preview and the fight page. */
+export function seriesLine(w: World, b: Bout): string | null {
+  const past = meetingsBefore(w, b);
+  if (!past.length) return null;
+  const A = w.fighters[b.a];
+  const B = w.fighters[b.b];
+  if (!A || !B) return null;
+  const s = scoreOf(past, A.id, B.id);
+  const last = past[past.length - 1];
+  const lw = winnerOf(last);
+  const ev = w.events[last.ev];
+  const lastText = lw
+    ? `${w.fighters[lw]?.surname} by ${methodShort(last)}${last.res!.method === "DEC" ? "" : ` in round ${last.res!.round}`}`
+    : `a ${methodShort(last)}`;
+  const when = `${ev ? `${ev.name}, ` : ""}${ymd(last.day).y}`;
+  const score = s.a === s.b ? `The series is level at ${s.a}–${s.b}${s.d ? `–${s.d}` : ""}` : `${s.a > s.b ? A.surname : B.surname} leads the series ${Math.max(s.a, s.b)}–${Math.min(s.a, s.b)}${s.d ? `–${s.d}` : ""}`;
+  return past.length === 1 ? `They met before: ${lastText} (${when}).` : `${score}. Last time: ${lastText} (${when}).`;
+}
+
+/** For a booking: ", a rematch of Poirier's 2019 decision win", or nothing for a first meeting. */
+export function rematchOf(w: World, b: Bout): string {
+  const past = meetingsBefore(w, b);
+  if (!past.length) return "";
+  const last = past[past.length - 1];
+  const lw = winnerOf(last);
+  if (past.length === 1) return lw ? `, a rematch of ${w.fighters[lw]?.surname}'s ${ymd(last.day).y} ${methodShort(last)} win` : `, a rematch after the ${methodShort(last)} in ${ymd(last.day).y}`;
+  const s = scoreOf(past, b.a, b.b);
+  return s.a === s.b ? `, the decider with the series at ${s.a}–${s.b}` : `, their ${past.length === 2 ? "trilogy" : `fight number ${past.length + 1}`}`;
+}
+
+/** After a fight between two who'd met before: how the series stands now, for the news. */
+export function seriesAfter(w: World, b: Bout): string | null {
+  const past = meetingsBefore(w, b);
+  if (!past.length || !b.res) return null;
+  const win = winnerOf(b);
+  if (!win) return null;
+  const lose = win === b.a ? b.b : b.a;
+  const W = w.fighters[win];
+  const L = w.fighters[lose];
+  if (!W || !L) return null;
+  const before = scoreOf(past, win, lose);
+  const after = { w: before.a + 1, l: before.b };
+  const sc = `${after.w}–${after.l}`;
+  const lastLoss = [...past].reverse().find((x) => winnerOf(x) === lose);
+  if (after.w === after.l) return `${fullName(W)} evens the series with ${L.surname} at ${sc}: a trilogy is the obvious next fight.`;
+  if (past.length === 1 && lastLoss) return `${fullName(W)} avenges the ${ymd(lastLoss.day).y} loss to ${L.surname}: the series is ${sc}.`;
+  if (past.length >= 2 && before.a === before.b) return `${fullName(W)} wins the ${past.length === 2 ? "trilogy" : "decider"} with ${L.surname}, ${sc}, and settles it.`;
+  if (after.l === 0) return `${fullName(W)} beats ${L.surname} again: ${sc}, and no doubt left.`;
+  return `${fullName(W)} goes ${sc} up in the series with ${L.surname}.`;
 }

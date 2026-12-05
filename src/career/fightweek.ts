@@ -9,6 +9,7 @@ import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fighter, World } from "../model/types";
 import { addNews, fullName, rankOf, isChampion, touch, withRng } from "../world/core";
+import { billNo } from "../world/stories";
 import { notify, closeMessages } from "./inbox";
 import { ledger } from "./money";
 import { addHeat, addMoment, heatOf } from "./rivals";
@@ -85,7 +86,7 @@ export function fightWeekDaily(w: World, rng: Rng): void {
         fighter: f.id,
         ref: b.id,
         from: "Your team",
-        subject: `Media day: ${f.surname} vs ${opp.surname}`,
+        subject: `Media day: ${f.surname} vs ${opp.surname}${billNo(w, b)}`,
         body: `Fight week at ${ev?.name ?? "the event"}. ${theirLine} The team took the questions for you: ${TONES[tone].label.toLowerCase()}. Settings switches this off.`,
         done: text,
         data: { kind: "mediaday", bout: b.id },
@@ -97,7 +98,7 @@ export function fightWeekDaily(w: World, rng: Rng): void {
       fighter: f.id,
       ref: b.id,
       from: `${PROMOTIONS[b.promo].short} media team`,
-      subject: `Media day: ${f.surname} vs ${opp.surname}`,
+      subject: `Media day: ${f.surname} vs ${opp.surname}${billNo(w, b)}`,
       body: `Fight week at ${ev?.name ?? "the event"}: media day is today. ${theirLine}${heat >= 30 ? ` The press know about the bad blood (heat ${heat}).` : ""} Take the questions one by one, or set the tone and let the day run.`,
       needs: true,
       actions: [

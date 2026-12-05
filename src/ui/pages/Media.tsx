@@ -9,7 +9,9 @@ import { DIVISIONS } from "../../data/divisions";
 import { PROMOTIONS } from "../../data/promotions";
 import { methodText, roundWords } from "../../engine/sim";
 import type { AnswerTone, Bout, Fighter, MediaSession, World } from "../../model/types";
-import { compact, fightHype, followers, heatOf, hypeLabel, rivalsOf } from "../../career/rivals";
+import { compact, fightHype, followers, heatOf, hypeLabel, pastRivalsOf, rivalsOf, seriesName, seriesOf } from "../../career/rivals";
+import type { Rivalry } from "../../model/types";
+import { billNo } from "../../world/stories";
 import { bmfEligible, CALL_TONES, calloutCheck, calloutChoices, callOut, makePeace, TALK_TONES, talkableFights, talkFight, type CallTone, type TalkTone } from "../../career/social";
 import { answerQuestion, bigFight, finishSession, KIND_NAME, sessionById, sessionComplete, TONE_NAME } from "../../career/media";
 import { bmfRace, stakeFor, stakeLabel } from "../../world/belts";
@@ -93,7 +95,7 @@ function Schedule({ w, f, b, opp }: { w: World; f: Fighter; b: Bout; opp: Fighte
   rows.push({ day: b.day - 1, what: "Weigh-ins and the face-off", note: b.weighIn ? `${b.weighIn[b.a === f.id ? "a" : "b"].toFixed(1)} lb` : "The scale, then the cameras", el: b.weighIn ? <span className="badge">Done</span> : <span className="badge soft">{inDays(b.day - 1 - w.day)}</span> });
   rows.push({ day: b.day, what: "Fight night", note: ev ? `${ev.name}, ${ev.city}` : "", el: <span className="badge soft">{b.day - w.day <= 0 ? "Tonight" : inDays(b.day - w.day)}</span> });
   return (
-    <Panel title="The road to the fight" hint={`${f.surname} vs ${opp.surname}${stakeFor(w, b, f.id) ? ` · ${stakeFor(w, b, f.id)}` : ""}`}>
+    <Panel title="The road to the fight" hint={`${f.surname} vs ${opp.surname}${billNo(w, b)}${stakeFor(w, b, f.id) ? ` · ${stakeFor(w, b, f.id)}` : ""}`}>
       <div className="hype">
         <div className="hype-n">
           <b>{hype}</b>
@@ -185,24 +187,78 @@ function Moments({ w, f }: { w: World; f: Fighter }) {
   );
 }
 
+/** The story of one rivalry: how it started, what was said, the fights and the score. */
+function RivalHistory({ w, f, o, r }: { w: World; f: Fighter; o: Fighter; r: Rivalry }) {
+  const s = seriesOf(w, f.id, o.id);
+  const next = f.booked ? w.bouts[f.booked] : null;
+  const booked = next && (next.a === o.id || next.b === o.id);
+  const name = seriesName(s.fights.length, s.w === s.l);
+  type Line = { day: number; text: string; fight?: boolean; won?: boolean | null };
+  const lines: Line[] = [
+    ...r.notes.map((n) => ({ day: n.day, text: n.text })),
+    ...s.fights.map(({ bout: b, won }) => ({
+      day: b.day,
+      fight: true,
+      won,
+      text: `${won === true ? "Won" : won === false ? "Lost" : b.res!.method === "DRAW" ? "Drew" : "No contest"}${won !== null ? ` by ${methodText(b.res!.method, b.res!.detail)}` : ""}, ${roundWords(b.res!)}${b.kind === "title" || b.kind === "interim" || b.kind === "vacant" ? " · title fight" : ""}`,
+    })),
+  ].sort((a, b) => b.day - a.day);
+  return (
+    <div className="rival-hist">
+      <div className="rival-sum">
+        <span>Since {fmtDate(r.since)}</span>
+        {s.fights.length > 0 && <b>{s.w}–{s.l}{s.d ? `–${s.d}` : ""} in the cage</b>}
+        <span>Hottest: {Math.round(r.peak ?? r.heat)}</span>
+      </div>
+      {(booked || (name && o.status === "active")) && (
+        <p className="small" style={{ margin: "6px 0" }}>
+          {booked ? <b>{name ?? "The grudge match"} is booked.</b> : s.l > s.w ? <>A loss to avenge: the matchmaker can make <b>{name?.toLowerCase()}</b> while the heat lasts.</> : s.w === s.l ? <>One apiece: <b>{name?.toLowerCase()}</b> is the fight the fans want.</> : <>{o.surname}'s camp wants {name?.toLowerCase()}.</>}
+        </p>
+      )}
+      <ol className="rival-tl">
+        {lines.slice(0, 14).map((l, i) => (
+          <li key={i} className={l.fight ? `fight ${l.won === true ? "w" : l.won === false ? "l" : "d"}` : ""}>
+            <span className="tiny dim">{fmtDate(l.day)}</span>
+            <span className="small">{l.text}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 function Rivalries({ w, f }: { w: World; f: Fighter }) {
   const list = rivalsOf(w, f).slice(0, 6);
+  const past = pastRivalsOf(w, f).slice(0, 6);
+  const [open, setOpen] = useState<string | null>(null);
+  const row = (o: Fighter, r: Rivalry, cold: boolean) => {
+    const s = seriesOf(w, f.id, o.id);
+    const isOpen = open === o.id;
+    return (
+      <div key={o.id} className={`rival${cold ? " cold" : ""}`}>
+        <div className="rival-h">
+          <FighterLink w={w} id={o.id} rank short />
+          {s.fights.length > 0 && <span className="rival-score" title="Your record against them">{s.w}–{s.l}{s.d ? `–${s.d}` : ""}</span>}
+          <b className="rival-n">{cold ? "" : Math.round(r.heat)}</b>
+        </div>
+        {!cold && <div className={`heat${r.heat >= 60 ? " hot" : ""}`}><i style={{ width: `${Math.round(r.heat)}%` }} /></div>}
+        <div className="spread">
+          <span className="tiny dim ellip">{r.notes[0] ? `${r.notes[0].text} · ${fmtDate(r.notes[0].day, { year: false })}` : cold ? `Cooled off · last ${fmtDate(r.last)}` : ""}</span>
+          <span className="row" style={{ gap: 12, flexWrap: "nowrap" }}>
+            <button className="textlink small" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : o.id)}>{isOpen ? "Hide" : "History"}</button>
+            {!cold && <button className="textlink small" onClick={() => { toast(makePeace(w, f, o)); changed(); }}>Make peace</button>}
+          </span>
+        </div>
+        {isOpen && <RivalHistory w={w} f={f} o={o} r={r} />}
+      </div>
+    );
+  };
   return (
     <Panel title="Rivalries" hint="Heat sells fights" flush>
-      {!list.length && <div className="panel-b"><Empty title="No bad blood yet">Call someone out, or answer back when someone calls you out.</Empty></div>}
-      {list.map(({ f: o, r }) => (
-        <div key={o.id} className="rival">
-          <div className="rival-h">
-            <FighterLink w={w} id={o.id} rank short />
-            <b className="rival-n">{Math.round(r.heat)}</b>
-          </div>
-          <div className={`heat${r.heat >= 60 ? " hot" : ""}`}><i style={{ width: `${Math.round(r.heat)}%` }} /></div>
-          <div className="spread">
-            <span className="tiny dim ellip">{r.notes[0] ? `${r.notes[0].text} · ${fmtDate(r.notes[0].day, { year: false })}` : ""}</span>
-            <button className="textlink small" onClick={() => { toast(makePeace(w, f, o)); changed(); }}>Make peace</button>
-          </div>
-        </div>
-      ))}
+      {!list.length && !past.length && <div className="panel-b"><Empty title="No bad blood yet">Call someone out, or answer back when someone calls you out.</Empty></div>}
+      {list.map(({ f: o, r }) => row(o, r, false))}
+      {past.length > 0 && <div className="rival-past tiny dim up">Old rivalries</div>}
+      {past.map(({ f: o, r }) => row(o, r, true))}
     </Panel>
   );
 }

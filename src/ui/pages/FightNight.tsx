@@ -9,6 +9,7 @@ import { clamp } from "../../core/util";
 import { applyShout, forOpponent, SHOUT_BY_ID, SHOUT_GROUPS, SHOUTS, type Shout, type ShoutGroup } from "../../engine/plan";
 import { cardSection } from "../../world/calendar";
 import { fullName, recordText } from "../../world/core";
+import { billNo, seriesLine, storyLabel } from "../../world/stories";
 import { fightNight, openFightNight, quickSim, resolvePlayerBout } from "../../sim/advance";
 import { changed, save, toast, useWorld } from "../../state/store";
 import { dropLive, keepLive, liveFight, tidyLive, underWay } from "../../state/live";
@@ -136,8 +137,9 @@ export function FightNight() {
               <div className="vs-card">
                 <div><div className="who">{a.surname}</div><div className="small dim">{recordText(a)}</div></div>
                 <div className="vs">VS</div>
-                <div className="r2"><div className="who">{c.surname}</div><div className="small dim">{recordText(c)}</div></div>
+                <div className="r2"><div className="who">{c.surname}{billNo(w, b)}</div><div className="small dim">{recordText(c)}</div></div>
               </div>
+              {seriesLine(w, b) && <p className="small series-line"><b>{storyLabel(b, w)}.</b> {seriesLine(w, b)}</p>}
               {b.weighIn && (
                 <p className="small dim" style={{ marginTop: 8 }}>
                   Weigh-in: {a.surname} {b.weighIn.a.toFixed(1)} lb{b.weighIn.missA ? " (missed)" : ""}, {c.surname} {b.weighIn.b.toFixed(1)} lb{b.weighIn.missB ? " (missed)" : ""}. {b.rounds} rounds of {Math.round(b.roundSec / 60)} minutes{PROMOTIONS[b.promo].tier === "amateur" ? " (amateur rules)" : ""}, {DIVISIONS[b.div].name.toLowerCase()}{b.catchweight ? `, catchweight ${b.catchweight} lb` : ""}.

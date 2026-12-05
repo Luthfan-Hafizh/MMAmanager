@@ -3,7 +3,7 @@
 // against prospects. The player's fighters are offered fights instead of being
 // booked. Fighters get hurt in camp; replacements come in on short notice.
 
-import { storyBooked, storyPull } from "./stories";
+import { billing as billed, storyBooked, storyPull } from "./stories";
 import type { Rng } from "../core/rng";
 import { clamp, noticeText } from "../core/util";
 import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/divisions";
@@ -16,7 +16,7 @@ import { tryoutProspect } from "./market";
 import { clearWant, nextWant, passedOn, snubbed } from "../career/promoter";
 import { setOdds } from "./odds";
 import { calloutFor } from "../career/fightweek";
-import { grudgeBonus, heatOf, rivalsOf } from "../career/rivals";
+import { grudgeBonus, heatOf, rivalsOf, seriesOf } from "../career/rivals";
 import { makeInjury, trainingInjury } from "../data/injuries";
 import { beltBooked, beltKindFor, bmfPairing, currentReign, isBeltFight, refreshBelt, stakeFor, stakeOf } from "./belts";
 import { superfightOpp } from "../career/superfight";
@@ -308,7 +308,7 @@ export function orderCard(w: World, ev: MMAEvent): void {
   });
   if (ev.promo === "ufc" && ev.kind === "fightnight") {
     const main = list.find((b) => b.status !== "cancelled" && !b.rtu);
-    ev.name = main ? `UFC Fight Night: ${w.fighters[main.a].surname} vs. ${w.fighters[main.b].surname}` : "UFC Fight Night";
+    ev.name = main ? `UFC Fight Night: ${billed(w, main)}` : "UFC Fight Night";
   }
 }
 
@@ -731,7 +731,10 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
       const hot = rivalsOf(w, f).find((x) => x.r.heat >= 35 && free.includes(x.f) && !teammates(f, x.f));
       if (hot) {
         const gap = Math.abs((rankOf(w, f) ?? 18) - (rankOf(w, hot.f) ?? 18));
-        if (gap <= 8 && rng.chance(hot.r.heat / 130)) o = hot.f;
+        // A series to settle (a loss to avenge, one apiece) the fans want even more.
+        const s = seriesOf(w, f.id, hot.f.id);
+        const unsettled = s.fights.length > 0 && (s.l >= s.w);
+        if (gap <= (unsettled ? 10 : 8) && rng.chance((hot.r.heat / 130) * (unsettled ? 1.5 : 1))) o = hot.f;
       }
     }
     // A newcomer with a name made elsewhere (a long title reign) meets a ranked fighter first time out.

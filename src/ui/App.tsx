@@ -8,6 +8,7 @@ import { useRoute } from "./router";
 import { tipFor } from "./tips";
 import { ConfirmHost, Loading } from "./components";
 import { Title } from "./pages/Title";
+import { Controls } from "./controls";
 
 const NewGame = lazy(() => import("./pages/NewGame").then((m) => ({ default: m.NewGame })));
 const Help = lazy(() => import("./pages/Help").then((m) => ({ default: m.Help })));
@@ -34,6 +35,7 @@ export function App() {
     <>
       {body}
       <ConfirmHost />
+      <Controls />
       {busy && (
         <div className="busy" role="status">
           <div>

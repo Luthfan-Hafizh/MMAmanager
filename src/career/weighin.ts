@@ -16,7 +16,7 @@ import { aiScale, stripAtScale, weightAllowance } from "../world/results";
 import { cancelBout } from "../world/matchmaking";
 import { notify } from "./inbox";
 import { ledger, payShowOnly } from "./money";
-import { addHeat, addMoment, addPop, heatOf, stageMul } from "./rivals";
+import { addHeat, addMoment, addPop, heatOf, seriesOf, stageMul } from "./rivals";
 import { adjustRapport } from "./promoter";
 import { boutLimit } from "./shortnotice";
 import { tierFine } from "./media";
@@ -358,6 +358,20 @@ function faceoff(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, side: Si
           ? `and ${opp.surname} shakes on it.`
           : `and ${opp.surname} doesn't blink.`;
   if ((move === "shove" || theirs === "shove") && big(b)) addNews(w, { kind: "booking", promo: b.promo, ev: b.ev, fighters: [f.id, opp.id], text: `Shoving match at the ${ev?.name ?? ""} weigh-ins: ${fullName(f)} and ${fullName(opp)} have to be separated.` });
+  // They've been here before: the history is in the stare.
+  const s = seriesOf(w, f.id, opp.id);
+  if (s.fights.length) {
+    const lastF = s.fights[s.fights.length - 1];
+    const sc = `${s.w}–${s.l}${s.d ? `–${s.d}` : ""}`;
+    parts.unshift(
+      s.w === s.l
+        ? `Their ${s.fights.length === 1 ? "second" : s.fights.length === 2 ? "third" : `fight number ${s.fights.length + 1}`} meeting, level at ${sc}: neither of them looks away.`
+        : lastF.won === false
+          ? `${f.surname} hasn't forgotten the last one (${sc} in the series).`
+          : `${opp.surname} hasn't forgotten the last one (${sc} in the series, ${f.surname}'s way).`,
+    );
+    if (theirs === "shove" || move === "shove" || move === "talk") addHeat(w, f, opp, 4, "Old wounds at the face-off");
+  }
   const text = `${ours}, ${back}${parts.length ? ` ${parts.join(" ")}` : ""}`;
   addMoment(w, f, "faceoff", `${ev?.name ?? "Weigh-ins"}: ${text}`, opp.id);
   return text;

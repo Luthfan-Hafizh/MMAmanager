@@ -9,6 +9,8 @@ import { clamp } from "../core/util";
 import { PROMOTIONS, type PromoId } from "../data/promotions";
 import type { Bout, Fighter, World } from "../model/types";
 import { addNews, fullName, rankOf } from "./core";
+import { notify } from "../career/inbox";
+import { DIVISIONS } from "../data/divisions";
 import { slug } from "../core/util";
 import { PFL_RECORDS, UFC_RECORDS, type RealRecord, type RecordKey } from "../data/realrecords";
 
@@ -83,13 +85,108 @@ function induct(w: World): void {
   const year = ymd(w.day).y;
   const done = new Set(w.hof.map((h) => h.fighter));
   const cands = Object.values(w.fighters)
-    .filter((f) => f.status === "retired" && !done.has(f.id) && (f.retired ?? w.day) <= w.day - 300 && (f.legacy ?? 0) >= 45)
+    .filter((f) => f.status === "retired" && !done.has(f.id) && (f.retired ?? w.day) <= w.day - HOF_WAIT && (f.legacy ?? 0) >= HOF_LEGACY)
     .sort((a, b) => (b.legacy ?? 0) - (a.legacy ?? 0))
     .slice(0, 3);
   for (const f of cands) {
     w.hof.push({ fighter: f.id, year });
     addNews(w, { kind: "other", fighters: [f.id], big: true, text: `${fullName(f)} is inducted into the Hall of Fame at International Fight Week ${year}.` });
+    // One of yours: the call from the Hall.
+    if (w.career.fc[f.id]) {
+      const c = hofCase(w, f);
+      notify(w, {
+        kind: "title",
+        fighter: f.id,
+        from: "Hall of Fame",
+        subject: `${fullName(f)} is a Hall of Famer`,
+        body: `International Fight Week ${year}: ${fullName(f)} goes into the Hall of Fame, in the class of ${year}. ${c.citation}`,
+        facts: [
+          { k: "Record", v: `${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""}` },
+          { k: "Legacy", v: String(Math.round(f.legacy ?? 0)), tone: "good" },
+          ...(c.titles.length ? [{ k: "Titles", v: c.titles.join(", ") }] : []),
+        ],
+      });
+    }
   }
+}
+
+/** The legacy the Hall of Fame asks for, and the time out of the cage first. */
+export const HOF_LEGACY = 45;
+export const HOF_WAIT = 300;
+
+export interface HofCase {
+  titles: string[];
+  defenses: number;
+  /** The best names beaten, best first. */
+  wins: { f: Fighter; how: string; year: number }[];
+  finishes: number;
+  years: string;
+  citation: string;
+}
+
+/** What a Hall of Fame plaque says: the belts, the best wins, the years. */
+export function hofCase(w: World, f: Fighter): HofCase {
+  const reigns = Object.values(w.promos).flatMap((p) => p.reigns.filter((r) => r.fighter === f.id && !r.interim));
+  const byTitle = new Map<string, number>();
+  for (const r of reigns) {
+    const k = `${PROMOTIONS[r.promo].short} ${DIVISIONS[r.div]?.name.toLowerCase() ?? r.div}`;
+    byTitle.set(k, (byTitle.get(k) ?? 0) + 1);
+  }
+  // Belts from before this world began (the real careers): the count the fighter came in with.
+  const before = KNOWN_TITLES[f.id];
+  const older = Math.max(0, (before?.[0] ?? f.reigns) - reigns.length);
+  if (older > 0) {
+    // The weight isn't known for those (Jones's were at light heavyweight): the promotion's title.
+    const k = `${f.id.startsWith("ufc-") || f.tags?.includes("ufc-alum") ? "UFC" : f.id.startsWith("pfl-") ? "PFL" : "World"} title`;
+    byTitle.set(k, (byTitle.get(k) ?? 0) + older);
+  }
+  const titles = [...byTitle].map(([k, n]) => (n > 1 ? `${k} (${n}×)` : k));
+  const defenses = reigns.reduce((a, r) => a + r.defenses, 0) + (before?.[1] ?? 0);
+  const wins: HofCase["wins"] = [];
+  let first = Infinity;
+  let last = -Infinity;
+  for (const id of f.bouts) {
+    const b = w.bouts[id];
+    if (!b?.res) continue;
+    first = Math.min(first, b.day);
+    last = Math.max(last, b.day);
+    const side = b.a === f.id ? "a" : "b";
+    if (b.res.winner !== side) continue;
+    const o = w.fighters[side === "a" ? b.b : b.a];
+    if (!o || (o.legacy ?? 0) < 8) continue;
+    wins.push({ f: o, how: b.res.method === "DEC" ? "decision" : b.res.method === "SUB" ? "submission" : b.res.method === "KO" || b.res.method === "TKO" ? "knockout" : b.res.method.toLowerCase(), year: ymd(b.day).y });
+  }
+  wins.sort((a, b) => (b.f.legacy ?? 0) - (a.f.legacy ?? 0));
+  const seen = new Set<string>();
+  const best = wins.filter((x) => (seen.has(x.f.id) ? false : (seen.add(x.f.id), true))).slice(0, 4);
+  const years = Number.isFinite(first) ? `${ymd(first).y}–${f.status === "retired" ? ymd(f.retired ?? last).y : "today"}` : "";
+  const finishes = f.rec.koW + f.rec.subW;
+  const finishRate = f.rec.w ? finishes / f.rec.w : 0;
+  const citation = [
+    titles.length ? `${titles.length > 1 ? "Champion at more than one weight or stage" : `Champion: ${titles[0]}`}${defenses ? `, with ${defenses} successful defence${defenses === 1 ? "" : "s"}` : ""}.` : "Never held the big belt, and never needed it to be remembered.",
+    best.length ? `Beat ${best.slice(0, 3).map((x) => fullName(x.f)).join(", ").replace(/, ([^,]*)$/, " and $1")}.` : "",
+    finishRate >= 0.7 && f.rec.w >= 10 ? `Finished ${Math.round(finishRate * 100)}% of the wins.` : "",
+  ].filter(Boolean).join(" ");
+  return { titles, defenses, wins: best, finishes, years, citation };
+}
+
+/** Who is next: retired and waiting for July, and still fighting with a Hall of Fame career already. */
+export function hofWatch(w: World): { waiting: Fighter[]; bound: Fighter[] } {
+  const done = new Set(w.hof.map((h) => h.fighter));
+  const all = Object.values(w.fighters).filter((f) => !done.has(f.id) && (f.legacy ?? 0) >= HOF_LEGACY);
+  const by = (a: Fighter, b: Fighter) => (b.legacy ?? 0) - (a.legacy ?? 0);
+  return {
+    waiting: all.filter((f) => f.status === "retired").sort(by).slice(0, 8),
+    bound: all.filter((f) => f.status === "active").sort(by).slice(0, 8),
+  };
+}
+
+/** The July a retired fighter can first be inducted. */
+export function hofEligibleYear(f: Fighter): number {
+  const from = (f.retired ?? 0) + HOF_WAIT;
+  const y = ymd(from).y;
+  const ifw = nextDow(dayOf(y, 6, 1), 5);
+  return from <= ifw ? y : y + 1;
 }
 
 export type RecordScope = "all" | "world";

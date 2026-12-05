@@ -14,7 +14,7 @@ const BAD = /injur|missed weight|miss(es)? weight|failed|suspend|released|cancel
 
 export function chimeFor(m: Message): ChimeKind {
   const s = m.subject;
-  if ((m.kind === "title" || m.kind === "result") && BELT.test(s)) return "belt";
+  if ((m.kind === "title" || m.kind === "result") && (BELT.test(s) || m.from === "Hall of Fame")) return "belt";
   if (m.from === "Milestone") return "record";
   if (m.kind === "injury" || BAD.test(s) || (m.kind !== "result" && m.facts?.some((f) => f.tone === "bad"))) return "bad";
   if (m.kind === "contract" && /sign/i.test(s)) return "contract";

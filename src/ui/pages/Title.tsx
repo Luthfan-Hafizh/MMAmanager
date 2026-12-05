@@ -9,7 +9,7 @@ import { fmtDate } from "../../core/time";
 import { REGION_IDS } from "../../data/countries";
 import { DIVISIONS, type DivisionId } from "../../data/divisions";
 import { PROMOTIONS, PROMO_IDS, type PromoId } from "../../data/promotions";
-import { compatible, deleteSave, exportWorld, importFile, listBackups, listSaves, loadBackup, loadWorld, type SaveMeta } from "../../state/persist";
+import { compatible, deleteSave, exportWorld, importFile, listBackups, listCopies, listSaves, loadPoint, loadWorld, type SaveMeta } from "../../state/persist";
 import { install, useCanInstall } from "../../state/app";
 import { canFull, toggleFull, useFull } from "../../state/screen";
 import { desktop } from "../../state/desktop";
@@ -18,7 +18,7 @@ import { openEditor } from "../../state/store";
 import { forgetCareer, lastCareer, save, setBusy, setWorld, toast } from "../../state/store";
 import { Icons, Logo } from "../icons";
 import { go } from "../router";
-import { confirmBox } from "../components";
+import { chooseBox, confirmBox } from "../components";
 import { VersionLine } from "../Update";
 import { SoundToggle } from "../Sound";
 import { pushMusic } from "../../state/sound";
@@ -266,10 +266,24 @@ export function Title() {
 
   const onImport = async (f: File) => {
     try {
-      const w = await importFile(f);
+      const { world: w, fixes } = await importFile(f);
+      // The same career is already here: replace it, or keep both.
+      const same = (await listSaves()).find((s) => s.id === w.id);
+      if (same) {
+        const replace = await chooseBox({ title: "This career is already here", body: `${same.who}'s career (${fmtDate(same.day)}, game date) is already on this ${desktop() ? "computer" : "browser"}. Replace it with the file (${fmtDate(w.day)}), or keep both? Keeping both adds the file as a separate career.`, ok: "Replace it", cancel: "Keep both" });
+        // Closed without an answer: nothing imported.
+        if (replace === null) return;
+        if (!replace) {
+          w.id = `${w.id.split("~")[0]}~${Date.now().toString(36)}`;
+          w.name = `${w.name} (copy)`;
+        }
+      }
       setWorld(w);
+      // Saved straight away: the imported career is on the list even if the game closes now.
+      await save();
       go("/home");
-      toast("Career imported.", "good");
+      if (fixes.length) toast(`Career imported, with ${fixes.length} ${fixes.length === 1 ? "problem" : "problems"} put right: ${fixes.join("; ")}.`, "info");
+      else toast("Career imported.", "good");
     } catch (e) {
       toast(String((e as Error).message), "bad");
     }
@@ -283,15 +297,15 @@ export function Title() {
   const showBackups = async (id: string) => {
     setMenuFor(null);
     if (bakFor === id) return setBakFor(null);
-    setBaks(await listBackups(id));
+    setBaks([...(await listCopies(id)), ...(await listBackups(id))]);
     setBakFor(id);
   };
   const restore = async (b: SaveMeta) => {
-    if (!(await confirmBox({ title: "Restore this backup?", body: `The career goes back to ${fmtDate(b.day)} (game date). Everything since is lost, unless you export the current save first.`, ok: "Restore", danger: true }))) return;
-    setBusy("Restoring the backup…");
+    if (!(await confirmBox({ title: b.label ? `Load "${b.label}"?` : "Restore this backup?", body: `The career goes back to ${fmtDate(b.day)} (game date). Everything since is lost, unless you save a copy or export the current save first.`, ok: b.label ? "Load it" : "Restore", danger: true }))) return;
+    setBusy(b.label ? "Loading the copy…" : "Restoring the backup…");
     try {
-      const w = await loadBackup(b.backupOf!, b.slot!);
-      if (!w) throw new Error("Backup not found.");
+      const w = await loadPoint(b);
+      if (!w) throw new Error("That save isn't there any more.");
       setWorld(w);
       await save();
       go("/home");
@@ -380,7 +394,7 @@ export function Title() {
             <div ref={menuRef} className={`ts-menu-pop${menuAt.up ? " is-up" : ""}`} role="menu" aria-label={s.who} onKeyDown={menuKeys}
               style={{ right: menuAt.x, ...(menuAt.up ? { bottom: menuAt.y } : { top: menuAt.y }) }}>
               <span className="ts-menu-h">{s.who}</span>
-              <button role="menuitem" onClick={() => void showBackups(s.id)}>{Icons.calendar()}<span>{bakFor === s.id ? "Hide backups" : "Backups"}<small>Go back to an earlier month</small></span></button>
+              <button role="menuitem" onClick={() => void showBackups(s.id)}>{Icons.calendar()}<span>{bakFor === s.id ? "Hide saves" : "Saves and backups"}<small>Your copies, and the last three months</small></span></button>
               <button role="menuitem" onClick={() => void editWorld(s)}>{Icons.pen()}<span>Edit this world<small>Fighters and gyms, without playing</small></span></button>
               <button role="menuitem" onClick={() => void exportSave(s)}>{Icons.contract()}<span>Export the save<small>A file to keep or move</small></span></button>
               <hr />
@@ -392,12 +406,12 @@ export function Title() {
         {bakFor === s.id && (
           <div className="ts-baks">
             {baks.length === 0 ? (
-              <span>No backups yet: one is kept each month of game time, the last three.</span>
+              <span>No backups yet: one is kept each month of game time, the last three. Copies of your own are saved from Settings, Saves.</span>
             ) : (
               baks.map((b) => (
-                <div key={b.slot} className="ts-bak">
-                  <span>{fmtDate(b.day)} <small>· saved {ago(b.savedAt)}</small></span>
-                  <button className="ts-link" onClick={() => void restore(b)}>Restore</button>
+                <div key={b.key ?? `bak${b.slot}`} className="ts-bak">
+                  <span>{b.label ? <b>{b.label}</b> : "Monthly backup"} · {fmtDate(b.day)} <small>· saved {ago(b.savedAt)}</small></span>
+                  <button className="ts-link" onClick={() => void restore(b)}>{b.label ? "Load" : "Restore"}</button>
                 </div>
               ))
             )}

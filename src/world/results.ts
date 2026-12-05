@@ -1,7 +1,7 @@
 // Fight night: weigh-ins, the fights, and everything a result changes —
 // records, ratings, belts, rankings, suspensions, injuries, bonuses and news.
 
-import { storyAfterBout } from "./stories";
+import { seriesAfter, storyAfterBout } from "./stories";
 import { moveLine } from "./odds";
 import type { Rng } from "../core/rng";
 import { clamp, nth } from "../core/util";
@@ -545,6 +545,14 @@ export function applyResult(w: World, rng: Rng, b: Bout, o: FightOutcome): void 
   // News for the fights people talk about.
   const ev = w.events[b.ev];
   const big = PROMOTIONS[b.promo].tier === "major" || PROMOTIONS[b.promo].tier === "league" || title;
+  // A rematch or a trilogy settled (or not): how the series stands now.
+  const series = ev && (big || A.ctrl || B.ctrl) ? seriesAfter(w, b) : null;
+  if (series) {
+    // A belt fight is told once: the series goes into the title story.
+    const titleStory = told ? w.news.find((n) => n.kind === "title" && n.ev === b.ev && n.fighters?.includes(A.id) && n.fighters?.includes(B.id)) : undefined;
+    if (titleStory) titleStory.text = `${titleStory.text} ${series.replace(/: a trilogy is the obvious next fight.$/, ".")}`;
+    else if (!told) addNews(w, { kind: "result", promo: b.promo, ev: b.ev, fighters: [A.id, B.id], big: bigStage(b.promo) && b.order <= 1, text: `${series} (${ev!.name})` });
+  }
   if (!told && ev && winner && loser && (title || (big && b.order === 0) || keep)) {
     const how = methodPhrase(m, o.detail);
     const where = m === "DEC" ? "" : ` in ${roundWords(o)}`;

@@ -184,7 +184,7 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
   return (
     <ScrollRow className="tabs" active={value}>
       {tabs.map((t) => (
-        <button key={t.id} className={t.id === value ? "on" : ""} onClick={() => onChange(t.id)}>
+        <button key={t.id} role="tab" aria-selected={t.id === value} className={t.id === value ? "on" : ""} onClick={() => onChange(t.id)}>
           {t.label}
         </button>
       ))}
@@ -435,12 +435,17 @@ interface Ask {
   cancel?: string;
   danger?: boolean;
 }
-let asking: (Ask & { resolve: (yes: boolean) => void }) | null = null;
+let asking: (Ask & { resolve: (yes: boolean | null) => void }) | null = null;
 const askSubs = new Set<() => void>();
 
 /** Ask before something that can't be taken back. Resolves true on the confirming button. */
 export function confirmBox(a: Ask): Promise<boolean> {
-  asking?.resolve(false);
+  return chooseBox(a).then((x) => x === true);
+}
+
+/** A choice between two answers: true for ok, false for the other button, null when it's closed without either. */
+export function chooseBox(a: Ask): Promise<boolean | null> {
+  asking?.resolve(null);
   return new Promise((resolve) => {
     asking = { ...a, resolve };
     for (const f of askSubs) f();
@@ -459,13 +464,13 @@ export function ConfirmHost() {
   }, []);
   if (!asking) return null;
   const a = asking;
-  const done = (yes: boolean) => {
+  const done = (yes: boolean | null) => {
     asking = null;
     for (const f of askSubs) f();
     a.resolve(yes);
   };
   return (
-    <Modal title={a.title} onClose={() => done(false)}>
+    <Modal title={a.title} onClose={() => done(null)}>
       <div className="confirm-body">{a.body}</div>
       <div className="row confirm-acts">
         <button className="btn" onClick={() => done(false)}>{a.cancel ?? "Cancel"}</button>

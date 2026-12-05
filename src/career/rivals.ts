@@ -10,7 +10,9 @@ import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fighter, FighterCareer, Moment, Rivalry, World } from "../model/types";
 import { isChampion, rankOf } from "../world/core";
 
-const MAX_NOTES = 6;
+const MAX_NOTES = 12;
+/** A rivalry that once burned this hot is kept as history after it cools. */
+export const REAL_RIVALRY = 40;
 const MAX_MOMENTS = 40;
 
 export function fcOf(w: World, f: Fighter): FighterCareer | undefined {
@@ -33,12 +35,13 @@ export function addHeat(w: World, me: Fighter, other: Fighter, amount: number, n
   fc.rivals = fc.rivals ?? {};
   const r = fc.rivals[other.id] ?? { heat: 0, since: w.day, last: w.day, notes: [] };
   r.heat = clamp(r.heat + amount, 0, 100);
+  r.peak = Math.max(r.peak ?? 0, r.heat);
   r.last = w.day;
   if (note) {
     r.notes.unshift({ day: w.day, text: note });
     if (r.notes.length > MAX_NOTES) r.notes.length = MAX_NOTES;
   }
-  if (r.heat < 1 && !r.notes.length) delete fc.rivals[other.id];
+  if (r.heat < 1 && !r.notes.length && (r.peak ?? 0) < REAL_RIVALRY) delete fc.rivals[other.id];
   else fc.rivals[other.id] = r;
   return Math.round(r.heat);
 }
@@ -60,9 +63,51 @@ export function coolHeat(w: World): void {
     for (const [oid, r] of Object.entries(fc.rivals)) {
       const o = w.fighters[oid];
       r.heat *= !o || o.status !== "active" ? 0.8 : 0.96;
-      if (r.heat < 2) delete fc.rivals[oid];
+      if (r.heat < 2) {
+        // A real rivalry stays in the history; the rest is forgotten.
+        if (o && (r.peak ?? r.heat) >= REAL_RIVALRY) r.heat = 0;
+        else delete fc.rivals[oid];
+      }
     }
   }
+}
+
+/** Rivalries that burned once and have cooled: the history. */
+export function pastRivalsOf(w: World, f: Fighter): { f: Fighter; r: Rivalry }[] {
+  const fc = fcOf(w, f);
+  return Object.entries(fc?.rivals ?? {})
+    .map(([id, r]) => ({ f: w.fighters[id], r }))
+    .filter((x) => x.f && x.r.heat < 1 && (x.r.peak ?? 0) >= REAL_RIVALRY)
+    .sort((a, b) => b.r.last - a.r.last);
+}
+
+export interface SeriesFight {
+  bout: Bout;
+  /** a's side: true won, false lost, null a draw or no contest. */
+  won: boolean | null;
+}
+
+/** Every finished fight between two fighters, oldest first, and the score from a's side. */
+export function seriesOf(w: World, a: string, b: string, before?: number): { fights: SeriesFight[]; w: number; l: number; d: number } {
+  const A = w.fighters[a];
+  const fights: SeriesFight[] = [];
+  for (const id of A?.bouts ?? []) {
+    const p = w.bouts[id];
+    if (!p?.res || (before !== undefined && p.day >= before)) continue;
+    if (!((p.a === a && p.b === b) || (p.a === b && p.b === a))) continue;
+    const side = p.a === a ? "a" : "b";
+    fights.push({ bout: p, won: p.res.winner === null ? null : p.res.winner === side });
+  }
+  fights.sort((x, y) => x.bout.day - y.bout.day);
+  return { fights, w: fights.filter((x) => x.won === true).length, l: fights.filter((x) => x.won === false).length, d: fights.filter((x) => x.won === null).length };
+}
+
+/** What the next fight between two who met before is: a rematch, a trilogy, a decider. */
+export function seriesName(n: number, tied: boolean): string | null {
+  if (n <= 0) return null;
+  if (n === 1) return "The rematch";
+  if (n === 2) return tied ? "The trilogy, to settle it" : "The trilogy";
+  return tied ? `Fight ${n + 1}: the decider` : `Fight ${n + 1} between them`;
 }
 
 /** Something said or done in public, for the media page. */
@@ -112,7 +157,10 @@ export function fightHype(w: World, b: Bout): number {
   const main = b.order === 0 ? 5 : b.order === 1 ? 2 : 0;
   const heat = heatOf(w, A.id, B.id) * 0.3;
   const talk = [b.media?.a, b.media?.b].filter((t) => t === "trash").length * 3 + [b.faceoff?.a, b.faceoff?.b].filter((t) => t === "shove").length * 4;
-  return Math.round(clamp((base + names + ranks + stakes + main + heat + talk) * (tier === "major" ? 0.85 : tier === "league" ? 0.8 : 0.7), 0, 100));
+  // They've fought before: a rematch sells, a series at one apiece more.
+  const s = seriesOf(w, A.id, B.id, b.res ? b.day : undefined);
+  const history = s.fights.length ? Math.min(12, 6 * s.fights.length) + (s.w === s.l && s.w > 0 ? 6 : 0) : 0;
+  return Math.round(clamp((base + names + ranks + stakes + main + heat + talk + history) * (tier === "major" ? 0.85 : tier === "league" ? 0.8 : 0.7), 0, 100));
 }
 
 export function hypeLabel(h: number): string {

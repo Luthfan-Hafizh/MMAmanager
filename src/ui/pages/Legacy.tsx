@@ -6,7 +6,7 @@ import { countryOf } from "../../data/countries";
 import { medalTable } from "../../world/championships";
 import { AWARD_NAME } from "../../world/awards";
 import { go } from "../router";
-import { goatList, legacyText, realBook, records, type RecordScope } from "../../world/legacy";
+import { goatList, HOF_LEGACY, hofCase, hofEligibleYear, hofWatch, legacyText, realBook, records, type RecordScope } from "../../world/legacy";
 import { RECORDS_SOURCE } from "../../data/realrecords";
 import { careerRecap } from "../../career/retire";
 import { recordText, fullName } from "../../world/core";
@@ -84,27 +84,104 @@ function Goat({ w }: { w: World }) {
   );
 }
 
+/** A Hall of Famer's plaque: the name, the belts, the best wins and the years. */
+function Plaque({ w, f, year }: { w: World; f: Fighter; year: number }) {
+  const c = hofCase(w, f);
+  const mine = !!w.career.fc[f.id];
+  return (
+    <article className={`c4 panel plaque${mine ? " mine" : ""}`}>
+      <div className="panel-b">
+        <div className="plaque-top">
+          <span className="label">Class of {year}</span>
+          {mine && <span className="plaque-you">Yours</span>}
+        </div>
+        <Link to={`/fighter/${f.id}`} className="dx plaque-name">{fullName(f)}</Link>
+        {f.nick && <div className="small dim plaque-nick">"{f.nick}"</div>}
+        <div className="plaque-meta small">
+          <Flag code={f.country} /> {DIVISIONS[f.div].name} · {recordText(f)}{c.years ? ` · ${c.years}` : ""}
+        </div>
+        <p className="plaque-cite small">{c.citation}</p>
+        {c.titles.length > 0 && <div className="plaque-belts">{c.titles.map((t) => <span key={t} className="plaque-belt">{t}</span>)}</div>}
+        {c.wins.length > 0 && (
+          <div className="tiny dim" style={{ marginTop: 8 }}>
+            Best wins: {c.wins.map((x, i) => <span key={x.f.id}>{i ? ", " : ""}<Link to={`/fighter/${x.f.id}`}>{x.f.surname}</Link> ({x.how}, {x.year})</span>)}
+          </div>
+        )}
+        <div className="plaque-legacy tiny dim up">Legacy {Math.round(f.legacy ?? 0)} · {legacyText(f.legacy ?? 0)}</div>
+      </div>
+    </article>
+  );
+}
+
+/** Who's next: retired and waiting for July, still fighting on a Hall of Fame career, and yours. */
+function HofWatch({ w }: { w: World }) {
+  const { waiting, bound } = hofWatch(w);
+  const done = new Set(w.hof.map((h) => h.fighter));
+  const mine = w.career.fighters.map((id) => w.fighters[id]).filter((f): f is Fighter => !!f && !done.has(f.id));
+  if (!waiting.length && !bound.length && !mine.length) return null;
+  const line = (f: Fighter, note: string) => (
+    <li key={f.id} className="hofw-row">
+      <Link to={`/fighter/${f.id}`}>{fullName(f)}</Link>
+      <span className="tiny dim">{recordText(f)} · {note}</span>
+      <b>{Math.round(f.legacy ?? 0)}</b>
+    </li>
+  );
+  return (
+    <section className="sec">
+      <div className="sec-h"><h2>Who's next</h2></div>
+      <div className="grid">
+        {mine.length > 0 && (
+          <div className="c4 panel">
+            <div className="panel-b">
+              <div className="label">Your fighters</div>
+              {mine.map((f) => {
+                const l = f.legacy ?? 0;
+                return (
+                  <div key={f.id} style={{ marginTop: 8 }}>
+                    <div className="spread small"><Link to={`/fighter/${f.id}`}>{fullName(f)}</Link><b>{Math.round(l)} / {HOF_LEGACY}</b></div>
+                    <div className="heat"><i style={{ width: `${Math.min(100, (l / HOF_LEGACY) * 100)}%` }} /></div>
+                    <div className="tiny dim">{l >= HOF_LEGACY ? (f.status === "retired" ? `In line for July ${hofEligibleYear(f)}` : "A Hall of Fame career already: retire, and wait for the call") : "Belts, defences and wins over the best build it"}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        {waiting.length > 0 && (
+          <div className="c4 panel">
+            <div className="panel-b">
+              <div className="label">Retired, waiting for the call</div>
+              <ul className="hofw">{waiting.map((f) => line(f, `eligible July ${hofEligibleYear(f)}`))}</ul>
+            </div>
+          </div>
+        )}
+        {bound.length > 0 && (
+          <div className="c4 panel">
+            <div className="panel-b">
+              <div className="label">Still fighting, already in line</div>
+              <ul className="hofw">{bound.map((f) => line(f, DIVISIONS[f.div].name))}</ul>
+            </div>
+          </div>
+        )}
+      </div>
+      <p className="tiny dim" style={{ marginTop: 8 }}>Three a year at most are inducted, every July at International Fight Week: the best retired careers with a legacy of {HOF_LEGACY} or more, out of the cage for at least ten months.</p>
+    </section>
+  );
+}
+
 function Hof({ w }: { w: World }) {
   const years = [...new Set(w.hof.map((h) => h.year))].sort((a, b) => b - a);
-  if (!years.length) return <div className="panel"><Empty title="No inductions yet">The first class is inducted at International Fight Week in July: retired fighters with a legacy of 45 or more.</Empty></div>;
   return (
     <div className="stack">
+      <HofWatch w={w} />
+      {!years.length && <div className="panel"><Empty title="No inductions yet">The first class is inducted at International Fight Week in July: retired fighters with a legacy of {HOF_LEGACY} or more.</Empty></div>}
       {years.map((y) => (
         <section key={y} className="sec">
           <div className="sec-h"><h2>Class of {y}</h2></div>
           <div className="grid">
             {w.hof.filter((h) => h.year === y).map((h) => {
               const f = w.fighters[h.fighter];
-              if (!f) return null;
-              return (
-                <div key={h.fighter} className="c4 panel">
-                  <div className="panel-b">
-                    <div className="label">{DIVISIONS[f.div].name}</div>
-                    <Link to={`/fighter/${f.id}`} className="dx" style={{ fontSize: 34, display: "block", margin: "6px 0" }}>{fullName(f)}</Link>
-                    <div className="small dim">{recordText(f)} · {f.reigns} title reign{f.reigns === 1 ? "" : "s"} · legacy {Math.round(f.legacy ?? 0)}</div>
-                  </div>
-                </div>
-              );
+              return f ? <Plaque key={h.fighter} w={w} f={f} year={y} /> : null;
             })}
           </div>
         </section>

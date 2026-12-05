@@ -5,6 +5,7 @@ import type { World } from "../model/types";
 import { packNow, packSliced, unpack } from "./codec";
 import { OLDEST_SAVE, SAVE_VERSION } from "../world/saveversion";
 import { loadRoster } from "./roster";
+import { SaveError, checkSave, parseSave, readSaveText } from "./savecheck";
 import { ymd } from "../core/time";
 import { fullName, rankOf, recordText } from "../world/core";
 
@@ -28,7 +29,15 @@ export interface SaveMeta {
   /** A backup copy: the career it belongs to, and its slot. */
   backupOf?: string;
   slot?: number;
+  /** A copy saved by the player: the career it belongs to, its name and where it's kept. */
+  copyOf?: string;
+  label?: string;
+  key?: string;
 }
+
+/** The most copies a career keeps (the monthly backups don't count). */
+export const MAX_COPIES = 10;
+const copyKey = (id: string, stamp: number) => `${id}#copy#${stamp}`;
 
 const DB = "mma-manager";
 const STORE = "saves";
@@ -134,6 +143,52 @@ export async function listBackups(id: string): Promise<SaveMeta[]> {
   }
 }
 
+/** The copies the player saved of a career, newest first. */
+export async function listCopies(id: string): Promise<SaveMeta[]> {
+  try {
+    const db = await open();
+    const all = await tx<SaveMeta[]>(db, META, "readonly", (s) => s.getAll() as IDBRequest<SaveMeta[]>);
+    db.close();
+    return all.filter((m) => m.copyOf === id).sort((a, b) => b.savedAt - a.savedAt);
+  } catch {
+    return [];
+  }
+}
+
+/** Save a copy of the career as it is now, under a name ("Before the title fight"). */
+export async function saveCopy(w: World, label: string): Promise<SaveMeta> {
+  const have = await listCopies(w.id);
+  if (have.length >= MAX_COPIES) throw new Error(`A career keeps ${MAX_COPIES} copies: delete one first.`);
+  const data = await gzip(packNow(w));
+  const stamp = Date.now();
+  const key = copyKey(w.id, stamp);
+  const meta: SaveMeta = { ...metaOf(w, typeof data === "string" ? data.length : data.byteLength), copyOf: w.id, label: label.trim().slice(0, 60) || "A copy", key };
+  const db = await open();
+  await tx(db, STORE, "readwrite", (s) => s.put(data, key));
+  await tx(db, META, "readwrite", (s) => s.put(meta, key));
+  db.close();
+  return meta;
+}
+
+/** A copy or a backup, read back like a save. */
+export async function loadPoint(m: SaveMeta): Promise<World | null> {
+  if (m.backupOf !== undefined && m.slot !== undefined) return loadBackup(m.backupOf, m.slot);
+  if (!m.key) return null;
+  const db = await open();
+  const data = await tx<Uint8Array | string | undefined>(db, STORE, "readonly", (s) => s.get(m.key!) as IDBRequest<Uint8Array | string | undefined>);
+  db.close();
+  if (!data) return null;
+  return upToDate(unpack(JSON.parse(await gunzip(data))));
+}
+
+export async function deleteCopy(m: SaveMeta): Promise<void> {
+  if (!m.key) return;
+  const db = await open();
+  await tx(db, STORE, "readwrite", (s) => s.delete(m.key!));
+  await tx(db, META, "readwrite", (s) => s.delete(m.key!));
+  db.close();
+}
+
 /** A backup, read back like a save. */
 export async function loadBackup(id: string, slot: number): Promise<World | null> {
   const db = await open();
@@ -148,7 +203,7 @@ export async function listSaves(): Promise<SaveMeta[]> {
     const db = await open();
     const all = await tx<SaveMeta[]>(db, META, "readonly", (s) => s.getAll() as IDBRequest<SaveMeta[]>);
     db.close();
-    return all.filter((m) => !m.backupOf).sort((a, b) => b.savedAt - a.savedAt);
+    return all.filter((m) => !m.backupOf && !m.copyOf).sort((a, b) => b.savedAt - a.savedAt);
   } catch {
     return [];
   }
@@ -180,6 +235,13 @@ export async function deleteSave(id: string): Promise<void> {
     await tx(db, STORE, "readwrite", (s) => s.delete(bakKey(id, k)));
     await tx(db, META, "readwrite", (s) => s.delete(bakKey(id, k)));
   }
+  // And the copies saved of it.
+  const all = await tx<SaveMeta[]>(db, META, "readonly", (s) => s.getAll() as IDBRequest<SaveMeta[]>);
+  for (const m of all) {
+    if (m.copyOf !== id || !m.key) continue;
+    await tx(db, STORE, "readwrite", (s) => s.delete(m.key!));
+    await tx(db, META, "readwrite", (s) => s.delete(m.key!));
+  }
   db.close();
 }
 
@@ -201,17 +263,25 @@ export function exportWorld(w: World): void {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
-export async function importFile(file: File): Promise<World> {
-  let text: string;
-  if (file.name.endsWith(".gz")) text = await gunzip(new Uint8Array(await file.arrayBuffer()));
-  else text = await file.text();
+/**
+ * A save from a file, checked before it's trusted (state/savecheck.ts): too big, a bomb of a .gz,
+ * tricky names, values out of range, broken links. Returns the career and what was repaired.
+ */
+export async function importFile(file: File): Promise<{ world: World; fixes: string[] }> {
+  const text = await readSaveText(file);
   let w: World;
   try {
-    w = unpack(JSON.parse(text));
-  } catch {
-    throw new Error("That file is not an MMA Manager save.");
+    w = unpack(parseSave(text));
+  } catch (e) {
+    if (e instanceof SaveError) throw e;
+    throw new SaveError("That file is not an MMA Manager save.");
   }
-  if (!w || !w.fighters || !w.career) throw new Error("That file is not an MMA Manager save.");
-  if (!compatible(w)) throw new Error(`This save is from another version of the game (format ${w.v}).`);
-  return upToDate(w);
+  if (!w || typeof w !== "object" || !w.fighters || !w.career) throw new SaveError("That file is not an MMA Manager save.");
+  if (!compatible(w)) throw new SaveError(`This save is from another version of the game (format ${w.v}).`);
+  const fixes = checkSave(w);
+  try {
+    return { world: await upToDate(w), fixes };
+  } catch {
+    throw new SaveError("That save is damaged in a way the game can't repair: it wasn't opened, and your careers are as they were.");
+  }
 }

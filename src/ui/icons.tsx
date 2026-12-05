@@ -35,6 +35,8 @@ export const Icons = {
   arrow: () => <I><path d="M5 12h14M13 6l6 6-6 6" /></I>,
   up: () => <I size={14}><path d="M12 19V5M6 11l6-6 6 6" /></I>,
   down: () => <I size={14}><path d="M12 5v14M6 13l6 6 6-6" /></I>,
+  full: () => <I><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></I>,
+  unfull: () => <I><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" /></I>,
   menu: () => <I><path d="M4 7h16M4 12h16M4 17h16" /></I>,
   help: () => <I><circle cx="12" cy="12" r="8.8" /><path d="M9.6 9.4a2.5 2.5 0 0 1 4.9.7c0 1.7-2.5 2.1-2.5 3.9M12 17v.01" /></I>,
   chevron: () => <I size={14}><path d="m6.5 9.5 5.5 5.5 5.5-5.5" /></I>,

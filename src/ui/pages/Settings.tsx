@@ -8,6 +8,8 @@ import { TWIST_RATES } from "../../career/twists";
 import { EXPORTS } from "../../world/export";
 import { downloadText } from "../download";
 import { fmtLong } from "../../core/time";
+import { canFull, setStartFull, startFull, toggleFull, useFull } from "../../state/screen";
+import { desktop } from "../../state/desktop";
 
 export function Settings() {
   const w = useWorld();
@@ -28,18 +30,33 @@ export function Settings() {
     if (t === "light") delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = t;
   };
+  const full = useFull();
+  const [opening, setOpening] = useState(startFull);
   return (
     <div className="grid">
       <div className="c6 stack">
         <Panel title="Appearance">
           <Seg value={theme} onChange={applyTheme} options={[{ v: "light", label: "Day" }, { v: "dark", label: "Night" }]} />
         </Panel>
+        {canFull() && (
+          <Panel title="Full screen" hint={desktop() ? "Alt+Enter or F11 switches it any time" : "Alt+Enter switches it any time"}>
+            <p className="muted">{desktop() ? "The whole monitor, or a window you can size and move." : "The whole monitor, like a game on Steam. While it's on, hold Esc to leave it."}</p>
+            <div className="row">
+              <span className="muted">The game opens</span>
+              <Seg value={opening ? "full" : "window"} onChange={(v) => { setOpening(v === "full"); setStartFull(v === "full"); }} options={[{ v: "full", label: "In full screen" }, { v: "window", label: "In a window" }]} />
+            </div>
+            <div className="row">
+              <button className="btn" onClick={() => void toggleFull()}>{full ? "Leave full screen" : "Go full screen now"}</button>
+            </div>
+          </Panel>
+        )}
         <Panel title="This career">
           <p className="muted">Careers save themselves in this browser after every Continue. Export a file to keep a copy or move to another device.</p>
           <div className="row">
             <button className="btn" onClick={() => { void save().then(() => toast("Saved.", "good")); }}>Save now</button>
             <button className="btn" onClick={() => exportWorld(w)}>Export save file</button>
             <button className="btn danger" onClick={() => { void save().then(() => { setWorld(null); go("/"); }); }}>Save and quit to the title screen</button>
+            {desktop() && <button className="btn danger" onClick={() => { void save().then(() => desktop()?.quit()); }}>Save and quit to desktop</button>}
           </div>
         </Panel>
         <Panel title="Difficulty" hint={DIFFICULTY_NAMES[difficultyOf(w)]}>

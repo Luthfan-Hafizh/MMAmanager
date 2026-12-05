@@ -2698,6 +2698,9 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .ts-nav a, .ts-news-btn { display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px; border: 1px solid transparent; border-radius: 999px; background: none; color: var(--band-ink-2); font: 600 13px/1 inherit; text-decoration: none; cursor: pointer; transition: color 0.15s, border-color 0.15s, background 0.15s; }
 .ts-nav a:hover, .ts-news-btn:hover, .ts-news-btn[aria-expanded="true"] { color: var(--band-ink); border-color: var(--band-line); background: rgba(255, 255, 255, 0.04); }
 .ts-news-btn.fresh { color: var(--band-ink); }
+.ts-full { display: inline-grid; place-items: center; width: 34px; height: 34px; border: 1px solid transparent; border-radius: 999px; background: none; color: var(--band-ink-2); cursor: pointer; transition: color 0.15s, border-color 0.15s, background 0.15s; }
+.ts-full:hover { color: var(--band-ink); border-color: var(--band-line); background: rgba(255, 255, 255, 0.04); }
+.ts-full svg { width: 17px; height: 17px; }
 .ts-install { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border: 1px solid var(--red); border-radius: 999px; background: rgba(210, 32, 31, 0.14); color: var(--band-ink); font: 700 13px/1 inherit; cursor: pointer; transition: background 0.15s; }
 .ts-install:hover { background: var(--red); }
 .ts-news-btn i { width: 7px; height: 7px; border-radius: 50%; background: var(--red-2); box-shadow: 0 0 0 3px rgba(234, 46, 44, 0.25); }
@@ -2848,6 +2851,7 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
   .ts-nav { gap: 2px; }
   .ts-nav a, .ts-news-btn, .ts-install { padding: 8px 10px; white-space: nowrap; }
   .ts-install-more { display: none; }
+  .ts-full { display: none; }
   /* the big title right below says the name: the logo alone leaves the buttons room */
   .ts-brand > span { display: none; }
   .ts-title { font-size: clamp(72px, 24vw, 120px); }

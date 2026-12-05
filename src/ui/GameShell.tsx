@@ -12,6 +12,7 @@ import { fightNight } from "../sim/advance";
 import { continueGame, getState, skipAhead, useStore, useVersion } from "../state/store";
 import { underWay } from "../state/live";
 import { Icons, Logo } from "./icons";
+import { canFull, toggleFull, useFull } from "../state/screen";
 import { go, Link, useRoute } from "./router";
 import { Band } from "./art";
 import { Loading } from "./components";
@@ -351,6 +352,7 @@ function Sidebar({ w, at, open, rail, onRail, onClose, onJump }: { w: World; at:
         <div className="side-foot">
           {item({ to: "/help", label: "Guide", icon: Icons.help })}
           {item({ to: "/settings", label: "Settings", icon: Icons.settings })}
+          <FullButton />
           <button className="side-a side-fold" onClick={onRail} aria-label={rail ? "Widen the menu" : "Fold the menu"} title={rail ? "Widen the menu" : "Fold the menu"}>
             <span className="side-i"><Icons.rail /></span>
             <span className="side-l">Fold the menu</span>
@@ -358,6 +360,19 @@ function Sidebar({ w, at, open, rail, onRail, onClose, onJump }: { w: World; at:
         </div>
       </aside>
     </>
+  );
+}
+
+/** Full screen, from the sidebar's foot (Alt+Enter does the same). */
+function FullButton() {
+  const full = useFull();
+  if (!canFull()) return null;
+  const label = full ? "Leave full screen" : "Full screen";
+  return (
+    <button className="side-a side-fold side-full" onClick={() => void toggleFull()} aria-label={label} title={`${label} (Alt+Enter)`}>
+      <span className="side-i">{full ? <Icons.unfull /> : <Icons.full />}</span>
+      <span className="side-l">{label}</span>
+    </button>
   );
 }
 

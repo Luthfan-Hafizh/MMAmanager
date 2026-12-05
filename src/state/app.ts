@@ -4,6 +4,7 @@
 
 import { useSyncExternalStore } from "react";
 import { getState, toast } from "./store";
+import { desktop } from "./desktop";
 
 interface InstallPrompt extends Event {
   prompt(): Promise<void>;
@@ -16,6 +17,7 @@ const emit = () => listeners.forEach((f) => f());
 
 /** True when the game runs as the installed app, in its own window. */
 export const installed = (): boolean =>
+  !!desktop() ||
   window.matchMedia?.("(display-mode: standalone)").matches || window.matchMedia?.("(display-mode: minimal-ui)").matches || (navigator as { standalone?: boolean }).standalone === true;
 
 /** Whether the browser offers to install the game right now (Edge, Chrome). */

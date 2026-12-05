@@ -11,6 +11,8 @@ import { DIVISIONS, type DivisionId } from "../../data/divisions";
 import { PROMOTIONS, PROMO_IDS, type PromoId } from "../../data/promotions";
 import { compatible, deleteSave, exportWorld, importFile, listBackups, listSaves, loadBackup, loadWorld, type SaveMeta } from "../../state/persist";
 import { install, useCanInstall } from "../../state/app";
+import { canFull, toggleFull, useFull } from "../../state/screen";
+import { desktop } from "../../state/desktop";
 import { forgetCareer, lastCareer, save, setBusy, setWorld, toast } from "../../state/store";
 import { Icons, Logo } from "../icons";
 import { go } from "../router";
@@ -127,6 +129,7 @@ export function Title() {
   const [baks, setBaks] = useState<SaveMeta[]>([]);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const canInstall = useCanInstall();
+  const full = useFull();
   // The row menu floats over the page, held to its button: the list scrolls, the menu is not cut.
   const [menuAt, setMenuAt] = useState<{ x: number; y: number; up: boolean } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -402,6 +405,16 @@ export function Title() {
             What's new{!seen && <i aria-label="new" />}
           </button>
           <a href="#/help">{Icons.help()} How to play</a>
+          {canFull() && (
+            <button className="ts-full" onClick={() => void toggleFull()} aria-label={full ? "Leave full screen" : "Full screen"} title={`${full ? "Leave full screen" : "Full screen"} (Alt+Enter)`}>
+              {full ? Icons.unfull() : Icons.full()}
+            </button>
+          )}
+          {desktop() && (
+            <button className="ts-full" onClick={() => desktop()?.quit()} aria-label="Quit to desktop" title="Quit to desktop">
+              {Icons.x()}
+            </button>
+          )}
           {canInstall && (
             <button className="ts-install" onClick={() => void install()} title="Put the game in your Start menu: it opens in its own window and plays offline">
               {Icons.down()} Install<span className="ts-install-more"> the game</span>

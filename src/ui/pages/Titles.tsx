@@ -33,7 +33,7 @@ export function Titles({ promo, div }: { promo?: string; div?: string }) {
         title="Title history"
         sub={`Every reign since the first champion: the real lineage up to ${fmtMonth(w.start)}, then this world's. How each began and ended, interim belts and their defences, unifications and strippings.`}
         tabs={
-          <ScrollRow className="tabs" active={pid} label="Promotions" style={{ marginBottom: -34 }}>
+          <ScrollRow className="tabs" active={pid} label="Promotions">
             {ranked.map((x) => (
               <button key={x} className={x === pid ? "on" : ""} onClick={() => go(`/titles/${x}`)}>{PROMOTIONS[x].short}</button>
             ))}

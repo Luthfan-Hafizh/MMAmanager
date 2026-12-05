@@ -28,7 +28,7 @@ export function Rankings({ promo, div }: { promo?: string; div?: string }) {
         title={`${p.short} Rankings`}
         sub="Who you beat counts most, a finish adds a little, activity helps, and after eighteen months out the score decays. A winner always moves above the fighter beaten."
         tabs={
-          <ScrollRow className="tabs" active={pid} label="Promotions" style={{ marginBottom: -34 }}>
+          <ScrollRow className="tabs" active={pid} label="Promotions">
             {ranked.map((x) => (
               <button key={x} className={x === pid ? "on" : ""} onClick={() => go(`/rankings/${x}`)}>{PROMOTIONS[x].short}</button>
             ))}

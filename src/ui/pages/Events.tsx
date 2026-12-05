@@ -162,7 +162,7 @@ export function EventPage({ id }: { id: string }) {
         size="md"
         word={e.city}
         eyebrow={<><span>{p.name}</span><span className="dim">·</span><span>{fmtDate(e.day, { dow: true })}</span></>}
-        first={e.name}
+        first={main ? e.name.replace(/:\s*[^:]+ vs\.? [^:]+$/i, "") : e.name}
         title={main ? `${w.fighters[main.a]?.surname} vs ${w.fighters[main.b]?.surname}` : "Card to be announced"}
         sub={`${specialLabel(e) ? `${specialLabel(e)} · ` : ""}${e.venue}, ${e.city}${e.status === "done" ? " · Final results" : e.status === "planned" ? (e.day - w.day > p.lead ? ` · ${main ? "The rest of the card is" : "The card is"} made about ${Math.round(p.lead / 7)} weeks out` : ` · ${main ? "More fights are" : "The card is"} being added`) : ""}`}
         right={
@@ -178,7 +178,7 @@ export function EventPage({ id }: { id: string }) {
         }
         tabs={
           sections.length > 1 ? (
-            <ScrollRow className="tabs" active={sec} style={{ marginBottom: -34 }}>
+            <ScrollRow className="tabs" active={sec}>
               <button className={sec === "all" ? "on" : ""} onClick={() => setSec("all")}>Full card</button>
               {sections.map((s) => <button key={s} className={sec === s ? "on" : ""} onClick={() => setSec(s)}>{s}</button>)}
             </ScrollRow>

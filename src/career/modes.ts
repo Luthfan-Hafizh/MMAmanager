@@ -189,7 +189,7 @@ export function setupChallenge(w: World, f: Fighter, ch: ChallengeId | undefined
   w.career.challenge = { id: ch, since: w.day };
   if (ch === "noscene") {
     const c = countryOf(f.country);
-    const g: Gym = { id: nextId(w, "gym"), name: `${c.cities[0]} Garage Gym`, country: f.country, city: c.cities[0], rep: 22, facilities: 18, coaches: { head: 30, striking: 30, grappling: 25, wrestling: 25, sc: 25 }, headCoach: "Nobody, really", fee: 0 };
+    const g: Gym = { id: nextId(w, "gym"), name: `${c.cities[0]} Garage Gym`, country: f.country, city: c.cities[0], rep: 22, facilities: 18, coaches: { head: 30, striking: 30, grappling: 25, wrestling: 25, sc: 25 }, headCoach: "Nobody, really", fee: 0, garage: true };
     w.gyms[g.id] = g;
     f.gym = g.id;
     touchRoster(w, f);

@@ -570,6 +570,8 @@ export interface Gym {
   headCoach: string;
   fee: number;
   real?: boolean;
+  /** The no-scene challenge's garage: the fighter's own, so no membership to pay. */
+  garage?: boolean;
   /** A gym the player opened (career/business.ts): the owner's fighter id, and its size. */
   owner?: string;
   ownTier?: number;

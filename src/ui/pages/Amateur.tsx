@@ -29,7 +29,7 @@ export function Amateur({ tab, sel }: { tab?: string; sel?: string }) {
         title="The amateur scene"
         sub="Eight IMMAF circuits ranked to ten at every weight. Each circuit's top four meet at its championship between March and September; the national teams go to GAMMA's world championships in October and IMMAF's in November. The professional promotions sign from the medal tables first."
         tabs={
-          <ScrollRow className="tabs" active={t} label="Amateur" style={{ marginBottom: -34 }}>
+          <ScrollRow className="tabs" active={t} label="Amateur">
             {(["rankings", "championships", "medals"] as Tab[]).map((x) => (
               <button key={x} className={x === t ? "on" : ""} onClick={() => go(`/amateur/${x}`)}>{x === "rankings" ? "Rankings" : x === "championships" ? "Championships" : "Medal tables"}</button>
             ))}

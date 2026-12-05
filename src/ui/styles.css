@@ -1718,9 +1718,10 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 /* How to play */
 /* How to play: a reading page. Contents and search on the side, one column of text at a
    comfortable measure, the essentials first. */
-.hp-body { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 44px; align-items: start; }
+.hp-body { max-width: 1120px; display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 44px; align-items: start; }
 .hp-side { position: sticky; top: calc(var(--bar-h) + 18px); display: grid; gap: 10px; }
-.hp-out .hp-side { top: 18px; }
+.hp-out .hp-side { top: calc(var(--hp-top) + 18px); }
+.hp-out { --hp-top: 70px; }
 .hp-search { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--line); background: var(--sheet); color: var(--ink-3); }
 .hp-search:focus-within { border-color: var(--ink-3); }
 .hp-search svg { width: 16px; height: 16px; flex: none; }
@@ -1744,12 +1745,17 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .hp-card kbd { font-size: 10.5px; color: var(--ink-3); }
 .hp-card p { margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
 .hp-part { padding: 30px 0 14px; border-top: 1px solid var(--line); scroll-margin-top: calc(var(--bar-h) + 12px); }
-.hp-out .hp-part { scroll-margin-top: 12px; }
+.hp-out .hp-part { scroll-margin-top: calc(var(--hp-top) + 12px); }
+.hp-toc a:focus:not(:focus-visible) { outline: none; }
 .hp-n { font: 700 12px/1 ui-monospace, Menlo, monospace; color: var(--red-ink); letter-spacing: 0.08em; }
 .hp-part p:not(.hp-lede) { margin: 0 0 14px; max-width: 70ch; font-size: 15.5px; line-height: 1.75; color: var(--ink); }
 .hp-lead { font-weight: 700; }
 .hp-part mark { background: rgba(234, 46, 44, 0.22); color: inherit; padding: 0 1px; }
 .hp-top { padding: 0; }
+/* Outside a career the header stays at the top while reading, so the way out is always there. */
+.hp-out .hp-top { position: sticky; top: 0; z-index: 20; box-shadow: 0 1px 0 var(--band-line), 0 8px 24px rgba(0, 0, 0, 0.18); }
+.hp-out .band.hp-top > .hp-top-in { min-height: var(--hp-top); padding-top: 10px; padding-bottom: 10px; }
+.hp-out .hp-top h1 { font-size: clamp(26px, 3vw, 34px); }
 .hp-top-in { display: flex; align-items: center; gap: 16px; padding-top: 18px; padding-bottom: 18px; }
 .hp-back { display: grid; place-items: center; background: none; border: 0; padding: 0; cursor: pointer; }
 .hp-top-h { display: grid; gap: 4px; }
@@ -3014,7 +3020,7 @@ body { background-image: radial-gradient(1200px 600px at 100% 0%, rgba(210, 32, 
 /* The big bands (a fighter, an event, rankings): a little less air above and below. */
 .band > .wrap { padding-top: 20px; padding-bottom: 22px; }
 .band.has-tabs > .wrap { padding-bottom: 0; }
-.band .tabs { margin: 16px 0 0; }
+.band .tabs, .band.plain .tabs { margin: 16px 0 0; }
 
 /* Panels: tighter headers and bodies, and empty states that don't stand tall. */
 .panel-h { padding: 11px 16px 9px 28px; }

@@ -173,7 +173,9 @@ export function monthlyMoney(w: World): void {
       if (fc?.dayJob) ledger(w, { amount: 2100, what: "Day job", cat: "salary", fighter: id });
       const f = w.fighters[id];
       const tier = f?.promo ? PROMOTIONS[f.promo].tier : "local";
-      const own = !!f && w.gyms[f.gym]?.owner === f.id;
+      const g = f ? w.gyms[f.gym] : undefined;
+      // A gym you opened, or the garage you started in (older saves: known by its name), costs no membership.
+      const own = !!g && (g.owner === f!.id || !!g.garage || (!g.real && !g.owner && g.name.endsWith(" Garage Gym")));
       const dues = own ? 0 : tier === "amateur" ? 160 : tier === "local" ? 220 : tier === "regional" ? 320 : 0;
       if (dues) ledger(w, { amount: -dues, what: "Gym membership", cat: "gym", fighter: id });
     }

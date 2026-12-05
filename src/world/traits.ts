@@ -19,7 +19,7 @@ export type SignatureId =
   | "granite" | "glass" | "ironBody" | "bleeder"
   | "heavyHands" | "volume" | "fastStarter" | "diesel" | "cardio"
   | "tdMachine" | "subArtist" | "topGame" | "scramble"
-  | "bigFight" | "freezes" | "comeback" | "wildcard"
+  | "bigFight" | "freezes" | "comeback" | "wildcard" | "thinker"
   | "ironMan" | "fragile" | "hardCutter" | "gymRat";
 
 export type SignatureGroup = "Durability" | "Power and pace" | "Grappling" | "Mind" | "Body and habits";
@@ -54,6 +54,7 @@ export const SIGNATURES: Record<SignatureId, SignatureDef> = {
   bigFight: S("bigFight", "Big-fight fighter", "Mind", true, "Rises to the occasion.", "Better than usual in title fights."),
   freezes: S("freezes", "Freezes under the lights", "Mind", false, "Doesn't perform when the belt is on the line.", "Worse than usual in title fights."),
   comeback: S("comeback", "Comeback heart", "Mind", true, "Hurt, dropped, and still coming back.", "Recovers from a knockdown faster, and is harder to finish once hurt."),
+  thinker: S("thinker", "Thinking fighter", "Mind", true, "Works the opponent out as the fight goes, and makes them pay for it.", "Reads the opponent faster: better counters and better shots each round, and a plan that changes to what works."),
   wildcard: S("wildcard", "Wild card", "Mind", false, "Brilliant one night, flat the next."),
   ironMan: S("ironMan", "Iron man", "Body and habits", true, "Rarely injured, rarely pulls out."),
   fragile: S("fragile", "Injury-prone", "Body and habits", false, "The body keeps breaking down in camp."),
@@ -62,7 +63,7 @@ export const SIGNATURES: Record<SignatureId, SignatureDef> = {
 };
 
 /** The order a profile shows them in: the most telling first. */
-const ORDER: SignatureId[] = ["granite", "glass", "heavyHands", "bigFight", "freezes", "comeback", "fastStarter", "diesel", "tdMachine", "subArtist", "volume", "topGame", "scramble", "cardio", "ironBody", "bleeder", "wildcard", "ironMan", "fragile", "hardCutter", "gymRat"];
+const ORDER: SignatureId[] = ["granite", "glass", "heavyHands", "bigFight", "freezes", "comeback", "thinker", "fastStarter", "diesel", "tdMachine", "subArtist", "volume", "topGame", "scramble", "cardio", "ironBody", "bleeder", "wildcard", "ironMan", "fragile", "hardCutter", "gymRat"];
 
 /** Pairs that can't both hold: a picked or earned one wins over the read. */
 const OPPOSITE: Partial<Record<SignatureId, SignatureId>> = { granite: "glass", glass: "granite", bigFight: "freezes", freezes: "bigFight", fastStarter: "diesel", diesel: "fastStarter", ironMan: "fragile", fragile: "ironMan" };
@@ -100,6 +101,7 @@ function read(f: Fighter): Set<SignatureId> {
   else if (f.hid.bigFight <= 5) out.add("freezes");
   if (a.heart >= Math.max(16, Math.min(avg + 2, 18)) && a.composure >= avg - 1) out.add("comeback");
   if (f.hid.consistency <= 5) out.add("wildcard");
+  if (stands(a.fightIQ) || (a.fightIQ >= avg + 2 && a.fightIQ >= 14 && a.composure >= avg)) out.add("thinker");
   if (f.hid.injuryProne <= 3) out.add("ironMan");
   else if (f.hid.injuryProne >= 14) out.add("fragile");
   if (f.div !== "HW" && f.walk / DIVISIONS[f.div].limit >= 1.17) out.add("hardCutter");
@@ -129,13 +131,15 @@ export interface SignatureFlags {
   diesel: boolean;
   bleeder: boolean;
   comeback: boolean;
+  /** A thinking fighter: the reads come faster. */
+  thinker: boolean;
   /** Form in a title fight: 1.03 for a big-fight fighter, 0.97 for one who freezes. */
   big: number;
 }
 
 export function signatureFlags(f: Fighter): SignatureFlags {
   const s = new Set(signaturesOf(f));
-  return { fast: s.has("fastStarter"), diesel: s.has("diesel"), bleeder: s.has("bleeder"), comeback: s.has("comeback"), big: s.has("bigFight") ? 1.03 : s.has("freezes") ? 0.97 : 1 };
+  return { fast: s.has("fastStarter"), diesel: s.has("diesel"), bleeder: s.has("bleeder"), comeback: s.has("comeback"), thinker: s.has("thinker"), big: s.has("bigFight") ? 1.03 : s.has("freezes") ? 0.97 : 1 };
 }
 
 /** A created fighter's pick at the start, and what it costs: the overall stays the same. */
@@ -153,6 +157,7 @@ export const SIGNATURE_PICKS: SignaturePick[] = [
   { id: "fastStarter", gives: { aggression: 1, speed: 1 }, costs: { recovery: -1, discipline: -1 }, costText: "fades from the third round" },
   { id: "diesel", gives: { recovery: 1, cardio: 1 }, costs: { speed: -1, aggression: -1 }, costText: "slow in the first round" },
   { id: "comeback", gives: { heart: 2 }, costs: { strikeDef: -1, footwork: -1 }, costText: "gets hit more" },
+  { id: "thinker", gives: { fightIQ: 2 }, costs: { power: -1, aggression: -1 }, costText: "less in the shots" },
   { id: "ironMan", gives: {}, costs: { speed: -1 }, costText: "a little slower" },
 ];
 

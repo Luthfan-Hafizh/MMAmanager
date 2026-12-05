@@ -98,6 +98,13 @@ function Condition({ r, name, side }: { r: RoundStat; name: string; side: "a" | 
       {m("Body", r.bd)}
       {m("Legs", r.lg)}
       {m("Gas tank", r.st)}
+      {r.rd !== undefined && (
+        <div className="fr-meter" title="Fight IQ in the fight: how far the fighter had the opponent worked out by the end of the round. More reads, more counters and cleaner shots.">
+          <span>Reads</span>
+          <div className="bar thin info"><i style={{ width: `${r.rd}%` }} /></div>
+          <b>{r.rd}</b>
+        </div>
+      )}
       {r.gd && (
         <div className="fr-guard" title="Where the fighter was defending at the end of the round">
           Guarding: head {r.gd[0]}% · body {r.gd[1]}% · legs {r.gd[2]}%

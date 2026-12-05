@@ -60,4 +60,13 @@ export const STYLE_BALANCE: Partial<Record<StyleId, number>> = {
   guillotine: 0.937,
   elbows: 0.957,
   getup: 1.969,
+  // The Fight IQ styles.
+  adaptive: 0.85,
+  longShort: 1.09,
+  distance: 0.68,
+  feintKick: 1.07,
+  sandaIQ: 0.96,
+  timing: 1.15,
+  grips: 0.8,
+  strategic: 1.22,
 };

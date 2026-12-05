@@ -3137,3 +3137,10 @@ body { background-image: radial-gradient(1200px 600px at 100% 0%, rgba(210, 32, 
 .grade.g-A, .grade.g-B { color: var(--a-good); }
 .grade.g-C { color: var(--ink-2); }
 .grade.g-D, .grade.g-F { color: var(--red); }
+
+/* Fight IQ: the thinking styles and fighters. */
+.sp-tag.sp-iq { border-color: rgba(0, 144, 255, 0.45); color: #0a6fc2; }
+:root[data-theme="dark"] .sp-tag.sp-iq { color: #6cb8ff; }
+.sp-best.sp-iq { color: #0a6fc2; }
+:root[data-theme="dark"] .sp-best.sp-iq { color: #6cb8ff; }
+.band .tag.sig.iq { border-color: rgba(0, 144, 255, 0.55); color: #8cc8ff; }

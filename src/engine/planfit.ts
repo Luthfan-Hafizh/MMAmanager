@@ -175,7 +175,10 @@ export function tellFactors(p: FightPlan, tells: TellId[]): PlanFactor[] {
 
 /** Everything a plan does against one opponent. */
 export function fitOf(p: FightPlan, me: Fighter, opp: Fighter, tells = true): PlanFactor[] {
-  return [...(tells ? tellFactors(p, tellsOf(opp)) : []), ...planFactors(p, me.attrs, opp.attrs)];
+  // A smart fighter makes more of a habit on the night: fight IQ 6 takes three quarters of it, 18 a quarter more.
+  const k = 0.75 + 0.5 * Math.min(1, Math.max(0, (me.attrs.fightIQ - 6) / 12));
+  const tf = tells ? tellFactors(p, tellsOf(opp)).map((x) => ({ ...x, me: scale(x.me, k), opp: scale(x.opp, k) })) : [];
+  return [...tf, ...planFactors(p, me.attrs, opp.attrs)];
 }
 
 /** One number for a plan, -1 (walks into everything) .. 1 (built for him). */

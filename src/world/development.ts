@@ -14,6 +14,7 @@ import { ATTRS, ovrOf, type AttrKey } from "../model/attributes";
 import type { Fighter, World } from "../model/types";
 import { drain, type Steps } from "../core/steps";
 import { CLOCKS, clockWeight } from "./bodyclock";
+import { thinkingStyle } from "../data/fightstyles";
 
 const WEIGHT_SHIFT: Record<DivisionId, number> = { FLY: -0.8, BW: -0.5, FW: -0.3, LW: 0, WW: 0.3, MW: 0.6, LHW: 0.9, HW: 1.5, WSW: 0.6, WFLY: 0.7, WBW: 0.8 };
 
@@ -139,6 +140,12 @@ export function* monthlyDevelopmentSteps(w: World, rng: Rng): Steps<void> {
     if (decline > 0 && growth > 0) {
       // Old fighters still learn the game while the body goes.
       f.attrs.fightIQ = clamp(f.attrs.fightIQ + 0.01, 1, 20);
+    }
+    // Fight IQ keeps growing into the thirties while the speed goes; a thinking style grows it faster.
+    if (!f.ctrl && age >= 27 && age < 35) {
+      const st = f.style;
+      const think = st && (thinkingStyle(st.s) || thinkingStyle(st.w) || thinkingStyle(st.g));
+      f.attrs.fightIQ = clamp(f.attrs.fightIQ + (think ? 0.01 : 0.005), 1, 20);
     }
     // Late bloomers keep getting smarter through their early thirties: it is why they peak late.
     if ((f.hid.aging === "late" || f.hid.aging === "durable") && age >= 28 && age < fadeStart(f) + 1) {

@@ -14,7 +14,7 @@ import { ATTRS, ovrOf, type AttrKey } from "../model/attributes";
 import type { AgingType, Attrs, Fighter, Gym, Stance } from "../model/types";
 import { blankRecord, blankTotals, makeTechniques } from "./generate";
 import { KNOWN_TITLES, startingLegacy } from "./legacy";
-import { grantStyleTech, pickStyles, type RealSignals } from "./fightstyle";
+import { applyIqStyle, grantStyleTech, pickStyles, type RealSignals } from "./fightstyle";
 import { realClock } from "./bodyclock";
 import FIGHTER_FIXES from "../data/fighter-fixes.json";
 import AMATEUR_REAL from "../data/amateur-real.json";
@@ -450,6 +450,7 @@ export function realFighter(rf: RealFighter, ctx: RealContext, seed: number): Fi
   f.bestStreak = Math.max(rf.bs ?? 0, f.streak, 0);
   // How they really fight: the styles come from the tendencies and the official numbers.
   f.style = pickStyles(f, rng, realSignals(rf), cur);
+  applyIqStyle(f);
   grantStyleTech(f);
   return f;
 }

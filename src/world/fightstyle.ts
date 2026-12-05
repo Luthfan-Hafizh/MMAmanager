@@ -12,8 +12,9 @@ import { clamp } from "../core/util";
 import { ovrOf, pillarRating, type AttrKey } from "../model/attributes";
 import type { Fighter } from "../model/types";
 import { COUNTERS, type Counter } from "../data/matchups";
+import { IQ_STYLES } from "../data/iqstyles";
 import {
-  FIGHT_STYLES, GRAPPLE_STYLES, STRIKE_STYLES, WRESTLE_STYLES, STYLE_KINDS, fitMul, setSlot, slotOf, styleFit, styleTraits,
+  FIGHT_STYLES, GRAPPLE_STYLES, STRIKE_STYLES, WRESTLE_STYLES, STYLE_KINDS, fitMul, setSlot, slotOf, styleFit, styleTraits, thinkingStyle,
   type FighterStyle, type GrappleStyle, type StrikeStyle, type StyleGroup, type StyleId, type StyleKind, type TraitKey, type Traits, type WrestleStyle,
 } from "../data/fightstyles";
 
@@ -121,6 +122,16 @@ function realBonus(id: StyleId, r: RealSignals): number {
     case "guillotine": return (r.subHunt - 0.35) * 30 + (r.tdDef - 70) * 0.5 - 12;
     case "elbows": return (r.top - 0.55) * 30 + (r.finish - 0.5) * 20 + (r.groundShare - 15) * 0.6 - Math.max(0, r.subHunt - 0.3) * 30 - 6;
     case "getup": return (r.tdDef - 60) * 0.5 - (r.td - 0.8) * 12 - (r.subHunt - 0.3) * 25 - (r.top - 0.4) * 15;
+    // The thinking styles: accuracy and defence together, a fighter who gets better as the fight goes.
+    // Real fighters known for them are named in data/iqstyles.ts; the numbers only nudge.
+    case "adaptive": return (r.acc - 48) * 0.6 + (r.def - 55) * 0.5 + (r.body - 18) * 0.4 - (r.kicking - 0.5) * 15 - 8;
+    case "longShort": return (r.kicking - 0.5) * 15 + (r.range - 0.5) * 15 + (r.pocket - 0.5) * 15 + (r.acc - 47) * 0.4 - 10;
+    case "distance": return (r.range - 0.6) * 35 + (r.counter - 0.45) * 25 + (r.def - 56) * 0.5 - 10;
+    case "feintKick": return (r.kicking - 0.62) * 45 + (r.acc - 47) * 0.3 - 10;
+    case "sandaIQ": return (r.kicking - 0.5) * 20 + (r.counter - 0.45) * 20 - 12;
+    case "timing": return (r.td - 1.6) * 4 + (r.tdEntry - 0.45) * 15 + (r.acc - 47) * 0.3 - Math.max(0, r.td - 4) * 4 - 8;
+    case "grips": return (r.clinch - 0.45) * 20 + (r.tdEntry - 0.4) * 10 - 10;
+    case "strategic": return (r.top - 0.5) * 20 + (r.subHunt - 0.3) * 10 + (r.def - 52) * 0.3 - 10;
   }
 }
 
@@ -133,7 +144,9 @@ export function pickStyles(f: Fighter, rng: Rng, real: RealSignals | null, level
   const ground = (wrestle + grapple) / 2;
   const noise = real ? 3 : 9;
   const score = (id: StyleId): number => {
-    let v = styleFit(a, id) * 0.6 + artBonus(f, id) + rng.normal(0, noise);
+    // The thinking styles take no draw: the other styles' draws stay what they were before these were added, so nobody's styles moved.
+    const think = thinkingStyle(id);
+    let v = styleFit(a, id) * 0.6 + artBonus(f, id) + (think ? 0 : rng.normal(0, noise));
     if (real) v += clamp(realBonus(id, real), -35, 40);
     // Who reaches for what.
     if (id === "basic") v += ground > strike + 1.5 ? 12 : GRAPPLER_ARTS.has(f.base) ? 2 : -30;
@@ -151,6 +164,8 @@ export function pickStyles(f: Fighter, rng: Rng, real: RealSignals | null, level
     if (id === "switch") v += f.stance === "switch" ? 18 : -14;
     if (id === "shell" && f.base !== "boxing") v -= 12;
     if (id === "catchWrestler") v -= f.base !== "wrestling" && f.base !== "sambo" ? 26 : 6;
+    // The thinking styles are a smart fighter's: fight IQ picks them. A real fighter has one when known for it (data/iqstyles.ts).
+    if (think) v += real ? -40 : (a.fightIQ - 14) * 4;
     if (id === "clincher" && f.base !== "greco" && f.base !== "wrestling" && (!real || real.clinch < 0.6)) v -= 12;
     // On the mat: wrestlers hold position more often than they hunt, jiu-jitsu players the other
     // way round. A real fighter's own numbers say it better, so the rule counts for less there.
@@ -272,7 +287,40 @@ export function traitsOf(f: Fighter, balanced = true): Traits {
   const mw = curve(st.wm) * fitMul(styleFit(f.attrs, st.w));
   const mg = curve(st.gm) * fitMul(styleFit(f.attrs, st.g));
   for (const k of TRAIT_KEYS) t[k] = (S[k] ?? 0) * ms + (W[k] ?? 0) * mw + (G[k] ?? 0) * mg;
+  // A Fight IQ twist: a smart fighter brings the reads to any style.
+  t.solve += iqTwist(f) * 0.35;
   return t;
+}
+
+/**
+ * How much of a "Fight IQ twist" a fighter brings to styles that aren't thinking ones (0..1):
+ * a pressure fighter or a wrestler with the fight IQ to read the opponent anyway.
+ */
+export function iqTwist(f: Fighter): number {
+  const st = fightStyle(f);
+  if (thinkingStyle(st.s) || thinkingStyle(st.w) || thinkingStyle(st.g)) return 0;
+  return clamp((f.attrs.fightIQ - 14.5) / 4, 0, 1);
+}
+
+/** One sentence on how a fighter thinks in a fight, for the fighter page. */
+export function iqSentence(f: Fighter): string {
+  const real = IQ_STYLES[f.id];
+  if (real && !f.ctrl) return real.line;
+  const st = fightStyle(f);
+  const think = [st.s, st.w, st.g].find((id) => thinkingStyle(id));
+  const iq = f.attrs.fightIQ;
+  if (think) return `${FIGHT_STYLES[think].name}: works the opponent out round by round, and ${iq >= 14 ? "makes them pay for every habit" : "is still learning to see it fast enough"}.`;
+  if (iqTwist(f) >= 0.25) return `${FIGHT_STYLES[st.s].name} with a Fight IQ twist: reads the opponent whatever the style.`;
+  if (iq >= 14) return "Smart in there: takes the corner's word and fixes what isn't working.";
+  if (iq <= 8) return "Fights on instinct: the same plan whatever happens, and mistakes when hurt or tired.";
+  return "Sticks to the plan: adjusts between rounds when the corner says so.";
+}
+
+/** Whether a fighter fights a thinking style, or brings a Fight IQ twist to another one. */
+export function thinkingFighter(f: Fighter): "style" | "twist" | null {
+  const st = fightStyle(f);
+  if (thinkingStyle(st.s) || thinkingStyle(st.w) || thinkingStyle(st.g)) return "style";
+  return iqTwist(f) >= 0.25 ? "twist" : null;
 }
 
 /** The counters a fighter's styles have on the other's (data/matchups.ts). */
@@ -305,6 +353,7 @@ export const TRAIT_KEYS: TraitKey[] = [
   "jab", "headMove", "range", "cage", "body", "volume", "counter", "power", "lowKick", "blitz", "flash", "clinch", "teep",
   "read", "mix", "chain", "shot", "fence", "scramble", "gnp", "pass", "ride", "hunt", "hold", "getup", "guard", "back", "legs",
   "throw", "sprawl", "elbow", "kick", "catch", "inside", "late",
+  "solve", "trap", "adapt", "timing", "grips", "score",
 ];
 
 /** Change one of a fighter's styles. What they knew is kept, in case they come back to it. */
@@ -321,6 +370,17 @@ export function switchStyle(f: Fighter, id: StyleId): void {
 }
 
 /** A fighter who knows a style knows its signature techniques, more of them the deeper the style goes. */
+/** A real fighter known for the thinking game gets the Fight IQ style they really fight with (data/iqstyles.ts). */
+export function applyIqStyle(f: Fighter): boolean {
+  const iq = IQ_STYLES[f.id];
+  if (!iq || !f.style || f.ctrl) return false;
+  const st = fightStyle(f);
+  if (iq.s) st.s = iq.s;
+  if (iq.w) st.w = iq.w;
+  if (iq.g) st.g = iq.g;
+  return true;
+}
+
 export function grantStyleTech(f: Fighter): void {
   const st = fightStyle(f);
   for (const kind of STYLE_KINDS) {

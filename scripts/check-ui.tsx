@@ -95,7 +95,7 @@ import { boutLimit } from "../src/career/shortnotice";
 import { makeBout } from "../src/world/matchmaking";
 import { bmfPairing } from "../src/world/belts";
 import { Rng } from "../src/core/rng";
-import { applyResult, signTo } from "../src/world/results";
+import { applyResult, fightInputFor, signTo } from "../src/world/results";
 import { neckWork, templatePlan, trainingWeek } from "../src/career/training";
 import { justDethroned, updateRankings } from "../src/world/rankings";
 import { rankOf } from "../src/world/core";
@@ -1374,7 +1374,9 @@ if (yearDone) {
   const keep = { ...me.attrs };
   for (const k of Object.keys(me.attrs) as (keyof typeof me.attrs)[]) me.attrs[k] = 20;
   const b = makeBout(w, ev, me, eighth, "regular", { div: "FW" });
-  const out = quickSim(w, b);
+  // The check is the place at the second weight, not the fight: an all-20 fighter still loses one in fourteen, so it's played until he wins.
+  let out = quickSim(w, b);
+  for (let t = 1; t < 7 && out.winner !== "a"; t++) out = simulate(fightInputFor(w, b, new Rng(t), t, true));
   withRng(w, (rng) => applyResult(w, rng, b, out));
   Object.assign(me.attrs, keep);
   updateRankings(w, "ufc", ["FW", "BW"]);

@@ -334,6 +334,8 @@ export interface RoundStat {
   bd?: number;
   lg?: number;
   st?: number;
+  /** How far the fighter had the opponent worked out by the end of the round, 0..100 (fight IQ in the fight). */
+  rd?: number;
   /** Where the fighter was guarding at the end of the round: head, body, legs in percent. */
   gd?: [number, number, number];
 }
@@ -1229,6 +1231,8 @@ export interface World {
   amPrev?: Partial<Record<PromoId, Partial<Record<DivisionId, string[]>>>>;
   /** The amateur ranking rules the lists were made by (3: the record first, with the professional head to head). */
   amRankV?: number;
+  /** The Fight IQ styles were given to the real fighters known for them (1). */
+  iqv?: number;
   /** The archiving rules the old bouts were trimmed by (1: lines, ranks and leanings off ordinary fights after two years). */
   arch?: number;
   /** The data editor's changes in this career, for saving as a data pack (world/editor.ts). */

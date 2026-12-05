@@ -16,7 +16,7 @@ import type { Fighter, Gym, SessionId, TrainingPlan, World } from "../model/type
 import { TECHNIQUES, type TechId } from "../data/techniques";
 import { growthRate, monthsToPeak } from "../world/development";
 import { defOf, trainingInjury } from "../data/injuries";
-import { FIGHT_STYLES, STYLE_KINDS, setSlot, slotOf, styleFit, type StyleId, type StyleKind } from "../data/fightstyles";
+import { FIGHT_STYLES, STYLE_KINDS, setSlot, slotOf, styleFit, thinkingStyle, type StyleId, type StyleKind } from "../data/fightstyles";
 import { fightStyle } from "../world/fightstyle";
 
 export interface SessionDef {
@@ -176,6 +176,15 @@ export function styleSessions(id: StyleId): Partial<Record<SessionId, number>> {
     case "late": return { conditioning: 0.8, boxing: 0.6, sparring: 0.7, film: 0.4 };
     case "bodySnatcher": return { boxing: 1, kickboxing: 0.4, sparring: 0.6, conditioning: 0.3, drilling: 0.5 };
     case "shell": return { boxing: 1, sparring: 0.7, drilling: 0.6, film: 0.4 };
+    // The thinking styles: built in the film room as much as in sparring.
+    case "adaptive": return { boxing: 1, sparring: 0.7, film: 0.8, drilling: 0.4 };
+    case "longShort": return { kickboxing: 0.9, boxing: 0.7, sparring: 0.6, film: 0.7 };
+    case "distance": return { kickboxing: 0.9, sparring: 0.6, drilling: 0.5, film: 0.7 };
+    case "feintKick": return { kickboxing: 1, sparring: 0.5, drilling: 0.6, film: 0.6 };
+    case "sandaIQ": return { kickboxing: 1, wrestling: 0.5, sparring: 0.5, film: 0.6 };
+    case "timing": return { wrestling: 0.9, boxing: 0.5, sparring: 0.6, film: 0.7 };
+    case "grips": return { wrestling: 0.9, bjj: 0.4, drilling: 0.6, film: 0.6 };
+    case "strategic": return { bjj: 1, wrestling: 0.5, sparring: 0.4, film: 0.7 };
     case "chain": case "blast": case "grinder": case "pounder": case "rider": case "wrestleBoxer": case "clincher": return { wrestling: 1, sparring: 0.5, bjj: 0.3, drilling: 0.5 };
     case "scrambler": return { wrestling: 0.8, bjj: 0.8, sparring: 0.5, drilling: 0.4 };
     case "thrower": return { wrestling: 0.8, bjj: 0.5, sparring: 0.4, drilling: 0.5 };
@@ -266,6 +275,10 @@ export function trainingWeek(w: World, f: Fighter, plan: TrainingPlan, rng: Rng,
   }
   const meanTop = tv > 0 ? Math.max(0.2, tw / tv) : 1;
   const neck = neckWork(f);
+  // A fighter with a thinking style gets more out of the film room; and the mind keeps growing into the thirties while the body slows.
+  const fst = fightStyle(f);
+  const thinker = STYLE_KINDS.some((k) => thinkingStyle(slotOf(fst, k).id));
+  const mindAge = Math.max(ageGrowth(age), age < 35 ? 0.9 : 0.6);
   for (const s of plan.week) {
     const sd = SESSIONS[s];
     const q = 0.55 + coachFor(w, f, sd.area, coachQuality) / 110;
@@ -273,7 +286,8 @@ export function trainingWeek(w: World, f: Fighter, plan: TrainingPlan, rng: Rng,
       const top = topOf(k) / meanTop;
       // 0.0068: the pace a sensible week now gives. (Until the fatigue fix the built-in weeks all ran
       // overtrained, at two thirds of 0.0105; the careers measured then are the ones kept.)
-      const g = 0.0068 * mul * v * q * fac * INT_GROWTH[plan.intensity] * ageGrowth(age) * room * pro * fatPenalty * top * hurtTrain * (k === "chin" ? neck : 1);
+      const g = 0.0068 * mul * v * q * fac * INT_GROWTH[plan.intensity] * ageGrowth(age) * room * pro * fatPenalty * top * hurtTrain * (k === "chin" ? neck : 1)
+        * (k === "fightIQ" || k === "composure" ? mindAge / ageGrowth(age) : 1) * (k === "fightIQ" && s === "film" && thinker ? 1.3 : 1);
       growth[k] = (growth[k] ?? 0) + g * reinventFactor(w, f, k) * tripFactor(w, f, k);
     }
   }
@@ -308,7 +322,9 @@ export function trainingWeek(w: World, f: Fighter, plan: TrainingPlan, rng: Rng,
     const weights = styleSessions(id);
     const rel = plan.week.reduce((a, s) => a + (weights[s] ?? 0), 0);
     if (rel <= 0) continue;
-    const coach = coachFor(w, f, STYLE_COACH[kind], coachQuality);
+    // A thinking style is taught by the head coach as much as by the striking or wrestling coach: a smart head coach teaches it faster.
+    const area = coachFor(w, f, STYLE_COACH[kind], coachQuality);
+    const coach = thinkingStyle(id) ? 0.4 * area + 0.6 * coachFor(w, f, "head", coachQuality) : area;
     const step = rel * STYLE_RATE * (0.5 + styleFit(f.attrs, id) / 100) * (0.55 + coach / 110) * (0.75 + f.attrs.fightIQ / 40) * INT_GROWTH[plan.intensity] * (1 - cur / 125) * hurtTrain * fatPenalty;
     styled.push({ id, kind, before: cur, after: clamp(cur + step, 0, 99), rel });
   }

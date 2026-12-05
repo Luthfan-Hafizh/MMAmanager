@@ -142,7 +142,20 @@ export function fightInputFor(w: World, b: Bout, rng: Rng, seed: number, log: bo
     // The closing line, for the live chance to win.
     prior: b.odds,
     lean: judgingLean(w),
+    met: metBefore(w, b),
   };
+}
+
+/** How many times the two have fought before this bout (a rematch: the thinking fighter remembers). */
+export function metBefore(w: World, b: Bout): number {
+  const a = w.fighters[b.a];
+  let n = 0;
+  for (const id of a?.bouts ?? []) {
+    const p = w.bouts[id];
+    if (!p || p.id === b.id || !p.res || p.day > b.day) continue;
+    if ((p.a === b.a && p.b === b.b) || (p.a === b.b && p.b === b.a)) n++;
+  }
+  return n;
 }
 
 /**

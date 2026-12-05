@@ -97,6 +97,8 @@ export interface FightInput {
    * is lost because the opponent prepared for it. Set for fights a player is part of.
    */
   fit?: [FitSide, FitSide];
+  /** How many times the two have fought before: a thinking fighter remembers, and starts the rematch with reads. */
+  met?: number;
 }
 
 export interface FitSide {
@@ -214,6 +216,15 @@ export interface Side {
   /** The plan read against the opponent, and the multipliers it puts on this side's attributes (both plans counted). */
   fit: PlanFactor[];
   pm: Partial<Record<AttrKey, number>>;
+  /**
+   * Fight IQ in the fight: how far this fighter has worked the opponent out, 0..1. It builds as
+   * the opponent's attacks come (faster with fight IQ and a thinking style, slower against a
+   * smart or unpredictable opponent) and it's what the reads do: a sharper eye on the counter,
+   * shots that find the gaps, the trap, the range that's working.
+   */
+  sv: number;
+  /** The traits before the scorecards moved them (the strategic grappler plays the score). */
+  tr0: Traits;
 }
 
 /** The weak spots the corner watches for: caught backing out, worn down on the fence, kept down, the neck. */
@@ -323,7 +334,7 @@ function landedOf(hits: Hit[]): string {
 const REACH_CLASS = STRIKE_LIST.map((sd) => (LONG_WEAPONS.has(sd.id) ? 1 : SHORT_WEAPONS.has(sd.id) ? 2 : 0));
 
 /** The counted statistics, without the end-of-round condition. */
-type StatKey = Exclude<keyof RoundStat, "hd" | "bd" | "lg" | "st" | "gd">;
+type StatKey = Exclude<keyof RoundStat, "hd" | "bd" | "lg" | "st" | "gd" | "rd">;
 
 const blankRound = (): RoundStat => ({
   sigL: 0, sigA: 0, totL: 0, totA: 0, head: 0, body: 0, leg: 0, headA: 0, bodyA: 0, legA: 0,
@@ -747,6 +758,8 @@ export class FightSim {
     this.s[0].counters = cA;
     this.s[1].counters = cB;
     this.refit();
+    // A rematch: a thinking fighter remembers the first fight, and starts with some of the reads.
+    if (input.met) for (const s of this.s) s.sv = Math.min(0.45, input.met * 0.16 * (0.3 + 1.3 * this.e(s, "fightIQ")) * (1 + 0.5 * s.tr.solve));
     this.s[0].drift = reachDiff * WANT.perInch;
     this.s[1].drift = -reachDiff * WANT.perInch;
     if (this.s[0].name === this.s[1].name) {
@@ -778,6 +791,11 @@ export class FightSim {
     for (const s of this.s) {
       const t = s.fit.find((x) => x.tell);
       if (t?.tell) this.say(forOpponent(`${s.name}'s camp found it on the tape: ${this.other(s).name} ${TELLS[t.tell].text}. The plan is built for it.`, this.other(s).f.sex), s.i, false, "corner");
+    }
+    // A rematch: the one who learned more from the first fight.
+    if (this.input.met) {
+      const [x, y] = this.s[0].sv >= this.s[1].sv ? [this.s[0], this.s[1]] : [this.s[1], this.s[0]];
+      if (x.sv - y.sv > 0.06) this.say(`They've done this before${this.input.met > 1 ? ` (${this.input.met} times)` : ""}, and ${x.name} looks like the one who studied it: ${x.f.sex === "F" ? "she" : "he"} knows what's coming.`, x.i, false, "read");
     }
     // Styles make fights: a counter is named before the first exchange.
     for (const s of this.s) {
@@ -820,6 +838,8 @@ export class FightSim {
       hunted: blankHunted(),
       fit: [],
       pm: {},
+      sv: 0,
+      tr0: tr,
     };
   }
 
@@ -1201,7 +1221,11 @@ export class FightSim {
         s.plan = s.base;
         s.d = dialsOf(s.base);
         this.refit();
+        this.knowsTheScore(s);
       }
+      // A minute on the stool to think: the reads go further for a thinking fighter.
+      s.sv = Math.min(1, s.sv + 0.03 * (0.3 + this.e(s, "fightIQ")) * (1 + s.tr.solve));
+      this.playTheScore(s);
       s.noted.up = false;
       s.noted.down = false;
       // The habit shows again, and the plan was ready for it (commentary only).
@@ -1287,6 +1311,7 @@ export class FightSim {
     if (def.d.checkLegs && z === 2) a *= 1.3;
     const r = def.read;
     for (let k = 0; k < 3; k++) r[k] = r[k] * (1 - a) + (k === z ? a : 0);
+    this.learn(def, att, landed ? 1.3 : 1);
     if (!this.logOn) return;
     const ratio = r[z] / BASE_READ[z];
     const key = `read${z}`;
@@ -1315,12 +1340,22 @@ export class FightSim {
     if (focus === "recover") s.sta = clamp(s.sta + 6 + 6 * s.n.recovery, 0, s.cap);
     if (focus === "cut" && s.cut > 0) s.cut = Math.max(0, s.cut - (this.rng.chance(0.55) ? 1 : 0));
     if (focus === "head") s.head = clamp(s.head + 4 + 3 * s.n.recovery, 0, 100);
+    // The corner shows what they saw: a fighter who can take it in starts the round a step ahead.
+    if (focus === "tactics") s.sv = Math.min(1, s.sv + 0.06 * (0.3 + this.e(s, "fightIQ")));
   }
 
   private aiAdjust(s: Side) {
     // Reset any shout, then tweak for the state of the fight.
     s.shouts = {};
     const o = this.other(s);
+    // Not every fighter takes in what the corner says: the lower the fight IQ, the more often it's the same plan again.
+    const deaf = lack(this.e(s, "fightIQ"));
+    if (deaf > 0 && this.rng.chance(0.6 * deaf)) {
+      s.plan = s.base;
+      s.d = dialsOf(s.base);
+      this.refit();
+      return;
+    }
     const p = { ...s.base };
     const behind = this.scoreDiff(s) < -0.5;
     const ahead = this.scoreDiff(s) > 1;
@@ -1331,7 +1366,7 @@ export class FightSim {
       p.risk = clamp(p.risk + 1, -2, 2);
       p.counter = clamp(p.counter - 1, -2, 2);
     }
-    if (ahead && last && s.n.discipline > 0.5) p.risk = clamp(p.risk - 1, -2, 2);
+    if (ahead && last && (s.n.discipline > 0.5 || s.n.fightIQ > 0.55)) p.risk = clamp(p.risk - 1, -2, 2);
     // A striker being taken down keeps the fight standing.
     const tdAgainst = o.rs.reduce((a, r) => a + r.tdL, 0);
     if (tdAgainst >= 2 && p.takedowns <= 1) p.defense = "tdd";
@@ -1355,6 +1390,64 @@ export class FightSim {
     s.plan = p;
     s.d = dialsOf(p);
     this.refit();
+  }
+
+  /**
+   * A thinking fighter knows the scorecards going into the last round, whatever the corner says:
+   * ahead, no risks; behind, it's now or never.
+   */
+  private knowsTheScore(s: Side) {
+    if (this.round + 1 !== this.rounds || this.e(s, "fightIQ") < 0.55) return;
+    const d = this.scoreDiff(s);
+    if (d > 1) {
+      s.d = dialsOf({ ...s.plan, risk: clamp(s.plan.risk - 1, -2, 2) });
+      this.say(`${s.name} knows the cards: ahead going into the last, and there's nothing to give away now.`, s.i, false, "read");
+    } else if (d < -0.5) {
+      s.d = dialsOf({ ...s.plan, risk: clamp(s.plan.risk + 1, -2, 2), tempo: clamp(s.plan.tempo + 1, -2, 2) });
+      this.say(`${s.name} knows it's behind on the cards: this round has to be won, and won clearly.`, s.i, false, "read");
+    }
+  }
+
+  /** The strategic grappler plays the score: holds position when ahead, hunts the neck when behind. */
+  private playTheScore(s: Side) {
+    const k = s.tr0.score;
+    if (!k) return;
+    const d = this.scoreDiff(s);
+    const ahead = d > 1;
+    const behind = d < -0.5;
+    s.tr = {
+      ...s.tr0,
+      hunt: Math.max(0, s.tr0.hunt + (behind ? 0.6 : ahead ? -0.25 : 0) * k),
+      hold: Math.max(0, s.tr0.hold + (ahead ? 0.5 : behind ? -0.3 : 0) * k),
+      getup: Math.max(0, s.tr0.getup + (ahead ? 0.2 : 0) * k),
+    };
+  }
+
+  /** Under pressure, hurt or out of air: a fighter without the fight IQ and the composure makes mistakes. 0..0.5. */
+  private panic(s: Side): number {
+    if (s.stun <= 0 && s.sta >= 30) return 0;
+    return lack((this.e(s, "fightIQ") + this.e(s, "composure")) / 2);
+  }
+
+  /** How fast a fighter works an opponent out, per attack seen. */
+  private solveRate(s: Side, o: Side): number {
+    return 0.0016 * (0.35 + 1.3 * this.e(s, "fightIQ")) * (1 + 1.6 * s.tr.solve + 0.4 * s.tr.read + (s.sig.thinker ? 0.5 : 0))
+      * (1 - 0.45 * o.tr.mix) * (1 - 0.35 * o.tr.volume) * (1.25 - 0.6 * this.e(o, "fightIQ"));
+  }
+
+  /** The reads build: a thinking fighter learns from every attack that comes. The commentary says when one is a step ahead. */
+  private learn(s: Side, o: Side, k: number) {
+    const before = s.sv;
+    s.sv = Math.min(1, s.sv + this.solveRate(s, o) * k);
+    if (!this.logOn || s.sv - o.sv < 0.12) return;
+    const she = s.f.sex === "F";
+    if (before < 0.45 && s.sv >= 0.45 && !s.noted.solve1) {
+      s.noted.solve1 = true;
+      this.say(`${s.name} has the timing now: ${she ? "she's" : "he's"} a beat ahead of what ${o.name} throws.`, s.i, false, "read");
+    } else if (before < 0.75 && s.sv >= 0.75 && !s.noted.solve2) {
+      s.noted.solve2 = true;
+      this.say(`${s.name} has solved ${o.name}: ${she ? "she" : "he"} knows what's coming before it comes.`, s.i, false, "read");
+    }
   }
 
   /** What the corner sees between rounds: plain advice from the state of the fight. */
@@ -1634,6 +1727,12 @@ export class FightSim {
       record(false);
       return false;
     }
+    const deaf = lack(this.e(s, "fightIQ"));
+    if (call?.by === "corner" && deaf > 0 && this.rng.chance(0.5 * deaf)) {
+      this.say(`The corner shouts it, but ${s.name} doesn't take it in.`, s.i, false, "corner");
+      record(false);
+      return false;
+    }
     const def = SHOUT_BY_ID[sh];
     s.shouts = { ...s.shouts, [def.group]: sh };
     s.plan = applyShouts(s.base, s.shouts);
@@ -1868,6 +1967,8 @@ export class FightSim {
     if (s.stun > 0) v *= 0.35;
     if (o.stun > 0) v *= s.d.finish ? 2.3 : 1.5;
     if (s.sta < 30) v *= 0.75;
+    // Two fighters who have each other worked out: nobody wants to lead into the counter. A chess match.
+    v *= 1 - 0.22 * Math.min(s.sv, o.sv);
     return Math.max(0.05, v);
   }
 
@@ -1882,7 +1983,12 @@ export class FightSim {
 
   /** Where a plan wants the fight on the feet: -1 long .. 1 in the pocket; the longer fighter drifts long. */
   private wantRange(s: Side): number {
-    return s.d.rangePref + s.drift + (s.d.inside ? WANT.inside : 0);
+    const base = s.d.rangePref + s.drift + (s.d.inside ? WANT.inside : 0);
+    // A thinking fighter fights where it's winning, not where it's comfortable; the long-and-short kickboxer most of all.
+    const pull = clamp(0.8 * s.tr.adapt + 0.5 * s.n.fightIQ * s.sv, 0, 0.85);
+    if (pull <= 0) return base;
+    const target = s.best === 0 ? WANT.long - 0.3 : s.best === 2 ? WANT.close + 0.3 : 0;
+    return base + pull * (target - base);
   }
 
   private distance(): number {
@@ -2248,7 +2354,9 @@ export class FightSim {
       const ct = def.tr.counter;
       const fwd = this.forward(att);
       const bait = (0.35 + 0.75 * fwd) * (leadJab ? 0.55 : 1) * (this.range === 0 ? 0.75 : 1);
-      const pc = clamp((0.1 + 0.34 * this.ce(def, "counters")) * (0.7 + 0.6 * def.d.counter) * (1 + 0.12 * att.d.risk) * (1 + RANGE_K.walkOnto * fwd) * (1 + ct * (-0.4 + 1.2 * bait)) * (1 + 3.2 * ct * lack(this.e(att, "fightIQ"))) * (def.stun > 0 ? 0.3 : 1), 0, 0.7);
+      const pc = clamp((0.1 + 0.34 * this.ce(def, "counters")) * (0.7 + 0.6 * def.d.counter) * (1 + 0.12 * att.d.risk) * (1 + RANGE_K.walkOnto * fwd) * (1 + ct * (-0.4 + 1.2 * bait)) * (1 + 3.2 * ct * lack(this.e(att, "fightIQ"))) * (def.stun > 0 ? 0.3 : 1)
+        // The reads: the one who has worked the other out counters more; the trap was laid for this; a hurt, tired fighter walks onto it.
+        * clamp(1 + 0.5 * (def.sv - att.sv) + def.tr.trap * (0.25 + 0.9 * def.sv), 0.6, 2.2) * (1 + 1.4 * this.panic(att)), 0, 0.7);
       if (this.rng.chance(pc)) {
         if (log) this.hits = back;
         const m = this.rng.chance(0.3) ? 2 : 1;
@@ -2445,6 +2553,8 @@ export class FightSim {
     // Where the guard is: the level it has moved to is covered, the others are open.
     const z = ZI[sd.zone];
     p *= clamp(Math.pow(BASE_READ[z] / def.read[z], 0.45), 0.62, 1.35);
+    // The reads: the fighter who has the other worked out finds the gaps and sees the shots coming.
+    p *= clamp(1 + 0.25 * (att.sv - def.sv), 0.8, 1.25) * (1 - 0.4 * this.panic(att));
     const t = att.tr;
     if (sd.id === "jab") p *= 1 + 0.15 * t.jab;
     if (sd.power && !sd.kick) p *= 1 - 0.05 * t.power;
@@ -2713,7 +2823,8 @@ export class FightSim {
   private shoot(att: Side, def: Side, fromClinch: boolean, chained = 0, bonus = 1): number {
     const st = this.rs(att);
     st.tdA++;
-    this.spend(att, fromClinch ? 2.2 : 3.1);
+    // The timing wrestler shoots under the punch: it costs less.
+    this.spend(att, fromClinch ? 2.2 : 3.1 * (1 - 0.3 * att.tr.timing));
     this.spend(def, 1.5);
     this.agg(att, 0.12);
     let off: number;
@@ -2737,6 +2848,9 @@ export class FightSim {
     p *= fromClinch ? (1 + 0.1 * att.tr.throw + 0.08 * att.tr.fence) * (1 + 0.35 * att.tr.throw * def.tr.clinch) : 1 + 0.12 * att.tr.shot;
     p *= (1 + K.craftTd * att.craft.w) * (1 - K.craftTdDef * def.craft.w);
     if (chained) p *= 1 + 0.06 * chained;
+    // Fight IQ on the mat's doorstep: the shot timed off the punch, the grips won first, the tired, panicked shot.
+    if (fromClinch) p *= (1 + 0.4 * att.tr.grips) * (1 - 0.35 * def.tr.grips);
+    else p *= (1 + 0.5 * att.tr.timing * (0.5 + att.sv)) * (1 - 0.12 * def.tr.grips) * (1 - 0.8 * this.panic(att));
     if (this.fence === def.i) p *= 1.2;
     if (def.stun > 0) p *= 1.5;
     if (def.sta < 30) p *= 1.15;
@@ -2908,7 +3022,7 @@ export class FightSim {
         // A fighter who can't pivot off the tie-up eats the elbows.
         const pivot = kind === "elbow" ? 1 + 3.5 * actor.tr.elbow * lack(this.e(foe, "footwork")) : 1;
         const p = clamp(cs.acc * Math.exp(1.4 * (off - dfn)) * (actor === c ? 1.08 : 0.9) * (1 + 0.06 * actor.tr.clinch) * craft * this.sloppy * pivot
-          * (1 + K.craftClinch * actor.craft.s) * (1 - K.craftClinchDef * foe.craft.w), 0.08, 0.9);
+          * (1 + K.craftClinch * actor.craft.s) * (1 - K.craftClinchDef * foe.craft.w) * (1 - 0.3 * foe.tr.grips), 0.08, 0.9);
         if (this.rng.chance(p)) {
           this.hits?.push({ name: cs.name, zone: cs.zone, landed: true, how: "" });
           this.landed(actor, foe, cs.zone, cs.dmg, cs.ko, cs.name, false, "clinch");
@@ -3299,6 +3413,7 @@ export class FightSim {
       st.lg = Math.round(s.legs);
       st.st = Math.round(s.sta);
       st.gd = s.read.map((x) => Math.round(x * 100)) as [number, number, number];
+      st.rd = Math.round(s.sv * 100);
     }
   }
 

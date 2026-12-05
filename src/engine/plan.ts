@@ -165,6 +165,7 @@ export const STYLE_TD: Record<WrestleStyle, number> = {
   chain: 4, rider: 3.5, blast: 3, pounder: 2.5, grinder: 3, thrower: 2.5, clincher: 2.5,
   functional: 2.5, wrestleBoxer: 2.5, scrambler: 2, sprawl: 0,
   bodyLock: 3, frontHead: 1, pacePusher: 4,
+  timing: 2.5, grips: 2.5,
 };
 
 /**
@@ -205,6 +206,11 @@ export const STRIKE_DIALS: Record<StrikeStyle, StrikeDials> = {
   late: { tempo: 0, risk: -1, counter: 0 },
   bodySnatcher: { tempo: 1, risk: 0, range: 1, kicks: 0, counter: -1, target: "body" },
   shell: { tempo: -1, risk: -1, range: 0, kicks: -2, counter: 2, clinch: -1, defense: "move" },
+  adaptive: { tempo: 0, risk: -1, range: 0, kicks: -1, counter: 1, target: "opening" },
+  longShort: { tempo: 0, risk: 0, range: 0, kicks: 1, counter: 0, clinch: -1, target: "mix" },
+  distance: { tempo: -1, risk: -1, range: -2, kicks: 1, counter: 2, clinch: -2, defense: "move" },
+  feintKick: { tempo: 0, risk: 0, range: -1, kicks: 2, counter: 0, clinch: -1, target: "opening" },
+  sandaIQ: { tempo: -1, risk: -1, range: -1, kicks: 1, counter: 2, clinch: 0 },
 };
 
 /** The style's share when its way of fighting meets what the attributes say. */
@@ -231,12 +237,12 @@ export function withStrikeStyle(p: FightPlan, s: StrikeStyle): FightPlan {
 export const STYLE_TOP: Record<GrappleStyle, TopMode> = {
   subHunter: "subs", guard: "subs", legLocker: "subs", backTaker: "balanced", passer: "balanced",
   catchWrestler: "balanced", positional: "control", getup: "balanced",
-  sweeper: "balanced", guillotine: "subs", elbows: "gnp",
+  sweeper: "balanced", guillotine: "subs", elbows: "gnp", strategic: "balanced",
 };
 export const STYLE_BOTTOM: Record<GrappleStyle, BottomMode> = {
   subHunter: "guard", guard: "guard", legLocker: "guard", backTaker: "balanced", passer: "balanced",
   catchWrestler: "balanced", positional: "balanced", getup: "getup",
-  sweeper: "balanced", guillotine: "guard", elbows: "balanced",
+  sweeper: "balanced", guillotine: "guard", elbows: "balanced", strategic: "balanced",
 };
 
 /** The top and bottom game a fighter's styles call for: the plan's ground dials as they would set them. */

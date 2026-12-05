@@ -1,6 +1,6 @@
 // Calibration of the fight engine against the UFC's own numbers.
 //   npm run check:engine            (2000 fights a division)
-//   npm run check:engine -- --quick (500 fights a division, fails on big misses)
+//   npm run check:engine -- --quick (1000 fights a division, fails on big misses)
 import { Rng } from "../src/core/rng";
 import { DIVISIONS, DIVISION_IDS } from "../src/data/divisions";
 import { generateFighter } from "../src/world/generate";
@@ -9,7 +9,7 @@ import type { RoundStat } from "../src/model/types";
 import { ART_IDS } from "../src/data/styles";
 
 const quick = process.argv.includes("--quick");
-const N = quick ? 500 : Number(process.argv.find((a: string) => /^\d+$/.test(a)) ?? 2000);
+const N = quick ? 1000 : Number(process.argv.find((a: string) => /^\d+$/.test(a)) ?? 2000);
 const tierArg = process.argv.find((a: string) => a.startsWith("--tier="));
 const tier = tierArg ? Number(tierArg.split("=")[1]) : 5;
 const LEVEL: Record<number, number> = { 0: 48, 1: 56, 2: 63, 3: 70, 4: 71, 5: 76 };

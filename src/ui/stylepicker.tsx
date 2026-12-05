@@ -10,7 +10,7 @@ import { ATTR_INFO, attrBand, type AttrKey } from "../model/attributes";
 import type { BaseArt } from "../data/styles";
 import { TECHNIQUES } from "../data/techniques";
 import {
-  FIGHT_STYLES, KIND_GROUPS, KIND_NAMES, TRAIT_NAMES, masteryName, styleFit, stylesForArt, styleTraits,
+  FIGHT_STYLES, KIND_GROUPS, KIND_NAMES, TRAIT_NAMES, masteryName, styleFit, stylesForArt, styleTraits, thinkingStyle,
   type StyleGroup, type StyleId, type StyleKind, type TraitKey,
 } from "../data/fightstyles";
 import { StyleEdges } from "./stylematch";
@@ -144,7 +144,7 @@ export function StylePicker({ kind, art, value, attrs, onChange, label, start, e
                 {/* In the background's own tab every tile is "your background": the line would only repeat the tab. */}
                 {tab !== "own" && <span>{own.includes(id) ? "Your background" : s.from}</span>}
                 <FitDots n={f.dots} />
-                {id === bestId && <em className="sp-best">Best fit</em>}
+                {id === bestId ? <em className="sp-best">Best fit</em> : thinkingStyle(id) ? <em className="sp-best sp-iq">Fight IQ</em> : null}
               </button>
             );
           })}
@@ -161,6 +161,7 @@ export function StylePicker({ kind, art, value, attrs, onChange, label, start, e
         </div>
         <div className="sp-from">
           <span className="sp-tag">{cur.from}</span>
+          {thinkingStyle(cur.id) && <span className="sp-tag sp-iq" title="Built on Fight IQ: it reads the opponent as the fight goes, and gets better every round.">Thinking style</span>}
           {mine && <span className="sp-tag sp-own">Your background: +{OWN_DEPTH} mastery</span>}
           {m0 != null && <span className="sp-tag sp-start">Starts at mastery <b>{m0}</b> · {masteryName(m0)}</span>}
         </div>

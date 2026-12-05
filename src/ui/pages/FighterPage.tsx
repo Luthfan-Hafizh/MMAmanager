@@ -31,7 +31,7 @@ import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, masteryName, slotOf, styleFit, s
 import { StyleEdges, huntersText } from "../stylematch";
 import { WEAK_WORD } from "../../data/matchups";
 import { weakness } from "../../engine/plan";
-import { fightStyle, gameTag } from "../../world/fightstyle";
+import { fightStyle, gameTag, iqSentence, thinkingFighter } from "../../world/fightstyle";
 import { FighterRange } from "../range";
 import { LineChart } from "../charts";
 import { arcOf } from "../../world/arc";
@@ -159,6 +159,7 @@ function Hero({ w, f, tabs }: { w: World; f: Fighter; tabs: React.ReactNode }) {
         {topSignatures(f).map((t) => (
           <span key={t.id} className={`tag sig${t.good ? "" : " weak"}`} title={`${t.desc}${t.effect ? ` ${t.effect}` : ""}`}>{t.name}</span>
         ))}
+        {thinkingFighter(f) && <span className="tag sig iq" title={iqSentence(f)}>{thinkingFighter(f) === "style" ? "Thinking style" : "Fight IQ twist"}</span>}
         {amRankLabel(w, f) && <Link to={`/amateur/rankings/${f.promo}`} className="tag am">{amRankLabel(w, f)}</Link>}
         {bestMedal(f) && bestMedal(f)!.kind !== "other" && <span className={`tag medal ${bestMedal(f)!.color}`} title={(f.medals ?? []).map(medalTitle).join(", ")}>{medalTitle(bestMedal(f)!)}</span>}
       </div>
@@ -269,6 +270,7 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
             {agencyById(w, f.agent) && <><dt>Managed by</dt><dd>{agencyById(w, f.agent)!.name}</dd></>}
             {(f.am.w + f.am.l + f.am.d > 0 || (f.medals?.length ?? 0) > 0) && <><dt>Amateur</dt><dd>{f.am.w + f.am.l + f.am.d > 0 ? amRecordText(f) : ""}{(f.medals?.length ?? 0) > 0 ? <>{f.am.w + f.am.l + f.am.d > 0 ? " · " : ""}<MedalLine f={f} /></> : null}</dd></>}
             {signaturesOf(f).length > 0 && <><dt>Traits</dt><dd>{signaturesOf(f).map((id) => SIGNATURES[id]).map((t, i) => <span key={t.id} title={`${t.desc}${t.effect ? ` ${t.effect}` : ""}`} className={t.good ? undefined : "bad"}>{i ? ", " : ""}{t.name}</span>)}</dd></>}
+            <dt>Fight IQ</dt><dd>{iqSentence(f)}</dd>
             <dt>Body clock</dt><dd title={clockRead(w, f).clock.desc}>{clockRead(w, f).clock.name}{clockRead(w, f).sure ? "" : <span className="dim"> (scout's read)</span>}</dd>
             <dt>Prime</dt><dd>About {primeWindow(f)[0]} to {primeWindow(f)[1]}</dd>
             {cameThrough(w, f) && <><dt>Came through</dt><dd>{cameThrough(w, f)}</dd></>}

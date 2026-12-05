@@ -7,7 +7,7 @@
 //   npm run check:styles -- --part=shape|mastery|hunts|counters|corner|ladder [--n=300]
 import { FIGHT_STYLES, type StyleId, type StyleKind } from "../src/data/fightstyles";
 import { COUNTERS, HUNTS, HUNT_CHECKS, WEAK_WORD } from "../src/data/matchups";
-import { Rng } from "../src/core/rng";
+import { Rng, hashString } from "../src/core/rng";
 import { FightSim } from "../src/engine/sim";
 import { PLAN_TABLE } from "../src/data/plantable";
 import { REF, byKind, fights, kitWith, ladder, make, restFor, winOf, type Agg } from "./style-lab";
@@ -34,6 +34,8 @@ function shape(a: Agg): string {
 }
 
 let seed = 4100;
+/** Each style's own fights, by its name: a style added to the list doesn't move the others' numbers. */
+const styleSeed = (id: StyleId) => 4100 + (hashString(`style:${id}`) % 100000);
 
 // ---------- 1. Each style fights its own way ----------
 if (want("shape")) {
@@ -49,7 +51,7 @@ if (want("shape")) {
     for (const id of byKind(kind)) {
       if (REF.includes(id)) continue;
       const rest = restFor(id);
-      const a = fights(make("S", kitWith(id, rest)), make("Ref", rest), N, seed++);
+      const a = fights(make("S", kitWith(id, rest)), make("Ref", rest), N, styleSeed(id));
       res[id] = a;
       rows.push([FIGHT_STYLES[id].name, winOf(a), shape(a)]);
     }

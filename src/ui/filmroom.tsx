@@ -48,6 +48,7 @@ export function FilmRoom({ w, opp, plan }: { w: World; opp: Fighter; plan: Fight
         {study
           ? `Nobody hands you ${opp.surname}'s habits on this difficulty: watch the fights to find them. Each habit shows in about half of them.`
           : `The coaches have ${opp.surname}'s habits on file. Tape still helps: every fight watched adds to the camp's study.`}
+        {" "}A habit counts for more with a smart fighter: high fight IQ makes the most of it on the night.
       </p>
       <div className="stack" style={{ gap: 6, margin: "8px 0 12px" }}>
         {known.length === 0 && <div className="small dim">{study ? "No habits found yet." : `No habits worth noting: ${he(opp)} is a hard fighter to read.`}</div>}

@@ -34,7 +34,7 @@ import { slimRetired } from "./market";
 import { applyPick, type SignatureId } from "./traits";
 import { offerFight, refreshCard } from "./matchmaking";
 import { realFightFor, seedRealCards } from "./realcards";
-import { grantStyleTech, pickStyles, switchStyle, upgradeStyle } from "./fightstyle";
+import { applyIqStyle, grantStyleTech, pickStyles, switchStyle, upgradeStyle } from "./fightstyle";
 import { dayOfIso, familyFirst, realSignals, realStance, startDayOf } from "./real";
 import { styleFit, stylesForArt, type GrappleStyle, type StrikeStyle, type StyleId, type StyleKind, type WrestleStyle } from "../data/fightstyles";
 import type { Build } from "../data/body";
@@ -345,6 +345,11 @@ export function repair(w: World): World {
   for (const id of w.career?.fighters ?? []) {
     const f = w.fighters[id];
     if (f && f.status === "active") withRng(w, (rng) => leaveTryout(w, rng, f));
+  }
+  // The Fight IQ styles, added after the save was made: the real fighters known for them get them, once.
+  if ((w.iqv ?? 0) < 1) {
+    for (const f of Object.values(w.fighters)) if (f.real && !(w.career?.fighters ?? []).includes(f.id) && applyIqStyle(f)) grantStyleTech(f);
+    w.iqv = 1;
   }
   // Amateur opens and local cards used to be booked into the city's famous arena.
   fixVenues(w);

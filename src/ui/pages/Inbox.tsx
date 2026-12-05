@@ -213,6 +213,19 @@ export function Inbox({ id }: { id?: string }) {
                   </div>
                 ) : null;
               })()}
+              {cur.actions && !cur.done && picking !== cur.id && cur.actions.some((a) => a.hint) && (
+                <div className="msg-choices">
+                  <div className="label">What each choice does</div>
+                  <ul>
+                    {cur.actions.filter((a) => a.hint).map((a) => (
+                      <li key={a.id} className={a.danger ? "danger" : a.primary ? "primary" : ""}>
+                        <b>{a.label}</b>
+                        <span>{a.hint}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {cur.actions && !cur.done && picking !== cur.id && (
                 <div className="row" style={{ marginTop: 18 }}>
                   {cur.actions.map((a, i) => (

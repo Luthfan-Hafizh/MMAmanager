@@ -640,6 +640,8 @@ export interface MessageAction {
   label: string;
   primary?: boolean;
   danger?: boolean;
+  /** What this choice does, in a line: the cost, the chances, what can go wrong. */
+  hint?: string;
 }
 
 export interface Message {
@@ -1005,8 +1007,10 @@ export interface FighterCareer {
   xsCh?: number;
   boxRec?: { w: number; l: number };
   temptDay?: number;
+  /** The last surprise of any kind (career/surprise.ts): they come no closer than three weeks apart. */
+  surprise?: number;
   tempted?: string[];
-  loan?: { amount: number; due: number; back: boolean };
+  loan?: { amount: number; due: number; back: boolean; who?: string };
   /** The finish the fans named after the fighter (career/arc.ts). */
   signature?: { name: string; method: "KO" | "SUB"; detail: string; day: number; n: number };
   /** A Grand Prix invitation. */

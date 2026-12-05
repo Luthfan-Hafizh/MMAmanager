@@ -411,6 +411,22 @@ export function Versus({ label, a, b, fmt, fmtB, higher = "good" }: { label: str
   );
 }
 
+/**
+ * One setting or choice as a row: what it is and a line on what it does on the left, the control
+ * on the right, lined up with the rows above and below it. Settings and the fight camp use it.
+ */
+export function OptRow({ label, help, children, wide }: { label: ReactNode; help?: ReactNode; children: ReactNode; wide?: boolean }) {
+  return (
+    <div className={`opt-row${wide ? " wide" : ""}`}>
+      <div className="opt-k">
+        <b>{label}</b>
+        {help && <span>{help}</span>}
+      </div>
+      <div className="opt-v">{children}</div>
+    </div>
+  );
+}
+
 /** The key facts of a message or a situation, as a compact grid. */
 export function Facts({ facts }: { facts: Fact[] }) {
   if (!facts.length) return null;

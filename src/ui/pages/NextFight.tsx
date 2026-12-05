@@ -20,7 +20,8 @@ import { withRng } from "../../world/core";
 import { billNo, seriesLine, storyLabel } from "../../world/stories";
 import { changed, useWorld } from "../../state/store";
 import { Link } from "../router";
-import { AttrValue, Empty, FighterLink, Flag, Panel, Seg, TraitsVersus, Versus } from "../components";
+import { AttrValue, Empty, FighterLink, Flag, OptRow, Panel, Seg, Tabs, TraitsVersus, Versus } from "../components";
+import { QuickTape } from "../tape";
 import { Icons } from "../icons";
 import { FighterSwitch } from "./Training";
 import { NextFightCard } from "./Home";
@@ -39,8 +40,35 @@ import { FilmRoom, PlanRead, ScoutSheet } from "../filmroom";
 import { assists } from "../../career/difficulty";
 import { attrRange, fogWidth, setCampPlan } from "../../career/intel";
 
+/** The page's four parts: the fight at a glance, the opponent, the camp, the game plan. */
+type NfTab = "overview" | "opponent" | "camp" | "plan";
+const NF_TABS: { id: NfTab; label: string }[] = [
+  { id: "overview", label: "Overview" },
+  { id: "opponent", label: "Opponent" },
+  { id: "camp", label: "Fight camp" },
+  { id: "plan", label: "Game plan" },
+];
+
+function savedTab(): NfTab {
+  try {
+    const t = sessionStorage.getItem("mmam:nf-tab") as NfTab | null;
+    return t && NF_TABS.some((x) => x.id === t) ? t : "overview";
+  } catch {
+    return "overview";
+  }
+}
+
 export function NextFight({ id }: { id?: string }) {
   const w = useWorld();
+  const [tab, setTabState] = useState<NfTab>(savedTab);
+  const setTab = (t: NfTab) => {
+    setTabState(t);
+    try {
+      sessionStorage.setItem("mmam:nf-tab", t);
+    } catch {
+      /* private mode */
+    }
+  };
   const fid = id && w.career.fc[id] ? id : w.career.fighters[0];
   const f = w.fighters[fid];
   const fc = w.career.fc[fid];
@@ -60,40 +88,110 @@ export function NextFight({ id }: { id?: string }) {
   if (!fc.camp || fc.camp.bout !== b.id) startCamp(w, f, b);
   const camp = fc.camp!;
   const opp = w.fighters[b.a === f.id ? b.b : b.a];
+  const onPlan = (p: FightPlan) => {
+    setCampPlan(w, camp, p);
+    changed();
+  };
+  const am = PROMOTIONS[b.promo].tier === "amateur";
   return (
     <>
-      <FightHeader w={w} b={b} f={f} opp={opp} />
+      <FightHeader w={w} b={b} f={f} opp={opp} tabs={<Tabs<NfTab> tabs={NF_TABS} value={tab} onChange={setTab} />} />
       <div className="wrap page-body">
-        <div className="row" style={{ marginBottom: 16 }}><FighterSwitch w={w} id={fid} base="/fight" /></div>
-        <div className="panel" style={{ marginBottom: 18 }}><BoutPreview w={w} b={b} tape={false} /></div>
-        <div className="grid">
-          <div className="c5 stack">
-            <TaleOfTheTape w={w} f={f} opp={opp} b={b} />
-            <MatchupPanel me={f} opp={opp} />
-            <Panel title="The range battle" hint="Where each one is at their best, and the edge there">
-              <RangeBattle me={f} opp={opp} plan={camp.plan} onPlan={(p) => { setCampPlan(w, camp, p); changed(); }} am={PROMOTIONS[b.promo].tier === "amateur"} />
-            </Panel>
-            <Scouting w={w} opp={opp} me={f} />
-            <FilmRoom w={w} opp={opp} plan={camp.plan} />
-            <ScoutSheet w={w} opp={opp} b={b} />
+        {w.career.fighters.length > 1 && <div className="row" style={{ marginBottom: 16 }}><FighterSwitch w={w} id={fid} base="/fight" /></div>}
+        {tab === "overview" && (
+          <div className="grid">
+            <div className="c7 stack">
+              <Panel title="Side by side" hint="The better number on each row in colour" acts={<Link to={`/fighter/${opp.id}`} className="btn sm">{opp.surname}'s profile</Link>}>
+                <QuickTape w={w} me={f} opp={opp} promo={b.promo} day={b.day} />
+              </Panel>
+              <div className="panel"><BoutPreview w={w} b={b} tape={false} /></div>
+            </div>
+            <div className="c5 stack">
+              <CampChecklist w={w} f={f} b={b} camp={camp} go={setTab} />
+              {assists(w).odds && <Odds w={w} b={b} f={f} />}
+            </div>
           </div>
-          <div className="c7 stack">
-            <CampPanel w={w} f={f} b={b} camp={camp} />
-            <PlanRead w={w} f={f} opp={opp} camp={camp} />
-            <PlanEditor plan={camp.plan} onChange={(p) => { setCampPlan(w, camp, p); changed(); }} suggest={!assists(w).suggest ? undefined : () => suggestPlan(f.attrs, opp.attrs, f.reach - opp.reach, edgesFor(f, opp, PROMOTIONS[b.promo].tier === "amateur"), { me: fightStyle(f), opp: fightStyle(opp) })} me={f} opp={opp} hideAdvice={!assists(w).suggest} />
-            {/* Under the plan it plays: change "on top" or "on the bottom" and the numbers follow in view. */}
-            <Panel title="The ground battle" hint={`Takedowns, top time and submissions in ${GROUND_FIGHTS} simulated fights with this plan`}>
-              <GroundBattle w={w} b={b} me={f} opp={opp} plan={camp.plan} />
-            </Panel>
-            {assists(w).odds && <Odds w={w} b={b} f={f} />}
+        )}
+        {tab === "opponent" && (
+          <div className="grid">
+            <div className="c6 stack">
+              <TaleOfTheTape w={w} f={f} opp={opp} b={b} />
+              <MatchupPanel me={f} opp={opp} />
+            </div>
+            <div className="c6 stack">
+              <Scouting w={w} opp={opp} me={f} />
+              <FilmRoom w={w} opp={opp} plan={camp.plan} />
+              <ScoutSheet w={w} opp={opp} b={b} />
+            </div>
           </div>
-        </div>
+        )}
+        {tab === "camp" && (
+          <div className="grid">
+            <div className="c7 stack">
+              <CampPanel w={w} f={f} b={b} camp={camp} />
+            </div>
+            <div className="c5 stack">
+              <CampChecklist w={w} f={f} b={b} camp={camp} go={setTab} />
+            </div>
+          </div>
+        )}
+        {tab === "plan" && (
+          <div className="grid">
+            <div className="c7 stack">
+              <PlanRead w={w} f={f} opp={opp} camp={camp} />
+              <PlanEditor plan={camp.plan} onChange={onPlan} suggest={!assists(w).suggest ? undefined : () => suggestPlan(f.attrs, opp.attrs, f.reach - opp.reach, edgesFor(f, opp, am), { me: fightStyle(f), opp: fightStyle(opp) })} me={f} opp={opp} hideAdvice={!assists(w).suggest} />
+            </div>
+            <div className="c5 stack">
+              <Panel title="The range battle" hint="Where each one is at their best, and the edge there">
+                <RangeBattle me={f} opp={opp} plan={camp.plan} onPlan={onPlan} am={am} />
+              </Panel>
+              {/* The plan's ground game, in numbers: change "on top" or "on the bottom" and they follow. */}
+              <Panel title="The ground battle" hint={`Takedowns, top time and submissions in ${GROUND_FIGHTS} simulated fights with this plan`}>
+                <GroundBattle w={w} b={b} me={f} opp={opp} plan={camp.plan} />
+              </Panel>
+              {assists(w).odds && <Odds w={w} b={b} f={f} />}
+            </div>
+          </div>
+        )}
       </div>
     </>
   );
 }
 
-function FightHeader({ w, b, f, opp }: { w: World; b: Bout; f: Fighter; opp: Fighter }) {
+/**
+ * Where the camp stands, at a glance: the money, the cut, the film study, the condition and the
+ * plan, each with a word on whether it's in good shape, and a way to the tab that changes it.
+ */
+function CampChecklist({ w, f, b, camp, go }: { w: World; f: Fighter; b: Bout; camp: Camp; go: (t: NfTab) => void }) {
+  const limit = DIVISIONS[b.div].limit;
+  const cut = ((f.walk - limit) / f.walk) * 100;
+  const prep = campPrep(w, f, b);
+  const days = b.day - w.day;
+  const items: { k: string; v: string; tone: "good" | "warn" | "bad" | ""; to: NfTab; why: string }[] = [
+    { k: "Preparation", v: prepText(prep), tone: prep > 0.15 ? "good" : prep > -0.15 ? "" : "bad", to: "camp", why: "From the camp's length, sparring, partners, freshness and film" },
+    { k: "Camp", v: camp.paid ? "Paid and set" : `${money(camp.cost)} when camp starts`, tone: camp.paid ? "good" : "", to: "camp", why: `${SPARRING_NAMES[camp.sparring]}, ${(camp.site ? SITE_NAMES[camp.site] : SITE_NAMES.home).toLowerCase()}` },
+    { k: "Weight cut", v: `${cut.toFixed(1)}% of body weight`, tone: cut > 12 ? "bad" : cut > 9 ? "warn" : "good", to: "camp", why: `${f.walk} lb to ${limit} lb · ${CUT_NAMES[camp.cut].toLowerCase()} · ${NUTRITION_NAMES[camp.nutrition].toLowerCase()}` },
+    { k: "Opponent studied", v: `${Math.round(camp.study * 100)}%`, tone: camp.study >= 0.7 ? "good" : camp.study >= 0.35 ? "" : "warn", to: "opponent", why: "Film study builds through the camp; it shows on the night" },
+    { k: "Condition", v: `Fatigue ${Math.round(f.fatigue)} · sharp ${Math.round(f.sharp)}`, tone: f.fatigue > 60 ? "bad" : f.fatigue > 45 ? "warn" : "good", to: "camp", why: "Arrive with fatigue under 45" },
+    { k: "Game plan", v: STYLE_NAMES[camp.plan.style], tone: "", to: "plan", why: `Takedowns ${TAKEDOWN_TEXT[camp.plan.takedowns].toLowerCase()}, ${TARGET_TEXT[camp.plan.target].toLowerCase()}` },
+  ];
+  return (
+    <Panel title="Camp checklist" hint={days <= 0 ? "Fight night" : `${days} ${days === 1 ? "day" : "days"} to go`}>
+      <div className="nf-check">
+        {items.map((x) => (
+          <button key={x.k} type="button" className={`nf-ci ${x.tone}`} onClick={() => go(x.to)} title={`Open ${NF_TABS.find((t) => t.id === x.to)!.label}`}>
+            <span className="nf-ck">{x.k}</span>
+            <b className="nf-cv">{x.v}</b>
+            <span className="nf-cw">{x.why}</span>
+            <i className="nf-go" aria-hidden="true">›</i>
+          </button>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+function FightHeader({ w, b, f, opp, tabs }: { w: World; b: Bout; f: Fighter; opp: Fighter; tabs?: React.ReactNode }) {
   const ev = w.events[b.ev];
   const title = isBeltFight(b);
   const days = b.day - w.day;
@@ -109,12 +207,20 @@ function FightHeader({ w, b, f, opp }: { w: World; b: Bout; f: Fighter; opp: Fig
       title={`${opp.surname}${billNo(w, b)}`}
       sub={`${ev?.venue}, ${ev?.city} · ${b.rounds} × ${b.roundSec / 60} min · ${b.limit ? `${b.limit} lb catchweight` : `${DIVISIONS[b.div].name} (${DIVISIONS[b.div].limit} lb)`}${b.shortNotice && b.sub === f.id ? ` · stepped in on ${b.notice !== undefined ? noticeText(b.notice) : "short notice"}` : b.shortNotice ? " · new opponent on short notice" : ""}`}
       word={opp.surname}
+      tabs={tabs}
       right={
         odds ? (
-          <div className="duo">
-            <div><div className={`odds ${myP >= 0.5 ? "fav" : "dog"}`}>{mine === "a" ? odds.a : odds.b}</div><div className="k">{f.surname}{b.open !== undefined && b.odds !== undefined && Math.abs(b.open - b.odds) >= 0.01 ? ` · opened ${moneyline(mine === "a" ? b.open : 1 - b.open)}` : ""}</div></div>
-            <div className="vs">VS</div>
-            <div><div className={`odds ${myP < 0.5 ? "fav" : "dog"}`}>{mine === "a" ? odds.b : odds.a}</div><div className="k">{opp.surname}</div></div>
+          <div className="nf-odds">
+            <div className="duo">
+              <div><div className={`odds ${myP >= 0.5 ? "fav" : "dog"}`}>{mine === "a" ? odds.a : odds.b}</div><div className="k">{f.surname}{b.open !== undefined && b.odds !== undefined && Math.abs(b.open - b.odds) >= 0.01 ? ` · opened ${moneyline(mine === "a" ? b.open : 1 - b.open)}` : ""}</div></div>
+              <div className="vs">VS</div>
+              <div><div className={`odds ${myP < 0.5 ? "fav" : "dog"}`}>{mine === "a" ? odds.b : odds.a}</div><div className="k">{opp.surname}</div></div>
+            </div>
+            <div className="nf-chance" title="What the bookmakers' line says, as a chance to win">
+              <span>{Math.round(myP * 100)}%</span>
+              <i aria-hidden="true"><em style={{ width: `${Math.round(myP * 100)}%` }} /></i>
+              <span>{Math.round((1 - myP) * 100)}%</span>
+            </div>
           </div>
         ) : undefined
       }
@@ -268,39 +374,22 @@ function CampPanel({ w, f, b, camp }: { w: World; f: Fighter; b: Bout; camp: Cam
   };
   const limit = DIVISIONS[b.div].limit;
   const cut = ((f.walk - limit) / f.walk) * 100;
-  const prep = campPrep(w, f, b);
   return (
-    <Panel title="Fight camp" hint={camp.paid ? "paid" : `${money(camp.cost)}, paid when the camp week starts`}>
-      <div className="grid" style={{ gap: 12 }}>
-        <div className="c6">
-          <div className="small dim" style={{ marginBottom: 4 }}>Sparring partners</div>
+    <Panel title="Fight camp" hint={camp.paid ? "Paid: set for this camp" : `${money(camp.cost)}, paid when the camp week starts`}>
+      <div className="opt-list roomy">
+        <OptRow label="Sparring partners" help="Partners who move like the opponent: sharper on the night, better film work.">
           <Seg value={camp.sparring} onChange={(v) => set("sparring", v)} options={SPARRING_NAMES.map((n, i) => ({ v: i as 0 | 1 | 2, label: n }))} />
-          <p className="tiny dim" style={{ marginTop: 4 }}>Partners who move like the opponent: sharper on the night, better film work.</p>
-        </div>
-        <div className="c6">
-          <div className="small dim" style={{ marginBottom: 4 }}>Weight cut support</div>
-          <Seg value={camp.nutrition} onChange={(v) => set("nutrition", v)} options={NUTRITION_NAMES.map((n, i) => ({ v: i as 0 | 1 | 2, label: n }))} />
-          <p className="tiny dim" style={{ marginTop: 4 }}>A nutritionist makes the cut safer; a full team makes a big cut possible.</p>
-        </div>
-        <div className="c12">
-          <div className="small dim" style={{ marginBottom: 4 }}>Where</div>
+        </OptRow>
+        <OptRow label="Where" help={camp.site === "altitude" ? "Weeks at altitude build the gas tank: better prepared on the night." : camp.site === "topgym" ? `The camp at ${w.gyms[camp.guest ?? ""]?.name ?? "a top gym"}: its coaches count where they're better than yours, and the room sharpens you.` : "The usual room, the usual coaches, no travel."}>
           <Seg value={camp.site ?? "home"} onChange={(v) => set("site", v)} options={(["home", "altitude", "topgym"] as CampSite[]).map((k) => ({ v: k, label: k === "topgym" ? `${topGymFor(w, f)?.name ?? "A top gym"}` : SITE_NAMES[k] }))} />
-          <p className="tiny dim" style={{ marginTop: 4 }}>{camp.site === "altitude" ? "Weeks at altitude build the gas tank: better prepared on the night." : camp.site === "topgym" ? `The camp at ${w.gyms[camp.guest ?? ""]?.name ?? "a top gym"}: its coaches count where they're better than yours, and the room sharpens you.` : "The usual room, the usual coaches, no travel."}{camp.paid ? " Paid: it's set for this camp." : ""}</p>
-        </div>
+        </OptRow>
         <DrillPick w={w} f={f} b={b} camp={camp} set={(v) => set("drill", v)} />
-        <div className="c6">
-          <div className="small dim" style={{ marginBottom: 4 }}>The cut</div>
+        <OptRow label="Weight cut support" help="A nutritionist makes the cut safer; a full team makes a big cut possible.">
+          <Seg value={camp.nutrition} onChange={(v) => set("nutrition", v)} options={NUTRITION_NAMES.map((n, i) => ({ v: i as 0 | 1 | 2, label: n }))} />
+        </OptRow>
+        <OptRow label="The cut" help={<>{f.walk} lb walking, {limit} lb limit{b.kind === "title" || b.kind === "vacant" || b.kind === "interim" ? " (no allowance)" : " (+1 lb allowed)"}: <b className={cut > 12 ? "bad" : cut > 9 ? "warn" : "good"}>{cut.toFixed(1)}% of body weight</b>.</>}>
           <Seg value={camp.cut} onChange={(v) => set("cut", v)} options={(Object.keys(CUT_NAMES) as Camp["cut"][]).map((k) => ({ v: k, label: CUT_NAMES[k] }))} />
-        </div>
-        <div className="c6">
-          <dl className="kv">
-            <dt>Walking weight</dt><dd>{f.walk} lb</dd>
-            <dt>Limit</dt><dd>{limit} lb{b.kind === "title" || b.kind === "vacant" || b.kind === "interim" ? " (no allowance)" : " (+1 lb allowed)"}</dd>
-            <dt>The cut</dt><dd className={cut > 12 ? "bad" : cut > 9 ? "warn" : "good"}>{cut.toFixed(1)}% of body weight</dd>
-            <dt>Opponent studied</dt><dd>{Math.round(camp.study * 100)}%</dd>
-            <dt>Preparation now</dt><dd>{prepText(prep)}</dd>
-          </dl>
-        </div>
+        </OptRow>
       </div>
       <p className="tiny dim" style={{ marginTop: 10 }}>
         Fight-night preparation comes from the camp's length (eight weeks is a full camp), sharpness from sparring, arriving fresh (fatigue under 45), the partners and the film study. Weight is checked the day before; a miss costs 20-30% of the purse.
@@ -486,19 +575,17 @@ function DrillPick({ w, f, b, camp, set }: { w: World; f: Fighter; b: Bout; camp
   const scale = tier === "major" || tier === "league" ? 1 : tier === "regional" || tier === "tryout" ? 0.55 : 0.3;
   const week = money(Math.round(DRILL_WEEK * scale));
   return (
-    <div className="c12">
-      <div className="small dim" style={{ marginBottom: 4 }}>Partners who fight like {opp.surname}</div>
+    <OptRow
+      label={`Partners who fight like ${opp.surname}`}
+      help={camp.drill
+        ? `Partners who copy ${opp.surname}'s ${DRILL_NAMES[camp.drill]}: that part of the fight comes as no surprise on the night, and the film work goes faster. ${week} a week.${camp.drill !== rec.k ? ` The coaches expect ${opp.surname}'s ${rec.plan}, and would copy ${his} ${DRILL_NAMES[rec.k]}.` : ""}`
+        : `The coaches expect ${opp.surname}'s ${rec.plan}: partners who copy ${his} ${DRILL_NAMES[rec.k]} cost ${week} a week.`}
+    >
       <Seg
         value={camp.drill ?? "none"}
         onChange={(v) => set(v === "none" ? undefined : (v as Drill))}
         options={[{ v: "none", label: "None" }, { v: "strike", label: `${His} striking` }, { v: "grapple", label: `${His} wrestling and grappling` }]}
       />
-      <p className="tiny dim" style={{ marginTop: 4 }}>
-        {camp.drill
-          ? `Partners who copy ${opp.surname}'s ${DRILL_NAMES[camp.drill]}: that part of the fight comes as no surprise on the night, and the film work goes faster. ${week} a week.${camp.drill !== rec.k ? ` The coaches expect ${opp.surname}'s ${rec.plan}, and would copy ${his} ${DRILL_NAMES[rec.k]}.` : ""}`
-          : `The coaches expect ${opp.surname}'s ${rec.plan}: partners who copy ${his} ${DRILL_NAMES[rec.k]} cost ${week} a week.`}
-        {camp.paid ? " Paid: it's set for this camp." : ""}
-      </p>
-    </div>
+    </OptRow>
   );
 }

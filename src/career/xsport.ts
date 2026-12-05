@@ -30,6 +30,7 @@ import { ledger } from "./money";
 import { toFreeAgency } from "./offers";
 import { adjustRapport, rapport } from "./promoter";
 import { addHeat, addMoment, addPop, heatOf, stageMul } from "./rivals";
+import { surpriseOk, surpriseSent } from "./surprise";
 
 // ---------------------------------------------------------------- how good a fighter is at it
 
@@ -287,6 +288,7 @@ function invite(w: World, f: Fighter, c: XComp, day: number, purse: number, team
   const fc = w.career.fc[f.id];
   if (!fc) return;
   fc.xsLast = w.day;
+  surpriseSent(w, fc);
   const ask = needsAsk(f) && c.own !== f.promo;
   const def = XSPORTS[c.sport];
   const plan: XPlan = { comp: c.id, name: c.name, sport: c.sport, kind: c.kind, rounds: c.rounds, day, purse, ok: c.own && c.own === f.promo ? "own" : ask ? "yes" : "free", team, city: c.city, own: c.own, vs };
@@ -329,7 +331,7 @@ export function xsportMonthly(w: World, rng: Rng): void {
   for (const id of w.career.fighters) {
     const f = w.fighters[id];
     const fc = w.career.fc[id];
-    if (!f || !fc || !free(w, f)) continue;
+    if (!f || !fc || !free(w, f) || !surpriseOk(w, f, fc, 14)) continue;
     // The year's championships, five to seven weeks out.
     let asked = false;
     for (const c of YEARLY) {

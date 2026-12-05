@@ -14,6 +14,7 @@ import { cardStanding } from "../world/amateur";
 import { defOf, SEVERITY_TEXT } from "../data/injuries";
 import { Link } from "./router";
 import { RapportLine } from "./decline";
+import { QuickTape } from "./tape";
 
 /** The adviser's verdict, the headline and the reasons for and against. */
 export function AdviceCard({ a, compact }: { a: Advice; compact?: boolean }) {
@@ -127,6 +128,15 @@ export function FightOfferView({ w, o, f, compact }: { w: World; o: FightOffer; 
           <div className="small dim">{o.raised ? "Their better number" : o.shortNotice && !o.stay ? "Short-notice money" : PROMOTIONS[o.promo].short} · <RapportLine w={w} fighter={f.id} promo={o.promo} /></div>
         </div>
       </div>
+      {!compact && (
+        <div className="offer-tape">
+          <div className="spread" style={{ marginBottom: 8 }}>
+            <div className="label">Side by side · {f.surname} vs {opp.surname}</div>
+            <Link to={`/fighter/${opp.id}`} className="btn sm">Full profile</Link>
+          </div>
+          <QuickTape w={w} me={f} opp={opp} promo={o.promo} day={o.day} title={false} />
+        </div>
+      )}
       <AdviceCard a={advice} compact={compact} />
     </div>
   );

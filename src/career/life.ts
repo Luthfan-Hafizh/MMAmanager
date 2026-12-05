@@ -35,6 +35,7 @@ import { callOut } from "./social";
 import { calloutTargets } from "./fightweek";
 import { boutLimit } from "./shortnotice";
 import { scheduleBoxing } from "./brand";
+import { surpriseOk, surpriseSent } from "./surprise";
 
 interface Ctx {
   f: Fighter;
@@ -53,7 +54,7 @@ interface Made {
   from: string;
   body: string;
   facts?: Fact[];
-  options: { id: string; label: string; primary?: boolean; danger?: boolean }[];
+  options: { id: string; label: string; primary?: boolean; danger?: boolean; hint?: string }[];
   data?: Record<string, string | number>;
 }
 
@@ -1893,6 +1894,93 @@ const LIFE: LifeDef[] = [
   },
 ];
 
+/**
+ * What each answer does, in a line under the choice: the cost, the chances and what can go
+ * wrong, read from the event's own outcome above (so a change there should be made here too).
+ */
+const pct = (p: number) => `${Math.round(p * 100)}%`;
+const HINTS: Record<string, (c: Ctx) => Record<string, string>> = {
+  supplement: () => ({
+    test: "$400. A 50% chance the lab finds something banned; either way, nothing is risked.",
+    take: "A little faster recovery, but for four months any random test can come back positive.",
+    no: "Nothing gained, nothing risked.",
+  }),
+  fans: (c) => ({
+    go: `Popularity and morale up${c.inCamp ? "; a little tiring in camp" : ""}.`,
+    glove: "$200. A little popularity.",
+    no: c.f.pop >= 40 ? "A small popularity dip: big names are expected to show up." : "Nothing changes.",
+  }),
+  hospital: () => ({ visit: "The most popularity and morale; a little sharpness lost.", donate: "Popularity and morale, no time out of the gym.", no: "Nothing changes." }),
+  sparclash: () => ({
+    talk: "Morale down a touch. The safest way out.",
+    spar: "A 12% chance of a cut or bruised ribs; otherwise sharper and happier. Starts a feud.",
+    coach: "Morale up a touch. Quietly sorted.",
+    leave: "Morale down; starts a feud. Other gyms are on the Moves page.",
+  }),
+  matediv: () => ({ never: "Morale up, a little popularity.", business: "Popularity up, morale down; rivalry heat with the teammate.", later: "A little popularity. The question comes back." }),
+  cageside: (c) => ({
+    go: `Travel paid by you, popularity up, a little tiring.${c.rank !== null && c.rank > 0 && c.rank <= 5 ? " A title contender may be called into the cage." : ""}`,
+    no: "Nothing changes.",
+  }),
+  champface: (c) => {
+    const top = c.rank !== null && c.rank > 0 && c.rank <= 3;
+    return {
+      in: `Big popularity and heat. ${pct(top ? 0.45 : 0.12)} chance the promotion makes you next for the belt.`,
+      calm: `Popularity and some heat. ${pct(top ? 0.35 : 0.12)} chance you're named next.`,
+      sit: "A small popularity dip.",
+    };
+  },
+  viral: () => ({ post: "Calls out a fighter while the clip is hot: popularity and heat.", thank: "Popularity and morale up.", merch: "Money from T-shirt sales, a little popularity." }),
+  podcast: (c) => ({
+    open: `The most popularity. ${pct(0.22 + c.f.pers.controversy / 80)} chance something lands badly: heat with a rival, or a dip.`,
+    safe: "Some popularity, no risk.",
+    no: "Nothing changes.",
+  }),
+  shadysponsor: () => ({ take: "The money now. A 30% chance of a fan backlash (popularity down).", no: "Morale up a touch." }),
+  sparscare: () => ({
+    scan: "$800. A 20% chance it finds a sprain, caught early; otherwise back to work.",
+    push: "A 45% chance the knee gives way: a torn MCL. Otherwise a little sharper.",
+    rest: "Sharpness down, fatigue down. No injury risk.",
+  }),
+  cutwarning: () => ({ specialist: "Better nutrition for the rest of the camp: the safest cut.", diet: "Cut early: hungrier and a little less sharp, but on schedule.", ignore: "A late, hard cut, and a much bigger chance of a cut gone wrong in fight week." }),
+  family: () => ({ home: "$900 flights. Morale up, a little sharpness lost.", stay: "Morale down a lot." }),
+  aicallout: () => ({ accept: "Heat and a little popularity. The matchmaker may book it, if you're in the same promotion and division.", fire: "More heat and popularity, and it may make the news.", ignore: "A little heat. Fans call it ducking unless you're ranked above them." }),
+  robbery: () => ({ rematch: "Popularity up, heat down. The matchmaker may book the rematch.", stand: "Popularity down a touch, heat up.", quiet: "A small popularity dip. It blows over." }),
+  hometown: () => ({ go: "Big popularity and morale; a little sharpness lost.", later: "Morale down a touch." }),
+  film: (c) => ({ take: `${money(Math.round(c.f.pop * 1000))} and a lot of popularity; two weeks out of the gym (sharpness down, rested).`, no: "Morale up a touch." }),
+  staph: (c) => ({
+    rest: "$300. Sharpness down, rested. The fight is safe.",
+    train: c.days !== null ? "A 30% chance it spreads and the fight is off; otherwise a little sharper." : "A 30% chance it spreads; otherwise a little sharper.",
+    out: "The fight is off. Morale down.",
+  }),
+  cuthospital: () => ({ up: "Moves up a division for good: no more cuts like this.", nutrition: "Hires a nutritionist for every cut from now on.", smarter: "Nothing else changes. The fight is off whichever you pick." }),
+  flu: () => ({ doctor: "$1,500. Sharpness down a little; fights close to best.", fight: "Sharpness down a lot and tired on the night.", out: "The fight is off." }),
+  concussion: () => ({ rest: "Sharpness and morale down. The safe choice.", specialist: "$2,000. Back to contact in ten days; less sharpness lost.", spar: "A little sharper, but the chin takes permanent damage." }),
+  oldtear: () => ({ after: "Fights as booked; the surgery question comes back after.", now: "The fight is off; about two months out for surgery." }),
+  fixafter: () => ({ fix: "About two months out, then good as new.", wait: "No time off, but takedowns and clinch control drop for good." }),
+  coachoffer: () => ({ pay: "Pay to keep the head coach. Morale up.", go: "The gym's head coach gets weaker. Morale down." }),
+  legendcamp: () => ({ yes: "Fight IQ and composure up for good, morale and popularity up.", no: "Nothing changes." }),
+  gymchamp: () => ({ up: "Moves up a division, away from the teammate.", gym: "Morale down. Other gyms are on the Moves page.", wait: "Morale down. The belt changes hands sooner or later." }),
+  managercut: () => ({ yes: "Your manager takes 2% more of every purse. Morale up a touch.", no: "A 40% chance your manager walks.", fire: "No manager until you sign a new one." }),
+  partnerleaves: () => ({ well: "Morale up a touch.", callout: "Big heat: the old partner is a rival now, and it makes the news." }),
+  poach: () => ({ leverage: "The next contract offer comes in higher. The promotion likes you a little less.", loyal: "The promotion likes you more.", press: "Popularity up; the promotion likes you a lot less." }),
+  sponsorwar: () => ({ money: "The cash now.", brand: "Popularity and morale up, no money.", both: "A 45% chance both walk (popularity down); otherwise 70% of the cash and some popularity." }),
+  documentary: () => ({ camp: "The full fee and a lot of popularity; the camp loses a little sharpness.", away: "Half the fee, some popularity, a quiet camp.", no: "Nothing changes." }),
+  holdout: () => ({ quiet: "The promotion likes you more.", hold: "A 55% chance of 15% more a fight from now on; otherwise the promotion likes you a lot less and popularity dips." }),
+  visa: () => ({ pay: "$3,000. An 85% chance it comes through; otherwise the fight moves to a later card.", move: "The fight moves to a later card.", out: "The fight is off." }),
+  badclip: () => ({ sorry: "A small popularity and morale dip. It blows over.", double: "Popularity up, but a 35% chance a sponsor drops you.", quiet: "Popularity down." }),
+  celebrity: (c) => ({ yes: `Popularity and morale up; ${c.inCamp ? "a little sharpness lost mid-camp" : "a day out of training"}.`, no: "Nothing changes." }),
+  gamecover: () => ({ yes: "$250,000 and a lot of popularity.", no: "Nothing changes." }),
+  awards: () => ({ go: "$1,000 travel. Popularity and morale up.", skip: "Nothing changes." }),
+  baby: () => ({ home: "Morale up a lot, rested; sharpness down.", gym: "Morale up; no time lost." }),
+  wedding: () => ({ big: "Morale and popularity up the most.", small: "Morale up, a quarter of the cost.", later: "Morale down a touch. It comes back." }),
+  emergency: () => ({ home: "The fight is off. Morale up: the fans understand.", fight: "Fights as booked, but morale down a lot and a little less sharp." }),
+  homecard: () => ({ yes: "The card moves to your country: popularity and morale up a lot.", no: "Nothing changes." }),
+  headline: () => ({ yes: "Main event: purse up a quarter, popularity, and five rounds if it wasn't already.", no: "The promotion likes you a little less." }),
+  appeal: () => ({ appeal: "The fee is spent either way. A 10% chance the commission finds a mistake and the loss becomes a no contest.", loud: "A little popularity and heat; the promotion likes it less.", accept: "The promotion likes you a little more." }),
+  leak: () => ({ change: "Some of the film study is lost, a little sharpness too. They gain nothing.", keep: "They know what's coming: a small edge to them.", feed: "A 50% chance they bite and you get a small edge; otherwise the edge is theirs." }),
+};
+
 /** The player's fight, near the top of a card whose main event could fall out: in camp, ten to five weeks out. */
 function headlineSpot(w: World, c: Ctx): { b: Bout; ev: MMAEvent; main: Bout } | null {
   if (!c.inCamp || c.days === null || c.days < 10 || c.days > 35) return null;
@@ -1936,7 +2024,7 @@ export function lifeWeekly(w: World, rng: Rng): void {
     const f = w.fighters[id];
     const fc = w.career.fc[id];
     if (!f || !fc || f.status !== "active") continue;
-    if (w.inbox.some((m) => m.kind === "life" && m.fighter === id && m.needs && !m.done)) continue;
+    if (!surpriseOk(w, f, fc)) continue;
     const life = (fc.life = fc.life ?? { last: -999, seen: {} });
     if (w.day - life.last < 14) continue;
     const c = ctxOf(w, f, fc);
@@ -1959,6 +2047,7 @@ export function lifeWeekly(w: World, rng: Rng): void {
     const made = chosen.make(w, rng, c);
     if (!made) continue;
     life.last = w.day;
+    surpriseSent(w, fc);
     (life.n = life.n ?? {})[chosen.id] = repeats(w, life, chosen.id) + 1;
     life.seen[chosen.id] = w.day;
     if (chosen.family) fams[chosen.family] = w.day;
@@ -1972,7 +2061,7 @@ export function lifeWeekly(w: World, rng: Rng): void {
       body: made.body,
       facts: made.facts,
       needs: true,
-      actions: made.options.map((o) => ({ id: `life:${o.id}`, label: o.label, primary: o.primary, danger: o.danger })),
+      actions: made.options.map((o) => ({ id: `life:${o.id}`, label: o.label, primary: o.primary, danger: o.danger, hint: o.hint ?? HINTS[chosen.id]?.(c)[o.id] })),
       data: { ...(made.data ?? {}), ev: chosen.id },
     });
   }
@@ -1991,6 +2080,7 @@ export function lifeAfterEvent(w: World, ev: MMAEvent): void {
     if (!t?.res?.winner || !f.promo) continue;
     const champ = w.fighters[t.res.winner === "a" ? t.a : t.b];
     if (!champ || w.promos[f.promo].champs[f.div] !== champ.id) continue;
+    const hint = HINTS.champface(ctxOf(w, f, fc));
     notify(w, {
       kind: "life",
       fighter: f.id,
@@ -1999,9 +2089,9 @@ export function lifeAfterEvent(w: World, ev: MMAEvent): void {
       body: `${fullName(champ)} wins the ${DIVISIONS[t.div].name.toLowerCase()} title fight at ${ev.name}, grabs the microphone and calls you into the cage. The cameras find you in the front row.`,
       needs: true,
       actions: [
-        { id: "life:in", label: "Get in the cage, and in their face", primary: true },
-        { id: "life:calm", label: "Step in for a respectful face-off" },
-        { id: "life:sit", label: "Stay in your seat" },
+        { id: "life:in", label: "Get in the cage, and in their face", primary: true, hint: hint.in },
+        { id: "life:calm", label: "Step in for a respectful face-off", hint: hint.calm },
+        { id: "life:sit", label: "Stay in your seat", hint: hint.sit },
       ],
       data: { ev: "champface", champ: champ.id },
     });

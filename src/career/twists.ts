@@ -38,6 +38,7 @@ import { fireStaff, STAFF_ROLES } from "./staff";
 import { cutPlayer } from "./job";
 import { postponeBout } from "./injury";
 import { boutLimit } from "./shortnotice";
+import { surpriseOk, surpriseSent } from "./surprise";
 import { crowdFor } from "./broadcast";
 
 type Side = "a" | "b";
@@ -187,7 +188,7 @@ interface Made {
   from: string;
   body: string;
   facts?: Fact[];
-  options: { id: string; label: string; primary?: boolean; danger?: boolean }[];
+  options: { id: string; label: string; primary?: boolean; danger?: boolean; hint?: string }[];
   data?: Record<string, string | number>;
 }
 
@@ -200,13 +201,9 @@ function ask(w: World, f: Fighter, id: string, m: Made): Message {
     body: m.body,
     facts: m.facts,
     needs: true,
-    actions: m.options.map((o) => ({ id: `tw:${o.id}`, label: o.label, primary: o.primary, danger: o.danger })),
+    actions: m.options.map((o) => ({ id: `tw:${o.id}`, label: o.label, primary: o.primary, danger: o.danger, hint: o.hint })),
     data: { ...(m.data ?? {}), tw: id },
   });
-}
-
-function pending(w: World, f: Fighter): boolean {
-  return w.inbox.some((m) => m.kind === "life" && m.fighter === f.id && m.needs && !m.done);
 }
 
 // ======================================================================
@@ -718,7 +715,7 @@ function weekDaily(w: World, rng: Rng, f: Fighter, fc: FighterCareer): void {
   if (!c) return;
   const st = stateOf(fc);
   exMateCheck(w, c);
-  if (st.bout === c.b.id || c.days < 2 || c.days > 8 || pending(w, f)) return;
+  if (st.bout === c.b.id || c.days < 2 || c.days > 8 || !surpriseOk(w, f, fc, 10)) return;
   if (!rng.chance(0.045 * twistRate(w))) return;
   const opts = WEEK.filter((d) => c.days >= d.days[0] && c.days <= d.days[1]).map((d) => ({ d, wt: d.weight(w, c) })).filter((x) => x.wt > 0);
   if (!opts.length) return;
@@ -727,6 +724,7 @@ function weekDaily(w: World, rng: Rng, f: Fighter, fc: FighterCareer): void {
   if (!made) return;
   st.bout = c.b.id;
   (st.seen ??= {})[d.id] = w.day;
+  surpriseSent(w, fc);
   ask(w, f, d.id, made);
 }
 
@@ -1286,7 +1284,7 @@ function lifeWeekly(w: World, rng: Rng, f: Fighter, fc: FighterCareer): void {
   const st = stateOf(fc);
   // Who has been in the gym with the fighter: the ex-teammates of later years.
   st.ex = [...new Set([...gymMembers(w, f.gym).filter((m) => m.id !== f.id).map((m) => m.id), ...(st.ex ?? [])])].slice(0, 80);
-  if (pending(w, f) || w.day - (st.last ?? -999) < 42) return;
+  if (!surpriseOk(w, f, fc) || w.day - (st.last ?? -999) < 42) return;
   const b = f.booked ? w.bouts[f.booked] : null;
   if (b && b.status === "booked" && b.day - w.day <= 10) return;
   if (!rng.chance(0.06 * twistRate(w))) return;
@@ -1302,6 +1300,7 @@ function lifeWeekly(w: World, rng: Rng, f: Fighter, fc: FighterCareer): void {
   st.last = w.day;
   seen[d.id] = w.day;
   if (d.once) (st.once ??= []).push(d.id);
+  surpriseSent(w, fc);
   ask(w, f, d.id, made);
 }
 

@@ -205,22 +205,132 @@ function manager(w: World): string {
   return w.career.mode === "manager" ? (w.career.agency?.name ?? "The agency") : "Your team";
 }
 
+/** How the fighter's fights have gone: wins, losses, and the share won (null before the first). */
+function recordOf(f: Fighter): { w: number; l: number; rate: number | null } {
+  const n = f.rec.w + f.rec.l;
+  return { w: f.rec.w, l: f.rec.l, rate: n ? f.rec.w / n : null };
+}
+
+/**
+ * How realistic a goal looks from here, in the team's words: read from the stage, the ranking,
+ * the record and the popularity. An honest guess, not a promise.
+ */
+function goalOdds(w: World, f: Fighter, id: GoalId, n: number): { word: string; why: string } {
+  const rank = rankOf(w, f);
+  const r = recordOf(f);
+  const tier = tierOf(f);
+  const good = r.rate === null ? 0.6 : r.rate;
+  const say = (k: number, why: string) => ({ word: ["A long shot", "A stretch", "Realistic", "Very likely"][Math.max(0, Math.min(3, k))], why });
+  switch (id) {
+    case "signbig":
+      return say(tier >= 2 && good >= 0.7 ? 2 : tier >= 1 && good >= 0.6 ? 1 : 0, tier >= 2 ? "Regional winners get the call" : "A few wins in a row on a regional card come first");
+    case "belt":
+      if (tier >= 4) return say(rank !== null && rank <= 3 ? 2 : rank !== null && rank <= 8 ? 1 : 0, rank === null ? "Unranked: a long way to a title shot" : `#${rank} now`);
+      return say(good >= 0.75 && tier >= 1 ? 2 : good >= 0.6 ? 1 : 0, "Titles come to the winners of the promotion you're in");
+    case "streak":
+    case "unbeaten":
+      return say(good >= 0.8 ? 2 : good >= 0.6 ? 1 : 0, r.rate === null ? "No fights yet to judge by" : `You win ${Math.round(good * 100)}% of your fights`);
+    case "finishes": {
+      const fin = f.rec.koW + f.rec.subW;
+      const fr = f.rec.w ? fin / f.rec.w : 0.5;
+      return say(fr >= 0.6 ? 2 : fr >= 0.35 ? 1 : 0, f.rec.w ? `${Math.round(fr * 100)}% of your wins are finishes` : "No wins yet to judge by");
+    }
+    case "rank15":
+      return say(good >= 0.7 ? 2 : 1, "Two or three good wins usually do it");
+    case "rank5":
+      return say(rank !== null && rank <= 9 ? 2 : 1, rank === null ? "Unranked now" : `#${rank} now`);
+    case "bonuses":
+      return say(f.rec.w && (f.rec.koW + f.rec.subW) / f.rec.w >= 0.6 ? 1 : 0, "Bonuses go to finishes and wars");
+    case "home":
+      return say(f.pop >= 55 ? 2 : 1, f.pop >= 55 ? "A draw at home: promoters notice" : "The promotion has to bring a card to your country");
+    case "defend":
+      return say(good >= 0.8 ? 2 : 1, "Two defences means two of the division's best");
+    case "twodiv":
+      return say(0, "A new division, a new ladder");
+    case "star":
+      return say(f.pop >= 65 ? 2 : f.pop >= 50 ? 1 : 0, `Popularity ${Math.round(f.pop)} now`);
+  }
+}
+
+/**
+ * Why the question comes now, and who asks it: a reporter from home at the start of a career,
+ * the sponsor after a goal met, the team after one missed, a podcast after a pass, the media
+ * day for a champion. The same question, in the place it would really come up.
+ */
+function askedBy(w: World, f: Fighter): { from: string; subject: string; why: string } {
+  const fc = w.career.fc[f.id];
+  const last = fc.chapters?.[0];
+  const me = w.career.mode === "manager";
+  const you = me ? f.surname : "you";
+  const town = f.hometown || countryOf(f.country).name;
+  const k = (w.day + f.id.length) % 4;
+  if (fc.chapterAsk === undefined) {
+    const paper = `${town} ${["Herald", "Sports Radio", "Evening News", "Gazette"][k]}`;
+    return {
+      from: paper,
+      subject: `${paper} asks: what's the goal?`,
+      why: `The ${paper} is doing a piece on ${town}'s new fighter, and asks the question every new fighter gets: what's the goal? Whatever ${me ? f.surname : "you"} say${me ? "s" : ""} goes in print, and the team will build the next stretch around it. A local sponsor has already offered a bonus if it happens.`,
+    };
+  }
+  if (isChampion(w, f)) {
+    return {
+      from: `${f.promo ? PROMOTIONS[f.promo].short : "The promotion"} media day`,
+      subject: `Media day: what's next for the champion?`,
+      why: `Every microphone at media day points at the belt, and every reporter asks the same thing: what's next for ${you}? The answer sets the next chapter, and the sponsors are listening.`,
+    };
+  }
+  if (last && !last.ok) {
+    return {
+      from: manager(w),
+      subject: `After ${last.label.toLowerCase()}: a new target`,
+      why: `${last.label} didn't happen in time. The team sits down to reset: a goal that fits where ${you} ${me ? "is" : "are"} now, and a sponsor willing to back it.`,
+    };
+  }
+  if (last && last.ok) {
+    return {
+      from: "Your sponsor",
+      subject: `${last.label} done. What's next?`,
+      why: `The sponsor that paid the bonus for "${last.label.toLowerCase()}" wants to back the next one. They want to know what ${you} ${me ? "is" : "are"} chasing now.`,
+    };
+  }
+  const show = ["The Ground Game", "Corner Talk Live", "Off the Cage", "The Long Round"][k];
+  return {
+    from: show,
+    subject: `${show} asks what ${you} ${me ? "is" : "are"} chasing`,
+    why: `It's been a while without a goal on the board, and ${show}'s host asks it on air: what is ${you} chasing? Say it, and the team builds around it.`,
+  };
+}
+
 /** Offer the next chapter's goals. */
 function offerGoals(w: World, f: Fighter): Message | null {
   const fc = w.career.fc[f.id];
   const ch = goalChoices(w, f);
   if (!fc || !ch.length) return null;
+  const ask = askedBy(w, f);
   fc.chapterAsk = w.day;
-  const who = w.career.mode === "manager" ? fullName(f) : "you";
+  const rank = rankOf(w, f);
+  const now: Fact[] = [
+    { k: "Where you are", v: `${f.promo ? PROMOTIONS[f.promo].short : "No promotion"} · ${recordText(f)}${rank === null ? "" : rank === 0 ? " · champion" : ` · #${rank}`}` },
+    { k: "If it's met", v: "The bonus, popularity +3, legacy +2, morale up", tone: "good" },
+    { k: "If it's missed", v: "Morale down for a while", tone: "warn" },
+  ];
   return notify(w, {
     kind: "info",
     fighter: f.id,
-    from: manager(w),
-    subject: `The next chapter: what's the goal for ${w.career.mode === "manager" ? f.surname : "you"}?`,
-    body: `Every stretch of a career needs something to aim at. Pick one for ${who} and we'll build around it. Meet it in time and a sponsor pays a bonus, the fans notice and it counts toward the legacy; miss it and it stings for a while.`,
+    from: ask.from,
+    subject: ask.subject,
+    body: `${ask.why} Meet the goal in time and the sponsor pays, the fans notice and it counts toward the legacy; miss it and it stings for a while.`,
     ref: `chapter:${f.id}:${w.day}`,
-    facts: ch.map((c) => ({ k: `${MONTHS[c.id]} months`, v: `${chapterLabel(c)}: ${money(payFor(f, c.id))}` })),
-    actions: [...ch.map((c, i) => ({ id: `chapter:${c.id}:${c.n}`, label: chapterLabel(c), primary: i === 0 })), { id: "chapter:none", label: "No goal for now" }],
+    needs: true,
+    facts: now,
+    actions: [
+      ...ch.map((c, i) => {
+        const odds = goalOdds(w, f, c.id, c.n);
+        const by = dayText(w.day + Math.round(MONTHS[c.id] * MONTH));
+        return { id: `chapter:${c.id}:${c.n}`, label: chapterLabel(c), primary: i === 0, hint: `By ${by}, ${money(payFor(f, c.id))} bonus. ${odds.word}: ${odds.why.charAt(0).toLowerCase()}${odds.why.slice(1)}.` };
+      }),
+      { id: "chapter:none", label: "No goal for now", hint: "Nothing to win or lose. Asked again in about three months." },
+    ],
   });
 }
 

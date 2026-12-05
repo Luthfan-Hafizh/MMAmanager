@@ -1,7 +1,7 @@
 // Drawn pieces of the broadcast look: the fighter figure that stands in for an
 // athlete photo, the hero band, accuracy donuts and the body-target figure.
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 /** Giant outlined type that fills a hero's empty side: a rank, a number, a surname. */
 export function Mark({ children, gold, label, sub }: { children: ReactNode; gold?: boolean; label?: ReactNode; sub?: ReactNode }) {
@@ -16,9 +16,24 @@ export function Mark({ children, gold, label, sub }: { children: ReactNode; gold
 
 /** The dark hero band every page opens with. */
 /** `size="md"`: a title set a step smaller (an event's "Robertson vs Suarez" on one line, not two). */
+/** With tabs, the band slides up under the top bar as the page scrolls and its tabs stay, to go to another section from anywhere. */
 export function Band({ eyebrow, title, first, sub, right, children, tabs, word, size }: { eyebrow?: ReactNode; title: ReactNode; first?: ReactNode; sub?: ReactNode; right?: ReactNode; children?: ReactNode; tabs?: ReactNode; word?: string; size?: "md" }) {
+  const ref = useRef<HTMLElement>(null);
+  const hasTabs = !!tabs;
+  useEffect(() => {
+    const el = ref.current;
+    const row = el?.querySelector<HTMLElement>(":scope > .wrap > .tabs");
+    if (!el || !row || !hasTabs) return;
+    // How far the band goes up before it stops: all of it but the tabs.
+    const set = () => el.style.setProperty("--band-up", `${Math.max(0, el.offsetHeight - row.offsetHeight)}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    ro.observe(row);
+    return () => ro.disconnect();
+  }, [hasTabs]);
   return (
-    <section className={`band${right || first ? "" : " plain"}${size === "md" ? " band-md" : ""}${tabs ? " has-tabs" : ""}`}>
+    <section ref={ref} className={`band${right || first ? "" : " plain"}${size === "md" ? " band-md" : ""}${tabs ? " has-tabs" : ""}`}>
       {word && <div className="band-word" aria-hidden="true">{word}</div>}
       <div className="wrap">
         <div className={right ? "band-grid" : undefined}>

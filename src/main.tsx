@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./ui/App";
+import { startApp } from "./state/app";
 import "./ui/styles.css";
 
 const theme = (() => {
@@ -11,6 +12,8 @@ const theme = (() => {
   }
 })();
 if (theme === "dark") document.documentElement.dataset.theme = theme;
+
+startApp();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

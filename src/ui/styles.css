@@ -2698,6 +2698,8 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .ts-nav a, .ts-news-btn { display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px; border: 1px solid transparent; border-radius: 999px; background: none; color: var(--band-ink-2); font: 600 13px/1 inherit; text-decoration: none; cursor: pointer; transition: color 0.15s, border-color 0.15s, background 0.15s; }
 .ts-nav a:hover, .ts-news-btn:hover, .ts-news-btn[aria-expanded="true"] { color: var(--band-ink); border-color: var(--band-line); background: rgba(255, 255, 255, 0.04); }
 .ts-news-btn.fresh { color: var(--band-ink); }
+.ts-install { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border: 1px solid var(--red); border-radius: 999px; background: rgba(210, 32, 31, 0.14); color: var(--band-ink); font: 700 13px/1 inherit; cursor: pointer; transition: background 0.15s; }
+.ts-install:hover { background: var(--red); }
 .ts-news-btn i { width: 7px; height: 7px; border-radius: 50%; background: var(--red-2); box-shadow: 0 0 0 3px rgba(234, 46, 44, 0.25); }
 .ts-news { position: absolute; right: var(--ts-pad); top: calc(100% + 10px); width: min(400px, calc(100vw - 32px)); padding: 16px 18px 18px; background: #141414; border: 1px solid var(--band-line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6); animation: ts-pop 0.18s ease both; }
 .ts-news ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
@@ -2843,6 +2845,11 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
   .ts-top { padding-top: 16px; gap: 10px; }
   .ts-ver { display: none; }
   .ts-nav a span, .ts-nav a { font-size: 12.5px; }
+  .ts-nav { gap: 2px; }
+  .ts-nav a, .ts-news-btn, .ts-install { padding: 8px 10px; white-space: nowrap; }
+  .ts-install-more { display: none; }
+  /* the big title right below says the name: the logo alone leaves the buttons room */
+  .ts-brand > span { display: none; }
   .ts-title { font-size: clamp(72px, 24vw, 120px); }
   .ts-ctas { display: grid; grid-template-columns: 1fr 1fr; }
   .ts-btn.primary { grid-column: 1 / -1; justify-content: center; }

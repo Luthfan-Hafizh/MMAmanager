@@ -10,6 +10,7 @@ import { REGION_IDS } from "../../data/countries";
 import { DIVISIONS, type DivisionId } from "../../data/divisions";
 import { PROMOTIONS, PROMO_IDS, type PromoId } from "../../data/promotions";
 import { compatible, deleteSave, exportWorld, importFile, listBackups, listSaves, loadBackup, loadWorld, type SaveMeta } from "../../state/persist";
+import { install, useCanInstall } from "../../state/app";
 import { forgetCareer, lastCareer, save, setBusy, setWorld, toast } from "../../state/store";
 import { Icons, Logo } from "../icons";
 import { go } from "../router";
@@ -125,6 +126,7 @@ export function Title() {
   const [bakFor, setBakFor] = useState<string | null>(null);
   const [baks, setBaks] = useState<SaveMeta[]>([]);
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const canInstall = useCanInstall();
   // The row menu floats over the page, held to its button: the list scrolls, the menu is not cut.
   const [menuAt, setMenuAt] = useState<{ x: number; y: number; up: boolean } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -400,6 +402,11 @@ export function Title() {
             What's new{!seen && <i aria-label="new" />}
           </button>
           <a href="#/help">{Icons.help()} How to play</a>
+          {canInstall && (
+            <button className="ts-install" onClick={() => void install()} title="Put the game in your Start menu: it opens in its own window and plays offline">
+              {Icons.down()} Install<span className="ts-install-more"> the game</span>
+            </button>
+          )}
         </nav>
         {newsOpen && (
           <div className="ts-news" role="dialog" aria-label={`What's new in ${VERSION}`}>

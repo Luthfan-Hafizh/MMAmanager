@@ -1,0 +1,46 @@
+{
+  "name": "mma-manager-desktop",
+  "productName": "MMA Manager",
+  "version": "1.0.0",
+  "description": "MMA Manager as a PC game: a full-screen window around the game, which updates itself.",
+  "author": "MMA Manager",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis"
+  },
+  "build": {
+    "appId": "com.mmamanager.game",
+    "productName": "MMA Manager",
+    "copyright": "An unofficial fan game",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "offline.html",
+      "build/icon.png"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "MMA Manager",
+      "runAfterFinish": true,
+      "artifactName": "MMA-Manager-Setup-${version}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  }
+}

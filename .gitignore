@@ -6,3 +6,4 @@ dist/
 .cache/
 .claude/
 public/data/history/
+desktop/release/

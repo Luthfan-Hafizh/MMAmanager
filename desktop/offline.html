@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>MMA Manager</title>
+    <style>
+      html, body { height: 100%; margin: 0; }
+      body { display: grid; place-items: center; background: #0e0e0e; color: #f4f3f0; font: 15px/1.5 system-ui, "Segoe UI", sans-serif; }
+      main { max-width: 440px; padding: 24px; text-align: center; }
+      img { width: 96px; height: 96px; }
+      h1 { margin: 18px 0 6px; font-size: 26px; font-weight: 900; letter-spacing: 0.02em; text-transform: uppercase; }
+      p { margin: 0 0 22px; color: #a9a7a2; }
+      button { padding: 12px 22px; border: 0; background: #d2201f; color: #fff; font: 700 14px/1 inherit; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; }
+      button:hover { background: #ea2e2c; }
+      small { display: block; margin-top: 16px; color: #6f6d69; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="build/icon.png" alt="" />
+      <h1>MMA Manager</h1>
+      <p>The first launch downloads the game, and there's no connection right now. After this once, the game plays offline.</p>
+      <button id="go">Try again</button>
+      <small>It tries again by itself every few seconds.</small>
+    </main>
+    <script>
+      const to = new URLSearchParams(location.search).get("to");
+      const go = () => to && location.replace(to);
+      document.getElementById("go").onclick = go;
+      setInterval(() => { if (navigator.onLine) go(); }, 5000);
+    </script>
+  </body>
+</html>

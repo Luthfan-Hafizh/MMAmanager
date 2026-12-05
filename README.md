@@ -109,6 +109,17 @@ npm run check                   # all of the above, quick versions
 
 The live site is the Vercel project `mma-manager`, connected to this repository: every push to `main` is built (`npm run build`, with the settings in `vercel.json`) and goes live within a minute, and pushes to other branches get preview deployments. `npx vercel deploy` (without `--prod`) makes a preview of the local folder without touching the live site. It is separate from the old game's Vercel projects.
 
+### The PC game
+
+`desktop/` makes MMA Manager a Windows game: an Electron window around the live site, opening in full screen (Alt+Enter or F11 switches it), with Quit to desktop and its own saves. The game inside is the website's, kept on the computer by its service worker, so every deploy reaches the next launch by itself and it plays offline; the window only needs a new installer when `desktop/` itself changes.
+
+```bash
+cd desktop
+npm install
+npm start            # the window around the live site (MMAM_URL=http://localhost:5631/ for a local build)
+npm run dist         # desktop/release/MMA-Manager-Setup-<version>.exe, the installer
+```
+
 ## Data
 
 - The UFC roster, rankings and official statistics: a snapshot of ufc.com taken on 1 October 2026.

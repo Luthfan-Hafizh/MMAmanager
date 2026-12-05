@@ -48,10 +48,12 @@ export const Icons = {
 
 export function Logo({ size = 30 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <path d="M10 2h12l8 8v12l-8 8H10l-8-8V10l8-8Z" fill="var(--accent)" />
-      <path d="M11.5 5.5h9l6 6v9l-6 6h-9l-6-6v-9l6-6Z" fill="none" stroke="#fff" strokeOpacity="0.35" strokeWidth="1.2" />
-      <path d="M9.5 21V11l3.6 5.2L16.7 11v10M19.2 21V11l3.6 5.2" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    // A title-belt plate on its strap: the app icon (public/favicon.svg) without its dark tile.
+    <svg width={size} height={size} viewBox="2 6 60 52" aria-hidden="true">
+      <rect x="2" y="25" width="60" height="14" fill="#3a3a3a" />
+      <polygon points="8,22 16,11 48,11 56,22 56,42 48,53 16,53 8,42" fill="var(--accent)" />
+      <polygon points="12,23.5 18.5,15 45.5,15 52,23.5 52,40.5 45.5,49 18.5,49 12,40.5" fill="none" stroke="#fff" strokeOpacity="0.55" strokeWidth="1.4" />
+      <polygon points="19.5,42.3 19.5,22 25.8,22 32,30.6 38.2,22 44.5,22 44.5,42.3 39,42.3 39,31.4 32,40.1 25,31.4 25,42.3" fill="#fff" />
     </svg>
   );
 }

@@ -10,25 +10,14 @@ import { downloadText } from "../download";
 import { fmtLong } from "../../core/time";
 import { canFull, setStartFull, startFull, toggleFull, useFull } from "../../state/screen";
 import { desktop } from "../../state/desktop";
+import { setTheme, theme, type Theme } from "../../state/theme";
 
 export function Settings() {
   const w = useWorld();
-  const [theme, setTheme] = useState<string>(() => {
-    try {
-      return localStorage.getItem("mmam:theme") ?? "light";
-    } catch {
-      return "light";
-    }
-  });
-  const applyTheme = (t: string) => {
+  const [shade, setShade] = useState<Theme>(theme);
+  const applyTheme = (t: Theme) => {
+    setShade(t);
     setTheme(t);
-    try {
-      localStorage.setItem("mmam:theme", t);
-    } catch {
-      /* private mode */
-    }
-    if (t === "light") delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = t;
   };
   const full = useFull();
   const [opening, setOpening] = useState(startFull);
@@ -36,7 +25,7 @@ export function Settings() {
     <div className="grid">
       <div className="c6 stack">
         <Panel title="Appearance">
-          <Seg value={theme} onChange={applyTheme} options={[{ v: "light", label: "Day" }, { v: "dark", label: "Night" }]} />
+          <Seg value={shade} onChange={applyTheme} options={[{ v: "light", label: "Day" }, { v: "dark", label: "Night" }]} />
         </Panel>
         {canFull() && (
           <Panel title="Full screen" hint={desktop() ? "Alt+Enter or F11 switches it any time" : "Alt+Enter switches it any time"}>
@@ -51,7 +40,7 @@ export function Settings() {
           </Panel>
         )}
         <Panel title="This career">
-          <p className="muted">Careers save themselves in this browser after every Continue. Export a file to keep a copy or move to another device.</p>
+          <p className="muted">Careers save themselves {desktop() ? "on this computer" : "in this browser"} after every Continue. Export a file to keep a copy or move to another device.</p>
           <div className="row">
             <button className="btn" onClick={() => { void save().then(() => toast("Saved.", "good")); }}>Save now</button>
             <button className="btn" onClick={() => exportWorld(w)}>Export save file</button>

@@ -10,7 +10,7 @@ import type { Fighter } from "../../model/types";
 import { recordText, fullName } from "../../world/core";
 import { useWorld } from "../../state/store";
 import { go } from "../router";
-import { FighterLink, Ovr, PromoBadge, Table, type Col } from "../components";
+import { FighterLink, Ovr, PromoBadge, StickyTools, Table, type Col } from "../components";
 
 /** Does the fighter strike, wrestle or grapple in this style? */
 function styleHas(f: Fighter, id: StyleId): boolean {
@@ -55,7 +55,7 @@ export function Fighters() {
   ];
   return (
     <div className="stack">
-      <div className="row">
+      <StickyTools>
         <input className="input" placeholder="Search a name" value={q} onChange={(e) => setQ(e.target.value)} style={{ minWidth: 220 }} />
         <select className="input" aria-label="Weight class" value={div} onChange={(e) => setDiv(e.target.value as DivisionId | "all")}>
           <option value="all">All weight classes</option>
@@ -87,9 +87,9 @@ export function Fighters() {
         </select>
         <label className="row small dim">Max age {maxAge}<input type="range" min={18} max={45} value={maxAge} onChange={(e) => setMaxAge(Number(e.target.value))} style={{ width: 120 }} /></label>
         <span className="small dim">{rows.length} fighters</span>
-      </div>
+      </StickyTools>
       <div className="panel">
-        <Table cols={cols} rows={rows} rowKey={(f) => f.id} onRow={(f) => go(`/fighter/${f.id}`)} highlight={(f) => !!f.ctrl} initial={{ key: "ovr" }} page={50} />
+        <Table cols={cols} rows={rows} rowKey={(f) => f.id} onRow={(f) => go(`/fighter/${f.id}`)} highlight={(f) => !!f.ctrl} initial={{ key: "ovr" }} page={50} stick />
       </div>
     </div>
   );

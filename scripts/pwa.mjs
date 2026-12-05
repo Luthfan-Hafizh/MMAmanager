@@ -6,7 +6,8 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 // The whole history file is only a fallback for when the shards are missing: not kept.
-const SKIP = new Set(["sw.js", "data/history.json"]);
+// version.json is always asked of the server: it's how the game knows a newer one is out.
+const SKIP = new Set(["sw.js", "version.json", "data/history.json"]);
 
 function files(dir, root = dir) {
   const out = [];
@@ -24,8 +25,14 @@ export function writeServiceWorker(dist = "dist", base = "/") {
   for (const f of list) h.update(f).update(readFileSync(join(dist, f)));
   const version = h.digest("hex").slice(0, 12);
   const urls = list.map((f) => base + (f === "index.html" ? "" : f));
+  const app = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+  const built = new Date().toISOString();
+  // The build's stamp: the running game asks its worker for it, and the server's copy says what's newest.
+  writeFileSync(join(dist, "version.json"), JSON.stringify({ v: version, app, built }));
   const src = readFileSync(new URL("./sw-template.js", import.meta.url), "utf8")
     .replace("__VERSION__", version)
+    .replace("__APP__", app)
+    .replace("__BUILT__", built)
     .replace("__BASE__", JSON.stringify(base))
     .replace("__FILES__", JSON.stringify(urls));
   writeFileSync(join(dist, "sw.js"), src);

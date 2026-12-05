@@ -2,6 +2,8 @@
 // files on the computer, so the installed app opens with no connection; the saves stay in the
 // browser's own storage, as on the website.
 const VERSION = "__VERSION__";
+const APP = "__APP__";
+const BUILT = "__BUILT__";
 const BASE = __BASE__;
 const FILES = __FILES__;
 const CACHE = `mmam-${VERSION}`;
@@ -24,8 +26,10 @@ self.addEventListener("activate", (e) => {
 });
 
 // The page asks for it when it's on the title screen: the new version runs at once.
+// And it asks which build this worker keeps, for Settings and the title screen.
 self.addEventListener("message", (e) => {
   if (e.data === "update") self.skipWaiting();
+  if (e.data === "version") e.ports[0]?.postMessage({ v: VERSION, app: APP, built: BUILT });
 });
 
 self.addEventListener("fetch", (e) => {

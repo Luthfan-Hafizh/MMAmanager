@@ -11,6 +11,7 @@ import { fmtLong } from "../../core/time";
 import { canFull, setStartFull, startFull, toggleFull, useFull } from "../../state/screen";
 import { desktop } from "../../state/desktop";
 import { setTheme, theme, type Theme } from "../../state/theme";
+import { UpdatePanel } from "../Update";
 
 export function Settings() {
   const w = useWorld();
@@ -78,6 +79,9 @@ export function Settings() {
         </Panel>
       </div>
       <div className="c6">
+        <Panel title="Game version" hint="Updates install themselves">
+          <UpdatePanel />
+        </Panel>
         <Panel title="About the game">
           <div className="prose">
             <p>MMA Manager 4 is a rebuild from zero. The real UFC roster, rankings and official statistics come from UFC.com: the official roster of 1 October 2026, brought up to 30 November 2026 with the rankings and the profiles of everyone who has fought or signed since, and Wikipedia's results and roster. The PFL's roster is of 15 November 2026. This career began on {fmtLong(w.start)}; everything after its first day is simulated.</p>

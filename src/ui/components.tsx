@@ -204,8 +204,31 @@ export interface Col<R> {
   wide?: boolean;
 }
 
-/** A sortable table. `page`: that many rows at a time, with Previous and Next under it. */
-export function Table<R>({ cols, rows, rowKey, onRow, highlight, initial, compact, limit, page }: { cols: Col<R>[]; rows: R[]; rowKey: (r: R) => string; onRow?: (r: R) => void; highlight?: (r: R) => boolean; initial?: { key: string; desc?: boolean }; compact?: boolean; limit?: number; page?: number }) {
+/**
+ * The filters above a long list, kept on screen under the top bar while the list scrolls (on a
+ * computer; on a phone they'd take half the screen). Its height goes to the page as --tools-h,
+ * so a sticky table head sits under it.
+ */
+export function StickyTools({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    const host = el?.parentElement;
+    if (!el || !host) return;
+    const set = () => host.style.setProperty("--tools-h", `${el.offsetHeight}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return <div ref={ref} className="row sticky-tools">{children}</div>;
+}
+
+/**
+ * A sortable table. `page`: that many rows at a time, with Previous and Next under it.
+ * `stick`: the column names stay on screen while the page scrolls (under StickyTools, if any).
+ */
+export function Table<R>({ cols, rows, rowKey, onRow, highlight, initial, compact, limit, page, stick }: { cols: Col<R>[]; rows: R[]; rowKey: (r: R) => string; onRow?: (r: R) => void; highlight?: (r: R) => boolean; initial?: { key: string; desc?: boolean }; compact?: boolean; limit?: number; page?: number; stick?: boolean }) {
   const [sort, setSort] = useState<{ key: string; desc: boolean } | null>(initial ? { key: initial.key, desc: initial.desc ?? true } : null);
   const [at, setAt] = useState(0);
   const top = useRef<HTMLDivElement | null>(null);
@@ -230,11 +253,12 @@ export function Table<R>({ cols, rows, rowKey, onRow, highlight, initial, compac
     setAt(n);
     // Back to the top of the table, below the bars that stay on screen.
     const el = top.current;
-    if (el) window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - 120), behavior: "instant" as ScrollBehavior });
+    const above = el ? parseFloat(getComputedStyle(el).getPropertyValue("--tools-h")) || 0 : 0;
+    if (el) window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - 120 - above), behavior: "instant" as ScrollBehavior });
   };
   return (
     <>
-    <div className="tbl-wrap" ref={top}>
+    <div className={`tbl-wrap${stick ? " stick" : ""}`} ref={top}>
       <table className={`tbl${compact ? " compact" : ""}`}>
         <thead>
           <tr>

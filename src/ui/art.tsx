@@ -25,12 +25,20 @@ export function Band({ eyebrow, title, first, sub, right, children, tabs, word, 
     const row = el?.querySelector<HTMLElement>(":scope > .wrap > .tabs");
     if (!el || !row || !hasTabs) return;
     // How far the band goes up before it stops: all of it but the tabs.
-    const set = () => el.style.setProperty("--band-up", `${Math.max(0, el.offsetHeight - row.offsetHeight)}px`);
+    // And what stays: what else sticks on the page (a table's head, its filters) goes under it.
+    const root = document.documentElement.style;
+    const set = () => {
+      el.style.setProperty("--band-up", `${Math.max(0, el.offsetHeight - row.offsetHeight)}px`);
+      root.setProperty("--band-tabs", `${row.offsetHeight}px`);
+    };
     set();
     const ro = new ResizeObserver(set);
     ro.observe(el);
     ro.observe(row);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      root.removeProperty("--band-tabs");
+    };
   }, [hasTabs]);
   return (
     <section ref={ref} className={`band${right || first ? "" : " plain"}${size === "md" ? " band-md" : ""}${tabs ? " has-tabs" : ""}`}>

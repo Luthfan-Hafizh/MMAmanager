@@ -378,8 +378,10 @@ body.side-locked { overflow: hidden; }
 }
 .band .wrap { padding-top: 26px; padding-bottom: 26px; }
 .band .eyebrow { font-stretch: 75%; font-weight: 700; font-size: 12.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--red-2); margin-bottom: 10px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-.band h1 { font-stretch: 62%; font-weight: 900; text-transform: uppercase; font-size: clamp(38px, 7vw, 92px); line-height: 0.86; letter-spacing: -0.005em; text-wrap: balance; }
-.band h1 .first { display: block; font-size: 0.42em; font-weight: 700; letter-spacing: 0.02em; color: var(--band-ink-2); line-height: 1.05; margin-bottom: 2px; }
+.band h1 { font-stretch: 62%; font-weight: 900; text-transform: uppercase; font-size: clamp(38px, 7vw, 92px); line-height: 0.92; letter-spacing: -0.005em; text-wrap: balance; }
+.band h1 .first { display: block; font-size: 0.42em; font-weight: 700; letter-spacing: 0.02em; color: var(--band-ink-2); line-height: 1.05; margin-bottom: 0.3em; }
+/* Room above the capitals for an accent (PEÑA, ÁLVAREZ, ŠIMIĆ): the tight line-height would put it into the line above or off the band. */
+.band h1 { padding-top: 0.1em; }
 .band .sub { color: var(--band-ink-2); margin-top: 12px; font-size: 15px; max-width: 62ch; }
 .band .muted { color: var(--band-ink-2); }
 .band .dim { color: var(--band-ink-3); }
@@ -2753,6 +2755,26 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .ts-top { position: relative; z-index: 3; display: flex; align-items: center; gap: 14px; padding: 22px var(--ts-pad) 0; }
 .ts-brand { display: inline-flex; align-items: center; gap: 10px; font-stretch: 62%; font-weight: 900; font-size: 20px; letter-spacing: 0.02em; text-transform: uppercase; }
 .ts-ver { font-size: 12px; color: var(--band-ink-3); padding-left: 14px; border-left: 1px solid var(--band-line); }
+/* The version line is also the update button. */
+.ts-upd { display: inline-flex; align-items: center; gap: 10px; background: none; border-top: 0; border-right: 0; border-bottom: 0; cursor: pointer; font: inherit; font-size: 12px; text-align: left; }
+.ts-upd:hover:not(:disabled) .ts-upd-s { color: var(--band-ink); }
+.ts-upd:disabled { cursor: default; }
+.ts-upd-s { display: inline-flex; align-items: center; gap: 5px; color: var(--band-ink-3); transition: color 0.15s; }
+.ts-upd-s svg { width: 13px; height: 13px; }
+.ts-upd.good .ts-upd-s svg { color: #3fb950; }
+.ts-upd.warn .ts-upd-s { color: var(--gold); font-weight: 700; }
+.upd-spin { display: inline-block; width: 11px; height: 11px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: upd-spin 0.8s linear infinite; }
+@keyframes upd-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .upd-spin { animation: none; } }
+/* Settings: Game version */
+.upd { display: grid; gap: 12px; }
+.upd-rows { display: grid; gap: 6px; }
+.upd-rows > div { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.upd-rows .k { min-width: 118px; font-stretch: 75%; font-weight: 800; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+.upd-s { display: flex; align-items: center; gap: 7px; margin: 0; font-weight: 600; }
+.upd-s svg { width: 15px; height: 15px; }
+.upd-s.good svg { color: var(--green, #2f9e44); }
+.upd-s.warn { color: var(--gold-ink, var(--gold)); }
 .ts-nav { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .ts-nav a, .ts-news-btn { display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px; border: 1px solid transparent; border-radius: 999px; background: none; color: var(--band-ink-2); font: 600 13px/1 inherit; text-decoration: none; cursor: pointer; transition: color 0.15s, border-color 0.15s, background 0.15s; }
 .ts-nav a:hover, .ts-news-btn:hover, .ts-news-btn[aria-expanded="true"] { color: var(--band-ink); border-color: var(--band-line); background: rgba(255, 255, 255, 0.04); }
@@ -2826,7 +2848,7 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .ts-poster-top { display: flex; align-items: center; justify-content: space-between; }
 .ts-poster .ts-kicker { color: rgba(255, 255, 255, 0.8); }
 .ts-poster kbd { font: 700 10.5px/1 ui-monospace, Menlo, monospace; padding: 4px 7px; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 3px; color: rgba(255, 255, 255, 0.85); }
-.ts-poster-name { font-stretch: 62%; font-weight: 900; font-size: clamp(40px, 4.2vw, 62px); line-height: 0.86; text-transform: uppercase; letter-spacing: -0.005em; overflow-wrap: anywhere; }
+.ts-poster-name { font-stretch: 62%; font-weight: 900; font-size: clamp(40px, 4.2vw, 62px); line-height: 0.92; text-transform: uppercase; letter-spacing: -0.005em; overflow-wrap: anywhere; }
 .ts-poster-tape { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid rgba(255, 255, 255, 0.25); border-bottom: 1px solid rgba(255, 255, 255, 0.25); }
 .ts-poster-tape > span { display: grid; gap: 3px; padding: 10px 10px 10px 0; min-width: 0; }
 .ts-poster-tape > span + span { padding-left: 12px; border-left: 1px solid rgba(255, 255, 255, 0.25); }
@@ -3035,6 +3057,22 @@ body { background-image: radial-gradient(1200px 600px at 100% 0%, rgba(210, 32, 
 /* The tabs stay under the top bar while the page scrolls (art.tsx's Band sets --band-up). */
 .band.has-tabs { position: sticky; top: calc(var(--bar-h) + var(--nav-h) - var(--band-up, 0px)); z-index: calc(var(--z-nav) - 2); }
 .band.has-tabs .tabs { position: relative; z-index: 1; }
+
+/* What stays on screen while a long page scrolls: the top bar, a band's tabs (--band-tabs),
+   a list's filters (StickyTools, --tools-h) and a table's column names. */
+:root { --stick-top: calc(var(--bar-h) + var(--nav-h) + var(--band-tabs, 0px)); }
+.panel:has(> .tbl), .panel:has(> .tbl-wrap.stick) { overflow: clip; }
+.panel > .tbl th { top: var(--stick-top); }
+@media (min-width: 900px) {
+  .sticky-tools {
+    position: sticky; top: var(--stick-top); z-index: 8;
+    padding: 12px 0; margin: -12px 0 0;
+    background: var(--page); box-shadow: 0 0 0 100vmax var(--page); clip-path: inset(0 -100vmax -1px);
+    border-bottom: 1px solid transparent; transition: border-color 0.15s;
+  }
+  .tbl-wrap.stick { overflow: visible; }
+  .tbl-wrap.stick .tbl th { top: calc(var(--stick-top) + var(--tools-h, 0px)); z-index: 2; }
+}
 .band .tabs, .band.plain .tabs { margin: 16px 0 0; }
 
 /* Panels: tighter headers and bodies, and empty states that don't stand tall. */

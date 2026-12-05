@@ -19,6 +19,7 @@ import { forgetCareer, lastCareer, save, setBusy, setWorld, toast } from "../../
 import { Icons, Logo } from "../icons";
 import { go } from "../router";
 import { confirmBox } from "../components";
+import { VersionLine } from "../Update";
 
 const B = __BUILD__;
 const VERSION = B.version.replace(/\.0$/, "");
@@ -423,7 +424,7 @@ export function Title() {
 
       <header className="ts-top">
         <span className="ts-brand"><Logo size={34} /><span>MMA Manager</span></span>
-        <span className="ts-ver">v{VERSION} · {shortDate(B.date)} {B.date.slice(0, 4)}</span>
+        <VersionLine />
         <nav className="ts-nav">
           <button className={`ts-news-btn${seen ? "" : " fresh"}`} onClick={openNews} aria-expanded={newsOpen}>
             What's new{!seen && <i aria-label="new" />}

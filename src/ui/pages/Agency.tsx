@@ -17,7 +17,7 @@ import { outlookRoom, potentialText } from "../../world/development";
 import { pedigreeText } from "../../world/pedigree";
 import { changed, toast, useWorld } from "../../state/store";
 import { go } from "../router";
-import { Bar, Empty, FighterLink, Form, Modal, Ovr, Panel, PromoBadge, Table, type Col, confirmBox } from "../components";
+import { Bar, Empty, FighterLink, Form, Modal, Ovr, Panel, PromoBadge, StickyTools, Table, type Col, confirmBox } from "../components";
 import { NeedsBoard } from "../pitch";
 
 export function Agency() {
@@ -282,7 +282,7 @@ export function Scouting() {
         <button role="tab" aria-selected={tab === "all"} className={tab === "all" ? "on" : ""} onClick={() => setTab("all")}>Every fighter</button>
         <button role="tab" aria-selected={tab === "watch"} className={tab === "watch" ? "on" : ""} onClick={() => setTab("watch")}>Prospect watch: the 50 best amateurs</button>
       </div>
-      <div className="row">
+      <StickyTools>
         {tab === "all" && (
           <select className="input" value={tier} onChange={(e) => setTier(e.target.value as Pool)} aria-label="Level">
             <option value="all">Every pro level</option>
@@ -297,9 +297,9 @@ export function Scouting() {
           {DIVISION_IDS.map((d) => <option key={d} value={d}>{DIVISIONS[d].name}</option>)}
         </select>
         <span className="small dim">{rows.length} fighters · {w.career.fighters.length} of {clientCapacity(w)} client places used{a.roles?.scout ? ` · your scout reads the outlooks (${Math.round(acc * 100)}% sure)` : ""}</span>
-      </div>
+      </StickyTools>
       <div className="panel">
-        <Table cols={cols} rows={rows} rowKey={(f) => f.id} onRow={setPick} initial={tab === "watch" ? undefined : { key: "o" }} page={50} />
+        <Table cols={cols} rows={rows} rowKey={(f) => f.id} onRow={setPick} initial={tab === "watch" ? undefined : { key: "o" }} page={50} stick />
       </div>
       {pick && <SignModal w={w} f={pick} onClose={() => setPick(null)} />}
     </div>

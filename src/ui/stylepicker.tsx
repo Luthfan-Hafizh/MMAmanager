@@ -13,7 +13,7 @@ import {
   FIGHT_STYLES, KIND_GROUPS, KIND_NAMES, TRAIT_NAMES, masteryName, styleFit, stylesForArt, styleTraits, thinkingStyle,
   type StyleGroup, type StyleId, type StyleKind, type TraitKey,
 } from "../data/fightstyles";
-import { StyleEdges } from "./stylematch";
+import { StyleCounters } from "./stylematch";
 import { styleRangeProfile } from "../engine/range";
 import { masteryCurve } from "../world/fightstyle";
 import { OWN_DEPTH, startMastery, type StartLevel } from "../world/create";
@@ -144,7 +144,7 @@ export function StylePicker({ kind, art, value, attrs, onChange, label, start, e
                 {/* In the background's own tab every tile is "your background": the line would only repeat the tab. */}
                 {tab !== "own" && <span>{own.includes(id) ? "Your background" : s.from}</span>}
                 <FitDots n={f.dots} />
-                {id === bestId ? <em className="sp-best">Best fit</em> : thinkingStyle(id) ? <em className="sp-best sp-iq">Fight IQ</em> : null}
+                {id === bestId ? <em className="sp-best">Best fit</em> : thinkingStyle(id) ? <em className="sp-best sp-iq" title="A thinking style: built on Fight IQ">IQ</em> : null}
               </button>
             );
           })}
@@ -220,8 +220,8 @@ export function StylePicker({ kind, art, value, attrs, onChange, label, start, e
             </>
           )}
         </dl>
-        <StyleEdges id={cur.id} compact />
       </div>
+      <StyleCounters id={cur.id} />
     </div>
   );
 }

@@ -43,6 +43,58 @@ export function huntersText(attr: AttrKey, max = 3): string {
   return more > 0 ? `${names.join(", ")} and ${more} more` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
 }
 
+/**
+ * How a style is countered, for New Career: what it beats and what beats it (the named counters
+ * with why, then the measured matchups), and the weak spots it goes after.
+ */
+export function StyleCounters({ id }: { id: StyleId }) {
+  const { beats, beatenBy } = countersOf(id);
+  const e = styleEdges(id);
+  const row = STYLE_VS[id] ?? {};
+  const kind = FIGHT_STYLES[id].kind;
+  const hunts = HUNTS[id] ?? [];
+  const side = (named: { id: StyleId; why: string }[], measured: [StyleId, number][]) => {
+    const out = named.map((n) => ({ id: n.id, why: n.why, v: row[n.id] as number | undefined }));
+    for (const [o, v] of measured) if (out.length < 3 && !out.some((x) => x.id === o)) out.push({ id: o, why: "", v });
+    return out.slice(0, 3);
+  };
+  const good = side(beats.map((c) => ({ id: c.b, why: c.why })), e?.good ?? []);
+  const bad = side(beatenBy.map((c) => ({ id: c.a, why: c.why })), e?.bad ?? []);
+  const col = (list: typeof good, g: boolean, empty: string) =>
+    list.length ? (
+      list.map((x) => (
+        <div key={x.id} className="sc-item">
+          {x.v !== undefined ? <EdgeBar id={x.id} v={x.v} good={g} /> : <div className="se-bar"><span>{shortStyle(x.id)}</span></div>}
+          {x.why && <p className="sc-why">{x.why}</p>}
+        </div>
+      ))
+    ) : (
+      <p className="small dim se-none">{empty}</p>
+    );
+  return (
+    <div className="sc">
+      <div className="sc-h">
+        <span className="label">Counters</span>
+        {STYLE_STRENGTH[id] !== undefined && <span className="sc-avg">vs an average {KIND_NAMES[kind].toLowerCase()} style: <b>{Math.round(STYLE_STRENGTH[id])}%</b></span>}
+      </div>
+      <div className="sc-cols">
+        <div>
+          <div className="sc-k g">Beats</div>
+          {col(good, true, `No clear edge over any ${KIND_NAMES[kind].toLowerCase()} style`)}
+        </div>
+        <div>
+          <div className="sc-k b">Beaten by</div>
+          {col(bad, false, "Nothing has a clear edge over it")}
+        </div>
+      </div>
+      <dl className="se-lines sc-hunts">
+        <dt>Hunts</dt>
+        <dd>{hunts.length ? hunts.map((h, i) => <span key={h.attr}>{i ? "; " : ""}<b>{WEAK_WORD[h.attr]}</b></span>) : <span className="dim">Nothing in particular: an all-round style</span>}</dd>
+      </dl>
+    </div>
+  );
+}
+
 function EdgeBar({ id, v, good }: { id: StyleId; v: number; good: boolean }) {
   return (
     <div className="se-bar" title={`${FIGHT_STYLES[id].name}: wins ${v}% of the time`}>

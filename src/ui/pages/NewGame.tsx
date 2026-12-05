@@ -100,8 +100,70 @@ const USUAL: Record<BaseArt, Record<StyleKind, StyleId>> = {
   brawler: { strike: "brawler", wrestle: "sprawl", grapple: "getup" },
 };
 
-/** The backgrounds as tiles: the arts of the floor and the all-rounder on the first row, the striking arts on the second. */
-const ART_ORDER: BaseArt[] = ["wrestling", "greco", "sambo", "judo", "bjj", "mma", "boxing", "kickboxing", "muaythai", "karate", "taekwondo", "brawler"];
+/** The backgrounds in two rows, the arts of the mat and of the feet, each with one that is neither set apart at its end. */
+const ART_ROWS: { name: string; arts: BaseArt[]; side: BaseArt }[] = [
+  { name: "On the mat", arts: ["wrestling", "greco", "sambo", "judo", "bjj"], side: "mma" },
+  { name: "On the feet", arts: ["boxing", "kickboxing", "muaythai", "karate", "taekwondo"], side: "brawler" },
+];
+const ART_ORDER: BaseArt[] = ART_ROWS.flatMap((r) => [...r.arts, r.side]);
+
+/** Which attribute points count toward each phase of the fight, for a background's profile. */
+const PHASE_KEYS: Record<StyleKind, AttrKey[]> = {
+  strike: ["boxing", "kicks", "clinchStrikes", "footwork", "strikeDef", "counters", "power", "speed"],
+  wrestle: ["takedowns", "tdd", "clinchControl", "topControl", "scrambles", "groundStrikes"],
+  grapple: ["subs", "bottomGame", "passing", "subDef"],
+};
+
+/** How much a background gives each phase, one to five, three being where an untrained fighter sits. */
+function artProfile(art: BaseArt): Record<StyleKind, number> {
+  const m = ARTS[art].mods;
+  const lv = (k: StyleKind) => clamp(Math.round(3 + PHASE_KEYS[k].reduce((a, x) => a + (m[x] ?? 0), 0) / 4), 1, 5);
+  return { strike: lv("strike"), wrestle: lv("wrestle"), grapple: lv("grapple") };
+}
+
+/**
+ * The backgrounds, grouped: the mat arts over the striking arts, the all-rounder and the street
+ * fighter beside them. Each tile says what it builds and gives its strike, wrestle and grapple
+ * at a glance, so two backgrounds can be told apart without reading them.
+ */
+function BgPicker({ value, onChange }: { value: BaseArt; onChange: (a: BaseArt) => void }) {
+  return (
+    <div className="bg-pick" role="radiogroup" aria-label="Martial arts background" onKeyDown={(e) => radioKeys(e, ART_ORDER, onChange)}>
+      {ART_ROWS.map((r, ri) => (
+        <div key={r.name} className="bg-row">
+          <div className="bg-gl">{r.name}</div>
+          <div className="bg-gl bg-gl-side">{ri === 0 ? "Neither" : ""}</div>
+            {[...r.arts, r.side].map((a) => {
+              const p = artProfile(a);
+              return (
+                <button
+                  key={a}
+                  type="button"
+                  role="radio"
+                  aria-checked={a === value}
+                  tabIndex={rovingTab(ART_ORDER, value, a)}
+                  className={`bg-tile${a === r.side ? " bg-side" : ""}${a === value ? " on" : ""}`}
+                  title={`${ARTS[a].desc} ${openTitle(a)}`}
+                  onClick={() => onChange(a)}
+                >
+                  <b>{ARTS[a].name}</b>
+                  <span className="bg-lean">{ART_LEAN[a]}</span>
+                  <span className="bg-prof" aria-label={STYLE_KINDS.map((k) => `${KIND_NAMES[k]} ${p[k]} of 5`).join(", ")}>
+                    {STYLE_KINDS.map((k) => (
+                      <span key={k} className="bg-ph">
+                        <u>{KIND_NAMES[k]}</u>
+                        <i>{[1, 2, 3, 4, 5].map((n) => <em key={n} className={n <= p[k] ? (p[k] >= 4 ? "on hi" : "on") : ""} />)}</i>
+                      </span>
+                    ))}
+                  </span>
+                </button>
+              );
+            })}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /** The defences a hole in hurts most: a weak one is what other styles hunt first. */
 const DEFENSIVE = new Set<AttrKey>(["tdd", "bottomGame", "subDef", "strikeDef", "chin", "footwork", "cardio", "toughness", "clinchControl", "scrambles"]);
@@ -771,16 +833,16 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
           }
         >
           {/* The background as tiles on a laptop, two rows of six, each saying what it builds (a phone keeps the list in the header). */}
-          <Tiles label="Martial arts background" className="bg-tiles" value={cf.art} onChange={setArt} options={ART_ORDER.map((a) => ({ v: a, label: ARTS[a].name, sub: ART_LEAN[a], title: `${ARTS[a].desc} ${openTitle(a)}` }))} />
+          <BgPicker value={cf.art} onChange={setArt} />
           {/* The three styles take turns, each at full size: a tab for each with the style it holds
               and how well that suits the body, then that one's tiles and card. */}
           <div className="sp-kinds" role="tablist" aria-label="Which style to pick">
-            {STYLE_KINDS.map((k) => {
+            {STYLE_KINDS.map((k, i) => {
               const id = styleOf(k);
               const f = styleFitFor(k, preview, id);
               return (
                 <button key={k} type="button" role="tab" aria-selected={showKind === k} className={showKind === k ? "on" : ""} onClick={() => setShowKind(k)}>
-                  <span className="spk-k"><span className="spk-long">{PICK_LABEL[k]}</span><span className="spk-short">{KIND_NAMES[k]}</span></span>
+                  <span className="spk-k"><span className="spk-n" aria-hidden="true">{i + 1}</span><span className="spk-long">{PICK_LABEL[k]}</span><span className="spk-short">{KIND_NAMES[k]}</span></span>
                   <b>{FIGHT_STYLES[id].name}</b>
                   <span className={`sp-fit d${f.dots}`}><FitDots n={f.dots} /><span className="spk-fw">{f.label}</span></span>
                 </button>

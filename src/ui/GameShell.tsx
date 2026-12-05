@@ -545,7 +545,7 @@ export function Shell() {
               <span className="bar-crumb">{mode === "manager" ? w.career.agency?.name ?? "Agency" : me ? fullName(me) : "Career"}</span>
               <span className="bar-page">{page.title}</span>
             </div>
-            <SoundToggle className="bar-snd" />
+            <SoundToggle className="bar-snd" settingsHref="#/settings" />
             <button className="bar-search" onClick={() => setJump(true)} aria-label="Jump to a page or a fighter" title="Jump to (Ctrl+K)">
               <Icons.search />
               <span>Search</span>

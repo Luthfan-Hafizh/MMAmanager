@@ -1,20 +1,27 @@
 // The game's sound: every sound is made here, in code, with the browser's own audio (no files to
-// download or keep offline). Four volumes and a master: the crowd and the gym, the effects (the
-// bell, the strikes, the stings and chimes), the interface's clicks, and the music. The browser
+// download or keep offline). A master volume and one for each kind of sound, as a game's audio
+// settings have them: the music, the crowd and the gym, the fight's effects (the bell, the shots,
+// the slams), the referee's voice, the results and the inbox, and the menus' clicks. The browser
 // lets sound start only after the first click or key, so it wakes then.
 
 import { useSyncExternalStore } from "react";
 
 // ---------- settings ----------
 
-export type Bus = "crowd" | "fx" | "ui" | "music";
+export type Bus = "crowd" | "fx" | "alerts" | "voice" | "ui" | "music";
+const BUSES: Bus[] = ["crowd", "fx", "alerts", "voice", "ui", "music"];
 
 export interface SoundSettings {
   on: boolean;
   master: number;
   crowd: number;
+  /** The fight: the bell, the shots, knockdowns and slams. */
   fx: number;
-  /** The interface's clicks and page sounds: off (0) unless turned up. */
+  /** Results, the inbox and the milestones: the stings and the chimes. */
+  alerts: number;
+  /** The referee's voice. */
+  voice: number;
+  /** The menus: clicks, options, switches and pages. */
   ui: number;
   music: number;
   /** Music on quietly in a career, not only on the title screen. */
@@ -24,12 +31,21 @@ export interface SoundSettings {
 }
 
 const KEY = "mmam:sound";
-export const SOUND_DEFAULTS: SoundSettings = { on: true, master: 0.7, crowd: 0.7, fx: 0.8, ui: 0, music: 0.5, gameMusic: false, bgMute: true };
+export const SOUND_DEFAULTS: SoundSettings = { on: true, master: 0.7, crowd: 0.7, fx: 0.8, alerts: 0.7, voice: 0.8, ui: 0.45, music: 0.5, gameMusic: false, bgMute: true };
 
 function load(): SoundSettings {
   try {
     const raw = typeof localStorage !== "undefined" ? localStorage.getItem(KEY) : null;
-    if (raw) return { ...SOUND_DEFAULTS, ...(JSON.parse(raw) as Partial<SoundSettings>) };
+    if (raw) {
+      const old = JSON.parse(raw) as Partial<SoundSettings>;
+      // Settings from before the results and the referee had volumes of their own: they keep
+      // the effects' level, and the menus, which were off then, come on.
+      if (old.alerts === undefined) {
+        const fx = old.fx ?? SOUND_DEFAULTS.fx;
+        return { ...SOUND_DEFAULTS, ...old, alerts: fx, voice: fx, ui: old.ui || SOUND_DEFAULTS.ui };
+      }
+      return { ...SOUND_DEFAULTS, ...old };
+    }
   } catch {
     /* private mode */
   }
@@ -77,7 +93,26 @@ function applyLevels(): void {
   if (!ctx || !master) return;
   const t = ctx.currentTime;
   master.gain.setTargetAtTime(settings.on && !(hidden && settings.bgMute) ? settings.master : 0, t, 0.08);
-  for (const b of ["crowd", "fx", "ui", "music"] as Bus[]) buses[b].gain.setTargetAtTime(settings[b] * (b === "crowd" ? 0.9 : b === "music" ? 0.55 : 1), t, 0.08);
+  for (const b of BUSES) buses[b].gain.setTargetAtTime(settings[b] * (b === "crowd" ? 0.9 : b === "music" ? 0.55 : 1), t, 0.08);
+}
+
+/** A hall's echo, made rather than recorded: early reflections, then a tail that dies away, wider in stereo. */
+function hallEcho(c: AudioContext, sec: number): AudioBuffer {
+  const n = Math.floor(c.sampleRate * sec);
+  const buf = c.createBuffer(2, n, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    for (let i = 0; i < n; i++) {
+      const x = i / n;
+      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - x, 3.2) * (x < 0.004 ? x / 0.004 : 1) * 0.5;
+    }
+    // A few early reflections off the walls and the roof.
+    for (const ms of [11, 19, 27, 41, 58]) {
+      const i = Math.floor(((ms + (ch ? 3 : 0)) / 1000) * c.sampleRate);
+      if (i < n) d[i] += (ch ? -1 : 1) * 0.5 * (1 - ms / 80);
+    }
+  }
+  return buf;
 }
 
 /** Wake the audio (it may only start from a click or a key). */
@@ -96,9 +131,19 @@ export function unlockAudio(): void {
     lim.attack.value = 0.004;
     lim.release.value = 0.25;
     master.connect(lim).connect(ctx.destination);
-    for (const b of ["crowd", "fx", "ui", "music"] as Bus[]) {
+    for (const b of BUSES) {
       buses[b] = ctx.createGain();
       buses[b].connect(master);
+    }
+    // The arena: a hall's echo under the crowd, the fight and the fanfares (never the menus),
+    // so nothing sounds as if it were played in an empty cupboard.
+    const hall = ctx.createConvolver();
+    hall.buffer = hallEcho(ctx, 2.6);
+    hall.connect(master);
+    for (const [b, v] of [["crowd", 0.35], ["fx", 0.28], ["alerts", 0.16], ["music", 0.12]] as [Bus, number][]) {
+      const send = ctx.createGain();
+      send.gain.value = v;
+      buses[b].connect(send).connect(hall);
     }
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
@@ -136,6 +181,8 @@ interface ToneOpts {
   lp?: number;
   vib?: number;
   detune?: number;
+  /** Left (-1) to right (1). */
+  pan?: number;
 }
 
 function tone(c: AudioContext, bus: Bus, f: number, t: number, o: ToneOpts = {}): void {
@@ -165,7 +212,7 @@ function tone(c: AudioContext, bus: Bus, f: number, t: number, o: ToneOpts = {})
     lfo.start(t);
     lfo.stop(t + a + (o.hold ?? 0) + d + 0.05);
   }
-  node.connect(g).connect(buses[bus]);
+  node.connect(g).connect(out(c, bus, o.pan));
   osc.start(t);
   osc.stop(t + a + (o.hold ?? 0) + d + 0.05);
 }
@@ -179,6 +226,16 @@ interface NoiseOpts {
   d?: number;
   hold?: number;
   peak?: number;
+  pan?: number;
+}
+
+/** Where a sound goes: its bus, through a panner when it has a place left or right. */
+function out(c: AudioContext, bus: Bus, pan?: number): AudioNode {
+  if (!pan || !c.createStereoPanner) return buses[bus];
+  const p = c.createStereoPanner();
+  p.pan.value = Math.max(-1, Math.min(1, pan));
+  p.connect(buses[bus]);
+  return p;
 }
 
 function noise(c: AudioContext, bus: Bus, t: number, o: NoiseOpts = {}): void {
@@ -194,7 +251,7 @@ function noise(c: AudioContext, bus: Bus, t: number, o: NoiseOpts = {}): void {
   flt.Q.value = o.q ?? 1;
   const g = c.createGain();
   env(g.gain, t, a, o.peak ?? 0.3, d, o.hold ?? 0);
-  src.connect(flt).connect(g).connect(buses[bus]);
+  src.connect(flt).connect(g).connect(out(c, bus, o.pan));
   src.start(t, Math.random() * 2);
   src.stop(t + a + (o.hold ?? 0) + d + 0.05);
 }
@@ -394,7 +451,7 @@ export function setCrowd(v: number, ramp = 1.2): void {
 function voices(c: AudioContext, t: number, n: number, lo: number, hi: number, peak: number, d: number, up: number): void {
   for (let k = 0; k < n; k++) {
     const f = rand(lo, hi);
-    tone(c, "crowd", f, t + rand(0, 0.35), { type: "sawtooth", to: f * up, glide: d * 0.6, a: rand(0.08, 0.2), d, hold: d * 0.2, peak, lp: 1100, vib: f * 0.04 });
+    tone(c, "crowd", f, t + rand(0, 0.35), { type: "sawtooth", to: f * up, glide: d * 0.6, a: rand(0.08, 0.2), d, hold: d * 0.2, peak, lp: 1100, vib: f * 0.04, pan: rand(-0.8, 0.8) });
   }
 }
 
@@ -427,7 +484,7 @@ export function boo(power = 0.5): void {
   noise(c, "crowd", t, { type: "lowpass", f: 300, q: 0.7, a: 0.5, hold: 1.2, d: 1.2, peak: 0.25 + 0.3 * power });
   for (let k = 0; k < 6 + Math.round(power * 6); k++) {
     const f = rand(95, 170);
-    tone(c, "crowd", f, t + rand(0, 0.5), { type: "sawtooth", to: f * 0.85, glide: 2, a: 0.4, hold: 1, d: 1, peak: 0.012 + 0.012 * power, lp: 520, vib: 3 });
+    tone(c, "crowd", f, t + rand(0, 0.5), { type: "sawtooth", to: f * 0.85, glide: 2, a: 0.4, hold: 1, d: 1, peak: 0.012 + 0.012 * power, lp: 520, vib: 3, pan: rand(-0.8, 0.8) });
   }
 }
 
@@ -439,7 +496,7 @@ export function applause(sec = 2.5, power = 0.6): void {
   const n = Math.round(sec * (25 + 50 * power));
   for (let k = 0; k < n; k++) {
     const t = t0 + Math.pow(Math.random(), 1.4) * sec;
-    noise(c, "crowd", t, { type: "bandpass", f: rand(900, 2600), q: rand(0.8, 1.6), a: 0.001, d: rand(0.03, 0.07), peak: rand(0.25, 0.6) * power });
+    noise(c, "crowd", t, { type: "bandpass", f: rand(900, 2600), q: rand(0.8, 1.6), a: 0.001, d: rand(0.03, 0.07), peak: rand(0.25, 0.6) * power, pan: rand(-0.9, 0.9) });
   }
 }
 
@@ -472,9 +529,12 @@ export function strike(power = 0.5, kick = false, delay = 0): void {
   const c = ready("fx");
   if (!c) return;
   const t = c.currentTime + delay;
-  tone(c, "fx", rand(95, 125), t, { to: 42, glide: 0.11, a: 0.002, d: 0.14, peak: 0.25 + 0.5 * power });
-  noise(c, "fx", t, { type: "bandpass", f: kick ? 2600 : 1500, q: 1.2, a: 0.001, d: kick ? 0.07 : 0.045, peak: 0.12 + 0.25 * power + (kick ? 0.1 : 0) });
-  noise(c, "fx", t, { type: "lowpass", f: 500, a: 0.001, d: 0.09, peak: 0.15 + 0.2 * power });
+  const pan = rand(-0.35, 0.35);
+  // The snap on the skin, the thud of the body behind it, and the air it pushes.
+  noise(c, "fx", t, { type: "highpass", f: kick ? 3200 : 2400, a: 0.0005, d: kick ? 0.035 : 0.02, peak: 0.18 + 0.3 * power, pan });
+  tone(c, "fx", rand(95, 125), t, { to: 42, glide: 0.11, a: 0.002, d: 0.14, peak: 0.25 + 0.5 * power, pan });
+  noise(c, "fx", t, { type: "bandpass", f: kick ? 2600 : 1500, to: kick ? 1200 : 700, q: 1.2, a: 0.001, d: kick ? 0.08 : 0.05, peak: 0.12 + 0.25 * power + (kick ? 0.1 : 0), pan });
+  noise(c, "fx", t, { type: "lowpass", f: 500, a: 0.001, d: 0.09, peak: 0.15 + 0.2 * power, pan });
 }
 
 /** A knockdown: the shot, and the body hitting the canvas. */
@@ -542,24 +602,24 @@ let lastSting = 0;
 
 /** The result: a win, a loss, a draw, a belt. */
 export function sting(kind: StingKind): void {
-  const c = ready("fx");
+  const c = ready("alerts");
   if (!c) return;
   lastSting = Date.now();
   const t = c.currentTime + 0.05;
   if (kind === "win") {
-    ["C4", "E4", "G4"].forEach((n, k) => brass(c, "fx", NOTE(n), t + k * 0.12, 0.25));
-    for (const n of ["C4", "G4", "C5", "E5"]) brass(c, "fx", NOTE(n), t + 0.38, 1.6, 0.08);
+    ["C4", "E4", "G4"].forEach((n, k) => brass(c, "alerts", NOTE(n), t + k * 0.12, 0.25));
+    for (const n of ["C4", "G4", "C5", "E5"]) brass(c, "alerts", NOTE(n), t + 0.38, 1.6, 0.08);
   } else if (kind === "title") {
     timpani(c, t, 10);
-    ["G4", "G4", "G4", "C5"].forEach((n, k) => brass(c, "fx", NOTE(n), t + 0.75 + [0, 0.14, 0.28, 0.45][k], k === 3 ? 0.4 : 0.12));
-    ["E5", "D5"].forEach((n, k) => brass(c, "fx", NOTE(n), t + 1.3 + k * 0.22, 0.2));
-    for (const n of ["C3", "C4", "E4", "G4", "C5", "E5", "G5"]) brass(c, "fx", NOTE(n), t + 1.78, 2.6, 0.06);
-    tone(c, "fx", NOTE("C6"), t + 1.78, { type: "triangle", a: 0.002, d: 2.2, peak: 0.05 });
+    ["G4", "G4", "G4", "C5"].forEach((n, k) => brass(c, "alerts", NOTE(n), t + 0.75 + [0, 0.14, 0.28, 0.45][k], k === 3 ? 0.4 : 0.12));
+    ["E5", "D5"].forEach((n, k) => brass(c, "alerts", NOTE(n), t + 1.3 + k * 0.22, 0.2));
+    for (const n of ["C3", "C4", "E4", "G4", "C5", "E5", "G5"]) brass(c, "alerts", NOTE(n), t + 1.78, 2.6, 0.06);
+    tone(c, "alerts", NOTE("C6"), t + 1.78, { type: "triangle", a: 0.002, d: 2.2, peak: 0.05 });
   } else if (kind === "loss") {
-    ["A3", "G3", "F3", "E3"].forEach((n, k) => tone(c, "fx", NOTE(n), t + k * 0.42, { type: "triangle", a: 0.06, d: k === 3 ? 2 : 0.5, hold: 0.15, peak: 0.14, lp: 1200 }));
-    tone(c, "fx", NOTE("A2"), t, { type: "sine", a: 0.3, hold: 1, d: 2, peak: 0.1 });
+    ["A3", "G3", "F3", "E3"].forEach((n, k) => tone(c, "alerts", NOTE(n), t + k * 0.42, { type: "triangle", a: 0.06, d: k === 3 ? 2 : 0.5, hold: 0.15, peak: 0.14, lp: 1200 }));
+    tone(c, "alerts", NOTE("A2"), t, { type: "sine", a: 0.3, hold: 1, d: 2, peak: 0.1 });
   } else {
-    for (const n of ["C4", "D4", "G4"]) tone(c, "fx", NOTE(n), t, { type: "triangle", a: 0.08, hold: 0.6, d: 1.4, peak: 0.09, lp: 1800 });
+    for (const n of ["C4", "D4", "G4"]) tone(c, "alerts", NOTE(n), t, { type: "triangle", a: 0.08, hold: 0.6, d: 1.4, peak: 0.09, lp: 1800 });
   }
 }
 
@@ -567,13 +627,13 @@ export type ChimeKind = "message" | "offer" | "sponsor" | "bad" | "contract" | "
 
 /** The inbox and the milestones: a sound for what came in. */
 export function chime(kind: ChimeKind): void {
-  const c = ready("fx");
+  const c = ready("alerts");
   if (!c) return;
   if ((kind === "belt" || kind === "rankUp" || kind === "rankDown") && Date.now() - lastSting < 20000) return;
   const t = c.currentTime + 0.02;
   const bellNote = (n: string, at: number, peak = 0.1, d = 0.9) => {
-    tone(c, "fx", NOTE(n), t + at, { a: 0.003, d, peak });
-    tone(c, "fx", NOTE(n) * 2.01, t + at, { a: 0.003, d: d * 0.5, peak: peak * 0.3 });
+    tone(c, "alerts", NOTE(n), t + at, { a: 0.003, d, peak });
+    tone(c, "alerts", NOTE(n) * 2.01, t + at, { a: 0.003, d: d * 0.5, peak: peak * 0.3 });
   };
   switch (kind) {
     case "message":
@@ -585,18 +645,18 @@ export function chime(kind: ChimeKind): void {
       break;
     case "sponsor":
       // A coin.
-      tone(c, "fx", NOTE("B5"), t, { type: "square", a: 0.002, d: 0.08, peak: 0.05, lp: 4000 });
-      tone(c, "fx", NOTE("E6"), t + 0.08, { type: "square", a: 0.002, d: 0.5, peak: 0.05, lp: 4000 });
+      tone(c, "alerts", NOTE("B5"), t, { type: "square", a: 0.002, d: 0.08, peak: 0.05, lp: 4000 });
+      tone(c, "alerts", NOTE("E6"), t + 0.08, { type: "square", a: 0.002, d: 0.5, peak: 0.05, lp: 4000 });
       break;
     case "bad":
-      tone(c, "fx", NOTE("D4"), t, { type: "triangle", a: 0.02, d: 0.5, hold: 0.1, peak: 0.13, lp: 1400 });
-      tone(c, "fx", NOTE("C#4"), t + 0.28, { type: "triangle", a: 0.02, d: 1.1, hold: 0.1, peak: 0.13, lp: 1200, vib: 3 });
-      tone(c, "fx", NOTE("D3"), t, { a: 0.05, d: 1.2, hold: 0.2, peak: 0.08 });
+      tone(c, "alerts", NOTE("D4"), t, { type: "triangle", a: 0.02, d: 0.5, hold: 0.1, peak: 0.13, lp: 1400 });
+      tone(c, "alerts", NOTE("C#4"), t + 0.28, { type: "triangle", a: 0.02, d: 1.1, hold: 0.1, peak: 0.13, lp: 1200, vib: 3 });
+      tone(c, "alerts", NOTE("D3"), t, { a: 0.05, d: 1.2, hold: 0.2, peak: 0.08 });
       break;
     case "contract":
       // The pen, then a short fanfare.
-      for (let k = 0; k < 5; k++) noise(c, "fx", t + k * 0.05, { type: "bandpass", f: rand(3000, 5000), q: 3, a: 0.004, d: 0.04, peak: 0.05 });
-      ["G4", "C5", "E5"].forEach((n, k) => brass(c, "fx", NOTE(n), t + 0.35 + k * 0.1, k === 2 ? 0.8 : 0.15, 0.06));
+      for (let k = 0; k < 5; k++) noise(c, "alerts", t + k * 0.05, { type: "bandpass", f: rand(3000, 5000), q: 3, a: 0.004, d: 0.04, peak: 0.05 });
+      ["G4", "C5", "E5"].forEach((n, k) => brass(c, "alerts", NOTE(n), t + 0.35 + k * 0.1, k === 2 ? 0.8 : 0.15, 0.06));
       break;
     case "rankUp":
       ["C5", "E5", "G5", "C6"].forEach((n, k) => bellNote(n, k * 0.08, 0.07, 0.7));
@@ -608,7 +668,7 @@ export function chime(kind: ChimeKind): void {
       sting("title");
       break;
     case "record":
-      ["C6", "E6", "G6", "C7", "E7"].forEach((n, k) => tone(c, "fx", NOTE(n), t + k * 0.06, { type: "triangle", a: 0.002, d: 0.6, peak: 0.05 }));
+      ["C6", "E6", "G6", "C7", "E7"].forEach((n, k) => tone(c, "alerts", NOTE(n), t + k * 0.06, { type: "triangle", a: 0.002, d: 0.6, peak: 0.05 }));
       break;
   }
 }
@@ -617,7 +677,7 @@ export function chime(kind: ChimeKind): void {
 
 /** A line from the referee, in the system's own voice (where there is one). */
 export function referee(text: string): void {
-  if (typeof window === "undefined" || !("speechSynthesis" in window) || level("fx") <= 0.01 || !ctx || ctx.state !== "running") return;
+  if (typeof window === "undefined" || !("speechSynthesis" in window) || level("voice") <= 0.01 || !ctx || ctx.state !== "running") return;
   try {
     const u = new SpeechSynthesisUtterance(text);
     const v = window.speechSynthesis.getVoices().filter((x) => x.lang.startsWith("en"));
@@ -625,7 +685,7 @@ export function referee(text: string): void {
     if (male ?? v[0]) u.voice = (male ?? v[0])!;
     u.rate = 1.05;
     u.pitch = 0.75;
-    u.volume = Math.min(1, level("fx") * 1.2);
+    u.volume = Math.min(1, level("voice") * (hidden && settings.bgMute ? 0 : 1.2));
     window.speechSynthesis.cancel();
     window.speechSynthesis.speak(u);
   } catch {
@@ -635,12 +695,45 @@ export function referee(text: string): void {
 
 // ---------- the interface ----------
 
-/** The interface: a click, a page turning, Continue. Off unless the interface volume is up. */
-export function uiSound(kind: "click" | "page" | "continue"): void {
+export type UiSound = "click" | "select" | "on" | "off" | "slide" | "back" | "page" | "continue";
+
+let lastUi = 0;
+
+/**
+ * The menus: a button's click, an option picked (a tab, a tile, a choice in a list), a switch
+ * turned on or off, a slider's tick, Back, a page turning, Continue.
+ */
+export function uiSound(kind: UiSound): void {
   const c = ready("ui");
   if (!c) return;
   const t = c.currentTime;
-  if (kind === "click") tone(c, "ui", 1300, t, { type: "triangle", to: 900, glide: 0.03, a: 0.001, d: 0.04, peak: 0.08 });
+  // A slider dragged ticks, but never faster than the ear can take.
+  if (kind === "slide") {
+    if (performance.now() - lastUi < 45) return;
+  }
+  lastUi = performance.now();
+  // A press: a soft tap with a little weight under it, as a good menu has, never a beep.
+  const tap = (at: number, f: number, peak: number, body: number) => {
+    noise(c, "ui", at, { type: "bandpass", f, q: 2.2, a: 0.0008, d: 0.022, peak });
+    tone(c, "ui", body, at, { to: body * 0.7, glide: 0.04, a: 0.001, d: 0.045, peak: peak * 0.55 });
+  };
+  if (kind === "click") tap(t, 3000, 0.22, 420);
+  else if (kind === "select") {
+    tap(t, 3600, 0.18, 640);
+    tone(c, "ui", 1760, t + 0.012, { a: 0.002, d: 0.09, peak: 0.035 });
+  } else if (kind === "on") {
+    tap(t, 3200, 0.18, 520);
+    tone(c, "ui", 1320, t + 0.01, { a: 0.002, d: 0.06, peak: 0.03 });
+    tone(c, "ui", 1980, t + 0.06, { a: 0.002, d: 0.1, peak: 0.03 });
+  } else if (kind === "off") {
+    tap(t, 2400, 0.16, 380);
+    tone(c, "ui", 1320, t + 0.01, { a: 0.002, d: 0.06, peak: 0.028 });
+    tone(c, "ui", 880, t + 0.06, { a: 0.002, d: 0.1, peak: 0.028 });
+  } else if (kind === "slide") noise(c, "ui", t, { type: "bandpass", f: 4200, q: 4, a: 0.0005, d: 0.012, peak: 0.1 });
+  else if (kind === "back") {
+    tap(t, 2200, 0.18, 340);
+    noise(c, "ui", t, { type: "bandpass", f: 1800, to: 700, q: 1.2, a: 0.01, d: 0.09, peak: 0.05 });
+  }
   else if (kind === "page") noise(c, "ui", t, { type: "bandpass", f: 600, to: 2400, q: 1.5, a: 0.03, d: 0.14, peak: 0.08 });
   else {
     tone(c, "ui", 90, t, { to: 45, glide: 0.15, a: 0.003, d: 0.2, peak: 0.35 });
@@ -821,12 +914,38 @@ export function startSound(): void {
   const wake = () => unlockAudio();
   window.addEventListener("pointerdown", wake, true);
   window.addEventListener("keydown", wake, true);
+  // Every control has its sound: an option picked, a switch, a slider, Back, any other button.
   window.addEventListener(
     "click",
     (e) => {
-      const el = (e.target as HTMLElement | null)?.closest?.("button, a, [role=tab], [role=radio], .tile");
-      if (!el || (el as HTMLButtonElement).disabled) return;
-      uiSound(el.closest("[data-snd=continue]") ? "continue" : "click");
+      const el = (e.target as HTMLElement | null)?.closest?.("button, a, [role=tab], [role=radio], [role=option], [role=menuitem], .tile, summary");
+      if (!el || (el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true") return;
+      if (el.closest("[data-snd=continue]")) return uiSound("continue");
+      if (el.closest("[data-snd=none]")) return;
+      const role = el.getAttribute("role");
+      if (role === "tab" || role === "radio" || role === "option" || el.classList.contains("tile") || el.closest(".seg, .tabs, [role=tablist], [role=radiogroup]")) return uiSound("select");
+      if (el.getAttribute("aria-pressed") !== null) return uiSound(el.getAttribute("aria-pressed") === "true" ? "off" : "on");
+      if (/^\s*(back|cancel|close)\b/i.test(el.textContent ?? "") || el.getAttribute("aria-label")?.match(/^(back|close)/i)) return uiSound("back");
+      uiSound("click");
+    },
+    true,
+  );
+  window.addEventListener(
+    "change",
+    (e) => {
+      const el = e.target as HTMLInputElement | HTMLSelectElement | null;
+      if (!el || el.closest("[data-snd=none]")) return;
+      if (el instanceof HTMLInputElement && el.type === "checkbox") uiSound(el.checked ? "on" : "off");
+      else if (el instanceof HTMLInputElement && el.type === "radio") uiSound("select");
+      else if (el instanceof HTMLSelectElement) uiSound("select");
+    },
+    true,
+  );
+  window.addEventListener(
+    "input",
+    (e) => {
+      const el = e.target as HTMLInputElement | null;
+      if (el instanceof HTMLInputElement && el.type === "range" && !el.closest("[data-snd=none]")) uiSound("slide");
     },
     true,
   );

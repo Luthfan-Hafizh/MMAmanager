@@ -3,7 +3,8 @@
 // the bottom like a broadcast ticker.
 
 import { DIFFICULTY_NAMES, type Difficulty } from "../../career/difficulty";
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent as ReactKey } from "react";
+import { createPortal } from "react-dom";
 import { fmtDate } from "../../core/time";
 import { REGION_IDS } from "../../data/countries";
 import { DIVISIONS, type DivisionId } from "../../data/divisions";
@@ -124,6 +125,17 @@ export function Title() {
   const [bakFor, setBakFor] = useState<string | null>(null);
   const [baks, setBaks] = useState<SaveMeta[]>([]);
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  // The row menu floats over the page, held to its button: the list scrolls, the menu is not cut.
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number; up: boolean } | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const openMenu = (id: string, btn: HTMLElement) => {
+    if (menuFor === id) return setMenuFor(null);
+    const r = btn.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+    const up = vh - r.bottom < 230;
+    setMenuAt({ x: Math.max(8, vw - r.right), y: up ? vh - r.top + 4 : r.bottom + 4, up });
+    setMenuFor(id);
+  };
   const [drag, setDrag] = useState(false);
   const [newsOpen, setNewsOpen] = useState(false);
   const [seen, setSeen] = useState(() => {
@@ -179,17 +191,45 @@ export function Title() {
     if (!menuFor && !newsOpen) return;
     const off = (e: Event) => {
       if (e instanceof KeyboardEvent && e.key !== "Escape") return;
-      if (e.target instanceof Element && e.target.closest(".ts-menu, .ts-news, .ts-news-btn")) return;
+      if (!(e instanceof KeyboardEvent) && e.target instanceof Element && e.target.closest(".ts-dots, .ts-menu-pop, .ts-news, .ts-news-btn")) return;
+      if (e instanceof KeyboardEvent && menuFor) document.querySelector<HTMLElement>(`.ts-dots[data-id="${menuFor}"]`)?.focus();
       setMenuFor(null);
       setNewsOpen(false);
     };
+    // A menu held to a row can't follow it as the page or the list scrolls: it closes instead.
+    const gone = (e: Event) => {
+      if (e.target instanceof Node && menuRef.current?.contains(e.target)) return;
+      setMenuFor(null);
+    };
     document.addEventListener("click", off);
     document.addEventListener("keydown", off);
+    if (menuFor) {
+      window.addEventListener("scroll", gone, true);
+      window.addEventListener("resize", gone);
+    }
     return () => {
       document.removeEventListener("click", off);
       document.removeEventListener("keydown", off);
+      window.removeEventListener("scroll", gone, true);
+      window.removeEventListener("resize", gone);
     };
   }, [menuFor, newsOpen]);
+
+  // The first item takes the focus when the menu opens; the arrows move along it.
+  useLayoutEffect(() => {
+    if (menuFor) menuRef.current?.querySelector<HTMLElement>("button")?.focus();
+  }, [menuFor]);
+  const menuKeys = (e: ReactKey<HTMLDivElement>) => {
+    const items = [...(menuRef.current?.querySelectorAll<HTMLElement>("button") ?? [])];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    const to = e.key === "ArrowDown" ? i + 1 : e.key === "ArrowUp" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? -1 : null;
+    if (to === null) {
+      if (e.key === "Tab") setMenuFor(null);
+      return;
+    }
+    e.preventDefault();
+    items[(to + items.length) % items.length]?.focus();
+  };
 
   const last = saves?.find((s) => compatible(s)) ?? null;
   // Enter carries on the last career.
@@ -302,13 +342,17 @@ export function Title() {
           <span className="ts-save-when">{ago(s.savedAt)}</span>
         </button>
         <div className="ts-menu">
-          <button className="ts-dots" aria-label={`More for ${s.who}`} aria-haspopup="menu" aria-expanded={menuFor === s.id} onClick={() => setMenuFor(menuFor === s.id ? null : s.id)}>⋯</button>
-          {menuFor === s.id && (
-            <div className="ts-menu-pop" role="menu">
-              <button role="menuitem" onClick={() => void showBackups(s.id)}>{bakFor === s.id ? "Hide backups" : "Backups"}</button>
-              <button role="menuitem" onClick={() => void exportSave(s)}>Export the save</button>
-              <button role="menuitem" className="danger" onClick={() => void remove(s)}>Delete…</button>
-            </div>
+          <button className="ts-dots" data-id={s.id} aria-label={`More for ${s.who}`} aria-haspopup="menu" aria-expanded={menuFor === s.id} onClick={(e) => openMenu(s.id, e.currentTarget)}>⋯</button>
+          {menuFor === s.id && menuAt && createPortal(
+            <div ref={menuRef} className={`ts-menu-pop${menuAt.up ? " is-up" : ""}`} role="menu" aria-label={s.who} onKeyDown={menuKeys}
+              style={{ right: menuAt.x, ...(menuAt.up ? { bottom: menuAt.y } : { top: menuAt.y }) }}>
+              <span className="ts-menu-h">{s.who}</span>
+              <button role="menuitem" onClick={() => void showBackups(s.id)}>{Icons.calendar()}<span>{bakFor === s.id ? "Hide backups" : "Backups"}<small>Go back to an earlier month</small></span></button>
+              <button role="menuitem" onClick={() => void exportSave(s)}>{Icons.contract()}<span>Export the save<small>A file to keep or move</small></span></button>
+              <hr />
+              <button role="menuitem" className="danger" onClick={() => void remove(s)}>{Icons.x()}<span>Delete…<small>For good, after a check</small></span></button>
+            </div>,
+            document.body,
           )}
         </div>
         {bakFor === s.id && (

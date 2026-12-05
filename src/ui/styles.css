@@ -152,7 +152,7 @@ p { margin: 0 0 10px; text-wrap: pretty; }
 #main { flex: 1; min-width: 0; animation: page-in 0.28s ease-out both; }
 @keyframes page-in { from { opacity: 0; } to { opacity: 1; } }
 
-.side {
+aside.side {
   position: sticky; top: 0; height: 100dvh; z-index: calc(var(--z-nav) + 1);
   display: flex; flex-direction: column; gap: 4px; padding: 0 0 10px;
   background:
@@ -295,8 +295,8 @@ kbd { display: inline-block; padding: 1px 5px; border: 1px solid currentColor; b
 }
 @media (max-width: 1080px) {
   .app, .app.rail { grid-template-columns: minmax(0, 1fr); --side-w: 0px; }
-  .side { position: fixed; left: 0; top: 0; bottom: 0; width: 284px; transform: translateX(-102%); transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); box-shadow: 20px 0 60px rgba(0, 0, 0, 0.5); }
-  .side.open { transform: none; }
+  aside.side { position: fixed; left: 0; top: 0; bottom: 0; width: 284px; transform: translateX(-102%); transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); box-shadow: 20px 0 60px rgba(0, 0, 0, 0.5); }
+  aside.side.open { transform: none; }
   .app.rail .side-word, .app.rail .side-l, .app.rail .side-me-t, .app.rail .side-jump kbd { display: revert; }
   .app.rail .side-h { display: flex; }
   .app.rail .side-top { justify-content: space-between; padding: 0 16px; }
@@ -341,7 +341,7 @@ body.side-locked { overflow: hidden; }
   .jump-back { padding-top: 8vh; }
   .jump-foot { display: none; }
 }
-@media print { .side, .bar-top, .tabbar, .ticker { display: none !important; } .app { display: block; } }
+@media print { aside.side, .bar-top, .tabbar, .ticker { display: none !important; } .app { display: block; } }
 /* Archivo's word space narrows with its width: condensed headings get their gaps back. */
 .band h1, .title-hero h1, .sec-h h2, .panel-h h3, .stories h3, .msg-body h3, .help-part h2, .keys h5, .statcard h4, .attr-group h4,
 .ev-row .headline, .ev-month, .vs-card .who, .bout .fname, .scorebug .nm, .rk-champ .cn, .choice b, .tile b, .cb-who b, .sp-head b,

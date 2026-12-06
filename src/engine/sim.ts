@@ -11,16 +11,16 @@ import { Rng } from "../core/rng";
 import { clamp } from "../core/util";
 import type { AttrKey } from "../model/attributes";
 import { ATTRS, ovrOf } from "../model/attributes";
-import type { BoutResult, Drill, Fighter, FightLogLine, Method, RoundStat } from "../model/types";
+import type { BoutResult, Drill, Fighter, FightLogLine, Method, RoundStat, FightShape } from "../model/types";
 import { DIVISIONS, type DivisionId } from "../data/divisions";
 import type { TechId } from "../data/techniques";
 import { SUB_NAMES } from "../data/techniques";
 import { applyShouts, dialsOf, forOpponent, suggestPlan, weakness, SHOUT_BY_ID, type Dials, type FightPlan, type Shout, type ShoutGroup } from "./plan";
 import { signatureFlags, type SignatureFlags } from "../world/traits";
 import { fitMods, fitOf, TELLS, type PlanFactor } from "./planfit";
-import { countersOn, fightStyle, masteryCurve, traitsOf, withCounters } from "../world/fightstyle";
+import { adjustRate, counterHold, countersOn, withPick, fightStyle, masteryCurve, traitsOf, withCounters } from "../world/fightstyle";
 import { FIGHT_STYLES, type StyleId, type Traits } from "../data/fightstyles";
-import { WEAK_WORD, type Counter } from "../data/matchups";
+import { WEAK_WORD, withAnswer, type Counter } from "../data/matchups";
 import { CLINCH_STRIKES, GROUND_STRIKES, STRIKE_LIST, STRIKES, type StrikeDef, type StrikeId, type Zone } from "./strikes";
 import {
   LONG_WEAPONS, RANGE_K, SHORT_WEAPONS, STANDING, WANT, bestRange, closerWins, distanceScore, rangeEdges, rangeProfile, rangeSide, stopChance,
@@ -99,6 +99,20 @@ export interface FightInput {
   fit?: [FitSide, FitSide];
   /** How many times the two have fought before: a thinking fighter remembers, and starts the rematch with reads. */
   met?: number;
+  /**
+   * How new each side finds the other (world/results.ts familiarity): a rare style never seen
+   * before, from partners, on tape or in the cage, and a stance not often faced. 0 known .. 1 new.
+   */
+  fam?: [Fam, Fam];
+  /** A style each side picked for this fight in camp (world/fightstyle.ts withPick). */
+  picks?: [StyleId | undefined, StyleId | undefined];
+}
+
+export interface Fam {
+  /** How much the opponent's styles surprise this fighter. */
+  style: number;
+  /** How unfamiliar the opponent's stance is. */
+  stance: number;
 }
 
 export interface FitSide {
@@ -159,6 +173,13 @@ export interface Side {
   raw: Traits;
   /** This fighter's styles that counter the other's (data/matchups.ts). */
   counters: Counter[];
+  /** How much of each counter holds right now: the attributes, the range, the answer, the rounds gone. */
+  holds: number[];
+  /** The styles' traits before any counter or surprise. */
+  trBase: Traits;
+  /** How much the other's styles surprise this fighter (rare, never seen), and the other's stance: 0..1, fading by the round. */
+  surp: number;
+  stNew: number;
   /** Where the fighter is guarding: head, body, legs, adding up to 1. It follows what they get hit with. */
   read: [number, number, number];
   /** Things the commentary has already pointed out. */
@@ -721,6 +742,8 @@ export class FightSim {
   private inside = 0;
 
   constructor(input: FightInput) {
+    // A style picked for this fight (a counter-pick in camp) fights in its slot, at the mastery kept in it.
+    if (input.picks) input = { ...input, a: withPick(input.a, input.picks[0]), b: withPick(input.b, input.picks[1]) };
     this.input = input;
     this.rng = new Rng(input.seed);
     this.crng = new Rng(input.seed ^ 0x5bd1e995);
@@ -752,14 +775,23 @@ export class FightSim {
     const edgeA = rangeEdges(atA, atB);
     const edgeB = rangeEdges(atB, atA);
     const styles = { a: fightStyle(input.a), b: fightStyle(input.b) };
-    const planA = input.planA ?? suggestPlan(input.a.attrs, input.b.attrs, reachDiff, edgeA, { me: styles.a, opp: styles.b });
-    const planB = input.planB ?? suggestPlan(input.b.attrs, input.a.attrs, -reachDiff, edgeB, { me: styles.b, opp: styles.a });
+    // A smart fighter's own plan already has the answer to a style that has the better of them.
+    const answered = (p: FightPlan, f: Fighter, cs: Counter[]) => (f.attrs.fightIQ >= 15 ? cs.reduce((q, c) => withAnswer(q, c.answer), p) : p);
+    const planA = input.planA ?? answered(suggestPlan(input.a.attrs, input.b.attrs, reachDiff, edgeA, { me: styles.a, opp: styles.b }), input.a, cB);
+    const planB = input.planB ?? answered(suggestPlan(input.b.attrs, input.a.attrs, -reachDiff, edgeB, { me: styles.b, opp: styles.a }), input.b, cA);
     this.s = [this.side(input.a, 0, planA, input.condA, trA, atA, edgeA), this.side(input.b, 1, planB, input.condB, trB, atB, edgeB)];
     this.s[0].counters = cA;
     this.s[1].counters = cB;
+    for (const s of this.s) {
+      s.trBase = s === this.s[0] ? traitsOf(input.a) : traitsOf(input.b);
+      const fam = input.fam?.[s.i];
+      s.surp = fam?.style ?? 0;
+      s.stNew = fam?.stance ?? 0;
+    }
+    for (const s of this.s) this.restyle(s);
     this.refit();
     // A rematch: a thinking fighter remembers the first fight, and starts with some of the reads.
-    if (input.met) for (const s of this.s) s.sv = Math.min(0.45, input.met * 0.16 * (0.3 + 1.3 * this.e(s, "fightIQ")) * (1 + 0.5 * s.tr.solve));
+    if (input.met) for (const s of this.s) s.sv = Math.min(0.45, input.met * 0.16 * (0.3 + 1.3 * this.e(s, "fightIQ")) * (1 + 0.5 * s.tr.solve) * (1 - 0.6 * this.other(s).tr.unread));
     this.s[0].drift = reachDiff * WANT.perInch;
     this.s[1].drift = -reachDiff * WANT.perInch;
     if (this.s[0].name === this.s[1].name) {
@@ -775,6 +807,26 @@ export class FightSim {
     const sb = input.b.stance;
     this.open = sa !== sb || sa === "switch";
     this.opening();
+  }
+
+  /**
+   * The styles at this point of the fight: each counter as much as holds now (the attributes, the
+   * range, the other's answer), less every round as the other side works it out, and a rare style
+   * the other has never seen worth more early on.
+   */
+  private restyle(s: Side) {
+    const o = this.other(s);
+    const fade = Math.pow(1 - adjustRate(o.f), this.round - 1);
+    s.holds = s.counters.map((c) => counterHold(c, s.f, o.f, o.plan).k * fade);
+    let t = withCounters(s.trBase, s.f, s.counters, s.holds);
+    // A surprise: what the other has never seen works better, for a round or two.
+    const sp = o.surp * Math.pow(0.55, this.round - 1);
+    if (sp > 0.02) {
+      t = { ...t };
+      for (const k of Object.keys(t) as (keyof Traits)[]) t[k] += s.trBase[k] * 0.3 * sp;
+    }
+    s.tr0 = t;
+    s.tr = t;
   }
 
   /** What the commentary says before the first exchange: the stances, and the partners a camp brought in. */
@@ -797,12 +849,17 @@ export class FightSim {
       const [x, y] = this.s[0].sv >= this.s[1].sv ? [this.s[0], this.s[1]] : [this.s[1], this.s[0]];
       if (x.sv - y.sv > 0.06) this.say(`They've done this before${this.input.met > 1 ? ` (${this.input.met} times)` : ""}, and ${x.name} looks like the one who studied it: ${x.f.sex === "F" ? "she" : "he"} knows what's coming.`, x.i, false, "read");
     }
-    // Styles make fights: a counter is named before the first exchange.
+    // Styles make fights: a counter is named before the first exchange, and whether it holds.
     for (const s of this.s) {
-      for (const c of s.counters) {
+      s.counters.forEach((c) => {
         const why = c.why.charAt(0).toUpperCase() + c.why.slice(1);
-        this.say(`Styles make fights. ${s.name}: ${plainStyle(c.a)}. ${this.other(s).name}: ${plainStyle(c.b)}. ${why}.`, s.i, false, "read");
-      }
+        const o = this.other(s);
+        const h = counterHold(c, s.f, o.f, o.plan);
+        const tail = h.answered ? ` But ${o.name}'s camp saw it coming: ${c.answer.how}.` : h.need < 0.75 ? ` But ${s.name} may not have the tools to make it count.` : h.zone < 0.8 ? ` If ${s.name} can keep it there.` : "";
+        this.say(`Styles make fights. ${s.name}: ${plainStyle(c.a)}. ${o.name}: ${plainStyle(c.b)}. ${why}.${tail}`, s.i, false, "read");
+      });
+      if (s.surp > 0.35) this.say(`${s.name} has never really seen anything like ${this.other(s).name}'s style. The first round will tell.`, this.other(s).i, false, "read");
+      if (s.stNew > 0.45 && !s.surp) this.say(`${s.name} hasn't faced many ${this.other(s).f.stance === "switch" ? "switch-hitters" : "southpaws"}.`, this.other(s).i, false, "read");
     }
   }
 
@@ -819,7 +876,7 @@ export class FightSim {
     const st = fightStyle(f);
     const craft = { s: masteryCurve(st.sm) - CRAFT_MID, w: masteryCurve(st.wm) - CRAFT_MID, g: masteryCurve(st.gm) - CRAFT_MID };
     return {
-      f, i, name: f.surname, n, plan, base: plan, d: dialsOf(plan), shouts: {}, tr, raw: traitsOf(f, false), counters: [], read: [...BASE_READ] as [number, number, number], noted: {},
+      f, i, name: f.surname, n, plan, base: plan, d: dialsOf(plan), shouts: {}, tr, raw: traitsOf(f, false), counters: [], holds: [], trBase: tr, surp: 0, stNew: 0, read: [...BASE_READ] as [number, number, number], noted: {},
       sta: cap, cap, head: 100, body: 100, legs: 100, stun: 0, cut: 0, kd: 0, cond, chinRes,
       rs: [], imp: [], gimp: [], agg: [], ctl: [], dmgDealt: [], unanswered: 0, lastLanded: 0, wobbled: 0,
       night: 1 + this.rng.normal(0, 0.08 * (1.45 - f.hid.consistency / 20)),
@@ -925,7 +982,8 @@ export class FightSim {
     if (pm) v *= pm;
     // The other corner brought in partners who fight like this one.
     const seen = this.s[1 - s.i].cond.drill;
-    if (seen && DRILLED[seen].has(k)) v *= DRILL_BLUNT[seen];
+    // An unorthodox fighter can't be copied: the partners never looked like that.
+    if (seen && DRILLED[seen].has(k)) v *= 1 - (1 - DRILL_BLUNT[seen]) * (1 - 0.7 * s.tr.unread);
     if (s.cond.home && (k === "composure" || k === "heart")) v *= 1.04;
     // Taken legs: slower feet, a weaker base against the shot, less spring in the shots.
     if (k === "footwork" || k === "tdd" || k === "speed") v *= 0.62 + 0.38 * (s.legs / 100);
@@ -1225,7 +1283,6 @@ export class FightSim {
       }
       // A minute on the stool to think: the reads go further for a thinking fighter.
       s.sv = Math.min(1, s.sv + 0.03 * (0.3 + this.e(s, "fightIQ")) * (1 + s.tr.solve));
-      this.playTheScore(s);
       s.noted.up = false;
       s.noted.down = false;
       // The habit shows again, and the plan was ready for it (commentary only).
@@ -1239,6 +1296,11 @@ export class FightSim {
     }
     this.between = false;
     this.round += 1;
+    // The styles for the new round: each side has had a minute to work out what's beating it.
+    for (const s of this.s) {
+      this.restyle(s);
+      this.playTheScore(s);
+    }
     this.t = 0;
     this.pos = "dist";
     this.fence = -1;
@@ -1304,7 +1366,7 @@ export class FightSim {
   /** The defender learns from what comes at them: the guard drifts towards it. */
   private adapt(def: Side, att: Side, zone: Zone, landed: boolean) {
     const z = ZI[zone];
-    let a = (0.02 + 0.045 * this.e(def, "fightIQ")) * (1 + 0.8 * def.tr.read) * (1 - 0.45 * att.tr.mix) * (landed ? 1.6 : 1);
+    let a = (0.02 + 0.045 * this.e(def, "fightIQ")) * (1 + 0.8 * def.tr.read) * (1 - 0.45 * att.tr.mix) * (1 - 0.4 * att.tr.unread) * (landed ? 1.6 : 1);
     // A switch hitter changes the look: harder to read.
     if (att.f.stance === "switch") a *= 0.92;
     if (att.d.mix) a *= 0.55;
@@ -1432,7 +1494,8 @@ export class FightSim {
   /** How fast a fighter works an opponent out, per attack seen. */
   private solveRate(s: Side, o: Side): number {
     return 0.0016 * (0.35 + 1.3 * this.e(s, "fightIQ")) * (1 + 1.6 * s.tr.solve + 0.4 * s.tr.read + (s.sig.thinker ? 0.5 : 0))
-      * (1 - 0.45 * o.tr.mix) * (1 - 0.35 * o.tr.volume) * (1.25 - 0.6 * this.e(o, "fightIQ"));
+      * (1 - 0.45 * o.tr.mix) * (1 - 0.35 * o.tr.volume) * (1 - 0.5 * o.tr.unread) * (1 - 0.25 * o.tr.rhythm) * (1.25 - 0.6 * this.e(o, "fightIQ"))
+      * (1 - 0.4 * s.surp * Math.pow(0.55, this.round - 1)) * (o.f.stance === "switch" ? 0.88 : 1);
   }
 
   /** The reads build: a thinking fighter learns from every attack that comes. The commentary says when one is a step ahead. */
@@ -1960,12 +2023,18 @@ export class FightSim {
     v *= 1 + 0.3 * s.tr.volume - 0.06 * s.tr.counter + (this.range === 0 ? 0.08 * s.tr.blitz : 0);
     // The late starter: a quiet first round, then more every round after it.
     if (s.tr.late) v *= 1 + s.tr.late * (this.round === 1 ? -0.3 : 0.14 * Math.min(this.round - 1, 3));
+    // The fast starter: a storm in the first round, a little less every round after it.
+    if (s.tr.early) v *= 1 + s.tr.early * (this.round === 1 ? 0.5 : -0.07 * Math.min(this.round - 1, 3));
+    // The one-punch counter waits for it.
+    v *= 1 - 0.3 * s.tr.kopunch;
+    // A body that's been dug into slows the hands down.
+    if (o.tr.bodyTax > 0) v *= 1 - 0.4 * o.tr.bodyTax * (1 - s.body / 100);
     // Nobody leads much at a range they don't want: the pressure fighter at the end of the
     // jab, the out-boxer trapped in the pocket.
     const want = this.wantRange(s);
     v *= 1 - RANGE_K.dislike * (this.range === 0 ? clamp(want - WANT.long, 0, 1) : this.range === 2 ? clamp(WANT.close - want, 0, 1) : 0);
     if (s.stun > 0) v *= 0.35;
-    if (o.stun > 0) v *= s.d.finish ? 2.3 : 1.5;
+    if (o.stun > 0) v *= (s.d.finish ? 2.3 : 1.5) * (1 + 0.6 * s.tr.finish);
     if (s.sta < 30) v *= 0.75;
     // Two fighters who have each other worked out: nobody wants to lead into the counter. A chess match.
     v *= 1 - 0.22 * Math.min(s.sv, o.sv);
@@ -2115,12 +2184,33 @@ export class FightSim {
     if (this.fence === def.i) wClinch *= 1.6;
     if (this.range === 2) wClinch *= 1.5 * (1 + 0.4 * att.rp.clinch);
     if (att.sta < 35 && att.n.clinchControl > 0.5) wClinch *= 1.6;
-    const r = this.rng.next() * (wStrike + wTd + wClinch);
+    // The guard puller sits straight down into the guard: no shot, no clinch, just the bottom game.
+    const wPull = att.raw.pull > 0.05 && def.stun <= 0 && att.stun <= 0 ? 0.32 * att.raw.pull * (0.5 + this.ce(att, "bottomGame")) * (this.range === 2 ? 1.4 : 1) : 0;
+    const r = this.rng.next() * (wStrike + wTd + wClinch + wPull);
     let dt: number;
-    if (r < wTd) dt = this.shoot(att, def, false);
+    if (r >= wStrike + wTd + wClinch) dt = this.pullGuard(att, def);
+    else if (r < wTd) dt = this.shoot(att, def, false);
     else if (r < wTd + wClinch) dt = this.enterClinch(att, def);
     else dt = this.combo(att, def);
     return dt;
+  }
+
+  /** Pulling guard: down to the bottom on purpose, and the attacks start at once. */
+  private pullGuard(att: Side, def: Side): number {
+    this.spend(att, 1.2);
+    this.pos = "ground";
+    this.gAct = null;
+    this.top = def.i;
+    this.gpos = "guard";
+    this.fence = -1;
+    this.quiet = 0;
+    this.say(this.pickText([`${att.name} pulls guard and goes straight to work from the bottom.`, `${att.name} sits down into the guard: ${att.f.sex === "F" ? "she" : "he"} wants it there.`]), att.i, false, "pass");
+    if (this.rng.chance(0.35 * att.tr.pull)) {
+      const sub = this.pickSub(att, SUB_BOTTOM.guard);
+      this.gAct = { i: att.i, k: "sub", sub };
+      this.subAttempt(att, def, sub, "guard pull", 1 + 0.3 * att.tr.pull);
+    }
+    return 4 + this.rng.range(1, 3);
   }
 
   private agg(s: Side, v: number) {
@@ -2259,7 +2349,9 @@ export class FightSim {
       if (sd.id === "jab") w *= 1.25 - att.d.risk * 0.22 + att.n.boxing * 0.3;
       else if (sd.power) w *= 1 + att.d.risk * 0.1;
       if (sd.id === "overhand") w *= 1 + att.d.risk * 0.3 + (att.n.power - 0.5);
-      if (sd.id === "calfKick") w *= 1 + techOf(att.f, "calfKick") * 0.3;
+      if (sd.id === "calfKick") w *= 1 + techOf(att.f, "calfKick") * 0.3 + 3 * att.tr.calf;
+      if (sd.id === "knee") w *= this.am ? 0.5 : 1 + 30 * att.tr.knee;
+      if (sd.id === "cross" || sd.id === "jab") w *= 1 + att.tr.straight * (this.open ? 0.8 : 0.4);
       if (counter && sd.kick) w *= 0.25;
       if (counter && (sd.id === "cross" || sd.id === "hook")) w *= 1.6;
       if (att.legs < 50 && sd.kick) w *= att.legs / 50;
@@ -2356,7 +2448,8 @@ export class FightSim {
       const bait = (0.35 + 0.75 * fwd) * (leadJab ? 0.55 : 1) * (this.range === 0 ? 0.75 : 1);
       const pc = clamp((0.1 + 0.34 * this.ce(def, "counters")) * (0.7 + 0.6 * def.d.counter) * (1 + 0.12 * att.d.risk) * (1 + RANGE_K.walkOnto * fwd) * (1 + ct * (-0.4 + 1.2 * bait)) * (1 + 3.2 * ct * lack(this.e(att, "fightIQ"))) * (def.stun > 0 ? 0.3 : 1)
         // The reads: the one who has worked the other out counters more; the trap was laid for this; a hurt, tired fighter walks onto it.
-        * clamp(1 + 0.5 * (def.sv - att.sv) + def.tr.trap * (0.25 + 0.9 * def.sv), 0.6, 2.2) * (1 + 1.4 * this.panic(att)), 0, 0.7);
+        * clamp(1 + 0.5 * (def.sv - att.sv) + def.tr.trap * (0.25 + 0.9 * def.sv), 0.6, 2.2) * (1 + 1.4 * this.panic(att))
+        * (1 - 0.5 * att.tr.rhythm) * (1 + 0.6 * def.tr.kopunch * bait) * (1 + 0.8 * def.tr.taunt * lack(this.e(att, "composure"))), 0, 0.7);
       if (this.rng.chance(pc)) {
         if (log) this.hits = back;
         const m = this.rng.chance(0.3) ? 2 : 1;
@@ -2535,7 +2628,7 @@ export class FightSim {
     if (sd.zone === "head") st.headA++;
     else if (sd.zone === "body") st.bodyA++;
     else st.legA++;
-    this.spend(att, sd.cost);
+    this.spend(att, sd.cost * (1 + 0.12 * att.tr.unread + (this.round === 1 ? 0.25 * att.tr.early : 0)));
     const off = 0.55 * this.e(att, sd.skill) + 0.25 * this.e(att, "speed") + 0.2 * this.e(att, "fightIQ");
     // Footwork defends at range: at long range it takes a fighter out of reach. Inside there's
     // no room to move, and it's the hands, the head and the tie-up.
@@ -2585,7 +2678,16 @@ export class FightSim {
       jam = reach * (longW ? RANGE_K.jamLong : RANGE_K.jamShort) * (1 - RANGE_K.fold * att.rp.inside);
       p *= 1 - jam;
     }
-    if (this.open) p *= sd.id === "cross" ? 1.05 : sd.id === "bodyKick" ? 1.06 : sd.id === "jab" ? 0.95 : sd.id === "hook" ? 0.97 : 1;
+    if (this.open) {
+      p *= sd.id === "cross" ? 1.05 : sd.id === "bodyKick" ? 1.06 : sd.id === "jab" ? 0.95 : sd.id === "hook" ? 0.97 : 1;
+      // The fight for the outside foot: whoever wins it lines up the rear hand, the sniper twice over.
+      if (sd.id === "cross") p *= 1 + (0.08 + 0.25 * t.straight) * (this.outside(att, def) - 0.5);
+    }
+    if (sd.id === "cross" || sd.id === "jab") p *= 1 + 0.1 * t.straight;
+    // A stance not often faced: the shots come from the side not expected, mostly early on.
+    if (def.stNew > 0) p *= 1 + 0.09 * def.stNew * Math.pow(0.5, this.round - 1);
+    // The showman's hands are low: it's part of the show.
+    if (!sd.kick) p *= 1 + 0.07 * def.tr.taunt;
     const ar = att.rp;
     const dr = def.rp;
     p *= 1 + (this.range === 0 ? RANGE_K.style.long * (ar.long - dr.long) : this.range === 1 ? RANGE_K.style.mid * (ar.mid - dr.mid) : RANGE_K.style.inside * (ar.inside - dr.inside));
@@ -2624,6 +2726,11 @@ export class FightSim {
     return true;
   }
 
+  /** Who has the outside foot in an open stance, 0..1: the footwork that steps outside the lead foot. */
+  private outside(s: Side, o: Side): number {
+    return clamp(0.5 + 1.6 * (this.e(s, "footwork") - this.e(o, "footwork")) + 0.1 * (s.tr.straight - o.tr.straight), 0.1, 0.9);
+  }
+
   /** A strike that landed: damage, stats, judging, and the knockout check. */
   private landed(att: Side, def: Side, zone: Zone, dmg: number, ko: number, name: string, counter: boolean, where: "dist" | "clinch" | "ground") {
     const st = this.rs(att);
@@ -2650,8 +2757,9 @@ export class FightSim {
     if (/head kick|spinning|question mark/.test(name)) force *= 1 + 0.3 * t.flash;
     // Shin guards (and knee pads) take some of the sting out of kicks and knees.
     if (this.am && /kick|knee|teep/.test(name)) force *= zone === "leg" ? 0.75 : 0.88;
-    if (counter) force *= 1 + 0.08 * t.counter;
+    if (counter) force *= 1 + 0.08 * t.counter + 0.22 * t.kopunch;
     if (where === "ground") force *= 1 + 0.1 * t.gnp;
+    if (name === "right hand" || name === "jab") force *= 1 + 0.08 * t.straight * (this.open ? 2 : 1);
     if (this.hits?.length) {
       const h = this.hits[this.hits.length - 1];
       if (h.landed && h.name === name) h.how = force < 0.55 ? "glancing" : force > 1.25 ? "clean" : force > 0.95 ? "hard" : "";
@@ -2670,12 +2778,13 @@ export class FightSim {
     } else if (zone === "body") {
       const absorb = (1.27 - 0.55 * def.n.toughness) * (1 + 0.5 * t.body * lack(def.n.toughness));
       def.body = clamp(def.body - force * 2.0 * absorb, 0, 100);
-      if (att.raw.kick > 0.3 || att.raw.body > 0.3 || att.raw.teep > 0.3) def.hunted.body++;
-      this.spend(def, force * 1.7);
+      if (att.raw.kick > 0.3 || att.raw.body > 0.3 || att.raw.teep > 0.3 || att.raw.bodyTax > 0.3) def.hunted.body++;
+      // The body-snatcher's tax: every shot downstairs comes out of the gas tank.
+      this.spend(def, force * 1.7 * (1 + 0.7 * t.bodyTax));
       def.cap = Math.min(def.cap, 100 - 0.42 * (100 - def.body));
     } else {
       // Leg kicks take the legs, and fastest from a fighter who can't take them.
-      const absorb = (1.3 - 0.6 * def.n.toughness) * (1 + 2.4 * t.lowKick * lack(def.n.toughness));
+      const absorb = (1.3 - 0.6 * def.n.toughness) * (1 + 2.4 * t.lowKick * lack(def.n.toughness)) * (name === "calf kick" ? 1 + 0.45 * t.calf : 1);
       def.legs = clamp(def.legs - force * 2.35 * absorb, 0, 100);
       if (t.lowKick > 0.3 && def.legs < 90) def.hunted.legs++;
       // The judges see a leg buckle: a kick that hurts (an ordinary leg is 1) scores more, and a
@@ -2689,10 +2798,10 @@ export class FightSim {
 
     // The knockout check.
     if (zone === "head" && ko > 0) {
-      const fresh = this.round === 1 ? 1.22 : this.round === 2 ? 1.0 : 0.92;
+      const fresh = (this.round === 1 ? 1.22 : this.round === 2 ? 1.0 : 0.92) * (this.round === 1 ? 1 + 0.25 * t.early : 1);
       // A puncher finds a weak chin.
       const hunt = 1 + 0.8 * t.power * lack(def.n.chin);
-      const impact = fresh * ko * force * this.punch * (1 + 0.7 * Math.pow(1 - def.head / 100, 1.3)) * (def.stun > 0 ? 1.45 : 1) * (counter ? 1.2 : 1) * hunt;
+      const impact = fresh * ko * force * this.punch * (1 + 0.7 * Math.pow(1 - def.head / 100, 1.3)) * (def.stun > 0 ? 1.45 * (1 + 0.25 * t.finish) : 1) * (counter ? 1.2 * (1 + 0.3 * t.kopunch) : 1) * hunt;
       if (hunt > 1.05) def.hunted.chin++;
       const x = impact / def.chinRes;
       const pKD = clamp(0.0108 * Math.pow(x, 3.4) * (this.sloppy * this.sloppy), 0, 0.6);
@@ -2728,7 +2837,7 @@ export class FightSim {
     }
     // A stunned fighter taking unanswered shots gets saved by the referee.
     if (def.stun > 0 || def.head < 18) {
-      const danger = (def.stun > 0 ? 0.025 : 0.009) * Math.min(def.unanswered, 6) * (1.4 - def.head / 100) * (where === "ground" ? 1.3 : 1);
+      const danger = (def.stun > 0 ? 0.025 : 0.009) * Math.min(def.unanswered, 6) * (1.4 - def.head / 100) * (where === "ground" ? 1.3 : 1) * (1 + 0.6 * t.finish);
       if (this.rng.chance(clamp(danger * (1.25 - def.n.heart * 0.5) * (def.sig.comeback ? 0.8 : 1), 0, 0.6))) {
         const what = where === "ground" ? (name.includes("elbow") ? "Elbows" : "Punches") : name.includes("kick") || name.includes("knee") ? "Strikes" : "Punches";
         this.finish(att, "TKO", what);
@@ -2748,7 +2857,7 @@ export class FightSim {
     this.rs(att).kd++;
     att.imp[this.round - 1] += 6.5;
     // Out cold?
-    const pOut = clamp(0.05 + 0.16 * (x - 1) - def.n.chin * 0.08 + (def.kd - 1) * 0.12, 0.035, 0.65);
+    const pOut = clamp(0.05 + 0.16 * (x - 1) - def.n.chin * 0.08 + (def.kd - 1) * 0.12 + 0.1 * att.tr.finish, 0.035, 0.7);
     if (this.rng.chance(pOut)) {
       const what = this.koName(name);
       this.finish(att, "KO", what);
@@ -2759,8 +2868,9 @@ export class FightSim {
     def.head = clamp(def.head - 6, 0, 100);
     this.say(this.pickText([`${def.name} goes down from the ${name}!`, `KNOCKDOWN! ${att.name}'s ${name} drops ${def.name}!`, `Down goes ${def.name}! The ${name} landed clean.`]), att.i, true, "kd");
     // Follow him down?
-    const follow = att.d.finish ? 0.8 : 0.5;
-    if (where !== "ground" && this.rng.chance(follow * (0.6 + att.n.aggression * 0.5))) {
+    // Follow them down? The aggressive and the finishers do; a guard player on the floor is no place to dive into.
+    const follow = clamp(0.25 + 0.4 * att.n.aggression + (att.d.finish ? 0.25 : 0) + 0.4 * att.tr.finish + 0.15 * att.tr.gnp + 0.1 * att.tr.power - 0.25 * def.tr.guard - 0.2 * att.tr.range, 0.1, 0.95);
+    if (where !== "ground" && this.rng.chance(follow)) {
       this.pos = "ground";
       this.gAct = null;
       this.top = att.i;
@@ -2770,7 +2880,7 @@ export class FightSim {
       const h = this.hits;
       this.hits = null;
       this.say(`${att.name} follows ${def.name} down, looking to finish.`, att.i, false, "pass");
-      for (let k = 0; k < 2 && !this.over; k++) this.gnpStrike(att, def);
+      for (let k = 0; k < 2 + (att.tr.finish > 0.3 ? 1 : 0) && !this.over; k++) this.gnpStrike(att, def);
       this.hits = h;
     }
   }
@@ -2823,6 +2933,14 @@ export class FightSim {
   private shoot(att: Side, def: Side, fromClinch: boolean, chained = 0, bonus = 1): number {
     const st = this.rs(att);
     st.tdA++;
+    // The knee waiting for the shot: a sloppy level change walks into it.
+    if (!fromClinch && !chained && def.tr.kneeShot > 0.05 && def.stun <= 0 && this.rng.chance(clamp(0.24 * def.tr.kneeShot * (1 + 1.5 * lack(this.e(att, "takedowns"))) * (1 - 0.5 * att.tr.timing), 0, 0.35))) {
+      this.spend(att, 2);
+      att.hunted.stuffed++;
+      this.say(this.pickText([`${att.name} changes levels and ${def.name} meets the shot with a knee!`, `${def.name} times the shot with a knee coming up.`]), def.i, false, "land");
+      this.landed(def, att, "head", 1.15, 1.2, "knee", true, "dist");
+      return this.over ? 2 : 3 + this.rng.range(0.5, 2);
+    }
     // The timing wrestler shoots under the punch: it costs less.
     this.spend(att, fromClinch ? 2.2 : 3.1 * (1 - 0.3 * att.tr.timing));
     this.spend(def, 1.5);
@@ -2864,6 +2982,17 @@ export class FightSim {
       this.gAct = null;
       this.top = att.i;
       const adv = this.landing(att, def);
+      // The slam: the takedown itself hurts, and costs the one doing the lifting.
+      if (att.tr.slam > 0.1 && this.rng.chance(0.65 * att.tr.slam)) {
+        this.spend(att, 1.6 * att.tr.slam);
+        this.say(this.pickText([`${att.name} lifts ${def.name} and slams ${def.f.sex === "F" ? "her" : "him"} to the canvas!`, `Huge slam from ${att.name}!`]), att.i, true, "td");
+        this.landed(att, def, "body", 0.9 + 0.5 * att.tr.slam, 0, "slam", false, "ground");
+        this.spend(def, 3 * att.tr.slam);
+        if (!this.over && this.rng.chance(0.12 * att.tr.slam)) def.stun = 2 + this.rng.next() * 3;
+        if (this.over) return 3;
+      }
+      // The pace-pusher's shots drain, landed or not.
+      if (att.tr.drain > 0) this.spend(def, 1.6 * att.tr.drain);
       const r = this.rng.next();
       this.gpos = r < 0.48 - adv * 0.4 ? "guard" : r < 0.8 - adv * 0.2 ? "half" : r < 0.93 ? "side" : this.rng.chance(0.5) ? "back" : "mount";
       // A thrower lands in side control.
@@ -2882,6 +3011,13 @@ export class FightSim {
             ? this.pickText(["explodes through a double leg from the outside", "times the double under the punches", "blasts through with a double"])
             : this.pickText(["shoots a double leg and puts him down", "changes levels and finishes the single", "blasts through with a double", "times the shot perfectly"]);
       this.say(`${att.name} ${how.replace("him", def.f.sex === "F" ? "her" : "him")}. ${def.name} is in ${GPOS_NAME[this.gpos]}.`, att.i, false, "td");
+      // The judo finish: the throw lands straight into the armlock, before the fighter underneath can settle.
+      if (fromClinch && att.tr.throwSub > 0.1 && this.rng.chance(0.5 * att.tr.throwSub)) {
+        const sub = this.rng.chance(0.55) ? "armbar" : "kimura";
+        this.gAct = { i: att.i, k: "sub", sub };
+        this.subAttempt(att, def, sub, "the throw", 1.2 + 0.4 * att.tr.throwSub);
+        if (this.over) return 4;
+      }
       // A scrambler never lets it settle: the takedown lands, and a moment later the fighter is
       // back up, or on top. A rider is the one who keeps a scrambler down.
       if (def.tr.scramble > 0.1 && this.rng.chance(clamp(0.35 * def.tr.scramble * Math.exp(1.5 * (this.e(def, "scrambles") - this.e(att, "topControl"))) * Math.max(0.3, 1 - 0.6 * att.tr.ride), 0, 0.45))) {
@@ -2898,7 +3034,8 @@ export class FightSim {
       }
       return 6 + this.rng.range(2, 6);
     }
-    // Defended.
+    // Defended. The pace-pusher's stuffed shot still drained the one stuffing it.
+    if (att.tr.drain > 0) this.spend(def, 2.4 * att.tr.drain);
     if (def.tr.sprawl > 0.3) att.hunted.stuffed++;
     this.say(
       def.tr.sprawl > 0.3
@@ -3186,6 +3323,9 @@ export class FightSim {
     this.say(text);
   }
 
+  /** Arms trapped in the crucifix: the shots come in with nothing to stop them. */
+  private trapped = false;
+
   private gnpStrike(T: Side, B: Side) {
     const kind = this.rng.choose({ punch: 1.3, elbow: this.am ? 0 : 0.35 + techOf(T.f, "elbows") * 0.3, body: 0.35 });
     const gs = GROUND_STRIKES[kind];
@@ -3199,7 +3339,7 @@ export class FightSim {
     const dfn = 0.55 * this.e(B, "bottomGame") + 0.45 * this.e(B, "strikeDef");
     // A ground-and-pounder postures up on a fighter who can't tie up from the bottom.
     const p = clamp(gs.acc * Math.exp(1.3 * (off - dfn)) * (0.75 + 0.25 * this.posFactor(this.gpos)) * (B.stun > 0 ? 1.35 : 1) * this.sloppy
-      * Math.exp(1.2 * T.tr.gnp * lack(this.e(B, "bottomGame"))) * (1 + K.craftGnp * T.craft.w), 0.12, 0.95);
+      * Math.exp(1.2 * T.tr.gnp * lack(this.e(B, "bottomGame"))) * (1 + K.craftGnp * T.craft.w) * (this.trapped ? 1.7 : 1), 0.12, 0.95);
     if (this.rng.chance(p)) {
       this.hits?.push({ name: gs.name, zone: kind === "body" ? "body" : "head", landed: true, how: "" });
       this.landed(T, B, kind === "body" ? "body" : "head", gs.dmg, gs.ko, gs.name, false, "ground");
@@ -3218,7 +3358,7 @@ export class FightSim {
     const guardBonus = 1 + 1.5 * B.tr.guard * (postured ? 1 : 0.15);
     const wSub = subs.length ? this.subMul * SUB_RATE.bottom * B.d.botSub * huntBottom(B.tr) * (0.5 + this.ce(B, "subs") * 0.7) * guardBonus * Math.max(0.2, 1 - 0.55 * T.tr.ride - 0.35 * T.tr.pass)
       * (1 + 2.5 * subEye(B.tr) * lack(this.e(T, "subDef"))) : 0;
-    const wStrike = this.gpos === "guard" ? 0.3 : 0.08;
+    const wStrike = (this.gpos === "guard" ? 0.3 : this.gpos === "half" ? 0.12 : 0.08) * (1 + 3.5 * B.tr.upStrike);
     const wTie = 0.25;
     const r = this.rng.next() * (wUp + wSweep + wSub + wStrike + wTie);
     if (r < wUp) {
@@ -3271,6 +3411,16 @@ export class FightSim {
       if (this.gpos === "mount" && this.rng.chance(0.2)) {
         this.gpos = "back";
         this.say(`${B.name} gives up the back trying to escape.`, T.i);
+      } else if (T.tr.crucifix > 0.1 && this.gpos !== "guard" && this.rng.chance(clamp(0.3 * T.tr.crucifix * (1 + lack(this.e(B, "bottomGame"))), 0, 0.4))) {
+        // The crucifix: the arms trapped as the fighter turns, and nothing to block the shots with.
+        this.gpos = "side";
+        T.gimp[this.round - 1] += 1;
+        B.hunted.ride++;
+        this.say(`${B.name} turns to get up and ${T.name} traps the arms in the crucifix!`, T.i, true, "pass");
+        this.trapped = true;
+        for (let k = 0; k < 3 && !this.over; k++) this.gnpStrike(T, B);
+        this.trapped = false;
+        return 6 + this.rng.range(1, 3);
       } else if ((this.gpos === "half" || this.gpos === "side" || this.gpos === "guard") && this.rng.chance(0.06 + techOf(T.f, "backTake") * 0.035 + this.e(T, "scrambles") * 0.04 + T.tr.back * (0.1 + 0.25 * B.tr.getup) + 0.15 * T.tr.back * lack(this.e(B, "scrambles")))) {
         this.gpos = "back";
         T.gimp[this.round - 1] += 1;
@@ -3318,10 +3468,16 @@ export class FightSim {
       st.sigA++;
       st.totA++;
       st.headA++;
-      const p = clamp(0.35 * Math.exp(1.2 * (this.e(B, "groundStrikes") - this.e(T, "strikeDef"))), 0.1, 0.6);
+      const p = clamp(0.35 * Math.exp(1.2 * (this.e(B, "groundStrikes") - this.e(T, "strikeDef"))) * (1 + 0.4 * B.tr.upStrike * (postured ? 1.5 : 1)), 0.1, 0.7);
       if (this.rng.chance(p)) {
-        if (this.am) this.landed(B, T, "head", 0.4, 0.2, "punches off the back", false, "ground");
-        else this.landed(B, T, "head", techOf(B.f, "elbows") > 0 ? 0.65 : 0.45, 0.2, "elbow off the back", false, "ground");
+        const up = B.tr.upStrike * (1 + (postured ? 0.5 : 0));
+        if (up > 0.2 && postured && this.rng.chance(0.4)) this.landed(B, T, "head", 0.8 + 0.4 * up, 0.5, "up-kick", false, "ground");
+        else if (this.am) this.landed(B, T, "head", 0.4, 0.2, "punches off the back", false, "ground");
+        else this.landed(B, T, "head", (techOf(B.f, "elbows") > 0 ? 0.65 : 0.45) * (1 + 0.5 * up), 0.2 + 0.3 * up, "elbow off the back", false, "ground");
+        if (up > 0.2) {
+          this.spend(T, 1.2 * up);
+          if (B.raw.upStrike > 0.3) T.hunted.ride++;
+        }
       }
       return 4 + this.rng.range(1, 4);
     }
@@ -3405,6 +3561,26 @@ export class FightSim {
   // ---------- rounds and judging ----------
 
   /** The state of both fighters, kept with the round's statistics. */
+  /** What kind of fight it was, from how it went. */
+  private shape(tA: RoundStat, tB: RoundStat, share: number): FightShape {
+    const mins = Math.max(0.5, ((this.endRound - 1) * this.roundSec + this.endTime) / 60);
+    const pl = this.placeOf();
+    const tot = pl.reduce((a, b) => a + b, 0) || 1;
+    const close = (pl[3] + pl[4]) / tot;
+    const pace = (tA.sigL + tB.sigL) / mins;
+    const hurt = [tA.kd + this.s[0].wobbled, tB.kd + this.s[1].wobbled];
+    const tds = tA.tdL + tB.tdL + tA.rev + tB.rev;
+    if (this.method !== "DEC" && this.method !== "DRAW" && mins < 2.5) return "quick";
+    if (hurt[0] > 0 && hurt[1] > 0 && pace >= 4.5) return "war";
+    if (share > 0.78 || share < 0.22) return "blowout";
+    if (tds >= 6 && pl[4] / tot < 0.55) return "scramble";
+    if (close > 0.5) return "grind";
+    if (Math.min(this.s[0].sv, this.s[1].sv) > 0.3 && pace < 6) return "chess";
+    if (close < 0.12 && tA.tdA + tB.tdA <= 1) return "kickboxing";
+    if (pace >= 8 && hurt[0] + hurt[1] >= 1) return "war";
+    return "close";
+  }
+
   private recordCondition() {
     for (const s of this.s) {
       const st = this.rs(s);
@@ -3743,11 +3919,24 @@ export class FightSim {
       rounds: A.rs.map((r, k) => [whole(r), whole(B.rs[k])] as [RoundStat, RoundStat]),
       log: this.logOn ? this.log : undefined,
       perf: [perf(0), perf(1)],
+      shape: this.shape(tA, tB, share),
       sides: this.s,
       excitement,
     };
   }
 }
+
+/** What each kind of fight is called, and a line for it. */
+export const FIGHT_SHAPES: Record<FightShape, { name: string; line: string }> = {
+  war: { name: "A war", line: "Both stood and traded, and both were hurt." },
+  grind: { name: "A grind", line: "Fought on the fence and the mat, minute after minute." },
+  chess: { name: "A chess match", line: "Two fighters who had each other worked out: patient, every shot thought through." },
+  blowout: { name: "One-way traffic", line: "One fighter had it from start to finish." },
+  quick: { name: "Over fast", line: "Over before it really started." },
+  kickboxing: { name: "A kickboxing match", line: "On the feet the whole way: almost no clinch, no takedowns." },
+  scramble: { name: "A scramble", line: "Takedowns, reversals and get-ups: nobody held a position for long." },
+  close: { name: "A close fight", line: "Even most of the way: it could have gone either way." },
+};
 
 /** Play a whole fight. */
 export function simulate(input: FightInput): FightOutcome {

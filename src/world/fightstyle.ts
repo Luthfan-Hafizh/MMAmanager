@@ -11,10 +11,12 @@ import { Rng, hashString } from "../core/rng";
 import { clamp } from "../core/util";
 import { ovrOf, pillarRating, type AttrKey } from "../model/attributes";
 import type { Fighter } from "../model/types";
-import { COUNTERS, type Counter } from "../data/matchups";
+import { COUNTERS, ZONE_CONTROL, answers, type Counter } from "../data/matchups";
+import type { FightPlan } from "../engine/plan";
 import { IQ_STYLES } from "../data/iqstyles";
+import { REAL_STYLES } from "../data/realstyles";
 import {
-  FIGHT_STYLES, GRAPPLE_STYLES, STRIKE_STYLES, WRESTLE_STYLES, STYLE_KINDS, fitMul, setSlot, slotOf, styleFit, styleTraits, thinkingStyle,
+  FIGHT_STYLES, combosOf, GRAPPLE_STYLES, STRIKE_STYLES, WRESTLE_STYLES, STYLE_KINDS, fitMul, setSlot, slotOf, styleFit, styleTraits, thinkingStyle,
   type FighterStyle, type GrappleStyle, type StrikeStyle, type StyleGroup, type StyleId, type StyleKind, type TraitKey, type Traits, type WrestleStyle,
 } from "../data/fightstyles";
 
@@ -28,7 +30,7 @@ export interface RealSignals {
 
 const STRIKER_ARTS = new Set(["boxing", "kickboxing", "muaythai", "karate", "taekwondo", "brawler"]);
 /** The Muay Thai styles: a Thai background, or a real fighter who kicks like one. */
-const THAI = new Set<StyleId>(["khao", "femur", "tae", "mat", "sok", "bouk", "lak", "teep"]);
+const THAI = new Set<StyleId>(["khao", "femur", "tae", "mat", "sok", "bouk", "lak"]);
 /** Thai styles built on the clinch: a wrestler's clinch time doesn't make one. */
 const THAI_CLINCH = new Set<StyleId>(["khao", "sok", "bouk"]);
 const GRAPPLER_ARTS = new Set(["wrestling", "greco", "sambo", "judo", "bjj"]);
@@ -36,6 +38,15 @@ const GRAPPLER_ARTS = new Set(["wrestling", "greco", "sambo", "judo", "bjj"]);
 const HUNTERS = new Set<StyleId>(["subHunter", "guard", "backTaker", "legLocker"]);
 /** What's left without a real style of that kind: no background produces them. */
 const FALLBACK = new Set<StyleId>(["basic", "sprawl", "getup"]);
+/** The plain styles a fighter starts with, before the game takes a shape: commoner lower down. */
+const GENERIC = new Set<StyleId>(["basic", "functional", "positional", "feint"]);
+/** Styles only a few fight: how far each is pushed down, for a real fighter and a made-up one. */
+const NICHE: Partial<Record<StyleId, [number, number]>> = {
+  calfPressure: [8, 16], finisher: [6, 15], fastStart: [4, 13], straight: [2, 7], late: [0, 5],
+  kneeShot: [8, 22], slam: [0, 4], guardStriker: [14, 24], crucifix: [0, 24], judoFinisher: [0, 8], elbows: [0, 6],
+};
+/** Styles that are no more, and what fighters who had them fight now (switch-hitting is the stance's). */
+const RETIRED: Record<string, StyleId | null> = { teep: "femur", sandaIQ: "sanda", bodyLock: "grinder", feintKick: "flash", switch: null };
 
 function avg(a: Record<AttrKey, number>, keys: AttrKey[]): number {
   return keys.reduce((s, k) => s + a[k], 0) / keys.length;
@@ -88,8 +99,16 @@ function realBonus(id: StyleId, r: RealSignals): number {
     case "basic": return 0;
     // The newer styles: kicks that set up the boxing, the body first, the shell, the slow start.
     case "rangePocket": return (r.kicking - 0.45) * 20 + (r.pocket - 0.5) * 25 + (r.range - 0.5) * 15 - 6;
-    case "switch": return (r.acc - 47) * 0.4 + (r.counter - 0.4) * 15 - 8;
-    case "teep": return (r.kicking - 0.5) * 25 + (r.body - 18) * 0.8 + (r.range - 0.55) * 15 - 8;
+    // The newest: the unreadable, the broken rhythm, the showman, the straight shot, the one-punch
+    // counter, the calf kicks walking forward, the storm at the bell and the finisher.
+    case "unorthodox": return (r.slpm - 4.6) * 4 + (r.kicking - 0.5) * 12 + (r.risk - 0.55) * 25 + (r.pace - 0.65) * 15 - 12;
+    case "rhythm": return (r.range - 0.6) * 30 + (r.def - 55) * 0.6 + (r.kd - 0.45) * 15 + (r.kicking - 0.5) * 8 - 12;
+    case "showman": return (r.counter - 0.45) * 25 + (r.def - 55) * 0.5 - 16;
+    case "straight": return (r.acc - 48) * 0.9 + (r.kd - 0.45) * 20 + (r.range - 0.55) * 15 - (r.kicking - 0.5) * 10 - 10;
+    case "powerCounter": return (r.counter - 0.5) * 45 + (r.kd - 0.6) * 25 - 8;
+    case "calfPressure": return (r.leg - 20) * 1.4 + (r.pressure - 0.55) * 35 - 6;
+    case "fastStart": return (r.finish - 0.6) * 30 + (r.risk - 0.55) * 25 + (r.pressure - 0.5) * 10 - 10;
+    case "finisher": return (r.finish - 0.6) * 35 + (r.kd - 0.6) * 25 - 8;
     case "feint": return (r.kd - 0.45) * 20 + (r.acc - 47) * 0.4 - Math.max(0, r.td - 2) * 4 - 8;
     case "late": return (r.def - 52) * 0.3 + (r.pace - 0.6) * 10 - 12;
     case "bodySnatcher": return (r.body - 20) * 1.4 + (r.pocket - 0.5) * 20 - 4;
@@ -106,7 +125,8 @@ function realBonus(id: StyleId, r: RealSignals): number {
     case "thrower": return (r.clinch - 0.45) * 25 + (r.tdEntry - 0.4) * 10;
     case "functional": return 5 - Math.max(0, r.td - 2.6) * 5 - Math.max(0, 0.6 - r.td) * 10;
     case "sprawl": return (r.tdDef - 65) * 1.2 - (r.tdEntry - 0.3) * 40 + (r.td < 1 ? 8 : 0);
-    case "bodyLock": return (r.clinch - 0.45) * 25 + (r.tdEntry - 0.45) * 15 - 6;
+    case "kneeShot": return (r.tdDef - 72) * 0.8 + (clinch - 0.45) * 20 - r.td * 3 - 4;
+    case "slam": return (r.td - 2.5) * 6 + (r.top - 0.55) * 20 + (r.finish - 0.55) * 15 - 8;
     case "frontHead": return (r.tdDef - 70) * 0.8 + (r.scramble - 0.7) * 30 + (r.subHunt - 0.3) * 10 - Math.max(0, 2 - r.td) * 4 - 10;
     case "pacePusher": return (r.td - 2.5) * 7 + (r.pace - 0.65) * 30 - 4;
     // Grappling: how often they go for the tap, and from where.
@@ -121,14 +141,16 @@ function realBonus(id: StyleId, r: RealSignals): number {
     case "sweeper": return (r.scramble - 0.7) * 30 - (r.top - 0.45) * 20 - 6;
     case "guillotine": return (r.subHunt - 0.35) * 30 + (r.tdDef - 70) * 0.5 - 12;
     case "elbows": return (r.top - 0.55) * 30 + (r.finish - 0.5) * 20 + (r.groundShare - 15) * 0.6 - Math.max(0, r.subHunt - 0.3) * 30 - 6;
+    case "judoFinisher": return (r.clinch - 0.45) * 20 + (r.subHunt - 0.4) * 25 - 12;
+    case "guardPuller": return (r.subHunt - 0.45) * 35 - (r.td - 0.8) * 8 - (r.top - 0.4) * 20 - 8;
+    case "crucifix": return (r.top - 0.6) * 30 + (r.groundShare - 20) * 0.6 + (r.finish - 0.5) * 10 - 12;
+    case "guardStriker": return (0.4 - r.top) * 20 - (r.subHunt - 0.3) * 20 - 8;
     case "getup": return (r.tdDef - 60) * 0.5 - (r.td - 0.8) * 12 - (r.subHunt - 0.3) * 25 - (r.top - 0.4) * 15;
     // The thinking styles: accuracy and defence together, a fighter who gets better as the fight goes.
     // Real fighters known for them are named in data/iqstyles.ts; the numbers only nudge.
     case "adaptive": return (r.acc - 48) * 0.6 + (r.def - 55) * 0.5 + (r.body - 18) * 0.4 - (r.kicking - 0.5) * 15 - 8;
     case "longShort": return (r.kicking - 0.5) * 15 + (r.range - 0.5) * 15 + (r.pocket - 0.5) * 15 + (r.acc - 47) * 0.4 - 10;
     case "distance": return (r.range - 0.6) * 35 + (r.counter - 0.45) * 25 + (r.def - 56) * 0.5 - 10;
-    case "feintKick": return (r.kicking - 0.62) * 45 + (r.acc - 47) * 0.3 - 10;
-    case "sandaIQ": return (r.kicking - 0.5) * 20 + (r.counter - 0.45) * 20 - 12;
     case "timing": return (r.td - 1.6) * 4 + (r.tdEntry - 0.45) * 15 + (r.acc - 47) * 0.3 - Math.max(0, r.td - 4) * 4 - 8;
     case "grips": return (r.clinch - 0.45) * 20 + (r.tdEntry - 0.4) * 10 - 10;
     case "strategic": return (r.top - 0.5) * 20 + (r.subHunt - 0.3) * 10 + (r.def - 52) * 0.3 - 10;
@@ -160,8 +182,17 @@ export function pickStyles(f: Fighter, rng: Rng, real: RealSignals | null, level
     if (id === "kyokushin" && f.base !== "karate" && f.base !== "kickboxing") v -= 14;
     if (id === "peekaboo" && f.base !== "boxing" && f.base !== "brawler") v -= 12;
     if (id === "sanda" && f.base !== "kickboxing") v -= 20;
-    // A switch-hitter fights from both stances; a shoulder roll is a boxer's defence.
-    if (id === "switch") v += f.stance === "switch" ? 18 : -14;
+    // A shoulder roll is a boxer's defence; a judo finish wants a judoka, a guard pull a jiu-jitsu player.
+    if (id === "judoFinisher" && f.base !== "judo" && f.base !== "sambo") v -= 22;
+    if (id === "guardPuller" && f.base !== "bjj") v -= 16;
+    if (id === "kneeShot" && f.base !== "muaythai" && f.base !== "kickboxing" && (!real || real.clinch < 0.5)) v -= 10;
+    // The rare ones: few fighters fight like that.
+    if (id === "unorthodox" || id === "showman" || id === "rhythm") v -= real ? 0 : 10;
+    // The plain styles are where a fighter starts: the better the fighter, the more defined the style.
+    if (id === "feint") v -= 8;
+    const niche = NICHE[id];
+    if (niche) v -= real ? niche[0] : niche[1];
+    if (GENERIC.has(id)) v += clamp((52 - ovrOf(a)) * 0.35, -6, 6);
     if (id === "shell" && f.base !== "boxing") v -= 12;
     if (id === "catchWrestler") v -= f.base !== "wrestling" && f.base !== "sambo" ? 26 : 6;
     // The thinking styles are a smart fighter's: fight IQ picks them. A real fighter has one when known for it (data/iqstyles.ts).
@@ -226,8 +257,36 @@ export function upgradeStyle(f: Fighter, seed: number): void {
 /** A fighter's styles: worked out (and kept) for fighters from older saves and tests. */
 export function fightStyle(f: Fighter): FighterStyle {
   if (!f.style) f.style = pickStyles(f, new Rng(hashString(f.id) ^ 0x5f1e), null);
-  else if (!f.style.w) upgradeStyle(f, 0x5f1e);
+  else {
+    if (!f.style.w) upgradeStyle(f, 0x5f1e);
+    if (!FIGHT_STYLES[f.style.s] || !FIGHT_STYLES[f.style.w] || !FIGHT_STYLES[f.style.g]) retire(f);
+  }
   return f.style;
+}
+
+/**
+ * A style that was retired: the fighter keeps the mastery in the style that took it over. A
+ * switch-hitter gets the striking style that fits them best, the stance does the switching.
+ */
+function retire(f: Fighter): void {
+  const st = f.style!;
+  const swap = (id: string): StyleId => {
+    const to = RETIRED[id];
+    if (to) return to;
+    const pick = pickStyles(f, new Rng(hashString(f.id) ^ 0x7e71), null);
+    return pick.s;
+  };
+  if (!FIGHT_STYLES[st.s]) st.s = swap(st.s) as StrikeStyle;
+  if (!FIGHT_STYLES[st.w]) st.w = swap(st.w) as WrestleStyle;
+  if (!FIGHT_STYLES[st.g]) st.g = swap(st.g) as GrappleStyle;
+  if (st.known) {
+    const k: Partial<Record<StyleId, number>> = {};
+    for (const [id, m] of Object.entries(st.known) as [string, number][]) {
+      const to = FIGHT_STYLES[id as StyleId] ? (id as StyleId) : RETIRED[id];
+      if (to && to !== st.s && to !== st.w && to !== st.g) k[to] = Math.max(k[to] ?? 0, m);
+    }
+    st.known = k;
+  }
 }
 
 /** What a striker is called, by the family of the striking style. */
@@ -287,6 +346,11 @@ export function traitsOf(f: Fighter, balanced = true): Traits {
   const mw = curve(st.wm) * fitMul(styleFit(f.attrs, st.w));
   const mg = curve(st.gm) * fitMul(styleFit(f.attrs, st.g));
   for (const k of TRAIT_KEYS) t[k] = (S[k] ?? 0) * ms + (W[k] ?? 0) * mw + (G[k] ?? 0) * mg;
+  // Two styles that work together give the extra, as far as the lesser of the two is known.
+  for (const c of combosOf(st)) {
+    const m = Math.min(slotOf(st, FIGHT_STYLES[c.a].kind).m, slotOf(st, FIGHT_STYLES[c.b].kind).m);
+    for (const [k, v] of Object.entries(c.t) as [TraitKey, number][]) t[k] += v * curve(m);
+  }
   // A Fight IQ twist: a smart fighter brings the reads to any style.
   t.solve += iqTwist(f) * 0.35;
   return t;
@@ -336,17 +400,69 @@ export function countersOn(f: Fighter, o: Fighter): Counter[] {
  * Styles make fights: a style that counters the other's gets more from its own tools (the
  * counter-puncher's counters, the sprawl, the throws), as far as it's mastered and fits.
  */
-export function withCounters(t: Traits, f: Fighter, cs: Counter[]): Traits {
+export function withCounters(t: Traits, f: Fighter, cs: Counter[], holds?: number[]): Traits {
   if (!cs.length) return t;
   const st = fightStyle(f);
   const out = { ...t };
-  for (const c of cs) {
+  for (let i = 0; i < cs.length; i++) {
+    const c = cs[i];
     const { m } = slotOf(st, FIGHT_STYLES[c.a].kind);
-    const k = curve(m) * fitMul(styleFit(f.attrs, c.a)) * c.edge;
+    const k = curve(m) * fitMul(styleFit(f.attrs, c.a)) * c.edge * (holds?.[i] ?? 1);
     const S = styleTraits(c.a);
     for (const key of Object.keys(S) as TraitKey[]) out[key] += (S[key] ?? 0) * k;
   }
   return out;
+}
+
+/**
+ * How much of a counter holds in this fight, about 1 as written: it needs the attributes to work
+ * (12 holds as written; less blunts it, more sharpens it), it lives at one range and whoever
+ * controls that range decides how much of the fight it gets, and a plan built to answer it takes
+ * about half of it away.
+ */
+export function counterHold(c: Counter, f: Fighter, o: Fighter, oPlan?: FightPlan): { k: number; need: number; zone: number; answered: boolean } {
+  const avgOf = (x: Fighter, keys: AttrKey[]) => keys.reduce((a, k) => a + x.attrs[k], 0) / keys.length;
+  const need = clamp(1 + (avgOf(f, c.needs) - 12) * 0.09, 0.3, 1.5);
+  const zone = clamp(1 + (avgOf(f, ZONE_CONTROL[c.zone]) - avgOf(o, ZONE_CONTROL[c.zone])) * 0.07, 0.5, 1.45);
+  const answered = !!oPlan && answers(oPlan, c.answer);
+  return { k: need * zone * (answered ? 0.5 : 1), need, zone, answered };
+}
+
+/** A fighter with a style they know swapped in for one fight (a counter-pick), at the mastery they have in it. */
+export function withPick(f: Fighter, id: StyleId | undefined): Fighter {
+  if (!id || !FIGHT_STYLES[id]) return f;
+  const st = fightStyle(f);
+  const kind = FIGHT_STYLES[id].kind;
+  if (slotOf(st, kind).id === id) return f;
+  const m = st.known?.[id];
+  if (m === undefined) return f;
+  const ns: FighterStyle = { ...st };
+  setSlot(ns, kind, id, m);
+  return { ...f, style: ns };
+}
+
+/** One counter in a fight, either way, and how much of it holds. */
+export interface MatchEdge {
+  c: Counter;
+  /** The first fighter's counter on the second. */
+  mine: boolean;
+  k: number;
+  need: number;
+  zone: number;
+  answered: boolean;
+}
+
+/** The counters between two fighters, both ways, as they hold with these plans. */
+export function matchupOf(me: Fighter, opp: Fighter, myPlan?: FightPlan, oppPlan?: FightPlan): MatchEdge[] {
+  return [
+    ...countersOn(me, opp).map((c) => ({ c, mine: true, ...counterHold(c, me, opp, oppPlan) })),
+    ...countersOn(opp, me).map((c) => ({ c, mine: false, ...counterHold(c, opp, me, myPlan) })),
+  ];
+}
+
+/** How fast a fighter works out a style that has the better of them, per round: the fight IQ, the composure. */
+export function adjustRate(f: Fighter): number {
+  return clamp(0.07 + 0.02 * (f.attrs.fightIQ - 10) + 0.008 * (f.attrs.composure - 10), 0.02, 0.22);
 }
 
 export const TRAIT_KEYS: TraitKey[] = [
@@ -354,6 +470,7 @@ export const TRAIT_KEYS: TraitKey[] = [
   "read", "mix", "chain", "shot", "fence", "scramble", "gnp", "pass", "ride", "hunt", "hold", "getup", "guard", "back", "legs",
   "throw", "sprawl", "elbow", "kick", "catch", "inside", "late",
   "solve", "trap", "adapt", "timing", "grips", "score",
+  "unread", "rhythm", "taunt", "straight", "kopunch", "calf", "early", "finish", "knee", "bodyTax", "kneeShot", "slam", "drain", "pull", "throwSub", "crucifix", "upStrike",
 ];
 
 /** Change one of a fighter's styles. What they knew is kept, in case they come back to it. */
@@ -372,8 +489,8 @@ export function switchStyle(f: Fighter, id: StyleId): void {
 /** A fighter who knows a style knows its signature techniques, more of them the deeper the style goes. */
 /** A real fighter known for the thinking game gets the Fight IQ style they really fight with (data/iqstyles.ts). */
 export function applyIqStyle(f: Fighter): boolean {
-  const iq = IQ_STYLES[f.id];
-  if (!iq || !f.style || f.ctrl) return false;
+  const iq = { ...REAL_STYLES[f.id], ...IQ_STYLES[f.id] };
+  if ((!iq.s && !iq.w && !iq.g) || !f.style || f.ctrl) return false;
   const st = fightStyle(f);
   if (iq.s) st.s = iq.s;
   if (iq.w) st.w = iq.w;

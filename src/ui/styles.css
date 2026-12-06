@@ -2591,6 +2591,30 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .mu-how { display: block; font-size: 12px; color: var(--ink-2); }
 .mu-how + .mu-how { margin-top: 3px; }
 @media (max-width: 760px) { .se-chart, .mu-cols { grid-template-columns: 1fr; } }
+/* The styles in the plan: each edge either way, how much holds, the answer, the counter-pick. */
+.sp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.sp-list li { padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-2, transparent); }
+.sp-list li.g { box-shadow: inset 3px 0 0 var(--win); }
+.sp-list li.b { box-shadow: inset 3px 0 0 var(--loss); }
+.sp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; font-size: 13.5px; }
+.sp-head .mu-tag { margin-right: 2px; }
+.sp-k { margin-left: auto; font-stretch: 75%; font-weight: 800; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); }
+.sp-k.strong { color: var(--ink); }
+.sp-k.blunted, .sp-k.barely { color: var(--ink-3, var(--ink-2)); opacity: 0.8; }
+.sp-why { margin: 4px 0 0; font-size: 12.5px; color: var(--ink-2); }
+.sp-ans { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-top: 6px; font-size: 12.5px; }
+.sp-ans .label { margin: 0; }
+.sp-pick { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.sp-pick .tiny { margin: 2px 0 8px; }
+.sp-opts { display: flex; flex-direction: column; gap: 6px; }
+.sp-opt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--ink); cursor: pointer; font: inherit; }
+.sp-opt:hover { border-color: var(--ink-2); }
+.sp-opt.on { border-color: var(--red); box-shadow: inset 3px 0 0 var(--red); }
+.sp-opt b { font-size: 13.5px; }
+.sp-opt .num { font-stretch: 75%; font-weight: 800; }
+.sp-sub { grid-column: 1 / -1; font-size: 12px; color: var(--ink-2); }
+.qt-styles { margin-top: 10px; display: flex; flex-direction: column; gap: 3px; }
+.qt-styles p { margin: 0; }
 .scout-hunt { margin: -1px 0 3px; font-size: 11.5px; line-height: 1.35; color: var(--ink-2); }
 
 /* Skip ahead (GameShell SkipMenu) */

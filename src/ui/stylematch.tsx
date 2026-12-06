@@ -3,12 +3,13 @@
 // fighters with the same attributes and mastery, only the one style different.
 
 import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, slotOf, type FighterStyle, type StyleId, type StyleKind } from "../data/fightstyles";
-import { COUNTERS, HUNTS, WEAK_WORD, countersOf, huntersOf } from "../data/matchups";
+import { COUNTERS, HUNTS, WEAK_WORD, ZONE_NAMES, countersOf, huntersOf, withAnswer } from "../data/matchups";
 import { STYLE_STRENGTH, STYLE_VS } from "../data/stylematrix";
 import { ATTR_INFO, type AttrKey } from "../model/attributes";
-import type { Fighter } from "../model/types";
-import { huntsOn, type HuntOn } from "../engine/plan";
-import { fightStyle } from "../world/fightstyle";
+import type { Fighter, World } from "../model/types";
+import { huntsOn, type FightPlan, type HuntOn } from "../engine/plan";
+import { fightStyle, matchupOf, withPick, type MatchEdge } from "../world/fightstyle";
+import { rarity } from "../world/familiar";
 import { Panel } from "./components";
 
 /** How far from even a measured matchup has to be to count: closer than this is the dice. */
@@ -225,6 +226,112 @@ export function MatchupPanel({ me, opp }: { me: Fighter; opp: Fighter }) {
         </div>
       </div>
       {(mine.length > 0 || theirs.length > 0) && <p className="tiny dim" style={{ margin: "10px 0 0" }}>Suggest in the game plan goes after the top of your list and covers the top of {opp.surname}'s.</p>}
+    </Panel>
+  );
+}
+
+/** How much of a counter holds, in words. */
+function holdWord(e: MatchEdge, me: Fighter, opp: Fighter): string {
+  const who = e.mine ? me : opp;
+  const other = e.mine ? opp : me;
+  const bits: string[] = [];
+  if (e.need < 0.75) bits.push(`${who.surname} lacks the tools for it`);
+  else if (e.need > 1.2) bits.push(`${who.surname} has the tools to make it count`);
+  if (e.zone < 0.85) bits.push(`${other.surname} should win the fight ${ZONE_NAMES[e.c.zone]}`);
+  else if (e.zone > 1.15) bits.push(`${who.surname} controls the fight ${ZONE_NAMES[e.c.zone]}`);
+  if (e.answered) bits.push(e.mine ? `${other.surname}'s plan has the answer` : "your plan has the answer");
+  return bits.join("; ");
+}
+
+/** The strength of a counter in this fight, as a word. */
+function holdLevel(k: number): string {
+  return k >= 1.2 ? "strong" : k >= 0.8 ? "holds" : k >= 0.5 ? "blunted" : "barely";
+}
+
+/**
+ * The styles in one line, for the offers and the side-by-side: who has the better of whom, and a
+ * style the fighter has never really seen.
+ */
+export function MatchupLine({ w, me, opp, plan }: { w: World; me: Fighter; opp: Fighter; plan?: FightPlan }) {
+  const edges = matchupOf(me, opp, plan).sort((a, b) => b.k - a.k);
+  const mine = edges.filter((e) => e.mine);
+  const theirs = edges.filter((e) => !e.mine);
+  const st = fightStyle(opp);
+  const rare = [st.s, st.w, st.g].filter((id) => rarity(w, id) > 0.5);
+  if (!edges.length && !rare.length) return <p className="tiny dim qt-styles">Styles: no clear edge either way.</p>;
+  return (
+    <div className="qt-styles small">
+      {mine.slice(0, 1).map((e) => (
+        <p key="m"><b className="mu-tag g">Your edge</b> {shortStyle(e.c.a)} over {shortStyle(e.c.b)} <span className="dim">({holdLevel(e.k)})</span></p>
+      ))}
+      {theirs.slice(0, 1).map((e) => (
+        <p key="t"><b className="mu-tag b">Their edge</b> {shortStyle(e.c.a)} over {shortStyle(e.c.b)} <span className="dim">({holdLevel(e.k)}{e.answered ? ", answered" : ` · the answer: ${e.c.answer.how}`})</span></p>
+      ))}
+      {rare.length > 0 && <p className="dim">{opp.surname} fights a rare style ({rare.map(shortStyle).join(", ")}): new to most opponents.</p>}
+    </div>
+  );
+}
+
+/**
+ * The styles in the game plan: each counter either way, how much of it holds and why, the answer
+ * to each of theirs (one click puts it in the plan), and the styles the fighter knew before that
+ * could be picked back up for this one fight.
+ */
+export function StylePlan({ me, opp, plan, onPlan, pick, onPick }: { me: Fighter; opp: Fighter; plan: FightPlan; onPlan: (p: FightPlan) => void; pick?: StyleId; onPick: (id: StyleId | undefined) => void }) {
+  const fighter = withPick(me, pick);
+  const edges = matchupOf(fighter, opp, plan);
+  const st = fightStyle(me);
+  const known = (Object.entries(st.known ?? {}) as [StyleId, number][]).filter(([id]) => FIGHT_STYLES[id]);
+  // What each known style would do here: counters gained, counters of theirs taken away.
+  const options = known.map(([id, m]) => {
+    const alt = withPick(me, id);
+    const a = matchupOf(alt, opp, plan);
+    const gain = a.filter((e) => e.mine).length - matchupOf(me, opp, plan).filter((e) => e.mine).length;
+    const lose = matchupOf(me, opp, plan).filter((e) => !e.mine).length - a.filter((e) => !e.mine).length;
+    return { id, m, gain, lose };
+  }).sort((x, y) => y.gain + y.lose - (x.gain + x.lose));
+  return (
+    <Panel title="Styles in the plan" hint="Where the styles give one side the better of it, and how much of it holds">
+      {!edges.length && <p className="small dim">No style here has the better of the other: it comes down to the attributes and the plan.</p>}
+      <ul className="sp-list">
+        {edges.map((e) => (
+          <li key={`${e.c.a}>${e.c.b}`} className={e.mine ? "g" : "b"}>
+            <div className="sp-head">
+              <b className={`mu-tag ${e.mine ? "g" : "b"}`}>{e.mine ? "Your edge" : "Their edge"}</b>
+              <b>{shortStyle(e.c.a)}</b> over <b>{shortStyle(e.c.b)}</b>
+              <span className={`sp-k ${holdLevel(e.k)}`}>{holdLevel(e.k)}</span>
+            </div>
+            <p className="sp-why">{e.c.why.charAt(0).toUpperCase() + e.c.why.slice(1)}, {ZONE_NAMES[e.c.zone]}.{holdWord(e, fighter, opp) ? ` ${holdWord(e, fighter, opp).charAt(0).toUpperCase() + holdWord(e, fighter, opp).slice(1)}.` : ""}</p>
+            {!e.mine && (
+              <div className="sp-ans">
+                <span>The answer: {e.c.answer.how}.</span>
+                {e.answered ? <span className="label good">In the plan</span> : <button type="button" className="btn sm" onClick={() => onPlan(withAnswer(plan, e.c.answer))}>Put it in the plan</button>}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="tiny dim" style={{ margin: "8px 0 0" }}>Every edge fades as the fight goes: the one on the wrong end of it works it out between rounds, faster with the fight IQ.</p>
+      {options.length > 0 && (
+        <div className="sp-pick">
+          <div className="label">Counter-pick for this fight</div>
+          <p className="tiny dim">A style {me.surname} fought before, picked back up for this one fight at the mastery kept in it. After the fight it's back to {shortStyle(st.s)}, {shortStyle(st.w)} and {shortStyle(st.g)}.</p>
+          <div className="sp-opts">
+            {options.map((o) => (
+              <button key={o.id} type="button" className={`sp-opt${pick === o.id ? " on" : ""}`} aria-pressed={pick === o.id} onClick={() => onPick(pick === o.id ? undefined : o.id)}>
+                <b>{FIGHT_STYLES[o.id].name}</b>
+                <span className="num">{Math.round(o.m)}</span>
+                <span className="sp-sub">
+                  {KIND_NAMES[FIGHT_STYLES[o.id].kind]} instead of {shortStyle(slotOf(st, FIGHT_STYLES[o.id].kind).id)}
+                  {o.gain > 0 ? ` · ${o.gain} edge${o.gain > 1 ? "s" : ""} gained` : ""}
+                  {o.lose > 0 ? ` · ${o.lose} of theirs gone` : ""}
+                  {o.gain <= 0 && o.lose <= 0 ? " · changes no edge here" : ""}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </Panel>
   );
 }

@@ -406,9 +406,13 @@ export interface BoutResult {
   log?: FightLogLine[];
   bonus?: ("fotn" | "potn-a" | "potn-b")[];
   perf: [number, number];
+  /** What kind of fight it was: a war, a grind, a chess match (engine/sim.ts fightShape). */
+  shape?: FightShape;
   /** What the fight did to each side's belts: "Won the title", "Defended the interim title"... */
   belt?: { a?: string; b?: string };
 }
+
+export type FightShape = "war" | "grind" | "chess" | "blowout" | "quick" | "kickboxing" | "scramble" | "close";
 
 export interface FightLogLine {
   r: number;
@@ -839,6 +843,8 @@ export interface Camp {
   drill?: Drill;
   /** 0..1, how well the camp has drilled the plan (career/intel.ts); a big change late costs it. */
   sharp?: number;
+  /** A style the fighter knew before, picked for this one fight to counter the opponent, at the mastery they kept in it. */
+  pick?: StyleId;
 }
 
 export type CampSite = "home" | "altitude" | "topgym";

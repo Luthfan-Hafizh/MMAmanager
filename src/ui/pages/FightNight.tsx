@@ -3,7 +3,7 @@ import { clock, fmtDate } from "../../core/time";
 import { DIVISIONS } from "../../data/divisions";
 import { PROMOTIONS } from "../../data/promotions";
 import type { Bout, FightLogLine, Fighter, MMAEvent, RoundStat, World } from "../../model/types";
-import { FightSim, GPOS_NAME, methodText, roundShort, roundWords, type CornerCall, type CornerFocus, type FightOutcome, type LiveAdvice } from "../../engine/sim";
+import { FIGHT_SHAPES, FightSim, GPOS_NAME, methodText, roundShort, roundWords, type CornerCall, type CornerFocus, type FightOutcome, type LiveAdvice } from "../../engine/sim";
 import { SUB_NAMES } from "../../data/techniques";
 import { clamp } from "../../core/util";
 import { applyShout, forOpponent, SHOUT_BY_ID, SHOUT_GROUPS, SHOUTS, type Shout, type ShoutGroup } from "../../engine/plan";
@@ -716,6 +716,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
             {out.method !== "DEC" && out.method !== "DRAW" ? `, round ${out.round} at ${clock(out.time)} (${clock(Math.max(0, sim.roundSec - out.time))} left on the clock)` : ""}
             {out.cards ? `. ${out.method === "DEC" || out.method === "DRAW" ? "Judges" : "Cards at the stoppage"}: ${out.cards.map(([x, y]) => `${x}-${y}`).join(", ")}` : ""}.
           </p>
+          {out.shape && <p className="small" style={{ marginTop: 8 }}><span className="label">{FIGHT_SHAPES[out.shape].name}</span> {FIGHT_SHAPES[out.shape].line}</p>}
           <p className="small" style={{ marginTop: 8 }}>{boothCall(w, b, { winner: out.winner, method: out.method, round: out.round, verdict: out.verdict })}</p>
           <FightWin sim={sim} height={100} />
           <div className="row" style={{ marginTop: 12 }}>

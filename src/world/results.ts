@@ -16,6 +16,7 @@ import { predictability, preparedPlan, sharpOf, sheetMisread } from "../career/i
 import { simulate, methodPhrase, roundWords, type Condition, type FightInput, type FightOutcome, type FitSide, isFinish } from "../engine/sim";
 import { addNews, fullName, isControlled, rankOf, ringRust, touch, touchRoster } from "./core";
 import { fightStyle } from "./fightstyle";
+import { familiarity } from "./familiar";
 import { packRounds } from "./report";
 import { eloUpdate, entryElo, nameContenders, rankingNews, rankScore, updateP4P, updateRankings, unrank } from "./rankings";
 import { markDone } from "./calendar";
@@ -121,6 +122,7 @@ export function fightInputFor(w: World, b: Bout, rng: Rng, seed: number, log: bo
   const bb = w.fighters[b.b];
   const tierRank = { amateur: 0, local: 1, regional: 2, tryout: 3, league: 4, major: 5 }[PROMOTIONS[b.promo].tier];
   const plans = planSetup(w, b, a, bb);
+  const met = metBefore(w, b) + metOnMats(w, b);
   return {
     a,
     b: bb,
@@ -142,8 +144,16 @@ export function fightInputFor(w: World, b: Bout, rng: Rng, seed: number, log: bo
     // The closing line, for the live chance to win.
     prior: b.odds,
     lean: judgingLean(w),
-    met: metBefore(w, b) + metOnMats(w, b),
+    met,
+    fam: [familiarity(w, a, bb, b, met), familiarity(w, bb, a, b, met)],
+    picks: [campPick(w, a, b), campPick(w, bb, b)],
   };
+}
+
+/** The style a camp picked for this fight, if any. */
+function campPick(w: World, f: Fighter, b: Bout) {
+  const camp = w.career.fc[f.id]?.camp;
+  return camp?.bout === b.id ? camp.pick : undefined;
 }
 
 /** Met in another sport (a grappling match, career/xsport.ts): they know each other a little. */
@@ -291,6 +301,7 @@ export function toResult(o: FightOutcome, keep: boolean): BoutResult {
   };
   if (o.ot) r.ot = true;
   if (o.jt) r.jt = o.jt;
+  if (o.shape) r.shape = o.shape;
   if (keep) {
     r.stats = o.stats;
     r.rounds = o.rounds;
@@ -434,7 +445,9 @@ export function applyResult(w: World, rng: Rng, b: Bout, o: FightOutcome): void 
     // Winning on short notice makes a name; losing on it costs little.
     const snWin = b.shortNotice && b.sub === winner.id ? 1.5 : 1;
     const snLoss = b.shortNotice && b.sub === loser.id ? 0.4 : 1;
-    winner.pop = clamp(winner.pop + tierPop * (finish ? 2.6 : 1.3) * (title ? 2 : 1) * snWin * (1 - winner.pop / 130), 0, 100);
+    // A showman's win plays bigger: the crowd remembers the taunts.
+    const show = fightStyle(winner).s === "showman" ? 1.35 : 1;
+    winner.pop = clamp(winner.pop + tierPop * (finish ? 2.6 : 1.3) * (title ? 2 : 1) * snWin * show * (1 - winner.pop / 130), 0, 100);
     loser.pop = clamp(loser.pop - tierPop * 0.9 * snLoss, 0, 100);
   }
 

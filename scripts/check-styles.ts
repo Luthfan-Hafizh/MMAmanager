@@ -147,11 +147,12 @@ if (want("counters")) {
     const a = winOf(fights(make("A", c.kitA ?? kitWith(c.a, restFor(c.a))), make("B", c.kitB ?? kitWith(c.b, restFor(c.a))), N, seed++));
     sum += a;
     console.log(`  ${FIGHT_STYLES[c.a].name.padEnd(26)} beats ${FIGHT_STYLES[c.b].name.padEnd(26)} ${pct(a)}`);
-    if (!quick && a < 0.54) fail(`${FIGHT_STYLES[c.a].name} against ${FIGHT_STYLES[c.b].name}: ${pct(a)} (target 54% or more)`);
+    // A lean, not a law: each about 56%, none a walkover.
+    if (!quick && (a < 0.51 || a > 0.62)) fail(`${FIGHT_STYLES[c.a].name} against ${FIGHT_STYLES[c.b].name}: ${pct(a)} (target 51% to 62%)`);
   }
   const avg = sum / COUNTERS.length;
-  console.log(`  average ${pct(avg, 1)} (target 57% or more)`);
-  if (avg < 0.57) fail(`The counters win ${pct(avg, 1)} on average (target 57% or more)`);
+  console.log(`  average ${pct(avg, 1)} (target 54% to 59%)`);
+  if (avg < 0.54 || avg > 0.59) fail(`The counters win ${pct(avg, 1)} on average (target 54% to 59%)`);
 }
 
 // ---------- 5. No ladder: every style even with its side of the game ----------

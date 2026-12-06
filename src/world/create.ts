@@ -34,7 +34,7 @@ import { slimRetired } from "./market";
 import { applyPick, type SignatureId } from "./traits";
 import { offerFight, refreshCard } from "./matchmaking";
 import { realFightFor, seedRealCards } from "./realcards";
-import { applyIqStyle, grantStyleTech, pickStyles, switchStyle, upgradeStyle } from "./fightstyle";
+import { applyIqStyle, fightStyle, grantStyleTech, pickStyles, switchStyle, upgradeStyle } from "./fightstyle";
 import { dayOfIso, familyFirst, realSignals, realStance, startDayOf } from "./real";
 import { styleFit, stylesForArt, type GrappleStyle, type StrikeStyle, type StyleId, type StyleKind, type WrestleStyle } from "../data/fightstyles";
 import type { Build } from "../data/body";
@@ -350,6 +350,13 @@ export function repair(w: World): World {
   if ((w.iqv ?? 0) < 1) {
     for (const f of Object.values(w.fighters)) if (f.real && !(w.career?.fighters ?? []).includes(f.id) && applyIqStyle(f)) grantStyleTech(f);
     w.iqv = 1;
+  }
+  // Styles that were retired (the teep fighter, the switch-hitter...): every fighter moves to the one that took over.
+  for (const f of Object.values(w.fighters)) if (f.style) fightStyle(f);
+  // The styles added later (the unorthodox, the one-punch counter, the crucifix): the real fighters known for them get them, once.
+  if ((w.iqv ?? 0) < 2) {
+    for (const f of Object.values(w.fighters)) if (f.real && !(w.career?.fighters ?? []).includes(f.id) && applyIqStyle(f)) grantStyleTech(f);
+    w.iqv = 2;
   }
   // Amateur opens and local cards used to be booked into the city's famous arena.
   fixVenues(w);

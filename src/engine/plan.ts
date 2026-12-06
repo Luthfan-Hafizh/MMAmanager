@@ -164,7 +164,7 @@ export interface PlanStyles {
 export const STYLE_TD: Record<WrestleStyle, number> = {
   chain: 4, rider: 3.5, blast: 3, pounder: 2.5, grinder: 3, thrower: 2.5, clincher: 2.5,
   functional: 2.5, wrestleBoxer: 2.5, scrambler: 2, sprawl: 0,
-  bodyLock: 3, frontHead: 1, pacePusher: 4,
+  frontHead: 1, pacePusher: 4, kneeShot: 0.5, slam: 3,
   timing: 2.5, grips: 2.5,
 };
 
@@ -200,8 +200,14 @@ export const STRIKE_DIALS: Record<StrikeStyle, StrikeDials> = {
   brawler: { tempo: 1, risk: 2, range: 2, kicks: -1, counter: -1, target: "head", cage: true },
   basic: {},
   rangePocket: { tempo: 1, risk: 0, range: 0, kicks: 1, counter: 0, clinch: -1, target: "mix" },
-  switch: { tempo: 0, risk: 0, range: 0, kicks: 0, counter: 1, defense: "move" },
-  teep: { tempo: 0, risk: -1, range: -2, kicks: 2, counter: 1, clinch: -1, target: "body" },
+  unorthodox: { tempo: 1, risk: 1, range: 0, kicks: 1, counter: 0, target: "mix" },
+  rhythm: { tempo: 0, risk: 0, range: -1, kicks: 1, counter: 0, clinch: -1, target: "head", defense: "move" },
+  showman: { tempo: -1, risk: 0, range: 0, kicks: -1, counter: 2, target: "head" },
+  straight: { tempo: 0, risk: 0, range: -1, kicks: -1, counter: 0, clinch: -1, target: "head" },
+  powerCounter: { tempo: -2, risk: 1, range: 0, kicks: 0, counter: 2, target: "head" },
+  calfPressure: { tempo: 1, risk: 0, range: 1, kicks: 1, counter: -1, target: "legs", cage: true },
+  fastStart: { tempo: 2, risk: 1, range: 1, kicks: 0, counter: -2, target: "head" },
+  finisher: { tempo: 1, risk: 1, range: 1, kicks: -1, counter: -1, target: "head", cage: true },
   feint: { tempo: 0, risk: 1, range: 0, kicks: -1, counter: 0, target: "head" },
   late: { tempo: 0, risk: -1, counter: 0 },
   bodySnatcher: { tempo: 1, risk: 0, range: 1, kicks: 0, counter: -1, target: "body" },
@@ -209,8 +215,6 @@ export const STRIKE_DIALS: Record<StrikeStyle, StrikeDials> = {
   adaptive: { tempo: 0, risk: -1, range: 0, kicks: -1, counter: 1, target: "opening" },
   longShort: { tempo: 0, risk: 0, range: 0, kicks: 1, counter: 0, clinch: -1, target: "mix" },
   distance: { tempo: -1, risk: -1, range: -2, kicks: 1, counter: 2, clinch: -2, defense: "move" },
-  feintKick: { tempo: 0, risk: 0, range: -1, kicks: 2, counter: 0, clinch: -1, target: "opening" },
-  sandaIQ: { tempo: -1, risk: -1, range: -1, kicks: 1, counter: 2, clinch: 0 },
 };
 
 /** The style's share when its way of fighting meets what the attributes say. */
@@ -238,11 +242,13 @@ export const STYLE_TOP: Record<GrappleStyle, TopMode> = {
   subHunter: "subs", guard: "subs", legLocker: "subs", backTaker: "balanced", passer: "balanced",
   catchWrestler: "balanced", positional: "control", getup: "balanced",
   sweeper: "balanced", guillotine: "subs", elbows: "gnp", strategic: "balanced",
+  judoFinisher: "subs", guardPuller: "subs", crucifix: "gnp", guardStriker: "balanced",
 };
 export const STYLE_BOTTOM: Record<GrappleStyle, BottomMode> = {
   subHunter: "guard", guard: "guard", legLocker: "guard", backTaker: "balanced", passer: "balanced",
   catchWrestler: "balanced", positional: "balanced", getup: "getup",
   sweeper: "balanced", guillotine: "guard", elbows: "balanced", strategic: "balanced",
+  judoFinisher: "balanced", guardPuller: "guard", crucifix: "balanced", guardStriker: "guard",
 };
 
 /** The top and bottom game a fighter's styles call for: the plan's ground dials as they would set them. */

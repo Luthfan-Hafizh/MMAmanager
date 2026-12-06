@@ -20,7 +20,7 @@ export const IQ_STYLES: Record<string, IqStyle> = {
   "ufc-israel-adesanya": { s: "longShort", line: "Lays the range out, reads the reactions, and makes the opponent pay for every habit." },
   "ufc-cory-sandhagen": { s: "longShort", line: "Switches stance and range all fight: hard to read, quick to read you." },
   "ufc-stephen-thompson": { s: "distance", line: "Karate distance: lets them come into the counter he already set up." },
-  "ufc-muslim-salikhov": { s: "sandaIQ", line: "Sanda patience: catches the kick and dumps the kicker." },
+  "ufc-muslim-salikhov": { s: "sanda", line: "Sanda patience: catches the kick and dumps the kicker." },
   "ufc-umar-nurmagomedov": { s: "adaptive", w: "timing", line: "Shoots under the punch, never into it: timed, not forced." },
   "ufc-arman-tsarukyan": { w: "timing", line: "Times his takedowns off the opponent's attacks." },
   "ufc-tom-aspinall": { w: "timing", line: "Sees the opening early and is on it before the other man knows." },

@@ -32,7 +32,7 @@ const CHAIN = ["Merab Dvalishvili", "Mateusz Gamrot", "Umar Nurmagomedov", "Kham
 const STRIKERS = ["Alex Pereira", "Max Holloway"];
 const OTHERS = ["Kayla Harrison", "Mackenzie Dern", "Ilia Topuria", "Sean Strickland", "Tom Aspinall", "Dricus Du Plessis"];
 const LOW_HUNT: GrappleStyle[] = ["positional", "getup", "passer"];
-const HUNT: GrappleStyle[] = ["subHunter", "guard", "backTaker", "legLocker"];
+const HUNT: GrappleStyle[] = ["subHunter", "guard", "backTaker", "legLocker", "guardPuller", "judoFinisher"];
 
 const byName = new Map(Object.values(w.fighters).map((f) => [`${f.first} ${f.surname}`, f]));
 interface Row { f: Fighter; td: number; subA: number; subShare: number; realTd: number; realSub: number }

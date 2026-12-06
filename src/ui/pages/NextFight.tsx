@@ -35,7 +35,7 @@ import { bestRange, craftWords, edgesFor, planRange, rangeEdges, rangeSide, RANG
 import { scoutReport, type MethodSplit } from "../../world/scouting";
 import { useHistory } from "../../state/history";
 import { clock } from "../../core/time";
-import { MatchupPanel } from "../stylematch";
+import { MatchupPanel, StylePlan } from "../stylematch";
 import { FilmRoom, PlanRead, ScoutSheet } from "../filmroom";
 import { assists } from "../../career/difficulty";
 import { attrRange, fogWidth, setCampPlan } from "../../career/intel";
@@ -139,6 +139,7 @@ export function NextFight({ id }: { id?: string }) {
           <div className="grid">
             <div className="c7 stack">
               <PlanRead w={w} f={f} opp={opp} camp={camp} />
+              <StylePlan me={f} opp={opp} plan={camp.plan} onPlan={onPlan} pick={camp.pick} onPick={(id) => { camp.pick = id; changed(); }} />
               <PlanEditor plan={camp.plan} onChange={onPlan} suggest={!assists(w).suggest ? undefined : () => suggestPlan(f.attrs, opp.attrs, f.reach - opp.reach, edgesFor(f, opp, am), { me: fightStyle(f), opp: fightStyle(opp) })} me={f} opp={opp} hideAdvice={!assists(w).suggest} />
             </div>
             <div className="c5 stack">

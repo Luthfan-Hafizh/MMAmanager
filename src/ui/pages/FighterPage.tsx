@@ -28,7 +28,7 @@ import { goatRank, recordStanding } from "../../world/legacy";
 import { ChapterPanel } from "../chapter";
 import { StoryPanel } from "../story";
 import { CareerCard } from "../careercard";
-import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, masteryName, slotOf, styleFit, styleTraits, TRAIT_NAMES, type StyleId, type StyleKind, type TraitKey } from "../../data/fightstyles";
+import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, masteryName, slotOf, styleFit, styleTraits, TRAIT_NAMES, type StyleId, type StyleKind, type TraitKey, combosOf } from "../../data/fightstyles";
 import { StyleEdges, huntersText } from "../stylematch";
 import { WEAK_WORD } from "../../data/matchups";
 import { weakness } from "../../engine/plan";
@@ -268,13 +268,14 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
             <dt>Height</dt><dd>{heightText(f.height)} ({cmOf(f.height)} cm)</dd>
             <dt>Reach</dt><dd>{f.reach}" ({Math.round(f.reach * 2.54)} cm) · ape index {f.reach - f.height > 0 ? "+" : ""}{Math.round((f.reach - f.height) * 2) / 2}"</dd>
             {f.build && <><dt>Build</dt><dd>{BUILDS[f.build].name}: {BUILDS[f.build].sub.toLowerCase()}</dd></>}
-            <dt>Stance</dt><dd>{f.stance.replace(/^./, (c) => c.toUpperCase())}</dd>
+            <dt>Stance</dt><dd>{f.stance.replace(/^./, (c) => c.toUpperCase())}{f.stance === "switch" ? <span className="dim"> · picks the stance for each opponent, and changes it mid-fight</span> : null}</dd>
             <dt>Background</dt><dd>{ARTS[f.base].name}{f.pedigree ? <span className="dim"> · {pedigreeText(f.pedigree)}</span> : null}</dd>
             <dt>Team</dt><dd>{w.gyms[f.gym]?.name ?? "–"}</dd>
             {agencyById(w, f.agent) && <><dt>Managed by</dt><dd>{agencyById(w, f.agent)!.name}</dd></>}
             {(f.am.w + f.am.l + f.am.d > 0 || (f.medals?.length ?? 0) > 0) && <><dt>Amateur</dt><dd>{f.am.w + f.am.l + f.am.d > 0 ? amRecordText(f) : ""}{(f.medals?.length ?? 0) > 0 ? <>{f.am.w + f.am.l + f.am.d > 0 ? " · " : ""}<MedalLine f={f} /></> : null}</dd></>}
             {signaturesOf(f).length > 0 && <><dt>Traits</dt><dd>{signaturesOf(f).map((id) => SIGNATURES[id]).map((t, i) => <span key={t.id} title={`${t.desc}${t.effect ? ` ${t.effect}` : ""}`} className={t.good ? undefined : "bad"}>{i ? ", " : ""}{t.name}</span>)}</dd></>}
             <dt>Fight IQ</dt><dd>{iqSentence(f)}</dd>
+            {combosOf(fightStyle(f)).length > 0 && <><dt>Style combo</dt><dd>{combosOf(fightStyle(f)).map((c, i) => <span key={c.name}>{i ? "; " : ""}<b>{c.name}</b>: {c.desc.charAt(0).toLowerCase() + c.desc.slice(1)}</span>)}</dd></>}
             <dt>Body clock</dt><dd title={clockRead(w, f).clock.desc}>{clockRead(w, f).clock.name}{clockRead(w, f).sure ? "" : <span className="dim"> (scout's read)</span>}</dd>
             <dt>Prime</dt><dd>About {primeWindow(f)[0]} to {primeWindow(f)[1]}</dd>
             {cameThrough(w, f) && <><dt>Came through</dt><dd>{cameThrough(w, f)}</dd></>}

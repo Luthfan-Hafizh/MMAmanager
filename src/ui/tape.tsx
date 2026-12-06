@@ -13,6 +13,7 @@ import { cardStanding } from "../world/amateur";
 import { fullName } from "../world/core";
 import { Flag } from "./components";
 import { Link } from "./router";
+import { MatchupLine } from "./stylematch";
 
 interface Row {
   k: string;
@@ -100,6 +101,7 @@ export function QuickTape({ w, me, opp, promo, day, title = true }: { w: World; 
           <div><span className="label bad">Their edges</span>{theirs.length ? theirs.map((x) => ATTR_INFO[x.k].name.toLowerCase()).join(", ") : <span className="dim">none clear</span>}</div>
         </div>
       )}
+      <MatchupLine w={w} me={me} opp={opp} />
       {fog > 0 && <p className="tiny dim qt-fog">Their numbers are estimates until the camp studies them.</p>}
     </div>
   );

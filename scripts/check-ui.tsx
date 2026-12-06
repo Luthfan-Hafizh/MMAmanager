@@ -1752,7 +1752,7 @@ if (yearDone) {
     const done = Object.values(y.bouts).filter((b) => (b.am || b.rtu) && b.status === "done" && b.res);
     const level = done.filter((b) => b.res!.method === "DRAW" && !b.res!.detail.startsWith("Technical"));
     const extra = done.filter((b) => b.res!.ot);
-    const outside = Object.values(y.bouts).filter((b) => !b.am && !b.rtu && b.res?.ot).length;
+    const outside = Object.values(y.bouts).filter((b) => !b.am && !b.rtu && !b.gp && b.res?.ot).length;
     const pairsOf = (pool: Fighter[]) => {
       const out: [Fighter, Fighter][] = [];
       for (const d of new Set(pool.map((f) => f.div))) {

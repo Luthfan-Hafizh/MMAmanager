@@ -22,7 +22,8 @@ export type StrikeId =
   | "superman"
   | "flyKnee"
   | "questionMark"
-  | "elbow";
+  | "elbow"
+  | "knee";
 
 export type Zone = "head" | "body" | "leg";
 
@@ -65,6 +66,8 @@ export const STRIKES: Record<StrikeId, StrikeDef> = {
   flyKnee: S({ id: "flyKnee", name: "flying knee", zone: "head", kick: true, acc: 0.24, dmg: 1.5, ko: 1.6, cost: 1.8, skill: "speed", w: 0.6, range: [0.9, 1.2, 0.4], tech: "flyingKnee", exclusive: true, power: true }),
   // A slashing elbow in the pocket: rare, except for the elbow fighters, and the cuts come with it.
   elbow: S({ id: "elbow", name: "elbow", zone: "head", kick: false, acc: 0.31, dmg: 0.95, ko: 0.9, cost: 0.7, skill: "clinchStrikes", w: 0.45, range: [0.02, 0.55, 1.5], tech: "elbows", power: true }),
+  // A knee up the middle from the pocket, K-1 style: a style's weapon, almost never thrown otherwise.
+  knee: S({ id: "knee", name: "knee up the middle", zone: "body", kick: false, acc: 0.5, dmg: 1.1, ko: 0, cost: 0.9, skill: "clinchStrikes", w: 0.12, range: [0.05, 0.9, 1.6], power: true }),
   questionMark: S({ id: "questionMark", name: "question mark kick", zone: "head", kick: true, acc: 0.26, dmg: 1.3, ko: 1.3, cost: 1.4, skill: "kicks", w: 0.8, range: [1.4, 0.8, 0.2], tech: "questionMark", exclusive: true, power: true }),
 };
 

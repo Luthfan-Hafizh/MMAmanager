@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { clock, fmtDate } from "../../core/time";
 import { DIVISIONS } from "../../data/divisions";
 import { PROMOTIONS } from "../../data/promotions";
@@ -521,6 +522,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
   };
   const roundLead = sim.cards.length ? sim.scoreDiff(me) : 0;
   const rounds = sim.s[0].rs.map((r, k) => [r, sim.s[1].rs[k]] as [RoundStat, RoundStat]);
+  const fit = useBroadcastFit(!sim.over);
   const rcards = sim.cards.map((r) => r.map(([x, y]) => `${x}-${y}`));
   const last = sim.log[sim.log.length - 1];
   const justEnded = sim.between ? sim.round : 0;
@@ -535,8 +537,11 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
           <button className="btn sm primary" onClick={togglePause}>Resume the fight</button>
         </div>
       )}
-      <section className="broadcast" aria-label="Live fight">
-        <div className="scorebug">
+      {fit.mini && !sim.over && (
+        <MiniBar sim={sim} t={shownT} rounds={rounds} onTop={() => fit.ref.current?.scrollIntoView({ behavior: "smooth", block: "start" })} />
+      )}
+      <section className="broadcast" aria-label="Live fight" ref={fit.ref}>
+        <div className="scorebug" ref={fit.bugRef}>
           <FighterMeters sim={sim} i={0} />
           <div className="mid">
             <div className="rd">{sim.ot && sim.round > sim.scheduled ? "Extra round" : `Round ${sim.round} of ${sim.rounds}`}</div>
@@ -567,6 +572,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
               : last ? last.text : "The referee brings them to the centre. Touch gloves…"}
           </span>
         </div>
+        <BcStats sim={sim} rounds={rounds} />
         </div>
         <div className="bc-ctrl fn-ctrl">
           <div className="fn-ctrl-g" role="group" aria-label="Fight speed">
@@ -968,4 +974,106 @@ function groundDoing(sim: FightSim): string {
     tie: at === "back" ? "fighting the hands" : "tying up the arms",
   };
   return `${on ? "" : `${sim.s[g.i].name} `}${what[g.k]}`;
+}
+
+/**
+ * The broadcast's height as a CSS variable, so the play by play and the side column take the rest
+ * of the window and the whole fight fits on one screen; and whether the scorebug has scrolled out
+ * of view, so a slim bar can stand in for it. On the first bell the page brings the broadcast up.
+ */
+function useBroadcastFit(live: boolean) {
+  const ref = useRef<HTMLElement | null>(null);
+  const bugRef = useRef<HTMLDivElement | null>(null);
+  const [mini, setMini] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const root = document.documentElement.style;
+    const set = () => root.setProperty("--bc-h", `${el.offsetHeight}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      root.removeProperty("--bc-h");
+    };
+  }, []);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !live) return;
+    // Up to the top of the window, under the bars, once: the fight then fits below it.
+    const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bar-h")) || 56;
+    const top = el.getBoundingClientRect().top + window.scrollY - bar - 12;
+    if (Math.abs(window.scrollY - top) > 40) window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  }, []);
+  useEffect(() => {
+    const bug = bugRef.current;
+    if (!bug || !live) {
+      setMini(false);
+      return;
+    }
+    const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bar-h")) || 56;
+    // Once less than 40% of the scorebug shows, the slim bar takes over.
+    const io = new IntersectionObserver(([e]) => setMini(e.intersectionRatio < 0.4), { rootMargin: `-${bar}px 0px 0px 0px`, threshold: [0, 0.2, 0.4, 0.6, 1] });
+    io.observe(bug);
+    return () => io.disconnect();
+  }, [live]);
+  return { ref, bugRef, mini };
+}
+
+/** The numbers that tell the fight, beside the call: strikes, takedowns, knockdowns, control, the whole fight so far and this round. */
+function BcStats({ sim, rounds }: { sim: FightSim; rounds: [RoundStat, RoundStat][] }) {
+  const t = totals(rounds);
+  const r = rounds[rounds.length - 1];
+  const row = (k: string, a: number, b: number, fa: string, fb: string, ra?: string, rb?: string) => (
+    <div className="bcs-row" key={k}>
+      <span className={`v a${a > b ? " on" : ""}`}>{fa}{ra !== undefined && <small>{ra}</small>}</span>
+      <span className="k">{k}</span>
+      <span className={`v b${b > a ? " on" : ""}`}>{fb}{rb !== undefined && <small>{rb}</small>}</span>
+    </div>
+  );
+  const A = t[0];
+  const B = t[1];
+  return (
+    <div className="bc-stats" aria-label="The fight in numbers">
+      <div className="bcs-h">
+        <span className="a">{sim.s[0].name}</span>
+        <span>{rounds.length ? `Fight · R${rounds.length}` : "The numbers"}</span>
+        <span className="b">{sim.s[1].name}</span>
+      </div>
+      {row("Strikes landed", A.sigL, B.sigL, String(A.sigL), String(B.sigL), r ? ` ${r[0].sigL}` : undefined, r ? ` ${r[1].sigL}` : undefined)}
+      {row("Takedowns", A.tdL, B.tdL, `${A.tdL}/${A.tdA}`, `${B.tdL}/${B.tdA}`)}
+      {row("Knockdowns", A.kd, B.kd, String(A.kd), String(B.kd))}
+      {row("Control", A.ctrl, B.ctrl, clock(A.ctrl), clock(B.ctrl))}
+      <div className="bcs-foot">Small figures: this round</div>
+    </div>
+  );
+}
+
+/** The scorebug in one slim line, pinned under the top bar while the big one is scrolled away. */
+function MiniBar({ sim, t, rounds, onTop }: { sim: FightSim; t: number; rounds: [RoundStat, RoundStat][]; onTop: () => void }) {
+  const tot = totals(rounds);
+  const side = (i: 0 | 1) => {
+    const x = sim.s[i];
+    return (
+      <div className={`mb-side ${i ? "b" : "a"}`}>
+        <b>{x.name}</b>
+        <span className="mb-m" title={`Gas tank ${Math.round(x.sta)}`}><i style={{ width: `${clamp(x.sta, 0, 100)}%` }} className={x.sta < 35 ? "bad" : x.sta < 55 ? "warn" : ""} /></span>
+        <span className="mb-m head" title={`Head ${Math.round(x.head)}`}><i style={{ width: `${clamp(x.head, 0, 100)}%` }} className={x.head < 40 ? "bad" : x.head < 65 ? "warn" : ""} /></span>
+        <span className="mb-n" title="Strikes landed, the whole fight">{tot[i].sigL}</span>
+      </div>
+    );
+  };
+  // On the body itself: a page that slides in has a transform, and a fixed bar inside it would ride along.
+  return createPortal(
+    <button type="button" className="fn-mini" onClick={onTop} aria-label="Back to the scoreboard">
+      {side(0)}
+      <span className="mb-mid">
+        <small>{sim.between ? `End R${sim.round}` : `R${sim.round}`}</small>
+        <b>{clock(Math.max(0, sim.roundSec - t))}</b>
+      </span>
+      {side(1)}
+    </button>,
+    document.body,
+  );
 }

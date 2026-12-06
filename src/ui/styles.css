@@ -3784,3 +3784,89 @@ a.nf-corner:hover { color: #fff; }
   .bout-foot > .l, .bout-foot > span:last-child { font-size: 0; gap: 0; }
   .bout-foot > .l .flag, .bout-foot > span:last-child .flag { font-size: 12px; }
 }
+
+/* ---------- Fight night: the whole fight on one screen ---------- */
+/* The stage: the cage, the call, and the numbers beside them. */
+.bc-stage { grid-template-columns: 168px minmax(0, 1fr) minmax(250px, 300px); }
+.bc-stats { align-self: stretch; border-left: 1px solid var(--band-line); padding: 10px 14px; display: flex; flex-direction: column; justify-content: center; gap: 2px; background: rgba(0, 0, 0, 0.25); }
+.bcs-h { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: baseline; font-stretch: 75%; font-weight: 800; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--band-ink-3); margin-bottom: 4px; }
+.bcs-h .a, .bcs-h .b { color: var(--band-ink); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bcs-h .a { box-shadow: inset 0 -2px 0 var(--corner-red); justify-self: start; }
+.bcs-h .b { box-shadow: inset 0 -2px 0 var(--corner-blue); justify-self: end; }
+.bcs-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 3px 0; border-top: 1px solid var(--band-line); }
+.bcs-row .k { font-stretch: 75%; font-weight: 800; font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--band-ink-3); text-align: center; }
+.bcs-row .v { font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--band-ink-2); }
+.bcs-row .v.b { text-align: right; }
+.bcs-row .v.on { color: #3cc47a; }
+.bcs-row .v small { font-size: 10.5px; font-weight: 700; color: var(--band-ink-3); margin: 0 3px; }
+.bcs-foot { font-size: 10px; color: var(--band-ink-3); text-align: center; margin-top: 3px; }
+
+/* What's left of the window goes to the play by play and the side column: no page scroll to follow the fight. */
+@media (min-width: 900px) {
+  .feed.live { max-height: max(300px, calc(100vh - var(--bar-h) - var(--nav-h, 0px) - var(--bc-h, 460px) - 108px)); min-height: 0; }
+  .fn-side { max-height: max(360px, calc(100vh - var(--bar-h) - var(--nav-h, 0px) - var(--bc-h, 460px) - 48px)); }
+  .fn-side { top: calc(var(--bar-h) + var(--nav-h, 0px) + 12px); }
+}
+@media (max-width: 1180px) {
+  .bc-stage { grid-template-columns: 140px minmax(0, 1fr); }
+  .bc-stats { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--band-line); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 12px; padding: 8px 14px; }
+  .bcs-h, .bcs-foot { display: none; }
+  .bcs-row { border-top: 0; }
+}
+@media (max-width: 560px) {
+  .bc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* The slim scorebar, pinned under the top bar while the big one is out of view. */
+.fn-mini { all: unset; box-sizing: border-box; cursor: pointer; position: fixed; z-index: 30; left: 0; right: 0; top: calc(var(--bar-h) + var(--nav-h, 0px)); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; background: #0b0b0b; color: var(--band-ink); border-bottom: 1px solid var(--band-line); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); animation: enter 0.2s ease-out; }
+.mb-side { display: flex; align-items: center; gap: 10px; padding: 7px 14px; min-width: 0; }
+.mb-side.a { background: linear-gradient(90deg, rgba(210, 32, 31, 0.5), transparent); }
+.mb-side.b { flex-direction: row-reverse; background: linear-gradient(270deg, rgba(37, 99, 201, 0.5), transparent); }
+.mb-side b { font-stretch: 62%; font-weight: 900; font-size: 20px; text-transform: uppercase; line-height: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.mb-m { flex: 0 1 70px; height: 5px; background: rgba(255, 255, 255, 0.12); border-radius: 3px; overflow: hidden; min-width: 30px; }
+.mb-m i { display: block; height: 100%; background: #3cc47a; }
+.mb-m.head i { background: #4c8fe0; }
+.mb-m i.warn { background: var(--gold); } .mb-m i.bad { background: var(--red-2); }
+.mb-n { font-weight: 900; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--band-ink-2); }
+.mb-side.a .mb-n { margin-left: auto; } .mb-side.b .mb-n { margin-right: auto; }
+.mb-mid { display: flex; flex-direction: column; align-items: center; padding: 4px 16px; background: #000; align-self: stretch; justify-content: center; }
+.mb-mid small { font-stretch: 75%; font-weight: 800; font-size: 9.5px; letter-spacing: 0.14em; color: var(--band-ink-3); }
+.mb-mid b { font-stretch: 62%; font-weight: 900; font-size: 24px; line-height: 1; font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) {
+  .mb-side { padding: 6px 8px; gap: 6px; }
+  .mb-side b { font-size: 16px; }
+  .mb-m { flex-basis: 36px; min-width: 20px; }
+  .mb-m.head { display: none; }
+}
+
+/* The numbers strip on a narrower screen: each one a label over "red – blue", the round's figures left to the wide view. */
+@media (max-width: 1180px) {
+  .bcs-row { grid-template-columns: 1fr 1fr; grid-template-areas: "k k" "a b"; gap: 0 6px; padding: 2px 0; }
+  .bcs-row .k { grid-area: k; font-size: 9px; }
+  .bcs-row .v.a { grid-area: a; text-align: right; }
+  .bcs-row .v.b { grid-area: b; text-align: left; }
+  .bcs-row .v small { display: none; }
+  .bcs-row + .bcs-row { border-left: 1px solid var(--band-line); }
+}
+
+/* A shorter window: the scoreboard a size down, so the fight still fits under it. */
+@media (min-width: 561px) and (max-height: 900px) {
+  .scorebug .side { padding: 10px 16px; gap: 5px; }
+  .scorebug .nm { font-size: 28px; }
+  .scorebug .clock { font-size: 50px; }
+  .scorebug .mid { padding: 8px 10px; }
+  .meters { gap: 3px; }
+  .meter .lbl { margin-bottom: 1px; font-size: 10px; }
+  .meter .bar { height: 5px; }
+  .bodyrow .bodyfig { height: 34px; }
+  .bodymap span { padding: 2px 6px; font-size: 10px; }
+  .bc-now { font-size: 17px; padding: 10px 18px; min-height: 0; }
+  .bc-now.big { font-size: 18px; }
+  .octagon { padding: 6px 4px 4px 10px; }
+  .octagon svg { width: 100px; height: 100px; }
+  .bc-stage { grid-template-columns: 124px minmax(0, 1fr) minmax(240px, 290px); }
+  .fn-ctrl { padding: 7px 14px; }
+}
+@media (min-width: 561px) and (max-height: 900px) and (max-width: 1180px) {
+  .bc-stage { grid-template-columns: 124px minmax(0, 1fr); }
+}

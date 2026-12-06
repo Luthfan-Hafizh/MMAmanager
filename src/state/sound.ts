@@ -263,9 +263,13 @@ interface Bed {
   set: (v: number, ramp?: number) => void;
 }
 
-/** The arena's bed: a hall full of people, never silent. Not a wash of noise rising and falling
- * (that is the sea): a steady air in the voices' band, and over it a murmur of many voices, each
- * a short vowel at its own pitch and place, more of them and louder as the fight heats up. */
+/**
+ * The arena's bed: a hall full of people talking. Not a wash of noise rising and falling (that is
+ * the sea), and not buzzing tones (that is a kazoo): many talkers, each breath-noise through two
+ * vowel formants, switched on and off at the pace of syllables and moving from vowel to vowel, at
+ * their own places in the hall. More talkers, louder and brighter, as the fight heats up; a whistle
+ * now and then when it's loud.
+ */
 function arenaBed(c: AudioContext): Bed {
   const out = c.createGain();
   out.gain.value = 0.0001;
@@ -273,78 +277,106 @@ function arenaBed(c: AudioContext): Bed {
   let lvl = 0.4;
   let alive = true;
   let timer = 0;
-  // The air of the hall: noise kept to where voices live, the boom and the hiss taken off.
-  const src = c.createBufferSource();
-  src.buffer = noiseBuf;
-  src.loop = true;
-  const hp = c.createBiquadFilter();
-  hp.type = "highpass";
-  hp.frequency.value = 240;
-  const body = c.createBiquadFilter();
-  body.type = "peaking";
-  body.frequency.value = 900;
-  body.Q.value = 0.7;
-  body.gain.value = 6;
-  const lp = c.createBiquadFilter();
-  lp.type = "lowpass";
-  lp.frequency.value = 2600;
-  const air = c.createGain();
-  air.gain.value = 0.16;
-  src.connect(hp).connect(body).connect(lp).connect(air).connect(out);
-  src.start(0, Math.random() * 2);
-  // One voice: a buzz at a speaking pitch through two vowel formants, a fraction of a second.
-  const VOWELS: [number, number][] = [[730, 1090], [530, 1840], [270, 2290], [570, 840], [440, 1020], [660, 1720], [490, 1350]];
-  const voice = (t: number) => {
-    const o = c.createOscillator();
-    o.type = "sawtooth";
-    const f0 = rand(95, 240) * (Math.random() < 0.35 ? 1.6 : 1);
-    o.frequency.setValueAtTime(f0, t);
-    const len = rand(0.12, 0.4) * (1.2 - lvl * 0.4);
-    o.frequency.linearRampToValueAtTime(f0 * rand(0.9, 1.12 + lvl * 0.15), t + len);
-    const [f1, f2] = VOWELS[Math.floor(Math.random() * VOWELS.length)];
-    const g = c.createGain();
-    env(g.gain, t, len * 0.3, rand(0.5, 1) * (0.006 + 0.01 * lvl), len * 0.7);
-    const sum = c.createGain();
-    for (const [fr, q, gain] of [[f1, 6, 1], [f2, 8, 0.6]] as [number, number, number][]) {
-      const bp = c.createBiquadFilter();
-      bp.type = "bandpass";
-      bp.frequency.value = fr * rand(0.92, 1.08);
-      bp.Q.value = q;
-      const fg = c.createGain();
-      fg.gain.value = gain;
-      o.connect(bp).connect(fg).connect(sum);
-    }
-    // Each voice at its own place in the hall.
+  const srcs: AudioBufferSourceNode[] = [];
+  // The room itself: a low, steady air under the voices.
+  const room = c.createBufferSource();
+  room.buffer = noiseBuf;
+  room.loop = true;
+  const rlp = c.createBiquadFilter();
+  rlp.type = "lowpass";
+  rlp.frequency.value = 700;
+  const rhp = c.createBiquadFilter();
+  rhp.type = "highpass";
+  rhp.frequency.value = 90;
+  const rg = c.createGain();
+  rg.gain.value = 0.05;
+  room.connect(rhp).connect(rlp).connect(rg).connect(out);
+  room.start(0, Math.random() * 2);
+  srcs.push(room);
+  // The talkers.
+  const VOWELS: [number, number][] = [[730, 1090], [530, 1840], [400, 2000], [570, 840], [440, 1020], [660, 1720], [490, 1350], [300, 870]];
+  interface Talker { amp: GainNode; f1: BiquadFilterNode; f2: BiquadFilterNode; busyTill: number }
+  const talkers: Talker[] = [];
+  for (let k = 0; k < 14; k++) {
+    const src = c.createBufferSource();
+    src.buffer = noiseBuf;
+    src.loop = true;
+    const f1 = c.createBiquadFilter();
+    f1.type = "bandpass";
+    f1.Q.value = 5;
+    const f2 = c.createBiquadFilter();
+    f2.type = "bandpass";
+    f2.Q.value = 7;
+    const g2 = c.createGain();
+    g2.gain.value = 0.55;
+    const amp = c.createGain();
+    amp.gain.value = 0.0001;
     const pan = c.createStereoPanner();
-    pan.pan.value = rand(-0.9, 0.9);
-    sum.connect(g).connect(pan).connect(out);
+    pan.pan.value = rand(-0.95, 0.95);
+    src.connect(f1).connect(amp);
+    src.connect(f2).connect(g2).connect(amp);
+    amp.connect(pan).connect(out);
+    src.start(0, Math.random() * 2);
+    srcs.push(src);
+    const [a, b] = VOWELS[k % VOWELS.length];
+    f1.frequency.value = a;
+    f2.frequency.value = b;
+    talkers.push({ amp, f1, f2, busyTill: 0 });
+  }
+  const whistle = (t: number) => {
+    const o = c.createOscillator();
+    const f0 = rand(1900, 2600);
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.linearRampToValueAtTime(f0 * rand(1.12, 1.3), t + 0.18);
+    o.frequency.linearRampToValueAtTime(f0 * rand(0.85, 1), t + 0.45);
+    const g = c.createGain();
+    env(g.gain, t, 0.03, rand(0.006, 0.012), 0.35, 0.1);
+    const p = c.createStereoPanner();
+    p.pan.value = rand(-0.8, 0.8);
+    o.connect(g).connect(p).connect(out);
     o.start(t);
-    o.stop(t + len + 0.05);
+    o.stop(t + 0.6);
   };
   const pace = () => {
     if (!alive) return;
-    // Ahead by a beat, so a busy page never leaves a gap: 8 voices a second when it's calm, 40 when it roars.
-    const t0 = c.currentTime + 0.05;
-    const n = Math.round((8 + 32 * lvl) * 0.12 * rand(0.6, 1.4));
-    for (let k = 0; k < n; k++) voice(t0 + Math.random() * 0.12);
-    timer = window.setTimeout(pace, 120);
+    const now = c.currentTime;
+    // How many are talking: a few when it's calm, all of them when it roars.
+    const active = Math.round(5 + 9 * lvl);
+    const bright = 1 + 0.35 * lvl;
+    for (let k = 0; k < talkers.length; k++) {
+      const tk = talkers[k];
+      if (k >= active) {
+        tk.amp.gain.setTargetAtTime(0.0001, now, 0.2);
+        continue;
+      }
+      if (tk.busyTill > now + 0.02) continue;
+      // A syllable: on, held a moment, off, a gap; and the next vowel.
+      const t = now + rand(0.0, 0.08);
+      const len = rand(0.09, 0.26) * (1.15 - 0.3 * lvl);
+      const peak = rand(0.35, 1) * (0.05 + 0.09 * lvl);
+      const [a, b] = VOWELS[Math.floor(Math.random() * VOWELS.length)];
+      tk.f1.frequency.setTargetAtTime(a * bright * rand(0.9, 1.1), t, 0.03);
+      tk.f2.frequency.setTargetAtTime(b * bright * rand(0.9, 1.1), t, 0.03);
+      tk.amp.gain.setTargetAtTime(peak, t, 0.025);
+      tk.amp.gain.setTargetAtTime(peak * 0.06, t + len, 0.04);
+      // Pauses between words, longer when it's calm.
+      tk.busyTill = t + len + rand(0.04, 0.3) * (1.3 - lvl);
+    }
+    if (lvl > 0.6 && Math.random() < 0.012 * lvl) whistle(now + 0.05);
+    timer = window.setTimeout(pace, 70);
   };
   pace();
   return {
     set(v, ramp = 1.2) {
       lvl = v;
-      const t = c.currentTime;
-      out.gain.setTargetAtTime(0.03 + 0.5 * v, t, ramp / 3);
-      // A louder crowd is a brighter one: more of the shouting band.
-      lp.frequency.setTargetAtTime(2200 + 1400 * v, t, ramp / 3);
-      body.frequency.setTargetAtTime(800 + 500 * v, t, ramp / 3);
+      out.gain.setTargetAtTime(0.25 + 0.75 * v, c.currentTime, ramp / 3);
     },
     stop(fade = 1.2) {
       alive = false;
       window.clearTimeout(timer);
       const t = c.currentTime;
       out.gain.setTargetAtTime(0.0001, t, fade / 4);
-      src.stop(t + fade + 0.1);
+      for (const x of srcs) x.stop(t + fade + 0.1);
     },
   };
 }
@@ -487,12 +519,69 @@ export function setCrowd(v: number, ramp = 1.2): void {
   if (amb?.kind === "arena") amb.bed.set(Math.max(0, Math.min(1, v)), ramp);
 }
 
-/** Cheering voices: a few rising "woo"s over the noise. */
-function voices(c: AudioContext, t: number, n: number, lo: number, hi: number, peak: number, d: number, up: number): void {
-  for (let k = 0; k < n; k++) {
-    const f = rand(lo, hi);
-    tone(c, "crowd", f, t + rand(0, 0.35), { type: "sawtooth", to: f * up, glide: d * 0.6, a: rand(0.08, 0.2), d, hold: d * 0.2, peak, lp: 1100, vib: f * 0.04, pan: rand(-0.8, 0.8) });
+/**
+ * A crowd sound made of people, not tones: n voices of breath-noise through a vowel's two formants,
+ * each starting a little after the last, its vowel moving from one shape to another (an "oo" rising
+ * to "ah"), with a flutter at the pace of shouting. The building block of the roar, the "ooh" and the boos.
+ */
+function crowdVoices(c: AudioContext, t: number, o: { n: number; from: [number, number]; to: [number, number]; a: number; hold: number; d: number; peak: number; spread?: number; flutter?: number }): void {
+  for (let k = 0; k < o.n; k++) {
+    const t0 = t + Math.random() * (o.spread ?? 0.25);
+    const src = c.createBufferSource();
+    src.buffer = noiseBuf;
+    src.loop = true;
+    const scale = rand(0.88, 1.15);
+    const sum = c.createGain();
+    for (const [i, q, gain] of [[0, 6, 1], [1, 8, 0.5]] as [0 | 1, number, number][]) {
+      const bp = c.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.Q.value = q;
+      bp.frequency.setValueAtTime(o.from[i] * scale, t0);
+      bp.frequency.linearRampToValueAtTime(o.to[i] * scale, t0 + o.a + o.hold * 0.6);
+      const g = c.createGain();
+      g.gain.value = gain;
+      src.connect(bp).connect(g).connect(sum);
+    }
+    const amp = c.createGain();
+    const len = o.a + o.hold + o.d;
+    env(amp.gain, t0, o.a * rand(0.7, 1.3), o.peak * rand(0.6, 1), o.d * rand(0.8, 1.2), o.hold * rand(0.7, 1.2));
+    // Shouting isn't steady: a flutter on each voice.
+    let node: AudioNode = sum;
+    if (o.flutter) {
+      const fl = c.createGain();
+      fl.gain.value = 1 - o.flutter;
+      const lfo = c.createOscillator();
+      lfo.frequency.value = rand(4, 8);
+      const lg = c.createGain();
+      lg.gain.value = o.flutter;
+      lfo.connect(lg).connect(fl.gain);
+      lfo.start(t0);
+      lfo.stop(t0 + len + 0.1);
+      sum.connect(fl);
+      node = fl;
+    }
+    const p = c.createStereoPanner();
+    p.pan.value = rand(-0.9, 0.9);
+    node.connect(amp).connect(p).connect(buses.crowd);
+    src.start(t0, Math.random() * 2);
+    src.stop(t0 + len + 0.1);
   }
+}
+
+/** A whistle from the stands: a finger whistle, up and over. */
+function standWhistle(c: AudioContext, t: number, peak = 0.02): void {
+  const o = c.createOscillator();
+  const f0 = rand(1900, 2500);
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.linearRampToValueAtTime(f0 * 1.3, t + 0.2);
+  o.frequency.linearRampToValueAtTime(f0 * rand(0.8, 0.95), t + 0.7);
+  const g = c.createGain();
+  env(g.gain, t, 0.04, peak, 0.4, 0.25);
+  const p = c.createStereoPanner();
+  p.pan.value = rand(-0.8, 0.8);
+  o.connect(g).connect(p).connect(buses.crowd);
+  o.start(t);
+  o.stop(t + 0.8);
 }
 
 /** The crowd roars: a knockdown, a big shot, the finish. 0..1. */
@@ -500,32 +589,26 @@ export function roar(power = 0.6): void {
   const c = ready("crowd");
   if (!c) return;
   const t = c.currentTime;
-  const d = 1.4 + 2.6 * power;
-  noise(c, "crowd", t, { type: "bandpass", f: 700, to: 1100, q: 0.6, a: 0.12, hold: d * 0.3, d, peak: 0.25 + 0.45 * power });
-  noise(c, "crowd", t + 0.05, { type: "highpass", f: 2200, q: 0.5, a: 0.2, hold: d * 0.2, d: d * 0.8, peak: 0.05 + 0.12 * power });
-  noise(c, "crowd", t, { type: "lowpass", f: 400, q: 0.5, a: 0.1, hold: d * 0.3, d, peak: 0.2 + 0.3 * power });
-  voices(c, t, 3 + Math.round(power * 6), 300, 650, 0.012 + 0.02 * power, d * 0.7, 1.35);
+  const d = 1.2 + 2.2 * power;
+  // Everyone at once: "yeah!" from an open "eh" to "ah", fluttering.
+  crowdVoices(c, t, { n: 10 + Math.round(power * 14), from: [530, 1840], to: [760, 1250], a: 0.12, hold: 0.4 + power, d, peak: 0.09 + 0.1 * power, spread: 0.3, flutter: 0.35 });
+  // The body of it: the hall filling up.
+  noise(c, "crowd", t, { type: "bandpass", f: 900, to: 1200, q: 0.7, a: 0.18, hold: d * 0.3, d, peak: 0.08 + 0.16 * power });
+  for (let k = 0; k < Math.round(power * 3); k++) standWhistle(c, t + rand(0.2, 1.2), 0.012 + 0.01 * power);
 }
 
 /** "Ooh": a near miss, a submission locked in, a big slam. */
 export function ooh(power = 0.5): void {
   const c = ready("crowd");
   if (!c) return;
-  const t = c.currentTime;
-  noise(c, "crowd", t, { type: "bandpass", f: 420, to: 700, q: 2.5, a: 0.25, hold: 0.3, d: 1.2, peak: 0.2 + 0.3 * power });
-  voices(c, t, 4 + Math.round(power * 4), 180, 320, 0.015 + 0.015 * power, 1.2, 1.5);
+  crowdVoices(c, c.currentTime, { n: 8 + Math.round(power * 10), from: [290, 820], to: [380, 900], a: 0.22, hold: 0.35, d: 0.9, peak: 0.05 + 0.06 * power, spread: 0.18 });
 }
 
 /** The boos: a round with nothing in it, or the wrong fighter in the wrong town. */
 export function boo(power = 0.5): void {
   const c = ready("crowd");
   if (!c) return;
-  const t = c.currentTime;
-  noise(c, "crowd", t, { type: "lowpass", f: 300, q: 0.7, a: 0.5, hold: 1.2, d: 1.2, peak: 0.25 + 0.3 * power });
-  for (let k = 0; k < 6 + Math.round(power * 6); k++) {
-    const f = rand(95, 170);
-    tone(c, "crowd", f, t + rand(0, 0.5), { type: "sawtooth", to: f * 0.85, glide: 2, a: 0.4, hold: 1, d: 1, peak: 0.012 + 0.012 * power, lp: 520, vib: 3, pan: rand(-0.8, 0.8) });
-  }
+  crowdVoices(c, c.currentTime, { n: 10 + Math.round(power * 10), from: [260, 620], to: [240, 580], a: 0.35, hold: 1.4, d: 1.1, peak: 0.04 + 0.05 * power, spread: 0.6, flutter: 0.12 });
 }
 
 /** Hands together: between rounds, after a decision. */
@@ -564,17 +647,23 @@ export function clapper(): void {
   }
 }
 
-/** A clean shot landing. power 0..1; a kick has more slap. */
+/**
+ * A clean shot landing, power 0..1. A glove on skin is a short, dry slap with a dull thud under it:
+ * a crack of high noise, the leather's slap in the mids, the flesh's thump low down, all gone in a
+ * tenth of a second. No falling pitch (that is a drum). A kick is the shin: a sharper, longer slap.
+ */
 export function strike(power = 0.5, kick = false, delay = 0): void {
   const c = ready("fx");
   if (!c) return;
   const t = c.currentTime + delay;
-  const pan = rand(-0.35, 0.35);
-  // The snap on the skin, the thud of the body behind it, and the air it pushes.
-  noise(c, "fx", t, { type: "highpass", f: kick ? 3200 : 2400, a: 0.0005, d: kick ? 0.035 : 0.02, peak: 0.18 + 0.3 * power, pan });
-  tone(c, "fx", rand(95, 125), t, { to: 42, glide: 0.11, a: 0.002, d: 0.14, peak: 0.25 + 0.5 * power, pan });
-  noise(c, "fx", t, { type: "bandpass", f: kick ? 2600 : 1500, to: kick ? 1200 : 700, q: 1.2, a: 0.001, d: kick ? 0.08 : 0.05, peak: 0.12 + 0.25 * power + (kick ? 0.1 : 0), pan });
-  noise(c, "fx", t, { type: "lowpass", f: 500, a: 0.001, d: 0.09, peak: 0.15 + 0.2 * power, pan });
+  const pan = rand(-0.3, 0.3);
+  // The crack.
+  noise(c, "fx", t, { type: "highpass", f: kick ? 3800 : 3000, a: 0.0004, d: kick ? 0.02 : 0.012, peak: 0.12 + 0.22 * power, pan });
+  // The slap of leather, or shin.
+  noise(c, "fx", t, { type: "bandpass", f: kick ? rand(1600, 2100) : rand(900, 1300), q: kick ? 1.1 : 0.9, a: 0.0006, d: kick ? 0.06 : 0.035, peak: 0.35 + 0.5 * power + (kick ? 0.1 : 0), pan });
+  // The thump of the body behind it.
+  noise(c, "fx", t + 0.002, { type: "bandpass", f: rand(170, 240), q: 1.1, a: 0.002, d: 0.07 + 0.04 * power, peak: 0.6 + 0.8 * power, pan });
+  tone(c, "fx", rand(70, 90), t + 0.002, { a: 0.002, d: 0.05 + 0.03 * power, peak: 0.2 + 0.35 * power, pan });
 }
 
 /** A knockdown: the shot, and the body hitting the canvas. */

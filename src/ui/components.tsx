@@ -460,21 +460,21 @@ export function OvrStars({ f }: { f: Fighter }) {
   );
 }
 
+/**
+ * One row of a tale of the tape, in the same look as TapeRow: the better side in green with the
+ * gap beside it (when the numbers are plain), the label in the middle.
+ */
 export function Versus({ label, a, b, fmt, fmtB, higher = "good" }: { label: string; a: number; b: number; fmt?: (v: number) => string; fmtB?: (v: number) => string; higher?: "good" | "bad" | "none" }) {
   const f = fmt ?? ((v: number) => String(Math.round(v)));
-  const total = Math.abs(a) + Math.abs(b) || 1;
   const better = higher === "none" ? 0 : higher === "good" ? a - b : b - a;
+  const on = Math.abs(better) < (Math.max(Math.abs(a), Math.abs(b)) <= 1 ? 0.03 : 0.5) ? 0 : Math.sign(better);
+  // The gap only where the numbers are plain ones, and the other side isn't a range.
+  const gap = on && !fmt && !fmtB ? `+${Math.round(Math.abs(a - b))}` : "";
   return (
-    <div>
-      <div className="versus">
-        <div className={`l ${better > 0 ? "good" : ""}`}>{f(a)}</div>
-        <div className="m">{label}</div>
-        <div className={`r ${better < 0 ? "good" : ""}`}>{(fmtB ?? f)(b)}</div>
-      </div>
-      <div className="vbar">
-        <div className="a" style={{ width: `${(Math.abs(a) / total) * 100}%` }} />
-        <div className="b" style={{ width: `${(Math.abs(b) / total) * 100}%` }} />
-      </div>
+    <div className="versus">
+      <div className={`l${on > 0 ? " on" : ""}`}>{on > 0 && gap && <span className="gap-note">{gap}</span>}{f(a)}</div>
+      <div className="m">{label}</div>
+      <div className={`r${on < 0 ? " on" : ""}`}>{(fmtB ?? f)(b)}{on < 0 && gap && <span className="gap-note">{gap}</span>}</div>
     </div>
   );
 }

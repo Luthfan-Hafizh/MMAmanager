@@ -132,7 +132,10 @@ export function FightOfferView({ w, o, f, compact }: { w: World; o: FightOffer; 
         <div className="offer-tape">
           <div className="spread" style={{ marginBottom: 8 }}>
             <div className="label">Side by side · {f.surname} vs {opp.surname}</div>
-            <Link to={`/fighter/${opp.id}`} className="btn sm">Full profile</Link>
+            <span className="row tight">
+              <Link to={`/compare/${f.id}/${opp.id}`} className="btn sm">Compare in full</Link>
+              <Link to={`/fighter/${opp.id}`} className="btn sm">Full profile</Link>
+            </span>
           </div>
           <QuickTape w={w} me={f} opp={opp} promo={o.promo} day={o.day} title={false} />
         </div>

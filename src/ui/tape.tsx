@@ -11,7 +11,7 @@ import type { PromoId } from "../data/promotions";
 import { attrRange, fogWidth } from "../career/intel";
 import { cardStanding } from "../world/amateur";
 import { fullName } from "../world/core";
-import { Flag } from "./components";
+import { Flag, TapeRow } from "./components";
 import { Link } from "./router";
 import { MatchupLine } from "./stylematch";
 
@@ -26,6 +26,10 @@ interface Row {
   better?: "more" | "less" | "none";
   /** How big a gap counts as an edge worth marking. */
   min?: number;
+  /** How the gap reads beside the better number ("+2\"", "+9%"). */
+  gap?: (n: number) => string;
+  /** The group the row sits in. */
+  g: "Body" | "Game" | "Key numbers";
 }
 
 /** The numbers that matter most in a fight, for the edges line: the gap counts from 1.5 points. */
@@ -41,64 +45,72 @@ export function QuickTape({ w, me, opp, promo, day, title = true }: { w: World; 
   const sa = cardStanding(w, me, promo);
   const sb = cardStanding(w, opp, promo);
   const fin = (x: Fighter) => (x.rec.w ? (x.rec.koW + x.rec.subW) / x.rec.w : 0);
+  const num = (n: number) => String(Math.round(n));
+  const inch = (n: number) => `${Math.round(n)}"`;
   const rows: Row[] = [
-    { k: "Overall", a: ovr(me.attrs), b: ovr(opp.attrs), fb: fog ? `~${ovr(opp.attrs)}` : undefined, min: 2 },
-    { k: "Age", a: ageAt(me.birth, at), b: ageAt(opp.birth, at), better: "none" },
-    { k: "Height", a: me.height, b: opp.height, fa: heightText(me.height), fb: heightText(opp.height), better: "none" },
-    { k: "Reach", a: me.reach, b: opp.reach, fa: `${me.reach}"`, fb: `${opp.reach}"`, min: 2 },
-    { k: "Finish rate", a: fin(me), b: fin(opp), fa: me.rec.w ? pct(fin(me)) : "–", fb: opp.rec.w ? pct(fin(opp)) : "–", min: 0.15 },
-    ...PILLARS.map((p) => ({ k: GROUP_NAMES[p], a: pillarRating(me.attrs, p), b: pillarRating(opp.attrs, p), fb: fog ? `~${pillarRating(opp.attrs, p)}` : undefined, min: 3 })),
+    { g: "Body", k: "Age", a: ageAt(me.birth, at), b: ageAt(opp.birth, at), better: "none" },
+    { g: "Body", k: "Height", a: me.height, b: opp.height, fa: heightText(me.height), fb: heightText(opp.height), better: "none" },
+    { g: "Body", k: "Reach", a: me.reach, b: opp.reach, fa: `${me.reach}"`, fb: `${opp.reach}"`, min: 2, gap: inch },
+    { g: "Game", k: "Overall", a: ovr(me.attrs), b: ovr(opp.attrs), fb: fog ? `~${ovr(opp.attrs)}` : undefined, min: 2, gap: num },
+    ...PILLARS.map((p) => ({ g: "Game" as const, k: GROUP_NAMES[p], a: pillarRating(me.attrs, p), b: pillarRating(opp.attrs, p), fb: fog ? `~${pillarRating(opp.attrs, p)}` : undefined, min: 3, gap: num })),
+    { g: "Game", k: "Finish rate", a: fin(me), b: fin(opp), fa: me.rec.w ? pct(fin(me)) : "–", fb: opp.rec.w ? pct(fin(opp)) : "–", better: me.rec.w && opp.rec.w ? "more" : "none", min: 0.15, gap: (n) => `${Math.round(n * 100)}%` },
     ...(["power", "chin", "cardio", "tdd"] as AttrKey[]).map((k) => {
       const t = their(k);
-      return { k: ATTR_INFO[k].name, a: me.attrs[k], b: t.v, fa: String(Math.round(me.attrs[k])), fb: t.t ?? String(Math.round(t.v)), min: 1.5 };
+      return { g: "Key numbers" as const, k: ATTR_INFO[k].name, a: me.attrs[k], b: t.v, fa: String(Math.round(me.attrs[k])), fb: t.t ?? String(Math.round(t.v)), min: 1.5, gap: fog ? undefined : num };
     }),
   ];
   // The biggest edges either way, among the numbers that decide fights.
   const gaps = EDGE_KEYS.map((k) => ({ k, d: me.attrs[k] - their(k).v })).filter((x) => Math.abs(x.d) >= (fog ? 2.5 : 1.5));
   const mine = gaps.filter((x) => x.d > 0).sort((a, b) => b.d - a.d).slice(0, 3);
   const theirs = gaps.filter((x) => x.d < 0).sort((a, b) => a.d - b.d).slice(0, 3);
+  const groups = ["Body", "Game", "Key numbers"] as const;
   return (
     <div className="qt">
       {title && (
         <div className="qt-head">
-          <div className="qt-who">
+          <div className="qt-who a">
             <Flag code={me.country} />
             <b>{fullName(me)}</b>
             <span>{sa.rec}{sa.am ? " am." : ""} · {sa.rank}</span>
           </div>
           <div className="qt-vs">vs</div>
-          <div className="qt-who r">
+          <div className="qt-who b r">
             <Flag code={opp.country} />
             <b><Link to={`/fighter/${opp.id}`}>{fullName(opp)}</Link></b>
             <span>{sb.rec}{sb.am ? " am." : ""} · {sb.rank}</span>
           </div>
         </div>
       )}
-      <div className="qt-rows">
-        {rows.map((r) => {
-          const better = r.better ?? "more";
-          const d = better === "none" ? 0 : (better === "more" ? r.a - r.b : r.b - r.a);
-          const edge = Math.abs(d) >= (r.min ?? 1) ? Math.sign(d) : 0;
-          const tot = Math.abs(r.a) + Math.abs(r.b) || 1;
-          return (
-            <div key={r.k} className="qt-row">
-              <span className={`qt-a${edge > 0 ? " up" : ""}`}>{r.fa ?? Math.round(r.a)}</span>
-              <span className="qt-k">{r.k}</span>
-              <span className={`qt-b${edge < 0 ? " up" : ""}`}>{r.fb ?? Math.round(r.b)}</span>
-              {better !== "none" && (
-                <span className="qt-bar" aria-hidden="true">
-                  <i className={`a${edge > 0 ? " up" : ""}`} style={{ width: `${(Math.abs(r.a) / tot) * 100}%` }} />
-                  <i className={`b${edge < 0 ? " up" : ""}`} style={{ width: `${(Math.abs(r.b) / tot) * 100}%` }} />
-                </span>
-              )}
-            </div>
-          );
-        })}
+      <div className="tt qt-tape">
+        {!title && (
+          <div className="tt-row head">
+            <div className="v a"><b className="qt-n a">{me.surname}</b></div>
+            <div className="k" />
+            <div className="v b"><b className="qt-n b">{opp.surname}</b></div>
+          </div>
+        )}
+        {groups.map((g) => (
+          <div key={g} className="qt-group">
+            <div className="qt-g">{g}</div>
+            {rows.filter((r) => r.g === g).map((r) => {
+              const better = r.better ?? "more";
+              const d = better === "none" ? 0 : better === "more" ? r.a - r.b : r.b - r.a;
+              const edge = Math.abs(d) >= (r.min ?? 1) ? d : 0;
+              return <TapeRow key={r.k} label={r.k} a={r.fa ?? Math.round(r.a)} b={r.fb ?? Math.round(r.b)} d={edge} gap={r.gap} />;
+            })}
+          </div>
+        ))}
       </div>
       {(mine.length > 0 || theirs.length > 0) && (
         <div className="qt-edges">
-          <div><span className="label good">Your edges</span>{mine.length ? mine.map((x) => ATTR_INFO[x.k].name.toLowerCase()).join(", ") : <span className="dim">none clear</span>}</div>
-          <div><span className="label bad">Their edges</span>{theirs.length ? theirs.map((x) => ATTR_INFO[x.k].name.toLowerCase()).join(", ") : <span className="dim">none clear</span>}</div>
+          <div className="a">
+            <span className="label">Your edges</span>
+            <div className="qt-chips">{mine.length ? mine.map((x) => <span key={x.k} className="qt-chip" title={`${Math.round(me.attrs[x.k])} against ${Math.round(their(x.k).v)}`}>{ATTR_INFO[x.k].name} <b>+{Math.round(x.d)}</b></span>) : <span className="dim small">none clear</span>}</div>
+          </div>
+          <div className="b">
+            <span className="label">Their edges</span>
+            <div className="qt-chips">{theirs.length ? theirs.map((x) => <span key={x.k} className="qt-chip" title={`${Math.round(their(x.k).v)} against ${Math.round(me.attrs[x.k])}`}>{ATTR_INFO[x.k].name} <b>+{Math.round(-x.d)}</b></span>) : <span className="dim small">none clear</span>}</div>
+          </div>
         </div>
       )}
       <MatchupLine w={w} me={me} opp={opp} />

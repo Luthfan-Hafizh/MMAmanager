@@ -101,7 +101,7 @@ export function NextFight({ id }: { id?: string }) {
         {tab === "overview" && (
           <div className="grid">
             <div className="c7 stack">
-              <Panel title="Side by side" hint="The better number on each row in colour" acts={<Link to={`/fighter/${opp.id}`} className="btn sm">{opp.surname}'s profile</Link>}>
+              <Panel title="Side by side" hint="The better number on each row in colour" acts={<span className="row tight"><Link to={`/compare/${f.id}/${opp.id}`} className="btn sm">Compare in full</Link><Link to={`/fighter/${opp.id}`} className="btn sm">{opp.surname}'s profile</Link></span>}>
                 <QuickTape w={w} me={f} opp={opp} promo={b.promo} day={b.day} />
               </Panel>
               <div className="panel"><BoutPreview w={w} b={b} tape={false} /></div>
@@ -208,6 +208,7 @@ function FightHeader({ w, b, f, opp, tabs }: { w: World; b: Bout; f: Fighter; op
       title={`${opp.surname}${billNo(w, b)}`}
       sub={`${ev?.venue}, ${ev?.city} · ${b.rounds} × ${b.roundSec / 60} min · ${b.limit ? `${b.limit} lb catchweight` : `${DIVISIONS[b.div].name} (${DIVISIONS[b.div].limit} lb)`}${b.shortNotice && b.sub === f.id ? ` · stepped in on ${b.notice !== undefined ? noticeText(b.notice) : "short notice"}` : b.shortNotice ? " · new opponent on short notice" : ""}`}
       word={opp.surname}
+      size="sm"
       tabs={tabs}
       right={
         odds ? (
@@ -228,8 +229,8 @@ function FightHeader({ w, b, f, opp, tabs }: { w: World; b: Bout; f: Fighter; op
     >
       <div className="bignums">
         <div><div className="n">{days <= 0 ? "Tonight" : days}</div><div className="k">{days <= 0 ? "Fight night" : days === 1 ? "Day to go" : "Days to go"}</div></div>
-        <div><div className="n">{me.rec}</div><div className="k">{me.am ? "Amateur · " : ""}{me.rank} · you</div></div>
-        <div><div className="n">{them.rec}</div><div className="k">{them.am ? "Amateur · " : ""}{them.rank} · <Link to={`/fighter/${opp.id}`} className="link">profile</Link></div></div>
+        <div><div className="n">{me.rec}</div><div className="k"><span className="nf-corner a">{f.surname}</span> {me.am ? "Amateur · " : ""}{me.rank}</div></div>
+        <div><div className="n">{them.rec}</div><div className="k"><Link to={`/fighter/${opp.id}`} className="nf-corner b">{opp.surname}</Link> {them.am ? "Amateur · " : ""}{them.rank}</div></div>
       </div>
       {seriesLine(w, b) && <p className="series-line band-series">{seriesLine(w, b)}</p>}
     </Band>

@@ -46,6 +46,7 @@ import { applyPedigree, sportOfArt } from "./pedigree";
 import type { PedigreeLevel } from "../model/types";
 import { initAgencies } from "./agencies";
 import { monthlyNeeds } from "./needs";
+import { ensureStaff } from "../career/people";
 
 // The save format's version lives in world/saveversion.ts, so the title screen can read it
 // without this module: bump it there, with a migrate step here.
@@ -318,6 +319,15 @@ function freeGymName(taken: Set<string>, name: string, city: string, seed: numbe
 
 /** Fixes for every save on load, whatever its version. */
 export function repair(w: World): World {
+  // The private coaches of saves from before the team had names get a name and a face.
+  if (w.career) ensureStaff(w);
+  // Saves from before the coach built the weeks: a set week becomes the focus it stands for, a week written by hand stays the fighter's own.
+  for (const id of w.career?.fighters ?? []) {
+    const p = w.career.fc[id]?.plan;
+    if (!p || p.focus) continue;
+    if (p.template === "custom") p.custom = true;
+    p.focus = (["balanced", "striking", "wrestling", "grappling", "conditioning"] as const).find((x) => x === p.template) ?? "balanced";
+  }
   // Promotions added since the save was made (Road to UFC).
   for (const id of PROMO_IDS) if (!w.promos[id]) w.promos[id] = blankPromo(id);
   applyWorld(w);

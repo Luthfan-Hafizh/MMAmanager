@@ -275,8 +275,8 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
       // What the fighter page measures the next camp's work against.
       fc.since = { day: w.day, attrs: { ...f.attrs }, fight: true };
       fc.morale = Math.max(0, Math.min(100, (fc.morale ?? 60) + (won ? 12 : lost ? -14 : 0)));
-      // Back to a normal week.
-      if (fc.plan.template === "camp" || fc.plan.template === "taper") fc.plan = { ...fc.plan, intensity: 0, template: "light", week: ["boxing", "recovery", "bjj", "rest", "film", "recovery", "drilling", "rest", "conditioning", "rest"] };
+      // Back to a normal week: the coach makes the first one light (career/coachweek.ts); a week written by hand is set light here.
+      if (fc.plan.custom && (fc.plan.template === "camp" || fc.plan.template === "taper")) fc.plan = { ...fc.plan, intensity: 0, template: "light", week: ["boxing", "recovery", "bjj", "rest", "film", "recovery", "drilling", "rest", "conditioning", "rest"] };
     }
     f.morale = Math.max(0, Math.min(100, f.morale + (won ? 10 : lost ? -12 : 0)));
     clearCallout(w, f, opp.id);

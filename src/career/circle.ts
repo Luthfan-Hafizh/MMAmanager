@@ -12,11 +12,12 @@ import { makeName } from "../data/names";
 import { PROMOTIONS } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Bout, Fighter, Gym, Message, World } from "../model/types";
-import { addNews, fullName, gymMembers, nextId, rankOf, touch, touchRoster } from "../world/core";
+import { addNews, coachOf, fullName, gymMembers, nextId, rankOf, touch, touchRoster } from "../world/core";
 import { notify } from "./inbox";
 import { ledger } from "./money";
 import { followers, compact } from "./rivals";
-import { STAFF_ROLES, wageOf } from "./staff";
+import { fireStaff, STAFF_ROLES, wageOf } from "./staff";
+import { staffName } from "./people";
 import type { TeamRole } from "../model/types";
 
 const mode = (w: World) => w.career.mode;
@@ -67,7 +68,7 @@ function mateMonthly(w: World, f: Fighter): void {
     kind: "life",
     fighter: f.id,
     ref: `mate:${f.id}:${x.id}`,
-    from: g ? `${g.headCoach}, head coach` : "The team",
+    from: g ? coachLine(g) : "The team",
     subject: `Two of ours, one ladder: ${x.surname}`,
     body: `${fullName(x)} trains in the same room and is ${rx === 0 ? "the champion" : `#${rx}`} in the same division. The matchmaker has noticed, the media has noticed, and sooner or later someone will ask ${who(w, f)} the question. Fight a teammate, refuse to, or move on to another room.`,
     needs: false,
@@ -78,6 +79,11 @@ function mateMonthly(w: World, f: Fighter): void {
       { id: "mate:leave", label: "Find another gym", danger: true },
     ],
   });
+}
+
+/** A message from the head coach: signed by name where one is on record. */
+function coachLine(g: Gym): string {
+  return g.headCoach ? `${g.headCoach}, head coach` : "Head coach";
 }
 
 function otherRoom(w: World, f: Fighter): Gym | null {
@@ -97,10 +103,11 @@ function coachMonthly(w: World, rng: Rng, f: Fighter): void {
   if (years >= 5 && !(fc.bond ?? []).includes(g.id)) {
     (fc.bond ??= []).push(g.id);
     moraleBy(w, f, 6);
-    notify(w, { kind: "training", fighter: f.id, from: `${g.headCoach}, head coach`, subject: "Five years", body: `Five years in the same room with ${g.headCoach}. The coach knows how ${who(w, f)} breathe${mode(w) === "manager" ? "s" : ""} in the third round, what a bad week looks like, and what to say in the corner before anyone asks. That counts for a lot.`, facts: [{ k: "Morale", v: "+6", tone: "good" }] });
+    notify(w, { kind: "training", fighter: f.id, from: coachLine(g), subject: "Five years", body: `Five years in the same room with ${coachOf(g, false)}. The coach knows how ${who(w, f)} breathe${mode(w) === "manager" ? "s" : ""} in the third round, what a bad week looks like, and what to say in the corner before anyone asks. That counts for a lot.`, facts: [{ k: "Morale", v: "+6", tone: "good" }] });
   }
-  // A head coach leaves to open a place of their own, about once in four years.
-  if (g.rep >= 55 && (fc.coachDay ?? 0) < w.day - 700 && rng.chance(1 / 48)) {
+  // A head coach leaves to open a place of their own, about once in four years. Never at a real
+  // gym: its head coach is a real person or not on record, and no made-up name takes over its room.
+  if (!g.real && g.headCoach && g.rep >= 55 && (fc.coachDay ?? 0) < w.day - 700 && rng.chance(1 / 48)) {
     fc.coachDay = w.day;
     const c = countryOf(g.country);
     const coach = g.headCoach;
@@ -146,7 +153,8 @@ function coachMonthly(w: World, rng: Rng, f: Fighter): void {
   if (best && (fc.poachDay ?? 0) < w.day - 500 && rng.chance(1 / 30)) {
     fc.poachDay = w.day;
     const q = team[best] ?? 60;
-    const keep = wageOf(q) * 10;
+    const person = fc.staff?.[best];
+    const keep = wageOf(q, person) * 10;
     const r = STAFF_ROLES.find((x) => x.id === best)!;
     const rival = Object.values(w.gyms).filter((x) => x.rep >= 70 && x.id !== f.gym).sort((a, b) => b.rep - a.rep)[rng.int(0, 4)];
     notify(w, {
@@ -155,7 +163,7 @@ function coachMonthly(w: World, rng: Rng, f: Fighter): void {
       ref: `poach:${f.id}:${w.day}`,
       from: r.name,
       subject: `${rival?.name ?? "A big camp"} wants your ${r.name.toLowerCase()}`,
-      body: `${rival?.name ?? "A bigger camp"} has offered ${who(w, f) === "you" ? "your" : `${f.surname}'s`} ${r.name.toLowerCase()} (${q}) a full-time job. A retention bonus of ${money(keep)} keeps them; otherwise they go at the end of the week.`,
+      body: `${rival?.name ?? "A bigger camp"} has offered ${who(w, f) === "you" ? "your" : `${f.surname}'s`} ${r.name.toLowerCase()}${person ? `, ${staffName(person)},` : ""} (${q}) a full-time job. A retention bonus of ${money(keep)} keeps them; otherwise they go at the end of the week.`,
       data: { role: best, keep },
       actions: [
         { id: "poach:keep", label: `Pay ${money(keep)} to keep them`, primary: true },
@@ -187,7 +195,7 @@ function partnersMonthly(w: World, rng: Rng, f: Fighter): void {
     x.gym = dest.id;
     touchRoster(w, x);
     note(x.id);
-    notify(w, { kind: "training", fighter: f.id, from: `${g.headCoach}, head coach`, subject: `${x.surname} leaves the room`, body: `${fullName(x)} (${ovrOf(x.attrs)}), one of the best rounds in the room for ${who(w, f)}, has moved to ${dest.name}. The hard spars just got a bit easier, and that isn't good news.` });
+    notify(w, { kind: "training", fighter: f.id, from: coachLine(g), subject: `${x.surname} leaves the room`, body: `${fullName(x)} (${ovrOf(x.attrs)}), one of the best rounds in the room for ${who(w, f)}, has moved to ${dest.name}. The hard spars just got a bit easier, and that isn't good news.` });
   } else {
     // A strong fighter at about the weight walks in.
     const pool = Object.values(w.fighters).filter((x) => !seen.has(x.id) && x.status === "active" && !x.ctrl && !x.real && x.gym !== g.id && x.sex === f.sex && x.country === g.country && Math.abs(DIVISIONS[x.div].limit - DIVISIONS[f.div].limit) <= 15 && ovrOf(x.attrs) >= me - 2 && (w.gyms[x.gym]?.rep ?? 0) <= g.rep);
@@ -196,7 +204,7 @@ function partnersMonthly(w: World, rng: Rng, f: Fighter): void {
     x.gym = g.id;
     touchRoster(w, x);
     note(x.id);
-    notify(w, { kind: "training", fighter: f.id, from: `${g.headCoach}, head coach`, subject: `A new partner: ${x.surname}`, body: `${fullName(x)} (${ovrOf(x.attrs)}, ${DIVISIONS[x.div].name.toLowerCase()}) has joined ${g.name}. A real look in sparring for ${who(w, f)}, every week.` });
+    notify(w, { kind: "training", fighter: f.id, from: coachLine(g), subject: `A new partner: ${x.surname}`, body: `${fullName(x)} (${ovrOf(x.attrs)}, ${DIVISIONS[x.div].name.toLowerCase()}) has joined ${g.name}. A real look in sparring for ${who(w, f)}, every week.` });
   }
 }
 
@@ -315,7 +323,7 @@ export function answerCircle(w: World, m: Message, action: string): string {
     moveTo(w, f, g);
     moraleBy(w, f, 4);
     touch(w);
-    return `Followed ${g.headCoach} to ${g.name}.`;
+    return `Followed ${coachOf(g, false)} to ${g.name}.`;
   }
   if (action === "poach:keep" || action === "poach:let") {
     const role = String(m.data?.role) as TeamRole;
@@ -324,11 +332,9 @@ export function answerCircle(w: World, m: Message, action: string): string {
       ledger(w, { amount: -keep, what: "Retention bonus for a coach", cat: "camp", fighter: f.id });
       return "The coach stays.";
     }
-    const team = { ...(fc.team ?? {}) };
-    delete team[role];
-    fc.team = team;
+    fireStaff(w, f, role, false);
     touch(w);
-    return "The coach moves on. Hire another on the Training page.";
+    return "The coach moves on. Hire another on the Team page.";
   }
   return "";
 }

@@ -24,7 +24,9 @@ import { prepText, campPrep } from "../../career/camp";
 import { runwayMonths } from "../../career/money";
 import { sponsorIncomeFor } from "../../career/sponsors";
 import { primeText } from "../../world/development";
-import { fatigueLabel } from "../../career/training";
+import { fatigueLabel, planName } from "../../career/training";
+import { currentWeek } from "../../career/coachweek";
+import { TECHNIQUES } from "../../data/techniques";
 import { lazy, Suspense, useState } from "react";
 import { Loading } from "../components";
 
@@ -375,7 +377,7 @@ function FighterHome({ w, f }: { w: World; f: Fighter }) {
                   {fc && (
                     <div className="small">
                       <p>
-                        <b>{fc.plan.template === "custom" ? "Custom week" : fc.plan.template.replace(/^./, (c) => c.toUpperCase())}</b> at {["light", "normal", "hard"][fc.plan.intensity]} intensity{fc.dayJob ? ", around a day job" : ""}.{fc.plan.drill ? ` Drilling ${fc.plan.drill}.` : ""}
+                        <b>{planName(currentWeek(w, f, fc.plan))}</b> at {["light", "normal", "hard"][currentWeek(w, f, fc.plan).intensity]} intensity{fc.plan.custom ? "" : ", built by the coach"}{fc.dayJob ? ", around a day job" : ""}.{fc.plan.drill ? ` Drilling the ${TECHNIQUES[fc.plan.drill].name.toLowerCase()}.` : ""}
                       </p>
                       {fc.week && <p className="muted">Last week: +{Object.values(fc.week.growth).reduce((a, b) => a + (b ?? 0), 0).toFixed(2)} attribute points, fatigue {Math.round(fc.week.fatigue)}.{fc.week.injury ? ` Injury: ${fc.week.injury}.` : ""}</p>}
                     </div>
@@ -558,11 +560,12 @@ function HomeCards({ w }: { w: World }) {
       const b = f.booked ? w.bouts[f.booked] : undefined;
       const camp = fc.camp && b && fc.camp.bout === b.id && w.day >= fc.camp.start ? fc.camp : undefined;
       const wk = camp ? Math.min(camp.weeks, Math.floor((w.day - camp.start) / 7) + 1) : 0;
+      const tw = currentWeek(w, f, fc.plan);
       cards.push(
         camp ? (
-          <Tile key="tr" k="Fight camp" v={`Week ${wk} of ${camp.weeks}`} s={`${fc.plan.template === "custom" ? "Custom week" : fc.plan.template.replace(/^./, (c) => c.toUpperCase())}, ${["light", "normal", "hard"][fc.plan.intensity]}`} to="/training" />
+          <Tile key="tr" k="Fight camp" v={`Week ${wk} of ${camp.weeks}`} s={`${planName(tw)}, ${["light", "normal", "hard"][tw.intensity]}`} to="/training" />
         ) : (
-          <Tile key="tr" k="Training" v={fc.plan.template === "custom" ? "Custom" : fc.plan.template.replace(/^./, (c) => c.toUpperCase())} s={`${["light", "normal", "hard"][fc.plan.intensity]} intensity${fc.week ? ` · +${Object.values(fc.week.growth).reduce((a, x) => a + (x ?? 0), 0).toFixed(2)} last week` : ""}`} to="/training" />
+          <Tile key="tr" k="Training" v={planName(tw)} s={`${["light", "normal", "hard"][tw.intensity]} intensity${fc.week ? ` · +${Object.values(fc.week.growth).reduce((a, x) => a + (x ?? 0), 0).toFixed(2)} last week` : ""}`} to="/training" />
         ),
       );
       cards.push(<Tile key="fat" k="Fatigue" v={Math.round(f.fatigue)} tone={f.fatigue > 70 ? "bad" : f.fatigue > 55 ? "warn" : "good"} s={f.fatigue > 70 ? "ease off: injuries come" : f.fatigue > 55 ? "tired: growth slows" : `sharp ${Math.round(f.sharp)} · morale ${Math.round(f.morale)}`} to="/training" />);
@@ -606,7 +609,7 @@ function HomeNotes({ w }: { w: World }) {
             {manager ? (
               <li><Link to="/scouting">Scout and pitch fighters</Link>: an agency is its clients.</li>
             ) : (
-              <li><Link to="/training">Look over the training week</Link>: ten sessions, the intensity, a technique to drill.</li>
+              <li><Link to="/training">Look over the training week</Link>: agree a focus with the coach, the intensity, a technique to drill.</li>
             )}
             <li><Link to="/inbox">Read the inbox</Link>: offers and decisions wait there.</li>
             <li>When a fight is signed, <Link to="/fight">set the fight plan</Link>.</li>

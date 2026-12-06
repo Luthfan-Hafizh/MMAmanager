@@ -1,5 +1,5 @@
 // Rankings the way the UFC now makes them: a rating model in the spirit of Elo
-// (the system it launched in October 2026). Who you beat counts most; a finish
+// (the Meta UFC Rankings, launched 22 June 2026). Who you beat counts most; a finish
 // adds a little; fighting often helps; after eighteen months out the score
 // decays faster and faster; and a winner always moves above the fighter beaten.
 // A champion who loses the belt goes straight to number one, as on the UFC's

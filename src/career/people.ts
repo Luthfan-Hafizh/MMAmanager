@@ -1,0 +1,196 @@
+// The people on a fighter's own team: named coaches and specialists with three numbers from 1
+// to 20, a reputation, a specialty, a temper, and the pay they ask. The market of those looking
+// for work changes every month; the best only take fighters at a level. The training reads a
+// person's quality (40-95, the scale of the gyms' coaches) through `fc.team`, as before.
+
+import { Rng, hashString } from "../core/rng";
+import { clamp } from "../core/util";
+import { yearOf } from "../core/time";
+import { countryOf, countriesIn } from "../data/countries";
+import { makeName } from "../data/names";
+import { PROMOTIONS, TIER_RANK } from "../data/promotions";
+import type { Fighter, StaffMember, TeamRole, World } from "../model/types";
+import { assists } from "./difficulty";
+import { rankOf } from "../world/core";
+
+/** The three numbers of each role, in order. The first two make the quality. */
+export const STAFF_NUMS: Record<TeamRole, [string, string, string]> = {
+  striking: ["Teaching", "Technique", "Motivation"],
+  wrestling: ["Teaching", "Technique", "Motivation"],
+  grappling: ["Teaching", "Technique", "Motivation"],
+  sc: ["Conditioning", "Recovery", "Peaking"],
+  nutrition: ["Cutting", "Planning", "Communication"],
+};
+
+const SPECS: Record<TeamRole, string[]> = {
+  striking: ["Boxing", "Muay Thai", "Kickboxing", "Counter-striking", "Pressure boxing", "Karate distance"],
+  wrestling: ["Freestyle", "Greco-Roman clinch", "Cage wrestling", "Chain wrestling", "Folkstyle", "Sambo"],
+  grappling: ["Back takes", "Leg locks", "Top pressure", "Guard and sweeps", "Wrestle-grappling", "No-gi submissions"],
+  sc: ["Endurance", "Explosive power", "Injury prevention", "Strength at the weight"],
+  nutrition: ["Water-cut science", "Long diets", "Big cuts", "Rehydration"],
+};
+
+/** The quality the training reads from a person's first two numbers. */
+export function qualityOf(n: [number, number, number]): number {
+  return clamp(Math.round(30 + 3 * (n[0] * 0.6 + n[1] * 0.4)), 40, 95);
+}
+
+/** The weekly pay a coach of this quality asks: $250 for a good one (60), $600 a very good (72), $1,500 an elite (85). */
+export function wageFor(q: number, rep = 50): number {
+  const base = 250 * Math.pow(1.075, q - 60) * (0.85 + rep / 330);
+  return Math.max(100, Math.round(base / 25) * 25);
+}
+
+export function qualityWord(q: number): string {
+  return q >= 84 ? "Elite" : q >= 72 ? "Very good" : q >= 60 ? "Good" : q >= 50 ? "Decent" : "Learning";
+}
+
+export const LEVEL_TEXT: Record<StaffMember["level"], string> = {
+  0: "Works with anyone",
+  1: "Works with pros at regional level or above",
+  2: "Works with ranked or major-stage fighters only",
+};
+
+/** A person made for a role at about the quality asked. */
+export function makePerson(w: World, rng: Rng, role: TeamRole, q: number, home: string): StaffMember {
+  const region = countryOf(home).region;
+  const pool = countriesIn(region);
+  const country = rng.chance(0.75) || !pool.length ? home : rng.pick(pool).code;
+  const c = countryOf(country);
+  const sex = rng.chance(role === "nutrition" ? 0.35 : role === "sc" ? 0.2 : 0.08) ? "F" : "M";
+  const culture = c.alt && rng.chance(c.alt[1]) ? c.alt[0] : c.culture;
+  const name = makeName(rng, culture, sex);
+  // Two numbers that make the quality asked, the third its own.
+  const avg = clamp((q - 30) / 3, 1, 20);
+  const n0 = Math.round(clamp(avg + rng.range(-1.5, 1.5), 1, 20));
+  const n1 = Math.round(clamp((avg - 0.6 * n0) / 0.4, 1, 20));
+  const n2 = Math.round(clamp(avg + rng.range(-4, 3), 1, 20));
+  const n: [number, number, number] = [n0, n1, n2];
+  const real = qualityOf(n);
+  const rep = Math.round(clamp((real - 40) * 1.4 + rng.range(-12, 12), 5, 99));
+  const age = Math.round(clamp(28 + (real - 50) * 0.35 + rng.range(-6, 10), 24, 68));
+  return {
+    id: `st-${w.day}-${rng.int(0, 1e9).toString(36)}`,
+    role,
+    first: name.first,
+    last: name.last,
+    country,
+    born: yearOf(w.day) - age,
+    rep,
+    q: real,
+    n,
+    spec: rng.pick(SPECS[role]),
+    temper: rng.chance(0.3) ? "fiery" : "calm",
+    ego: Math.round(clamp(6 + (rep - 40) / 8 + rng.range(-4, 5), 1, 20)),
+    loyalty: Math.round(clamp(rng.range(4, 18), 1, 20)),
+    wage: wageFor(real, rep),
+    level: real >= 80 && rep >= 65 ? 2 : real >= 68 ? 1 : 0,
+  };
+}
+
+export function staffName(p: StaffMember): string {
+  return `${p.first} ${p.last}`;
+}
+
+/** Whether a person will work with this fighter, and if not, why. */
+export function hireBlock(w: World, f: Fighter, p: StaffMember): string | null {
+  if (p.level === 0) return null;
+  const tier = f.promo ? TIER_RANK[PROMOTIONS[f.promo].tier] : 0;
+  if (p.level === 1) return tier >= 2 || f.pop >= 15 ? null : "Only takes pros at regional level or above, or a fighter with a following";
+  const r = rankOf(w, f);
+  return tier >= 4 || (r !== null && tier >= 2) || f.pop >= 35 ? null : "Only takes ranked fighters, the major stages or a big following";
+}
+
+/**
+ * The numbers as the player sees them. Hard and Very hard: a range until the person has worked
+ * four weeks with the fighter; on Easy and Normal the numbers plainly.
+ */
+export function plainNums(w: World): boolean {
+  return !assists(w).fog && w.career.difficulty !== "hard";
+}
+
+export function shownNums(w: World, p: StaffMember): ([number, number] | number)[] {
+  if (plainNums(w) || (p.weeks ?? 0) >= 4) return p.n;
+  return p.n.map((v, i) => {
+    const width = 2 + (hashString(`${p.id}:${i}`) % 3);
+    const lo = clamp(v - (hashString(`${p.id}:lo:${i}`) % (width + 1)), 1, 20);
+    return [lo, clamp(lo + width, 1, 20)] as [number, number];
+  });
+}
+
+const PER_ROLE = 4;
+
+/** The month's market: a few people per role, from a learner to an elite name. Half move on each month. */
+export function refreshMarket(w: World, rng: Rng): void {
+  const c = w.career;
+  if (c.mode !== "fighter") return;
+  const f = w.fighters[c.fighters[0]];
+  const home = (f && w.gyms[f.gym]?.country) || f?.country || "US";
+  const old = c.staffMarket;
+  const fresh = !old || w.day - old.day > 90;
+  const pool: StaffMember[] = [];
+  // One from each band, the ones kept counted where they fall: a fair choice of price and quality.
+  const bands: [number, number][] = [[54, 62], [62, 70], [70, 78], [78, 90]];
+  const band = (q: number) => {
+    const i = bands.findIndex(([, hi]) => q < hi);
+    return i < 0 ? bands.length - 1 : i;
+  };
+  for (const role of Object.keys(STAFF_NUMS) as TeamRole[]) {
+    // Half stay on, one a band at most: two kept in one band would crowd out a price and quality.
+    const kept: StaffMember[] = [];
+    if (!fresh) for (const p of old!.pool) if (p.role === role && rng.chance(0.5) && !kept.some((k) => band(k.q) === band(p.q))) kept.push(p);
+    pool.push(...kept);
+    const filled = new Set(kept.map((p) => band(p.q)));
+    for (let i = 0; i < bands.length && pool.filter((p) => p.role === role).length < PER_ROLE; i++) {
+      if (filled.has(i)) continue;
+      const [a, b] = bands[i];
+      // The numbers are whole, so the quality lands near the one asked: drawn again if it lands in the next band.
+      let p = makePerson(w, rng, role, rng.range(a, b), home);
+      for (let k = 0; k < 6 && band(p.q) !== i; k++) p = makePerson(w, rng, role, rng.range(a, b), home);
+      pool.push(p);
+    }
+  }
+  pool.sort((x, y) => x.role.localeCompare(y.role) || y.q - x.q);
+  c.staffMarket = { day: w.day, pool };
+}
+
+/** The market now, made on first look if the career has none yet. */
+export function marketOf(w: World): StaffMember[] {
+  if (!w.career.staffMarket) refreshMarket(w, new Rng(`market-${w.seed ?? 0}-${w.day}`));
+  return w.career.staffMarket?.pool ?? [];
+}
+
+/**
+ * Saves from before the team had names, and coaches hired by a story: a person for every
+ * role with a quality and nobody behind it, of that quality.
+ */
+export function ensureStaff(w: World): void {
+  for (const id of w.career?.fighters ?? []) {
+    const fc = w.career.fc[id];
+    const f = w.fighters[id];
+    if (!fc?.team || !f) continue;
+    for (const role of Object.keys(fc.team) as TeamRole[]) {
+      const q = fc.team[role];
+      if (!q) continue;
+      const have = fc.staff?.[role];
+      if (have) {
+        if (have.q !== q) fc.team[role] = have.q;
+        continue;
+      }
+      const rng = new Rng(`staff-${id}-${role}-${hashString(String(q))}`);
+      const p = makePerson(w, rng, role, q, w.gyms[f.gym]?.country ?? f.country);
+      // The quality the save had, kept exactly: the training doesn't change under the player.
+      p.q = q;
+      p.level = 0;
+      p.since = w.day;
+      p.weeks = 4;
+      p.wage = wageOfTier(q) ?? p.wage;
+      (fc.staff ??= {})[role] = p;
+    }
+  }
+}
+
+/** The old private coaches' pay by tier, so a save's coach costs what it did. */
+function wageOfTier(q: number): number | null {
+  return q === 60 ? 250 : q === 72 ? 600 : q === 85 ? 1500 : null;
+}

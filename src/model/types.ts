@@ -816,11 +816,20 @@ export type SessionId =
   | "recovery"
   | "rest";
 
+/** What a fighter and the head coach agree the weeks work on (career/coachweek.ts). */
+export type TrainingFocus = "balanced" | "striking" | "wrestling" | "grappling" | "conditioning";
+
 export interface TrainingPlan {
   week: SessionId[]; // ten slots, Monday to Friday, morning and evening
-  intensity: 0 | 1 | 2; // light, normal, hard
+  intensity: 0 | 1 | 2; // light, normal, hard: the fighter's wish; the coach eases off for a taper or the fatigue
   drill: TechId | null;
   template: string;
+  /** The focus agreed with the head coach, who builds each week from it. Missing in older saves. */
+  focus?: TrainingFocus;
+  /** The week written by hand: the coach builds nothing, and says what he thinks of it. */
+  custom?: boolean;
+  /** Why the coach built the week as he did, a line each. */
+  why?: string[];
   /** A style the coaches are building, striking or grappling. */
   style?: StyleId | null;
 }
@@ -852,6 +861,37 @@ export type CampSite = "home" | "altitude" | "topgym";
 export type Drill = "strike" | "grapple";
 /** A fighter's own staff (career/staff.ts): the coach's quality by role. */
 export type TeamRole = "striking" | "wrestling" | "grappling" | "sc" | "nutrition";
+
+/** One of the people on a fighter's own team, or in the market for one (career/people.ts). */
+export interface StaffMember {
+  id: string;
+  role: TeamRole;
+  first: string;
+  last: string;
+  country: string;
+  /** Year of birth. */
+  born: number;
+  /** Reputation in the sport, 1-100: who has heard of them, who they've cornered. */
+  rep: number;
+  /** The coach's quality as the training reads it, 40-95 (the same scale as a gym's coaches). */
+  q: number;
+  /** The role's three numbers, 1-20 (career/people.ts STAFF_NUMS names them). */
+  n: [number, number, number];
+  /** What they're known for. */
+  spec: string;
+  temper: "calm" | "fiery";
+  /** How they take being overruled, 1-20. */
+  ego: number;
+  /** How hard they are to hire away, 1-20. */
+  loyalty: number;
+  /** Pay by the week, in dollars. */
+  wage: number;
+  /** Who they work with: 0 anyone, 1 a pro on a regional stage or a following, 2 the top level only. */
+  level: 0 | 1 | 2;
+  /** The day they joined the team, and the weeks worked with this fighter. */
+  since?: number;
+  weeks?: number;
+}
 
 /** What a real fighter's record says before the world began, at one promotion (from the record table and the title lineage). */
 export interface FarewellPast {
@@ -1025,6 +1065,8 @@ export interface FighterCareer {
   tainted?: number;
   /** The fighter's own coaches and nutritionist: quality by role. */
   team?: Partial<Record<TeamRole, number>>;
+  /** The people behind `team`, by role (career/people.ts); `team` keeps their quality for the training. */
+  staff?: Partial<Record<TeamRole, StaffMember>>;
   /** On a promotion's list for late replacements, after a pitch, until the day given. */
   lateList?: { promo: PromoId; until: number };
   /** A card at home asked for in a pitch: the next one in the country, until the day given. */
@@ -1167,6 +1209,8 @@ export interface RivalAgency {
 
 export interface Career {
   mode: "fighter" | "manager";
+  /** The coaches and specialists looking for work, refreshed monthly (career/people.ts). */
+  staffMarket?: { day: number; pool: StaffMember[] };
   /** Missing in saves from before 4.3: Normal. */
   difficulty?: import("../career/difficulty").Difficulty;
   /** What the film room has found on other fighters, by fighter id (career/intel.ts). */

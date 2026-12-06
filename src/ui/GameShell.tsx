@@ -24,6 +24,7 @@ import { Home } from "./pages/Home";
 const Inbox = lazy(() => import("./pages/Inbox").then((m) => ({ default: m.Inbox })));
 const FighterPage = lazy(() => import("./pages/FighterPage").then((m) => ({ default: m.FighterPage })));
 const Training = lazy(() => import("./pages/Training").then((m) => ({ default: m.Training })));
+const Team = lazy(() => import("./pages/Team").then((m) => ({ default: m.Team })));
 const NextFight = lazy(() => import("./pages/NextFight").then((m) => ({ default: m.NextFight })));
 const FightNight = lazy(() => import("./pages/FightNight").then((m) => ({ default: m.FightNight })));
 const Contracts = lazy(() => import("./pages/Contracts").then((m) => ({ default: m.Contracts })));
@@ -75,7 +76,9 @@ function pageFor(parts: string[]): PageDef {
       return { title: f ? fullName(f) : "Fighter", el: <FighterPage id={p1 ?? w.career.fighters[0]} tab={p2} />, custom: true };
     }
     case "training":
-      return { title: "Training", eyebrow: "The gym", sub: "Ten sessions a week, an intensity and a technique to drill. Growth slows near the ceiling and with age.", el: <Training id={p1} /> };
+      return { title: "Training", eyebrow: "The gym", sub: "The head coach builds the week from the focus you agree. Growth slows near the ceiling and with age.", el: <Training id={p1} /> };
+    case "team":
+      return { title: "Team", eyebrow: "Your people", sub: "The gym's coaches, the people of your own, and the manager.", el: <Team id={p1} /> };
     case "fight":
       return { title: mode === "manager" ? "Fights" : "Next fight", el: <NextFight id={p1} />, custom: true };
     case "fightnight":
@@ -294,6 +297,7 @@ function navGroups(w: World): { title: string; items: NavItem[] }[] {
       ? [
           { to: "/fighter", label: "Profile", icon: Icons.user, keys: "me fighter stats attributes" },
           { to: "/training", label: "Training", icon: Icons.training, keys: "gym camp week" },
+          { to: "/team", label: "Team", icon: Icons.users, keys: "coach staff nutritionist hire people" },
           { to: "/fight", label: "Fight", icon: Icons.glove, keys: "next fight plan opponent" },
           { to: "/media", label: "Media", icon: Icons.mic, keys: "press hype interview" },
           { to: "/contracts", label: "Contracts", icon: Icons.contract, keys: "deal offer sign" },

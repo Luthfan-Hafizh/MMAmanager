@@ -74,7 +74,14 @@ export function defaultTraining(f: Fighter): TrainingPlan {
   const st = (a.boxing + a.kicks) / 2;
   const gr = (a.takedowns + a.tdd + a.subs + a.bottomGame + a.passing) / 5;
   // Train the weakness a little more than the strength.
-  return templatePlan(st > gr + 2 ? "balanced" : gr > st + 2 ? "striking" : "balanced");
+  const p = templatePlan(st > gr + 2 ? "balanced" : gr > st + 2 ? "striking" : "balanced");
+  return { ...p, focus: p.template === "striking" ? "striking" : "balanced" };
+}
+
+/** The week's name, as the pages put it. */
+export function planName(p: TrainingPlan): string {
+  if (p.custom || p.template === "custom") return "Custom week";
+  return TEMPLATES.find((t) => t.id === p.template)?.name ?? "The coach's week";
 }
 
 export const INTENSITY_NAMES = ["Light", "Normal", "Hard"];

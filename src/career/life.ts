@@ -1065,7 +1065,8 @@ const LIFE: LifeDef[] = [
     cooldown: 700,
     weight: (w, c) => {
       const g = w.gyms[c.f.gym];
-      return g && !g.owner && g.coaches.head >= 60 && c.f.pop >= 15 ? 0.5 : 0;
+      // A real gym's named head coach is a real person: no story sends them elsewhere.
+      return g && !g.owner && !(g.real && g.headCoach) && g.coaches.head >= 60 && c.f.pop >= 15 ? 0.5 : 0;
     },
     make: (w, rng, c) => {
       const g = w.gyms[c.f.gym];
@@ -1091,14 +1092,17 @@ const LIFE: LifeDef[] = [
       if (opt === "pay") {
         pay(w, c.f, -Number(data.cost), `Keeping ${coachOf(g, false)} at ${g.name}`);
         morale(c, 3);
-        return `${coachOf(g)} stays. The room notices who made it happen.`;
+        return `${g.headCoach || "The head coach"} stays. The room notices who made it happen.`;
       }
-      const was = coachOf(g);
-      const n = makeName(rng, countryOf(g.country).culture, "M");
-      g.headCoach = `${n.first} ${n.last}`;
+      const was = g.headCoach || "The head coach";
+      // A real gym gets no made-up head coach: the new one stays unnamed, as the sources leave it.
+      if (!g.real) {
+        const n = makeName(rng, countryOf(g.country).culture, "M");
+        g.headCoach = `${n.first} ${n.last}`;
+      } else g.headCoach = "";
       g.coaches.head = Math.max(35, g.coaches.head - 6);
       morale(c, -5);
-      return `${was} leaves. ${g.headCoach} takes over the room, and it isn't quite the same.`;
+      return `${was} leaves. ${g.headCoach || "A new head coach"} takes over the room, and it isn't quite the same.`;
     },
   },
   {

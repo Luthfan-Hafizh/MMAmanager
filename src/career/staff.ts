@@ -4,7 +4,10 @@
 // works every camp at no extra cost. And the camp's location: at home, at altitude
 // for the gas tank, or at a top gym with its coaches for the weeks before the fight.
 
-import type { Camp, CampSite, Fighter, Gym, TeamRole, World } from "../model/types";
+import type { Camp, CampSite, Fighter, Gym, StaffMember, TeamRole, World } from "../model/types";
+import { Rng } from "../core/rng";
+import { money } from "../core/util";
+import { makePerson, qualityWord, staffName, wageFor } from "./people";
 import { gymQuality } from "./moves";
 import { ledger } from "./money";
 import { notify } from "./inbox";
@@ -25,36 +28,73 @@ export const STAFF_TIERS: { q: number; name: string; wage: number }[] = [
   { q: 85, name: "Elite", wage: 1500 },
 ];
 
-export function wageOf(q: number): number {
-  return STAFF_TIERS.find((t) => t.q === q)?.wage ?? 0;
+/** A role's weekly pay: the person's own, else the old tiers' (or what the quality would ask). */
+export function wageOf(q: number, p?: StaffMember): number {
+  return p?.wage ?? STAFF_TIERS.find((t) => t.q === q)?.wage ?? wageFor(q);
 }
 
+/** A coach hired by quality alone (a story's offer): somebody of that quality joins. */
 export function hireStaff(w: World, f: Fighter, role: TeamRole, q: number): string {
+  const p = makePerson(w, new Rng(`hire-${f.id}-${role}-${w.day}`), role, q, w.gyms[f.gym]?.country ?? f.country);
+  p.q = q;
+  p.level = 0;
+  p.wage = wageOf(q);
+  return hirePerson(w, f, p);
+}
+
+/** A person joins the fighter's own team, in place of whoever had the role. */
+export function hirePerson(w: World, f: Fighter, p: StaffMember): string {
   const fc = w.career.fc[f.id];
   if (!fc) return "";
-  fc.team = { ...(fc.team ?? {}), [role]: q };
-  const r = STAFF_ROLES.find((x) => x.id === role)!;
-  notify(w, { kind: "training", fighter: f.id, from: r.name, subject: `A ${r.name.toLowerCase()} of your own`, body: `${fullName(f)} hires a ${STAFF_TIERS.find((t) => t.q === q)?.name.toLowerCase()} ${r.name.toLowerCase()} (${q}) at $${wageOf(q).toLocaleString("en-US")} a week. ${r.what}: where the gym's coach is weaker, this one counts.` });
-  return `${r.name} hired.`;
+  const r = STAFF_ROLES.find((x) => x.id === p.role)!;
+  const was = fc.staff?.[p.role];
+  fc.team = { ...(fc.team ?? {}), [p.role]: p.q };
+  fc.staff = { ...(fc.staff ?? {}), [p.role]: { ...p, since: w.day, weeks: 0 } };
+  if (w.career.staffMarket) w.career.staffMarket.pool = w.career.staffMarket.pool.filter((x) => x.id !== p.id);
+  notify(w, {
+    kind: "training",
+    fighter: f.id,
+    from: staffName(p),
+    subject: `${staffName(p)} joins as ${r.name.toLowerCase()}`,
+    body: `${fullName(f)} hires ${staffName(p)}, a ${qualityWord(p.q).toLowerCase()} ${r.name.toLowerCase()} known for ${p.spec.toLowerCase()}, at ${money(p.wage)} a week.${was ? ` ${staffName(was)} moves on.` : ""} ${r.what}: where the gym's coach is weaker, this one counts.`,
+  });
+  return `${staffName(p)} hired.`;
 }
 
-export function fireStaff(w: World, f: Fighter, role: TeamRole): string {
+/** Let a person go: a week's pay as notice, two in a camp. */
+export function fireStaff(w: World, f: Fighter, role: TeamRole, notice = true): string {
   const fc = w.career.fc[f.id];
   if (!fc?.team?.[role]) return "";
+  const p = fc.staff?.[role];
   const next = { ...fc.team };
   delete next[role];
   fc.team = next;
-  return `${STAFF_ROLES.find((x) => x.id === role)!.name} let go.`;
+  if (fc.staff) {
+    const s = { ...fc.staff };
+    delete s[role];
+    fc.staff = s;
+  }
+  const r = STAFF_ROLES.find((x) => x.id === role)!;
+  const pay = notice && w.career.mode === "fighter" ? wageOf(p?.q ?? 0, p) * (fc.camp ? 2 : 1) : 0;
+  if (pay) ledger(w, { amount: -pay, what: `Notice pay: ${p ? staffName(p) : r.name.toLowerCase()}`, cat: "gym", fighter: f.id });
+  return `${p ? staffName(p) : r.name} let go${pay ? `, with ${money(pay)} notice` : ""}.`;
 }
 
-/** Monday: the wages of the fighter's own team. */
+/** Monday: the wages of the fighter's own team, and a week more with each of them. */
 export function staffWeekly(w: World): void {
   if (w.career.mode !== "fighter") return;
   for (const id of w.career.fighters) {
     const fc = w.career.fc[id];
     const f = w.fighters[id];
     if (!fc?.team || !f || f.status !== "active") continue;
-    const total = Object.values(fc.team).reduce((a, q) => a + wageOf(q ?? 0), 0);
+    let total = 0;
+    for (const role of Object.keys(fc.team) as TeamRole[]) {
+      const q = fc.team[role];
+      if (!q) continue;
+      const p = fc.staff?.[role];
+      total += wageOf(q, p);
+      if (p) p.weeks = (p.weeks ?? 0) + 1;
+    }
     if (total) ledger(w, { amount: -total, what: "Your own coaches and nutritionist", cat: "gym", fighter: id });
   }
 }

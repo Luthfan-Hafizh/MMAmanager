@@ -2,18 +2,19 @@ import { InjuryCard } from "../advice";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { pushAmbience } from "../../state/sound";
 import { ATTR_INFO, type AttrKey } from "../../model/attributes";
-import type { Fighter, FighterCareer, SessionId, World } from "../../model/types";
+import type { Fighter, FighterCareer, SessionId, TrainingFocus, World } from "../../model/types";
+import { coachNotes, currentWeek, FOCUS_IDS, FOCUS_NAMES } from "../../career/coachweek";
 import { INTENSITY_NAMES, SESSIONS, SESSION_IDS, SLOT_NAMES, STYLE_COACH, TEMPLATES, coachQuality, fatigueLabel, neckNote, planPreview, styleSessions, templatePlan, trainingWeek } from "../../career/training";
 import { FIGHT_STYLES, KIND_NAMES, KIND_STYLES, STYLE_KINDS, masteryName, slotOf, styleFit, type StyleId, type StyleKind } from "../../data/fightstyles";
 import { fightStyle, switchStyle } from "../../world/fightstyle";
 import { Rng } from "../../core/rng";
 import { MASTERY_NAMES, TECHNIQUES, TECH_IDS, type TechId } from "../../data/techniques";
-import { changed, useWorld, toast } from "../../state/store";
+import { changed, useWorld } from "../../state/store";
 import { go } from "../router";
 import { confirmBox, Empty, FighterLink, Panel, ScrollRow, Seg } from "../components";
 import { fullName } from "../../world/core";
 import { GymPanel, WeightPanel } from "./Moves";
-import { STAFF_ROLES, STAFF_TIERS, wageOf, hireStaff, fireStaff, coachFor } from "../../career/staff";
+import { STAFF_ROLES, wageOf, coachFor } from "../../career/staff";
 import { money } from "../../core/util";
 import { ageAt } from "../../core/time";
 import { CLOCKS, longevityFactors } from "../../world/bodyclock";
@@ -42,22 +43,45 @@ export function Training({ id }: { id?: string }) {
   const fid = id && w.career.fc[id] ? id : w.career.fighters[0];
   const f = w.fighters[fid];
   const fc = w.career.fc[fid];
-  const preview = useMemo(() => (f && fc ? planPreview(w, f, fc.plan) : null), [w, f, fc, fc?.plan, w.day]);
-  if (!f || !fc) return <Empty title="No fighter to train">{w.career.mode === "manager" ? "Sign clients from Scouting to plan their training." : "There is no active fighter in this career."}</Empty>;
+  // The week that will run: the coach's from the focus, or the one written by hand; the day job's sessions lost.
+  const runs = useMemo(() => {
+    if (!f || !fc) return null;
+    const p = currentWeek(w, f, fc.plan);
+    return fc.dayJob ? { ...p, week: p.week.map((s, k) => (k >= 6 ? "rest" : s)) } : p;
+  }, [w, f, fc, fc?.plan, fc?.dayJob, w.day, f?.fatigue, f?.injury]);
+  const preview = useMemo(() => (f && runs ? planPreview(w, f, runs) : null), [w, f, runs]);
+  if (!f || !fc || !runs) return <Empty title="No fighter to train">{w.career.mode === "manager" ? "Sign clients from Scouting to plan their training." : "There is no active fighter in this career."}</Empty>;
   const gym = w.gyms[f.gym];
+  const custom = !!fc.plan.custom;
+  const coachName = gym?.headCoach && !gym.garage ? gym.headCoach : "The head coach";
   const setSlot = (i: number, s: SessionId) => {
-    fc.plan = { ...fc.plan, week: fc.plan.week.map((x, k) => (k === i ? s : x)), template: "custom" };
+    fc.plan = { ...fc.plan, week: fc.plan.week.map((x, k) => (k === i ? s : x)), template: "custom", custom: true };
     changed();
   };
   const setTemplate = (t: string) => {
     const p = templatePlan(t);
-    fc.plan = { ...p, drill: fc.plan.drill, style: fc.plan.style };
+    fc.plan = { ...fc.plan, week: p.week, intensity: p.intensity, template: "custom", custom: true };
     changed();
   };
+  const setFocus = (v: TrainingFocus) => {
+    fc.plan = { ...fc.plan, focus: v, custom: false };
+    changed();
+  };
+  const writeIt = () => {
+    // The coach's week as the start, the day job's days included.
+    fc.plan = { ...fc.plan, week: [...currentWeek(w, f, fc.plan).week], template: "custom", custom: true };
+    changed();
+  };
+  const coachIt = () => {
+    fc.plan = { ...fc.plan, custom: false };
+    changed();
+  };
+  const notes = custom && preview ? coachNotes(w, f, fc.plan, preview.fatigue) : [];
+  const eased = !custom && runs.intensity !== fc.plan.intensity;
   const drillable = TECH_IDS.filter((t) => (f.tech[t] ?? 0) < 3);
   const progress = (fc as unknown as { drill?: Partial<Record<TechId, number>> }).drill ?? {};
   const counts = new Map<SessionId, number>();
-  for (const s of fc.plan.week) counts.set(s, (counts.get(s) ?? 0) + 1);
+  for (const s of runs.week) counts.set(s, (counts.get(s) ?? 0) + 1);
   const camp = fc.camp;
   const strengthDays = counts.get("strength") ?? 0;
   const neckText = [strengthDays ? "" : "Neck work is part of every strength session, and the one thing that builds a chin.", neckNote(f) ?? ""].filter(Boolean).join(" ");
@@ -79,24 +103,64 @@ export function Training({ id }: { id?: string }) {
       {camp && (
         <div className="c12">
           <div className="notice row">
-            <span>In camp for <b>{fullName(w.fighters[w.bouts[camp.bout]?.a === f.id ? w.bouts[camp.bout].b : w.bouts[camp.bout]?.a])}</b>. Hard sparring builds sharpness; taper in the last week so you arrive fresh.</span>
-            <div style={{ flex: 1 }} />
-            <button className="btn sm" onClick={() => setTemplate("camp")}>Use the camp week</button>
-            <button className="btn sm" onClick={() => setTemplate("taper")}>Taper</button>
+            <span>
+              In camp for <b>{fullName(w.fighters[w.bouts[camp.bout]?.a === f.id ? w.bouts[camp.bout].b : w.bouts[camp.bout]?.a])}</b>.{" "}
+              {custom ? "You're writing the weeks: hard sparring builds sharpness; taper in the last week so you arrive fresh." : "The coach runs the camp's weeks: sparring at its peak from six weeks out, one hard week more, then the taper in fight week."}
+            </span>
+            {custom && (
+              <>
+                <div style={{ flex: 1 }} />
+                <button className="btn sm" onClick={() => setTemplate("camp")}>Use the camp week</button>
+                <button className="btn sm" onClick={() => setTemplate("taper")}>Taper</button>
+              </>
+            )}
           </div>
         </div>
       )}
       <div className="c8 stack">
         <Panel
           title="The week"
-          hint="Ten sessions, Monday to Friday"
+          hint={custom ? "Written by hand" : `Built by ${coachName === "The head coach" ? "the head coach" : coachName}`}
           acts={
-            <select className="input" aria-label="Training week template" value={TEMPLATES.some((t) => t.id === fc.plan.template) ? fc.plan.template : ""} onChange={(e) => e.target.value && setTemplate(e.target.value)}>
-              <option value="">Custom week</option>
-              {TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
+            custom ? (
+              <>
+                <select className="input" aria-label="Start from a set week" value="" onChange={(e) => e.target.value && setTemplate(e.target.value)}>
+                  <option value="">Start from…</option>
+                  {TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+                <button className="btn sm" onClick={coachIt}>Let the coach build it</button>
+              </>
+            ) : (
+              <button className="btn sm ghost" onClick={writeIt}>Write it yourself</button>
+            )
           }
         >
+          <div className="tw-controls">
+            {!custom && (
+              <div className="tw-ctl">
+                <span className="k">Focus</span>
+                <Seg value={fc.plan.focus ?? "balanced"} onChange={setFocus} options={FOCUS_IDS.map((x) => ({ v: x, label: x === "conditioning" ? "S&C" : FOCUS_NAMES[x] }))} />
+              </div>
+            )}
+            <div className="tw-ctl">
+              <span className="k">Intensity</span>
+              <Seg value={fc.plan.intensity} onChange={(v) => { fc.plan = { ...fc.plan, intensity: v }; changed(); }} options={INTENSITY_NAMES.map((n, i) => ({ v: i as 0 | 1 | 2, label: n }))} />
+            </div>
+          </div>
+          <div className={`tw-coach${custom && notes.length ? " warn" : ""}`}>
+            <div className="tw-who">
+              <span className="tw-av" aria-hidden="true">{coachName === "The head coach" ? "HC" : coachName.split(" ").map((x) => x[0]).slice(0, 2).join("")}</span>
+              <span><b>{coachName}</b><span className="tiny dim">Head coach · {coachFor(w, f, "head", coachQuality)}</span></span>
+            </div>
+            {custom ? (
+              notes.length ? <ul>{notes.map((n) => <li key={n}>{n}</li>)}</ul> : <p>"Your week. I can live with it."</p>
+            ) : (
+              <ul>
+                {(runs.why ?? []).map((n) => <li key={n}>{n}</li>)}
+                {eased && <li>This week runs at {INTENSITY_NAMES[runs.intensity].toLowerCase()} intensity; your {INTENSITY_NAMES[fc.plan.intensity].toLowerCase()} comes back after.</li>}
+              </ul>
+            )}
+          </div>
           <ScrollRow className="week" label="The training week">
             <div />
             {["Mon", "Tue", "Wed", "Thu", "Fri"].map((d) => <div key={d} className="hd">{d}</div>)}
@@ -105,13 +169,17 @@ export function Training({ id }: { id?: string }) {
                 <div className="lab">{half === 0 ? "Morning" : "Evening"}</div>
                 {[0, 1, 2, 3, 4].map((day) => {
                   const i = day * 2 + half;
-                  const s = fc.plan.week[i];
                   const off = fc.dayJob && i >= 6;
+                  const s = off ? (custom ? fc.plan.week[i] : runs.week[i]) : runs.week[i];
                   return (
                     <div className="slot" key={i} title={SLOT_NAMES[i]}>
-                      <select aria-label={`${SLOT_NAMES[i]} session`} value={s} disabled={off} onChange={(e) => setSlot(i, e.target.value as SessionId)} style={{ borderTopColor: off ? "var(--line)" : SESSIONS[s].color, opacity: off ? 0.45 : 1 }}>
-                        {SESSION_IDS.map((x) => <option key={x} value={x}>{SESSIONS[x].name}</option>)}
-                      </select>
+                      {custom ? (
+                        <select aria-label={`${SLOT_NAMES[i]} session`} value={fc.plan.week[i]} disabled={off} onChange={(e) => setSlot(i, e.target.value as SessionId)} style={{ borderTopColor: off ? "var(--line)" : SESSIONS[s].color, opacity: off ? 0.45 : 1 }}>
+                          {SESSION_IDS.map((x) => <option key={x} value={x}>{SESSIONS[x].name}</option>)}
+                        </select>
+                      ) : (
+                        <span className={`slot-ro${off ? " off" : ""}`} style={{ borderTopColor: off ? "var(--line)" : SESSIONS[s].color }}>{off ? "Day job" : SESSIONS[s].name}</span>
+                      )}
                     </div>
                   );
                 })}
@@ -121,8 +189,7 @@ export function Training({ id }: { id?: string }) {
           {fc.dayJob && <p className="small warn" style={{ marginTop: 10 }}>The day job takes Thursday and Friday: those sessions are lost.</p>}
           <hr className="sep" />
           <div className="row">
-            <span className="small dim">Intensity</span>
-            <Seg value={fc.plan.intensity} onChange={(v) => { fc.plan = { ...fc.plan, intensity: v }; changed(); }} options={INTENSITY_NAMES.map((n, i) => ({ v: i as 0 | 1 | 2, label: n }))} />
+            <span className="small dim">{custom ? "The coach builds a week from a focus you agree: the camp, the taper, the fatigue and injuries handled." : "Change the focus or the intensity and the coach rebuilds the week."}</span>
             <div style={{ flex: 1 }} />
             <label className="row small">
               <input type="checkbox" checked={fc.dayJob} onChange={(e) => { fc.dayJob = e.target.checked; changed(); }} /> Day job ($2,100 a month)
@@ -341,43 +408,19 @@ function StyleCoaching({ w, f, fc }: { w: World; f: Fighter; fc: FighterCareer }
   );
 }
 
-/** The fighter's own coaches and nutritionist, paid by the week. */
+/** The fighter's own people, in a line: who, what they cost, and the Team page for the rest. */
 export function StaffPanel({ w, f }: { w: World; f: Fighter }) {
   const fc = w.career.fc[f.id];
   if (!fc || w.career.mode !== "fighter") return null;
-  const team = fc.team ?? {};
-  const weekly = Object.values(team).reduce((a, q) => a + wageOf(q ?? 0), 0);
+  const roles = STAFF_ROLES.filter((r) => fc.team?.[r.id]);
+  const weekly = roles.reduce((a, r) => a + wageOf(fc.team?.[r.id] ?? 0, fc.staff?.[r.id]), 0);
   return (
-    <Panel title="Your own team" hint={weekly ? `${money(weekly)} a week` : "On top of the gym's coaches"}>
-      <table className="tbl compact staff">
-        <tbody>
-          {STAFF_ROLES.map((r) => {
-            const q = team[r.id];
-            const gymQ = r.id === "nutrition" ? null : coachQuality(w.gyms[f.gym], r.id);
-            return (
-              <tr key={r.id}>
-                <td>
-                  <b>{r.name}</b>
-                  <div className="tiny dim">{r.what}{gymQ !== null ? ` · the gym's: ${gymQ}` : ""}</div>
-                </td>
-                <td className="r">
-                  {q ? (
-                    <span className="row tight" style={{ justifyContent: "flex-end" }}>
-                      <span className="small">{STAFF_TIERS.find((t) => t.q === q)?.name} ({q}) · {money(wageOf(q))}/wk</span>
-                      <button className="btn sm ghost" onClick={() => { toast(fireStaff(w, f, r.id)); changed(); }}>Let go</button>
-                    </span>
-                  ) : (
-                    <select className="input" value="" aria-label={`Hire a ${r.name.toLowerCase()}`} onChange={(e) => { if (e.target.value) { toast(hireStaff(w, f, r.id, Number(e.target.value)), "good"); changed(); } }}>
-                      <option value="">Hire…</option>
-                      {STAFF_TIERS.map((t) => <option key={t.q} value={t.q}>{t.name} ({t.q}), {money(t.wage)} a week</option>)}
-                    </select>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <Panel title="Your own team" hint={weekly ? `${money(weekly)} a week` : "On top of the gym's coaches"} acts={<button className="btn sm" onClick={() => go("/team")}>Team</button>}>
+      <p className="small" style={{ margin: 0 }}>
+        {roles.length
+          ? roles.map((r) => { const p = fc.staff?.[r.id]; return `${r.name}${p ? `: ${p.first} ${p.last}` : ""}`; }).join(" · ")
+          : "Nobody of your own: the gym's coaches run every session. Hire coaches, an S&C coach and a nutritionist on the Team page."}
+      </p>
     </Panel>
   );
 }

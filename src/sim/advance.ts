@@ -2,6 +2,8 @@
 // player: a decision in the inbox, a fight night, or the end of the week.
 
 import { staffWeekly } from "../career/staff";
+import { coachWeek } from "../career/coachweek";
+import { refreshMarket } from "../career/people";
 import { moveLines } from "../world/odds";
 import { arcMonthly } from "../world/arc";
 import { testingMonthly } from "../world/testing";
@@ -102,7 +104,15 @@ function weekly(w: World, rng: Rng): void {
     const f = w.fighters[id];
     const fc = w.career.fc[id];
     if (!f || !fc || f.status !== "active") continue;
-    const plan = { ...fc.plan, week: [...fc.plan.week] };
+    // The head coach builds the week from the focus agreed (career/coachweek.ts), unless it was written by hand.
+    // The intensity stays the fighter's wish; the coach eases off for a taper or the fatigue, this week only.
+    let ran = fc.plan.intensity;
+    if (!fc.plan.custom) {
+      const cw = coachWeek(w, f, fc.plan);
+      fc.plan = { ...fc.plan, week: cw.week, template: cw.template, why: cw.why };
+      ran = cw.intensity;
+    }
+    const plan = { ...fc.plan, week: [...fc.plan.week], intensity: ran };
     if (fc.dayJob) for (let k = 6; k < 10; k++) plan.week[k] = "rest";
     const r = trainingWeek(w, f, plan, rng, true, (fc.adapt ? 0.75 : 1) * twistGrowth(w, fc));
     if (fc.adapt) fc.adapt--;
@@ -180,6 +190,7 @@ function* monthlySteps(w: World, rng: Rng): Steps<void> {
   monthlyMoney(w);
   careerInterest(w, rng);
   monthlySponsors(w, rng);
+  refreshMarket(w, rng.fork("staff"));
   monthlyNeeds(w, rng);
   monthlyAgencies(w, rng);
   ifwMonthly(w);

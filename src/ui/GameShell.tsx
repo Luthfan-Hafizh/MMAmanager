@@ -199,6 +199,56 @@ function SkipMenu() {
   );
 }
 
+/**
+ * What's waiting, under the top bar on every page: a fight night, the decisions, the next fight
+ * and the camp for it, an injury, unread mail and an empty bank, each one click from where it
+ * gets done. Nothing waiting: the bar says so and offers the matchmaker.
+ */
+function NowBar({ w }: { w: World }) {
+  const items: { to: string; tone?: "red" | "warn" | "bad"; icon: () => ReactNode; text: ReactNode; key: string }[] = [];
+  const fn = fightNight(w);
+  if (fn) items.push({ key: "fn", to: "/fightnight", tone: "red", icon: Icons.glove, text: <><b>Fight night</b> {fn.name}</> });
+  const decide = blocking(w);
+  if (decide.length) items.push({ key: "dec", to: `/inbox/${decide[0].id}`, tone: "warn", icon: Icons.alert, text: <><b>{decide.length}</b> {decide.length === 1 ? "decision" : "decisions"} waiting</> });
+  // The next fight of each of your fighters, soonest first (a manager's stable shows the first three).
+  const mine = w.career.fighters.map((id) => w.fighters[id]).filter((f) => f && f.status === "active");
+  const booked = mine
+    .map((f) => ({ f, b: f.booked ? w.bouts[f.booked] : undefined }))
+    .filter((x) => x.b && x.b.status === "booked" && !x.b.pending)
+    .sort((x, y) => x.b!.day - y.b!.day);
+  const one = mine.length === 1;
+  for (const { f, b } of booked.slice(0, 3)) {
+    const days = b!.day - w.day;
+    const opp = w.fighters[b!.a === f.id ? b!.b : b!.a];
+    const to = one ? "/fight" : `/fight/${f.id}`;
+    if (days > 0) items.push({ key: `b-${f.id}`, to, tone: days <= 7 ? "red" : undefined, icon: Icons.calendar, text: <>{one ? "" : `${f.surname}: `}<b>{days === 1 ? "tomorrow" : `${days} days`}</b> to {opp ? opp.surname : "the fight"}</> });
+    const camp = w.career.fc[f.id]?.camp;
+    if (camp && camp.bout === b!.id && w.day >= camp.start) {
+      const wk = Math.min(camp.weeks, Math.floor((w.day - camp.start) / 7) + 1);
+      items.push({ key: `c-${f.id}`, to, icon: Icons.training, text: <>{one ? "Camp" : `${f.surname}'s camp`}: week <b>{wk}</b> of {camp.weeks}</> });
+    }
+  }
+  if (one && mine[0] && !booked.length && !fn) items.push({ key: "nofight", to: "/fight", icon: Icons.glove, text: <>No fight booked: <b>ask the matchmaker</b></> });
+  for (const f of mine) {
+    if (f.injury && f.injury.until > w.day) items.push({ key: `i-${f.id}`, to: `/fighter/${f.id}`, tone: "bad", icon: Icons.medkit, text: <>{one ? "Injured" : `${f.surname} injured`}: <b>{f.injury.until - w.day} days</b></> });
+  }
+  const un = unread(w) - decide.length;
+  if (un > 0) items.push({ key: "mail", to: "/inbox", icon: Icons.inbox, text: <><b>{un}</b> unread</> });
+  if (w.career.money < 0) items.push({ key: "money", to: "/finances", tone: "bad", icon: Icons.money, text: <>Bank <b>{money(w.career.money)}</b></> });
+  if (!items.length) return null;
+  return (
+    <nav className="now-bar" aria-label="What's waiting">
+      <span className="now-l">Now</span>
+      {items.map((it) => (
+        <Link key={it.key} to={it.to} className={`now-it${it.tone ? ` ${it.tone}` : ""}`}>
+          <it.icon />
+          <span>{it.text}</span>
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 /** The results ticker: the latest from the UFC, the PFL and your own fighters. */
 function Ticker({ w }: { w: World }) {
   const mine = new Set(w.career.fighters);
@@ -564,6 +614,7 @@ export function Shell() {
           </div>
         </header>
         <Ticker w={w} />
+        <NowBar w={w} />
         <main id="main" key={route.parts[0] ?? "home"}>
           <Suspense fallback={<Loading />}>
             {page.custom ? (

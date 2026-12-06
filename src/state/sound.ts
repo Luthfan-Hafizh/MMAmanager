@@ -140,7 +140,7 @@ export function unlockAudio(): void {
     const hall = ctx.createConvolver();
     hall.buffer = hallEcho(ctx, 2.6);
     hall.connect(master);
-    for (const [b, v] of [["crowd", 0.35], ["fx", 0.28], ["alerts", 0.16], ["music", 0.12]] as [Bus, number][]) {
+    for (const [b, v] of [["crowd", 0.14], ["fx", 0.28], ["alerts", 0.16], ["music", 0.12]] as [Bus, number][]) {
       const send = ctx.createGain();
       send.gain.value = v;
       buses[b].connect(send).connect(hall);
@@ -263,48 +263,88 @@ interface Bed {
   set: (v: number, ramp?: number) => void;
 }
 
-/** The arena's bed: a murmur that rises with the fight, never silent. */
+/** The arena's bed: a hall full of people, never silent. Not a wash of noise rising and falling
+ * (that is the sea): a steady air in the voices' band, and over it a murmur of many voices, each
+ * a short vowel at its own pitch and place, more of them and louder as the fight heats up. */
 function arenaBed(c: AudioContext): Bed {
   const out = c.createGain();
   out.gain.value = 0.0001;
   out.connect(buses.crowd);
-  const parts: AudioScheduledSourceNode[] = [];
-  const layer = (type: BiquadFilterType, f: number, q: number, gain: number, wobble: number) => {
-    const src = c.createBufferSource();
-    src.buffer = noiseBuf;
-    src.loop = true;
-    const flt = c.createBiquadFilter();
-    flt.type = type;
-    flt.frequency.value = f;
-    flt.Q.value = q;
+  let lvl = 0.4;
+  let alive = true;
+  let timer = 0;
+  // The air of the hall: noise kept to where voices live, the boom and the hiss taken off.
+  const src = c.createBufferSource();
+  src.buffer = noiseBuf;
+  src.loop = true;
+  const hp = c.createBiquadFilter();
+  hp.type = "highpass";
+  hp.frequency.value = 240;
+  const body = c.createBiquadFilter();
+  body.type = "peaking";
+  body.frequency.value = 900;
+  body.Q.value = 0.7;
+  body.gain.value = 6;
+  const lp = c.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.value = 2600;
+  const air = c.createGain();
+  air.gain.value = 0.16;
+  src.connect(hp).connect(body).connect(lp).connect(air).connect(out);
+  src.start(0, Math.random() * 2);
+  // One voice: a buzz at a speaking pitch through two vowel formants, a fraction of a second.
+  const VOWELS: [number, number][] = [[730, 1090], [530, 1840], [270, 2290], [570, 840], [440, 1020], [660, 1720], [490, 1350]];
+  const voice = (t: number) => {
+    const o = c.createOscillator();
+    o.type = "sawtooth";
+    const f0 = rand(95, 240) * (Math.random() < 0.35 ? 1.6 : 1);
+    o.frequency.setValueAtTime(f0, t);
+    const len = rand(0.12, 0.4) * (1.2 - lvl * 0.4);
+    o.frequency.linearRampToValueAtTime(f0 * rand(0.9, 1.12 + lvl * 0.15), t + len);
+    const [f1, f2] = VOWELS[Math.floor(Math.random() * VOWELS.length)];
     const g = c.createGain();
-    g.gain.value = gain;
-    // The crowd breathes: a slow swell in and out.
-    const lfo = c.createOscillator();
-    lfo.frequency.value = rand(0.07, 0.2);
-    const lg = c.createGain();
-    lg.gain.value = gain * wobble;
-    lfo.connect(lg).connect(g.gain);
-    src.connect(flt).connect(g).connect(out);
-    src.start(0, Math.random() * 2);
-    lfo.start();
-    parts.push(src, lfo);
-    return flt;
+    env(g.gain, t, len * 0.3, rand(0.5, 1) * (0.006 + 0.01 * lvl), len * 0.7);
+    const sum = c.createGain();
+    for (const [fr, q, gain] of [[f1, 6, 1], [f2, 8, 0.6]] as [number, number, number][]) {
+      const bp = c.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = fr * rand(0.92, 1.08);
+      bp.Q.value = q;
+      const fg = c.createGain();
+      fg.gain.value = gain;
+      o.connect(bp).connect(fg).connect(sum);
+    }
+    // Each voice at its own place in the hall.
+    const pan = c.createStereoPanner();
+    pan.pan.value = rand(-0.9, 0.9);
+    sum.connect(g).connect(pan).connect(out);
+    o.start(t);
+    o.stop(t + len + 0.05);
   };
-  const low = layer("lowpass", 380, 0.5, 0.55, 0.35);
-  const mid = layer("bandpass", 750, 0.7, 0.38, 0.5);
-  layer("bandpass", 1900, 1.2, 0.06, 0.8);
+  const pace = () => {
+    if (!alive) return;
+    // Ahead by a beat, so a busy page never leaves a gap: 8 voices a second when it's calm, 40 when it roars.
+    const t0 = c.currentTime + 0.05;
+    const n = Math.round((8 + 32 * lvl) * 0.12 * rand(0.6, 1.4));
+    for (let k = 0; k < n; k++) voice(t0 + Math.random() * 0.12);
+    timer = window.setTimeout(pace, 120);
+  };
+  pace();
   return {
     set(v, ramp = 1.2) {
+      lvl = v;
       const t = c.currentTime;
-      out.gain.setTargetAtTime(0.02 + 0.42 * v, t, ramp / 3);
-      mid.frequency.setTargetAtTime(600 + 650 * v, t, ramp / 3);
-      low.frequency.setTargetAtTime(320 + 200 * v, t, ramp / 3);
+      out.gain.setTargetAtTime(0.03 + 0.5 * v, t, ramp / 3);
+      // A louder crowd is a brighter one: more of the shouting band.
+      lp.frequency.setTargetAtTime(2200 + 1400 * v, t, ramp / 3);
+      body.frequency.setTargetAtTime(800 + 500 * v, t, ramp / 3);
     },
     stop(fade = 1.2) {
+      alive = false;
+      window.clearTimeout(timer);
       const t = c.currentTime;
       out.gain.setTargetAtTime(0.0001, t, fade / 4);
-      for (const p of parts) p.stop(t + fade + 0.1);
+      src.stop(t + fade + 0.1);
     },
   };
 }
@@ -538,6 +578,14 @@ export function strike(power = 0.5, kick = false, delay = 0): void {
 }
 
 /** A knockdown: the shot, and the body hitting the canvas. */
+/** A shot that misses: the air it moves, a quick sweep. */
+export function whoosh(delay = 0): void {
+  const c = ready("fx");
+  if (!c) return;
+  const t = c.currentTime + delay;
+  noise(c, "fx", t, { type: "bandpass", f: 500, to: 1800, q: 1.4, a: 0.04, d: 0.12, peak: 0.1, pan: rand(-0.3, 0.3) });
+}
+
 export function knockdown(): void {
   const c = ready("fx");
   strike(1);

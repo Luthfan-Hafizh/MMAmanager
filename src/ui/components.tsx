@@ -120,6 +120,74 @@ export function Panel({ title, hint, acts, children, flush, className }: { title
   );
 }
 
+/**
+ * One row of a tale of the tape: A's value, the label, B's value. `d` is A minus B in the
+ * row's own sense (positive: A is better); the better side is marked, with the gap if `gap`
+ * says how to write it. Rows with no better side (stance, division) leave `d` out.
+ */
+export function TapeRow({ label, a, b, d, gap, title }: { label: ReactNode; a: ReactNode; b: ReactNode; d?: number; gap?: (n: number) => string; title?: string }) {
+  const on = d === undefined || Math.abs(d) < 1e-9 ? 0 : d > 0 ? 1 : -1;
+  const g = on && gap ? gap(Math.abs(d!)) : "";
+  return (
+    <div className="tt-row" title={title}>
+      <div className={`v a${on > 0 ? " on" : ""}`}>{on > 0 && g && <span className="gap-note">+{g}</span>}<span>{a}</span></div>
+      <div className="k">{label}</div>
+      <div className={`v b${on < 0 ? " on" : ""}`}><span>{b}</span>{on < 0 && g && <span className="gap-note">+{g}</span>}</div>
+    </div>
+  );
+}
+
+/** A stat tile: a label over a big value, a line under it; with `to` it's a link to where it gets done. */
+export function Tile({ k, v, s, tone, to, onClick, title }: { k: ReactNode; v: ReactNode; s?: ReactNode; tone?: "good" | "bad" | "warn" | "red"; to?: string; onClick?: () => void; title?: string }) {
+  const cls = `tile kt${tone ? ` ${tone}` : ""}`;
+  const body = (
+    <>
+      <div className="t-k">{k}{(to || onClick) && <span className="t-go" aria-hidden="true">→</span>}</div>
+      <div className="t-v">{v}</div>
+      {s && <div className="t-s">{s}</div>}
+    </>
+  );
+  if (to) return <Link to={to} className={cls} title={title}>{body}</Link>;
+  if (onClick) return <button type="button" className={cls} onClick={onClick} title={title}>{body}</button>;
+  return <div className={cls} title={title}>{body}</div>;
+}
+
+/**
+ * Two fighters' shapes on one chart: a ring of axes (0 to `max`), A filled in the red
+ * corner's colour, B drawn over it in the blue corner's, so the difference shows at a glance.
+ */
+export function RadarChart({ axes, a, b, max = 20, names, size = 260 }: { axes: string[]; a: number[]; b: number[]; max?: number; names?: [string, string]; size?: number }) {
+  const n = axes.length;
+  const c = size / 2;
+  const r = size / 2 - 42;
+  const pt = (i: number, v: number) => {
+    const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+    const k = Math.max(0, Math.min(1, v / max));
+    return [c + Math.cos(ang) * r * k, c + Math.sin(ang) * r * k] as const;
+  };
+  const poly = (vs: number[]) => vs.map((v, i) => pt(i, v).join(",")).join(" ");
+  return (
+    <figure className="radar">
+      <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${names ? `${names[0]} against ${names[1]}: ` : ""}${axes.map((x, i) => `${x} ${Math.round(a[i])} to ${Math.round(b[i])}`).join(", ")}`}>
+        {[0.25, 0.5, 0.75, 1].map((k) => <polygon key={k} points={poly(axes.map(() => max * k))} className="radar-ring" />)}
+        {axes.map((_, i) => { const [x, y] = pt(i, max); return <line key={i} x1={c} y1={c} x2={x} y2={y} className="radar-ring" />; })}
+        <polygon points={poly(a)} className="radar-a" />
+        <polygon points={poly(b)} className="radar-b" />
+        {axes.map((x, i) => {
+          const [lx, ly] = pt(i, max * 1.2);
+          return (
+            <text key={x} x={lx} y={ly} className="radar-t" textAnchor={Math.abs(lx - c) < 8 ? "middle" : lx > c ? "start" : "end"} dominantBaseline="middle">
+              {x}
+              <tspan x={lx} dy="13" className="radar-n">{Math.round(a[i])} · {Math.round(b[i])}</tspan>
+            </text>
+          );
+        })}
+      </svg>
+      {names && <figcaption className="radar-key"><span className="ka">{names[0]}</span><span className="kb">{names[1]}</span></figcaption>}
+    </figure>
+  );
+}
+
 export function Bar({ v, max = 100, kind, thin, title }: { v: number; max?: number; kind?: "red" | "gold" | "info" | "warn"; thin?: boolean; title?: string }) {
   const pct = Math.max(0, Math.min(100, (v / max) * 100));
   return (

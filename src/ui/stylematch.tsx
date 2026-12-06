@@ -335,3 +335,56 @@ export function StylePlan({ me, opp, plan, onPlan, pick, onPick }: { me: Fighter
     </Panel>
   );
 }
+
+/**
+ * Two fighters' styles head to head, for the Compare page: each counter either way with how
+ * much of it holds and why, the answer to it, and the keys for each side (the weak spots their
+ * styles go after, and the answer to the other one's best counter).
+ */
+export function MatchupEdges({ a, b }: { a: Fighter; b: Fighter }) {
+  const edges = matchupOf(a, b).sort((x, y) => y.k - x.k);
+  const keys = (me: Fighter, opp: Fighter, mine: boolean) => {
+    const out: string[] = [];
+    const theirs = edges.find((e) => e.mine !== mine);
+    if (theirs) out.push(theirs.c.answer.how.charAt(0).toUpperCase() + theirs.c.answer.how.slice(1));
+    const seen = new Set<AttrKey>();
+    for (const h of huntsOn(fightStyle(me), opp.attrs)) {
+      if (seen.has(h.attr) || out.length >= 3) continue;
+      seen.add(h.attr);
+      out.push(`Go after the ${(WEAK_WORD[h.attr] ?? ATTR_INFO[h.attr].name).toLowerCase()} (${shortStyle(h.style)})`);
+    }
+    return out;
+  };
+  const ka = keys(a, b, true);
+  const kb = keys(b, a, false);
+  return (
+    <Panel title="The styles" hint="Who has the better of whom, and how much of it holds in this fight">
+      {!edges.length && <p className="small dim" style={{ margin: 0 }}>No style here has the better of the other: it comes down to the attributes and the plan.</p>}
+      <ul className="sp-list">
+        {edges.map((e) => (
+          <li key={`${e.c.a}>${e.c.b}`} className={e.mine ? "ca" : "cb"}>
+            <div className="sp-head">
+              <b className={`mu-tag ${e.mine ? "ca" : "cb"}`}>{(e.mine ? a : b).surname}'s edge</b>
+              <b>{shortStyle(e.c.a)}</b> over <b>{shortStyle(e.c.b)}</b>
+              <span className={`sp-k ${holdLevel(e.k)}`}>{holdLevel(e.k)}</span>
+            </div>
+            <p className="sp-why">{e.c.why.charAt(0).toUpperCase() + e.c.why.slice(1)}, {ZONE_NAMES[e.c.zone]}.{holdWord(e, e.mine ? a : b, e.mine ? b : a) ? ` ${holdWord(e, e.mine ? a : b, e.mine ? b : a).replace(/your plan has the answer/, "the plan has the answer").replace(/^./, (c) => c.toUpperCase())}.` : ""}</p>
+            <p className="sp-ans small"><span className="dim">The answer:</span> {e.c.answer.how}.</p>
+          </li>
+        ))}
+      </ul>
+      {(ka.length > 0 || kb.length > 0) && (
+        <div className="mu-cols cmp-keys">
+          <div>
+            <div className="label ca">Keys for {a.surname}</div>
+            {ka.length ? <ul className="keys">{ka.map((k) => <li key={k}>{k}</li>)}</ul> : <p className="small dim">The attributes and the plan.</p>}
+          </div>
+          <div>
+            <div className="label cb">Keys for {b.surname}</div>
+            {kb.length ? <ul className="keys">{kb.map((k) => <li key={k}>{k}</li>)}</ul> : <p className="small dim">The attributes and the plan.</p>}
+          </div>
+        </div>
+      )}
+    </Panel>
+  );
+}

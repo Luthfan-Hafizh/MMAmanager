@@ -2,10 +2,19 @@
 // the clapper with ten seconds left, the shots landing, a knockdown and the roar, a slam, the
 // "ooh" when a submission is on, boos for a round with nothing in it, the crowd rising with the
 // action and the result at the end. Nothing plays for what happened before the page opened.
+// The shots follow the line on screen: a line about shots landing is heard, a kick as a kick, a
+// miss as the air; a takedown or a scramble never comes with punches the screen didn't show.
 
 import { useEffect, useRef } from "react";
 import type { FightSim } from "../engine/sim";
-import { applause, bell, boo, clapper, knockdown, ooh, pushAmbience, referee, roar, setCrowd, slam, sting, strike } from "../state/sound";
+import { applause, bell, boo, clapper, knockdown, ooh, pushAmbience, referee, roar, setCrowd, slam, sting, strike, whoosh } from "../state/sound";
+
+const rand = (a: number, b: number) => a + Math.random() * (b - a);
+/** A line that shows shots landing, and one with a kick in it. */
+const STRIKE_WORDS = /\b(jab|cross|hook|uppercut|punch|punches|shot|shots|right hand|left hand|combination|knee|elbow|kick|lands|landed|connects|cracks|clips|catches|rocks|pounds|ground and pound|strikes)\b/i;
+const BLOCK_WORDS = /\b(blocked|blocks|on the gloves|on the arms|parries|parried|checks|checked|covers up)\b/i;
+const MISS_WORDS = /\b(misses|missed|slips|nothing lands|whiffs)\b/i;
+const KICK_WORDS = /\b(kick|kicks|teep|roundhouse|calf|leg kick|body kick|head kick)\b/i;
 
 const landedOf = (sim: FightSim) => sim.s[0].rs.reduce((a, r) => a + r.sigL, 0) + sim.s[1].rs.reduce((a, r) => a + r.sigL, 0);
 
@@ -57,6 +66,34 @@ export function useFightSound(sim: FightSim, mine: 0 | 1, paused: boolean, shown
     s.seen = sim.log.length;
     // A skip to the bell or a fast-forward: only the big moments, never a burst of every shot.
     const flood = fresh.length > 8;
+    // The shots landed since the last look, heard only with a line that shows them.
+    const landed = landedOf(sim);
+    const d = landed - s.landed;
+    s.landed = landed;
+    const shown = fresh.filter((l) => l.r === sim.round || sim.over);
+    const striking = shown.some((l) => l.kind === "land" || (!l.kind && STRIKE_WORDS.test(l.text)));
+    if (d > 0 && striking && !flood && !sim.over) {
+      const text = shown.map((l) => l.text).join(" ");
+      const kick = KICK_WORDS.test(text);
+      const ground = sim.pos === "ground";
+      const n = Math.min(d, 4);
+      for (let k = 0; k < n; k++) {
+        // A combination: the shots in a row, the last the hardest; on the ground, short and muffled.
+        const last = k === n - 1;
+        strike(ground ? 0.2 + Math.random() * 0.2 : (last ? 0.5 : 0.3) + Math.random() * 0.25, kick && (last || Math.random() < 0.4) && !ground, k * (ground ? 0.2 : rand(0.14, 0.22)));
+      }
+      s.energy = Math.min(1, s.energy + 0.06 * d);
+      s.lastAct = sim.t;
+    }
+    if (!flood && !sim.over && d <= 0) {
+      // Thrown and not landed: on the gloves a soft tap, into the air a whoosh.
+      const text = shown.map((l) => l.text).join(" ");
+      if (BLOCK_WORDS.test(text)) for (let k = 0; k < 2; k++) strike(0.08 + Math.random() * 0.06, false, k * rand(0.15, 0.25));
+      else if (shown.some((l) => l.kind === "miss") || MISS_WORDS.test(text)) {
+        whoosh();
+        if (/\bnothing lands\b/i.test(text)) whoosh(rand(0.2, 0.3));
+      }
+    }
     for (const l of fresh) {
       if (l.r !== sim.round && !sim.over) continue;
       switch (l.kind) {
@@ -103,16 +140,6 @@ export function useFightSound(sim: FightSim, mine: 0 | 1, paused: boolean, shown
             s.energy = Math.min(1, s.energy + 0.3);
           }
       }
-    }
-
-    // The shots landing: a few at a time, never the whole round at once.
-    const landed = landedOf(sim);
-    const d = landed - s.landed;
-    s.landed = landed;
-    if (d > 0 && !flood && !sim.over) {
-      for (let k = 0; k < Math.min(d, 3); k++) strike(0.3 + Math.random() * 0.35, Math.random() < 0.3, k * 0.13);
-      s.energy = Math.min(1, s.energy + 0.06 * d);
-      s.lastAct = sim.t;
     }
 
     // Ten seconds left: the clapper.

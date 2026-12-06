@@ -15,9 +15,9 @@ export function Mark({ children, gold, label, sub }: { children: ReactNode; gold
 }
 
 /** The dark hero band every page opens with. */
-/** `size="md"`: a title set a step smaller (an event's "Robertson vs Suarez" on one line, not two). */
+/** `size="sm"`: the whole band compact, a page's header rather than its poster (Home). `size="md"`: a title set a step smaller (an event's "Robertson vs Suarez" on one line, not two). */
 /** With tabs, the band slides up under the top bar as the page scrolls and its tabs stay, to go to another section from anywhere. */
-export function Band({ eyebrow, title, first, sub, right, children, tabs, word, size }: { eyebrow?: ReactNode; title: ReactNode; first?: ReactNode; sub?: ReactNode; right?: ReactNode; children?: ReactNode; tabs?: ReactNode; word?: string; size?: "md" }) {
+export function Band({ eyebrow, title, first, sub, right, children, tabs, word, size }: { eyebrow?: ReactNode; title: ReactNode; first?: ReactNode; sub?: ReactNode; right?: ReactNode; children?: ReactNode; tabs?: ReactNode; word?: string; size?: "md" | "sm" }) {
   const ref = useRef<HTMLElement>(null);
   const hasTabs = !!tabs;
   useEffect(() => {
@@ -41,7 +41,7 @@ export function Band({ eyebrow, title, first, sub, right, children, tabs, word, 
     };
   }, [hasTabs]);
   return (
-    <section ref={ref} className={`band${right || first ? "" : " plain"}${size === "md" ? " band-md" : ""}${tabs ? " has-tabs" : ""}`}>
+    <section ref={ref} className={`band${right || first ? "" : " plain"}${size ? ` band-${size}` : ""}${tabs ? " has-tabs" : ""}`}>
       {word && <div className="band-word" aria-hidden="true">{word}</div>}
       <div className="wrap">
         <div className={right ? "band-grid" : undefined}>

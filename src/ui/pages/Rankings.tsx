@@ -93,7 +93,7 @@ function DivisionColumn({ w, promo, d, wide }: { w: World; promo: PromoId; d: Di
             <>
               <Link to={`/fighter/${champ.id}`} className="cn" style={{ display: "block" }}>{fullName(champ)}</Link>
               <div className="cr">
-                {wide ? <><Flag code={champ.country} /> </> : null}Champion · {recordText(champ)}
+                <Flag code={champ.country} /> Champion · {recordText(champ)}
                 {reign ? ` · since ${fmtDate(reign.won)}${reign.defenses ? ` · ${reign.defenses} ${wide ? `defence${reign.defenses === 1 ? "" : "s"}` : "def."}` : ""}` : ""}
               </div>
             </>

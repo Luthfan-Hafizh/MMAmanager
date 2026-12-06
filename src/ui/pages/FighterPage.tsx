@@ -21,7 +21,8 @@ import { changed, toast, useWorld } from "../../state/store";
 import { retirePlayer } from "../../career/retire";
 import { askFarewell, callOffFarewell, farewellBout, farewellCase, farewellChoice, farewellOf } from "../../career/farewell";
 import { go, Link } from "../router";
-import { Empty, FighterLink, Flag, Form, Panel, Stars, Tabs, confirmBox } from "../components";
+import { Empty, FighterLink, Flag, Form, Panel, Seg, Stars, Tabs, confirmBox } from "../components";
+import { stakeFor } from "../../world/belts";
 import { AttrPanel, shownBand } from "../attrs";
 import { Band, BodyTarget, Donut, Mark } from "../art";
 import { goatRank, recordStanding } from "../../world/legacy";
@@ -133,6 +134,7 @@ function Hero({ w, f, tabs }: { w: World; f: Fighter; tabs: React.ReactNode }) {
       first={f.nick ? `"${f.nick}"` : nameLines(f).first}
       title={f.nick || f.fam ? fullName(f) : f.surname}
       word={f.surname}
+      size="sm"
       right={
         <Mark
           gold={champ}
@@ -180,8 +182,118 @@ function Hero({ w, f, tabs }: { w: World; f: Fighter; tabs: React.ReactNode }) {
       </div>
       <Pillars f={f} />
       </div>
+      <HeroActs w={w} f={f} />
     </Band>
   );
+}
+
+/** Compare, from the header: against your own fighter, or anyone. */
+function HeroActs({ w, f }: { w: World; f: Fighter }) {
+  const me = w.career.fighters.map((id) => w.fighters[id]).find((x) => x && x.status === "active" && x.id !== f.id);
+  const opp = f.ctrl && f.booked && w.bouts[f.booked]?.status === "booked" ? w.fighters[w.bouts[f.booked].a === f.id ? w.bouts[f.booked].b : w.bouts[f.booked].a] : undefined;
+  return (
+    <div className="hero-acts">
+      {me && <Link to={`/compare/${me.id}/${f.id}`} className="btn primary sm">Compare with {me.surname}</Link>}
+      {opp && <Link to={`/compare/${f.id}/${opp.id}`} className="btn primary sm">Compare with {opp.surname}</Link>}
+      <Link to={`/compare/${f.id}/-`} className="btn sm">Compare with…</Link>
+    </div>
+  );
+}
+
+/**
+ * The fight that matters most on the page, as ESPN puts it at the top: the next one if booked,
+ * else the last. The two face to face, the records, the stakes or the result, and how.
+ */
+function FightFaceOff({ w, f }: { w: World; f: Fighter }) {
+  const next = f.booked && w.bouts[f.booked]?.status === "booked" && !w.bouts[f.booked].pending ? w.bouts[f.booked] : null;
+  const last = next ? null : boutsOf(w, f).filter((b) => b.status === "done").slice(-1)[0] ?? null;
+  const b = next ?? last;
+  if (!b) return null;
+  const opp = w.fighters[b.a === f.id ? b.b : b.a];
+  if (!opp) return null;
+  const r = last ? resultFor(last, f.id) : null;
+  const ev = w.events[b.ev];
+  const side = (x: Fighter, c: "a" | "b") => (
+    <div className={`ff-side ${c}`}>
+      <Flag code={x.country} />
+      <div className="ff-who">
+        {x.id === f.id ? <b className="ff-name">{x.surname}</b> : <Link to={`/fighter/${x.id}`} className="ff-name">{x.surname}</Link>}
+        <span className="ff-rec">{recordText(x)}{rankLabel(w, x) ? ` · ${rankLabel(w, x) === "C" ? "Champion" : rankLabel(w, x)}` : ""}</span>
+      </div>
+    </div>
+  );
+  const days = next ? next.day - w.day : 0;
+  return (
+    <section className={`ff${r === "W" ? " won" : r === "L" ? " lost" : ""}`} aria-label={next ? "Next fight" : "Last fight"}>
+      <div className="ff-h">
+        <span className="ff-k">{next ? "Next fight" : "Last fight"}</span>
+        <span className="ff-ev">{ev ? <Link to={`/event/${b.ev}`}>{ev.name}</Link> : null} · {fmtDate(b.day)}</span>
+      </div>
+      <div className="ff-row">
+        {side(f, "a")}
+        <div className="ff-mid">
+          {next ? (
+            <>
+              <b>{days <= 0 ? "Tonight" : days}</b>
+              <span>{days <= 0 ? (stakeFor(w, next, f.id) ?? `${next.rounds} rounds`) : `${days === 1 ? "day" : "days"} · ${stakeFor(w, next, f.id) ?? `${next.rounds} rounds`}`}</span>
+            </>
+          ) : (
+            <>
+              <b className={`ff-res ${r ?? "D"}`}>{r === "W" ? "Win" : r === "L" ? "Loss" : r === "NC" ? "NC" : "Draw"}</b>
+              <span>{last!.res ? `${methodText(last!.res.method, last!.res.detail)}${last!.res.method !== "DEC" ? `, ${roundShort(last!.res)} ${clock(last!.res.time)}` : ""}` : ""}</span>
+            </>
+          )}
+        </div>
+        {side(opp, "b")}
+      </div>
+      <div className="ff-acts">
+        <Link to={`/compare/${f.id}/${opp.id}`} className="textlink">Compare the two</Link>
+        {last && <Link to={`/event/${last.ev}`} className="textlink">The card</Link>}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The style at a glance on the overview: the three styles and how far each is mastered, the
+ * combos they make together, what the main one hunts and what beats it. The full cards are on
+ * the Style tab.
+ */
+function StyleGlance({ f }: { f: Fighter }) {
+  const st = fightStyle(f);
+  const combos = combosOf(st);
+  // The main style: the side of the game rated highest.
+  const top = PILLARS.map((p) => ({ p, v: pillarRating(f.attrs, p) })).sort((a, b) => b.v - a.v)[0].p;
+  const main = slotOf(st, PILLAR_KIND[top]).id;
+  return (
+    <Panel title="Style" acts={<Link to={`/fighter/${f.id}/techniques`} className="textlink">Style & techniques</Link>}>
+      <ul className="sg-list">
+        {STYLE_KINDS.map((k) => {
+          const sl = slotOf(st, k);
+          return (
+            <li key={k} className={sl.id === main ? "main" : undefined}>
+              <span className="sg-k">{KIND_NAMES[k]}</span>
+              <b>{FIGHT_STYLES[sl.id].name}</b>
+              <span className="sg-m" title={`Mastery ${Math.round(sl.m)} of 100`}><i style={{ width: `${Math.min(100, sl.m)}%` }} /></span>
+            </li>
+          );
+        })}
+      </ul>
+      {combos.length > 0 && (
+        <div className="sg-combos">
+          {combos.map((c) => <div key={c.name} className="sg-combo"><b>{c.name}</b><span>{c.desc}</span></div>)}
+        </div>
+      )}
+      <div className="sg-edges">
+        <div className="label">{shortStyleName(main)}</div>
+        <StyleEdges id={main} compact />
+      </div>
+    </Panel>
+  );
+}
+
+function shortStyleName(id: StyleId): string {
+  return FIGHT_STYLES[id].name.replace(/\s*\(.*\)$/, "");
 }
 
 /** Each pillar's style slot. */
@@ -224,7 +336,6 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
   const bouts = boutsOf(w, f).filter((b) => b.status === "done").slice(-5).reverse();
   const hist = useHistory(f.id, f.real, w.start);
   const before = hist ? hist.rows.slice(0, Math.max(0, 5 - bouts.length)) : [];
-  const nextB = f.booked ? w.bouts[f.booked] : null;
   const r = f.rec;
   const wins = Math.max(1, r.w);
   // Who would do the calling out: the player's fighter (or the client in the same division).
@@ -234,6 +345,7 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
     <div className="grid">
       <div className="c8 stack">
         {f.ctrl && w.career.mode === "manager" && <ChapterPanel w={w} f={f} />}
+        <FightFaceOff w={w} f={f} />
         <AttrPanel w={w} f={f} />
         <Panel title="Record" acts={<span className="row tight"><Link to={`/compare/${w.career.fighters[0] && w.career.fighters[0] !== f.id && w.fighters[w.career.fighters[0]] ? `${w.career.fighters[0]}/${f.id}` : `${f.id}/-`}`} className="btn sm">Compare</Link></span>}>
           <div className="recbox" style={{ borderColor: "var(--line)", background: "var(--sheet-2)" }}>
@@ -275,13 +387,13 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
             {(f.am.w + f.am.l + f.am.d > 0 || (f.medals?.length ?? 0) > 0) && <><dt>Amateur</dt><dd>{f.am.w + f.am.l + f.am.d > 0 ? amRecordText(f) : ""}{(f.medals?.length ?? 0) > 0 ? <>{f.am.w + f.am.l + f.am.d > 0 ? " · " : ""}<MedalLine f={f} /></> : null}</dd></>}
             {signaturesOf(f).length > 0 && <><dt>Traits</dt><dd>{signaturesOf(f).map((id) => SIGNATURES[id]).map((t, i) => <span key={t.id} title={`${t.desc}${t.effect ? ` ${t.effect}` : ""}`} className={t.good ? undefined : "bad"}>{i ? ", " : ""}{t.name}</span>)}</dd></>}
             <dt>Fight IQ</dt><dd>{iqSentence(f)}</dd>
-            {combosOf(fightStyle(f)).length > 0 && <><dt>Style combo</dt><dd>{combosOf(fightStyle(f)).map((c, i) => <span key={c.name}>{i ? "; " : ""}<b>{c.name}</b>: {c.desc.charAt(0).toLowerCase() + c.desc.slice(1)}</span>)}</dd></>}
             <dt>Body clock</dt><dd title={clockRead(w, f).clock.desc}>{clockRead(w, f).clock.name}{clockRead(w, f).sure ? "" : <span className="dim"> (scout's read)</span>}</dd>
             <dt>Prime</dt><dd>About {primeWindow(f)[0]} to {primeWindow(f)[1]}</dd>
             {cameThrough(w, f) && <><dt>Came through</dt><dd>{cameThrough(w, f)}</dd></>}
             <dt>Walks around</dt><dd>{Math.round(f.walk)} lb · fights at {DIVISIONS[f.div].limit} lb</dd>
           </dl>
         </Panel>
+        <StyleGlance f={f} />
         <OtherSports w={w} f={f} />
         {caller && caller.id !== f.id && f.status === "active" && <MatsPanel w={w} me={caller} x={f} />}
         {awardsOf(w, f.id).length > 0 && (
@@ -310,12 +422,6 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
         </Panel>
         <Rivals w={w} f={f} />
         {f.ctrl && w.career.mode === "fighter" && f.status === "active" && <TheEnd w={w} f={f} />}
-        {nextB && nextB.status === "booked" && !nextB.pending && (
-          <Panel title="Next fight" className="accent">
-            <div className="row">vs <FighterLink w={w} id={nextB.a === f.id ? nextB.b : nextB.a} rank /></div>
-            <div className="small dim" style={{ marginTop: 4 }}><Link to={`/event/${nextB.ev}`}>{w.events[nextB.ev]?.name}</Link> · {fmtDate(nextB.day)}</div>
-          </Panel>
-        )}
       </div>
     </div>
   );
@@ -598,21 +704,38 @@ function RecordBook({ w, f }: { w: World; f: Fighter }) {
   );
 }
 
+type HistShow = "all" | "W" | "L" | "fin" | "belt";
+
 function History({ w, f }: { w: World; f: Fighter }) {
-  const bouts = boutsOf(w, f).filter((b) => b.status === "done").reverse();
+  const all = boutsOf(w, f).filter((b) => b.status === "done").reverse();
   const hist = useHistory(f.id, f.real, w.start);
+  const [show, setShow] = useState<HistShow>("all");
+  const bouts = all.filter((b) => {
+    if (show === "all") return true;
+    const r = resultFor(b, f.id);
+    if (show === "W" || show === "L") return r === show;
+    if (show === "fin") return !!b.res && b.res.method !== "DEC" && b.res.method !== "DRAW" && b.res.method !== "NC";
+    return !!stakeLabel(b);
+  });
+  const count = (x: HistShow) => (x === "all" ? all.length : all.filter((b) => (x === "W" || x === "L" ? resultFor(b, f.id) === x : x === "fin" ? !!b.res && b.res.method !== "DEC" && b.res.method !== "DRAW" && b.res.method !== "NC" : !!stakeLabel(b))).length);
   return (
     <>
     <RecordBook w={w} f={f} />
     <Belts w={w} f={f} hist={hist ?? null} />
     <Medals f={f} />
     <section className="sec">
-      <div className="sec-h"><h2>Fight history</h2><span className="hint">{plural(bouts.length, "fight")} in this world</span></div>
+      <div className="sec-h"><h2>Fight history</h2><span className="hint">{plural(all.length, "fight")} in this world</span>
+        {all.length > 2 && (
+          <div className="acts">
+            <Seg<HistShow> value={show} onChange={setShow} options={([["all", "All"], ["W", "Wins"], ["L", "Losses"], ["fin", "Finishes"], ["belt", "Big fights"]] as [HistShow, string][]).map(([v, l]) => ({ v, label: `${l} ${count(v)}` }))} />
+          </div>
+        )}
+      </div>
       <div className="panel">
         {bouts.length === 0 ? (
-          <Empty title={f.rec.w + f.rec.l + f.rec.d + f.am.w + f.am.l + f.am.d > 0 ? "No fights in this world yet" : "No fights yet"} />
+          <Empty title={all.length ? "None of those" : f.rec.w + f.rec.l + f.rec.d + f.am.w + f.am.l + f.am.d > 0 ? "No fights in this world yet" : "No fights yet"} />
         ) : (
-          <div className="tbl-wrap">
+          <div className="tbl-wrap stick">
             <table className="tbl">
               <thead><tr><th>Date</th><th>Opponent</th><th>Res.</th><th>Decision</th><th className="c">Rnd</th><th className="c">Time</th><th>Stakes</th><th>Event</th></tr></thead>
               <tbody>

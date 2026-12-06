@@ -14,7 +14,8 @@ import { fightNight, openFightNight, quickSim, resolvePlayerBout } from "../../s
 import { changed, save, toast, useWorld } from "../../state/store";
 import { dropLive, keepLive, liveFight, tidyLive, underWay } from "../../state/live";
 import { go, Link } from "../router";
-import { Bar, Empty, FighterLink, Panel, Seg } from "../components";
+import { Bar, Empty, FighterLink, Panel, Seg, TapeRow, Tile } from "../components";
+import { BodyFig, Octagon } from "../octagon";
 import { Band } from "../art";
 import { PlanEditor } from "./NextFight";
 import { stakeFor, stakeLabel } from "../../world/belts";
@@ -556,6 +557,8 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
           </div>
           <FighterMeters sim={sim} i={1} />
         </div>
+        <div className="bc-stage">
+        <Octagon sim={sim} label={out ? (out.method === "DEC" || out.method === "DRAW" ? "To the judges" : "Stopped") : sim.between ? `End of round ${sim.round}` : posText} />
         <div className={`bc-now${last?.side !== undefined ? ` s${last.side}` : ""}${last?.big ? " big" : ""}${out ? " finish" : ""}`} aria-live="polite">
           {out && <span className="bc-flag">{FINISH_FLAG[out.method] ?? (out.method === "DRAW" ? "Draw" : "Decision")}</span>}
           <span>
@@ -563,6 +566,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
               ? `${out.winner ? `${fullName(out.winner === "a" ? w.fighters[b.a] : w.fighters[b.b])} wins` : "A draw"}: ${methodText(out.method, out.detail).toLowerCase()}${out.cards ? ` (${out.cards.map(([x, y]) => `${x}-${y}`).join(", ")})` : ""}.`
               : last ? last.text : "The referee brings them to the centre. Touch gloves…"}
           </span>
+        </div>
         </div>
         <div className="bc-ctrl fn-ctrl">
           <div className="fn-ctrl-g" role="group" aria-label="Fight speed">
@@ -657,6 +661,19 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
         <div className="grid">
           <div className="c5 stack">
             <Panel title={`After round ${justEnded}`} className="gold">
+              {rounds[justEnded - 1] && (() => {
+                const [ra, rb] = rounds[justEnded - 1];
+                const mineR = mine === 0 ? ra : rb;
+                const oppR = mine === 0 ? rb : ra;
+                return (
+                  <div className="tiles corner-tiles">
+                    <Tile k="Strikes landed" v={`${mineR.sigL}–${oppR.sigL}`} tone={mineR.sigL > oppR.sigL + 2 ? "good" : oppR.sigL > mineR.sigL + 2 ? "bad" : undefined} s="you – them, this round" />
+                    <Tile k="Takedowns" v={`${mineR.tdL}–${oppR.tdL}`} tone={mineR.tdL > oppR.tdL ? "good" : oppR.tdL > mineR.tdL ? "bad" : undefined} s={mineR.kd || oppR.kd ? `knockdowns ${mineR.kd}–${oppR.kd}` : "this round"} />
+                    <Tile k="The cards" v={roundLead > 0.5 ? "Ahead" : roundLead < -0.5 ? "Behind" : "Close"} tone={roundLead > 0.5 ? "good" : roundLead < -0.5 ? "bad" : "warn"} s="as the corner sees it" />
+                    <Tile k="Gas tank" v={`${Math.round(me.sta)}%`} tone={me.sta < 35 ? "bad" : me.sta < 55 ? "warn" : undefined} s={`head ${Math.round(me.head)}% · body ${Math.round(me.body)}%`} />
+                  </div>
+                );
+              })()}
               <p className="small" style={{ marginBottom: 10 }}>{roundSummary(sim.s[0].f, sim.s[1].f, rounds[justEnded - 1], rcards[justEnded - 1])}</p>
               <p>
                 {roundLead > 0.5 ? "The corner thinks you're ahead on the cards." : roundLead < -0.5 ? "The corner thinks you're behind on the cards." : "It's close on the cards."} Gas tank {Math.round(me.sta)}%, head {Math.round(me.head)}%, body {Math.round(me.body)}%, legs {Math.round(me.legs)}%{me.cut ? `, cut level ${me.cut}` : ""}.
@@ -707,11 +724,36 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
       )}
 
       {out && (
-        <Panel title="Result" className="gold">
-          <div className="big" style={{ fontSize: 30 }}>
-            {out.winner ? `${fullName(out.winner === "a" ? w.fighters[b.a] : w.fighters[b.b])} wins` : out.method === "NC" ? "No contest" : "Draw"}
+        <>
+        <section className={`result-hero${out.winner === null ? " even" : (out.winner === "a" ? 0 : 1) === mine ? " won" : " lost"}`} aria-label="Result">
+          <div className="rh-top">
+            <span className="rh-eyebrow">{out.winner === null ? (out.method === "NC" ? "No contest" : "Draw") : (out.winner === "a" ? 0 : 1) === mine ? "Victory" : "Defeat"}</span>
+            {out.shape && <span className="rh-shape" title={FIGHT_SHAPES[out.shape].line}>{FIGHT_SHAPES[out.shape].name}</span>}
           </div>
-          <p className="muted" style={{ marginTop: 6 }}>
+          <div className="rh-name">
+            {out.winner ? fullName(out.winner === "a" ? w.fighters[b.a] : w.fighters[b.b]) : out.method === "NC" ? "No contest" : "A draw"}
+          </div>
+          <div className="rh-how">
+            {methodText(out.method, out.detail)}
+            {out.method !== "DEC" && out.method !== "DRAW" && out.method !== "NC" ? <> · {out.round > sim.scheduled ? "Extra round" : `Round ${out.round}`}, {clock(out.time)}</> : null}
+          </div>
+          {(() => {
+            const t = totals(rounds);
+            const A = t[0];
+            const B = t[1];
+            return rounds.length > 0 && (
+              <div className="tt rh-tape">
+                <div className="tt-row head"><div className="v a"><b>{sim.s[0].name}</b></div><div className="k" /><div className="v b"><b>{sim.s[1].name}</b></div></div>
+                <TapeRow label="Strikes landed" a={A.sigL} b={B.sigL} d={A.sigL - B.sigL} />
+                <TapeRow label="Knockdowns" a={A.kd} b={B.kd} d={A.kd - B.kd} />
+                <TapeRow label="Takedowns" a={`${A.tdL} of ${A.tdA}`} b={`${B.tdL} of ${B.tdA}`} d={A.tdL - B.tdL} />
+                <TapeRow label="Control" a={clock(A.ctrl)} b={clock(B.ctrl)} d={A.ctrl - B.ctrl} />
+              </div>
+            );
+          })()}
+        </section>
+        <Panel title="Result" className="gold">
+          <p className="muted" style={{ marginTop: 0 }}>
             {methodText(out.method, out.detail)}
             {out.method !== "DEC" && out.method !== "DRAW" ? `, round ${out.round} at ${clock(out.time)} (${clock(Math.max(0, sim.roundSec - out.time))} left on the clock)` : ""}
             {out.cards ? `. ${out.method === "DEC" || out.method === "DRAW" ? "Judges" : "Cards at the stoppage"}: ${out.cards.map(([x, y]) => `${x}-${y}`).join(", ")}` : ""}.
@@ -724,6 +766,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
             <span className="small dim">The result is in the books.</span>
           </div>
         </Panel>
+        </>
       )}
 
       {(sim.between || sim.over) && rounds.length > 0 && (
@@ -857,12 +900,15 @@ function FighterMeters({ sim, i }: { sim: FightSim; i: 0 | 1 }) {
         {m("Gas tank", s.sta, s.sta < 35 ? "red" : s.sta < 55 ? "warn" : undefined)}
         {m("Head", s.head, s.head < 40 ? "red" : s.head < 65 ? "warn" : "info")}
       </div>
+      <div className="bodyrow">
+      <BodyFig head={s.head} body={s.body} legs={s.legs} flip={i === 1} />
       <div className="bodymap">
-        <span>Body {Math.round(s.body)}</span>
-        <span>Legs {Math.round(s.legs)}</span>
+        <span title="Body">Body {Math.round(s.body)}</span>
+        <span title="Legs">Legs {Math.round(s.legs)}</span>
         {kd > 0 && <span>KD {kd}</span>}
         {s.ded.reduce((a, b) => a + b, 0) > 0 && <span className="pts-off" title="Points taken away by the referee">-{s.ded.reduce((a, b) => a + b, 0)} pt</span>}
         {s.cut > 0 && <span>Cut {s.cut}</span>}
+      </div>
       </div>
     </div>
   );

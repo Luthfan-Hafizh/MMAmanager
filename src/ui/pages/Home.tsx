@@ -7,7 +7,7 @@ import { PROMOTIONS } from "../../data/promotions";
 import { countryOf } from "../../data/countries";
 import { ovr } from "../../model/attributes";
 import type { Fighter, News, World } from "../../model/types";
-import { blocking } from "../../career/inbox";
+import { blocking, unread } from "../../career/inbox";
 import { answer } from "../../career/actions";
 import { askForFight } from "../../career/offers";
 import { upcomingOf } from "../../world/calendar";
@@ -17,7 +17,7 @@ import { changed, toast, useWorld } from "../../state/store";
 import { Link, go } from "../router";
 import { qualifyLine } from "../../world/championships";
 import { cardStanding } from "../../world/amateur";
-import { BalancedCols, Bar, Empty, FighterLink, Flag, Form, NEWS_KIND, Ovr, Panel, RankBadge, Spark, rowLink } from "../components";
+import { BalancedCols, Bar, Empty, FighterLink, Flag, Form, NEWS_KIND, Ovr, Panel, RankBadge, Spark, Tile, rowLink } from "../components";
 import { Band, Mark } from "../art";
 import { goatRank, legacyText } from "../../world/legacy";
 import { prepText, campPrep } from "../../career/camp";
@@ -272,7 +272,6 @@ function FighterHome({ w, f }: { w: World; f: Fighter }) {
   const ps = f.promo ? w.promos[f.promo] : null;
   const champ = ps?.champs[f.div];
   const ranks = ps?.ranks[f.div] ?? [];
-  const decisions = blocking(w);
   const events = f.promo ? upcomingOf(w, f.promo, 4) : [];
   const age = ageYears(f.birth, w.day);
   const rl = rankLabel(w, f);
@@ -299,6 +298,7 @@ function FighterHome({ w, f }: { w: World; f: Fighter }) {
         first={<>{nameLines(f).first ?? ""}{f.nick ? <span style={{ color: "var(--band-ink-3)" }}>{nameLines(f).first ? " · " : ""}"{f.nick}"</span> : null}</>}
         title={nameLines(f).last}
         word={f.surname}
+        size="sm"
         right={
           <Mark
             gold={rl === "C"}
@@ -336,18 +336,11 @@ function FighterHome({ w, f }: { w: World; f: Fighter }) {
           </div>
           <div><div className="n">{r.koW}</div><div className="k">Wins by knockout</div></div>
           <div><div className="n">{r.subW}</div><div className="k">Wins by submission</div></div>
-          <div><div className="n">{money(w.career.money)}</div><div className="k">In the bank</div></div>
         </div>
       </Band>
       <div className="wrap page-body">
         <HomeNotes w={w} />
-        {decisions.length > 0 && (
-          <div className="notice warn row" style={{ marginBottom: 20 }}>
-            <b>{decisions.length} decision{decisions.length > 1 ? "s" : ""} waiting:</b> {decisions[0].subject}
-            <div style={{ flex: 1 }} />
-            <Link to={`/inbox/${decisions[0].id}`} className="btn sm gold">Open</Link>
-          </div>
-        )}
+        <HomeCards w={w} />
         <BalancedCols
           left={
             <>
@@ -451,29 +444,21 @@ function ManagerHome({ w }: { w: World }) {
     .map((f) => ({ f, b: f.booked ? w.bouts[f.booked] : undefined }))
     .filter((x): x is { f: Fighter; b: NonNullable<typeof x.b> } => !!x.b && x.b.status === "booked" && !x.b.pending)
     .sort((x, y) => x.b.day - y.b.day);
-  const decisions = blocking(w);
   const champs = clients.filter((f) => isChampion(w, f)).length;
   const ranked = clients.filter((f) => rankLabel(w, f)).length;
   return (
     <>
-      <Band eyebrow="MMA management" title={a.name} sub={`${w.career.name} runs the stable. ${a.cut}% of purses, 20% of sponsorship.`}>
+      <Band size="sm" eyebrow="MMA management" title={a.name} sub={`${w.career.name} runs the stable. ${a.cut}% of purses, 20% of sponsorship.`}>
         <div className="bignums">
           <div><div className="n">{clients.length}</div><div className="k">Clients</div></div>
           <div><div className="n">{champs}</div><div className="k">Champions</div></div>
           <div><div className="n">{ranked}</div><div className="k">Ranked</div></div>
           <div><div className="n">{Math.round(a.rep)}</div><div className="k">Reputation</div></div>
-          <div><div className="n">{money(w.career.money)}</div><div className="k">In the bank</div></div>
         </div>
       </Band>
       <div className="wrap page-body">
         <HomeNotes w={w} />
-        {decisions.length > 0 && (
-          <div className="notice warn row" style={{ marginBottom: 20 }}>
-            <b>{decisions.length} decision{decisions.length > 1 ? "s" : ""} waiting:</b> {decisions[0].subject}
-            <div style={{ flex: 1 }} />
-            <Link to={`/inbox/${decisions[0].id}`} className="btn sm gold">Open</Link>
-          </div>
-        )}
+        <HomeCards w={w} />
         <div className="grid">
           <div className="c8 stack">
             <section className="sec">
@@ -547,6 +532,46 @@ function ManagerHome({ w }: { w: World }) {
 }
 
 export { fullName };
+
+/**
+ * What wants doing, as cards a click from where it gets done: the decisions waiting, the
+ * training week or the camp, the body, the money, the mail. Each one a number first.
+ */
+function HomeCards({ w }: { w: World }) {
+  const decisions = blocking(w);
+  const mail = Math.max(0, unread(w) - decisions.length);
+  const runway = runwayMonths(w);
+  const cards: JSX.Element[] = [];
+  if (decisions.length > 0) {
+    cards.push(<Tile key="dec" k="Decisions" v={decisions.length} tone="red" s={decisions[0].subject} to={`/inbox/${decisions[0].id}`} title="Answer it before the week moves on" />);
+  }
+  if (w.career.mode === "manager") {
+    const clients = w.career.fighters.map((id) => w.fighters[id]).filter(Boolean);
+    const free = clients.filter((f) => f.status === "active" && !f.booked && !(f.injury && f.injury.until > w.day));
+    const hurt = clients.filter((f) => f.injury && f.injury.until > w.day);
+    cards.push(<Tile key="free" k="Without a fight" v={free.length} tone={free.length ? "warn" : "good"} s={free.length ? free.slice(0, 3).map((f) => f.surname).join(", ") : "every fit client is booked"} to="/fight" />);
+    if (hurt.length) cards.push(<Tile key="hurt" k="Injured" v={hurt.length} tone="bad" s={hurt.slice(0, 3).map((f) => f.surname).join(", ")} to="/fight" />);
+  } else {
+    const f = w.fighters[w.career.fighters[0]];
+    const fc = f ? w.career.fc[f.id] : undefined;
+    if (f && fc) {
+      const b = f.booked ? w.bouts[f.booked] : undefined;
+      const camp = fc.camp && b && fc.camp.bout === b.id && w.day >= fc.camp.start ? fc.camp : undefined;
+      const wk = camp ? Math.min(camp.weeks, Math.floor((w.day - camp.start) / 7) + 1) : 0;
+      cards.push(
+        camp ? (
+          <Tile key="tr" k="Fight camp" v={`Week ${wk} of ${camp.weeks}`} s={`${fc.plan.template === "custom" ? "Custom week" : fc.plan.template.replace(/^./, (c) => c.toUpperCase())}, ${["light", "normal", "hard"][fc.plan.intensity]}`} to="/training" />
+        ) : (
+          <Tile key="tr" k="Training" v={fc.plan.template === "custom" ? "Custom" : fc.plan.template.replace(/^./, (c) => c.toUpperCase())} s={`${["light", "normal", "hard"][fc.plan.intensity]} intensity${fc.week ? ` · +${Object.values(fc.week.growth).reduce((a, x) => a + (x ?? 0), 0).toFixed(2)} last week` : ""}`} to="/training" />
+        ),
+      );
+      cards.push(<Tile key="fat" k="Fatigue" v={Math.round(f.fatigue)} tone={f.fatigue > 70 ? "bad" : f.fatigue > 55 ? "warn" : "good"} s={f.fatigue > 70 ? "ease off: injuries come" : f.fatigue > 55 ? "tired: growth slows" : `sharp ${Math.round(f.sharp)} · morale ${Math.round(f.morale)}`} to="/training" />);
+    }
+  }
+  cards.push(<Tile key="bank" k="Bank" v={money(w.career.money)} tone={w.career.money < 0 ? "bad" : runway < 3 ? "warn" : undefined} s={runway > 60 ? "years of living costs" : `${Math.max(0, Math.floor(runway))} months of living costs`} to="/finances" />);
+  cards.push(<Tile key="mail" k="Inbox" v={mail ? `${mail} new` : "Read"} s={mail ? "messages, news, offers" : "nothing new"} to="/inbox" />);
+  return <div className="tiles home-cards" aria-label="What wants doing">{cards}</div>;
+}
 
 /** A new career: where to start. Later on: a nudge to keep a copy outside the browser. */
 function HomeNotes({ w }: { w: World }) {

@@ -149,6 +149,15 @@ function FighterForm({ f }: { f: Fighter }) {
           <div className="c4"><Text label="First name" value={d.first} onChange={(v) => set("first", v)} /></div>
           <div className="c4"><Text label="Surname" value={d.surname} onChange={(v) => set("surname", v)} /></div>
           <div className="c4"><Text label="Nickname" value={d.nick} onChange={(v) => set("nick", v)} placeholder="None" /></div>
+          <div className="c4">
+            <label className="field">
+              Nickname goes
+              <select className="input" value={d.nickAt === "front" ? "front" : ""} onChange={(e) => set("nickAt", e.target.value)}>
+                <option value="">In the middle</option>
+                <option value="front">In front</option>
+              </select>
+            </label>
+          </div>
           <div className="c6"><label className="field">Nationality<CountrySelect value={String(d.country)} onChange={(v) => set("country", v)} /></label></div>
           <div className="c6"><Text label="Hometown" value={d.hometown} onChange={(v) => set("hometown", v)} /></div>
           <div className="c3"><Num label="Age" value={age} min={15} max={60} onChange={setAge} /></div>

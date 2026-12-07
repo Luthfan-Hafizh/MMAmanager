@@ -12,7 +12,7 @@ import { PROMOTIONS, type PromoId } from "../data/promotions";
 import { countryOf } from "../data/countries";
 import { DIVISIONS } from "../data/divisions";
 import type { Contract, ContractOffer, Fighter, World } from "../model/types";
-import { fullName } from "../world/core";
+import { fullName, nickName } from "../world/core";
 import { Signature } from "./signature";
 
 /** The terms a paper shows, from an offer or a signed contract alike. */
@@ -105,7 +105,7 @@ export function ContractPaper({ w, f, t, state, onSign, note }: { w: World; f: F
         <div className="paper-no">No. {t.promo.toUpperCase()}-{String(Math.abs([...f.id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, t.start)) % 100000).padStart(5, "0")}</div>
       </header>
       <p className="paper-intro">
-        This agreement is made on <b>{fmtLong(signedDay)}</b> between <b>{p.name}</b> ("the Promotion") and <b>{fullName(f)}</b>{f.nick ? <> "{f.nick}"</> : null}, of {f.hometown ? `${f.hometown}, ` : ""}{countryOf(f.country).name} ("the Fighter"){agent ? <>, represented by <b>{agent}</b></> : null}.
+        This agreement is made on <b>{fmtLong(signedDay)}</b> between <b>{p.name}</b> ("the Promotion") and <b>{nickName(f)}</b>, of {f.hometown ? `${f.hometown}, ` : ""}{countryOf(f.country).name} ("the Fighter"){agent ? <>, represented by <b>{agent}</b></> : null}.
       </p>
       <ol className="paper-clauses">
         {cs.map((c) => (

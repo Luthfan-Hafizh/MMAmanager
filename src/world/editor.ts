@@ -33,6 +33,7 @@ export const FIGHTER_FIELDS: Record<string, Spec> = {
   first: TEXT(30),
   surname: TEXT(30, true),
   nick: TEXT(30),
+  nickAt: TEXT(6),
   country: { t: "country" },
   hometown: TEXT(40),
   birth: { t: "birth" },
@@ -107,7 +108,10 @@ function setFighter(f: Fighter, key: string, v: EditValue): void {
   if (key === "pot") f.hid.pot = v as number;
   else if (key === "pop") f.pop = v as number;
   else if ((ATTRS as string[]).includes(key)) f.attrs[key as AttrKey] = v as number;
-  else if (key === "nick") {
+  else if (key === "nickAt") {
+    if (v === "front") f.nickAt = "front";
+    else delete f.nickAt;
+  } else if (key === "nick") {
     if (v) f.nick = v as string;
     else delete f.nick;
   } else (f as unknown as Record<string, EditValue>)[key] = v;

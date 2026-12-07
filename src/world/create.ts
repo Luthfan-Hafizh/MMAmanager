@@ -569,6 +569,7 @@ export interface CreatedFighter {
   first: string;
   surname: string;
   nick?: string;
+  nickAt?: "front";
   sex: Sex;
   country: string;
   hometown?: string;
@@ -1179,6 +1180,7 @@ export function createPlayerFighter(w: World, cf: CreatedFighter, o: NewGameOpti
     g.first = cf.first;
     g.surname = cf.surname;
     g.nick = cf.nick || undefined;
+    if (cf.nick && cf.nickAt === "front") g.nickAt = "front";
     g.hometown = cf.hometown || g.hometown;
     g.height = cf.height;
     g.reach = cf.reach;

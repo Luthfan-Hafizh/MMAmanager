@@ -311,7 +311,7 @@ function FighterHome({ w, f }: { w: World; f: Fighter }) {
             ))}
           </>
         }
-        first={<>{nameLines(f).first ?? ""}{f.nick ? <span style={{ color: "var(--band-ink-3)" }}>{nameLines(f).first ? " · " : ""}"{f.nick}"</span> : null}</>}
+        first={<>{f.nick && f.nickAt === "front" && <span style={{ color: "var(--band-ink-3)" }}>"{f.nick}"{nameLines(f).first ? " · " : ""}</span>}{nameLines(f).first ?? ""}{f.nick && f.nickAt !== "front" ? <span style={{ color: "var(--band-ink-3)" }}>{nameLines(f).first ? " · " : ""}"{f.nick}"</span> : null}</>}
         title={nameLines(f).last}
         word={f.surname}
         size="sm"

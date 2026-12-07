@@ -53,6 +53,20 @@ export function fullName(f: Fighter): string {
  * A name over two lines in a hero: the first name small above the surname, or, for a
  * name written family name first, the whole name on one line in its own order.
  */
+/** The line above the surname with the nickname in its place: First "Nick", or "Nick" First. */
+export function nickLine(first: string | undefined, nick: string | undefined, at?: "front" | "middle"): string {
+  const n = nick?.trim();
+  const fst = first?.trim() ?? "";
+  if (!n) return fst;
+  return at === "front" ? `"${n}" ${fst}`.trim() : `${fst} "${n}"`.trim();
+}
+
+/** The whole name with the nickname where the fighter puts it. */
+export function nickName(f: Fighter): string {
+  if (!f.nick) return fullName(f);
+  return f.nickAt === "front" ? `"${f.nick}" ${fullName(f)}` : f.fam || !f.first ? `${fullName(f)} "${f.nick}"` : `${f.first} "${f.nick}" ${f.surname}`;
+}
+
 export function nameLines(f: Fighter): { first?: string; last: string } {
   return f.fam ? { last: fullName(f) } : { first: f.first || undefined, last: f.surname };
 }

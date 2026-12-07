@@ -199,6 +199,8 @@ export interface Fighter {
   /** The name is written family name first (Song Yadong): `surname` is the family name, the full name puts it first. */
   fam?: boolean;
   nick?: string;
+  /** Where the nickname goes: in the middle (Jon "Bones" Jones, the default) or in front ("The Genius from Kazan" Islam ...). */
+  nickAt?: "front";
   sex: Sex;
   country: string;
   hometown: string;

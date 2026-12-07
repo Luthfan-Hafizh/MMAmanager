@@ -30,7 +30,7 @@ import { go } from "../router";
 import { Flag, Ovr, Panel, Seg, radioKeys, rovingTab, rowLink } from "../components";
 import { Logo } from "../icons";
 import { SIGNATURES, SIGNATURE_PICKS, type SignatureId } from "../../world/traits";
-import { fullName, recordText } from "../../world/core";
+import { fullName, nickLine, recordText } from "../../world/core";
 import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, styleFit, stylesForArt, type GrappleStyle, type StrikeStyle, type StyleId, type StyleKind, type WrestleStyle } from "../../data/fightstyles";
 import { RANGE_K, jamOf, styleRangeProfile } from "../../engine/range";
 import { WEAK_WORD } from "../../data/matchups";
@@ -540,8 +540,7 @@ export function NewGame() {
             ) : (
               <p>
                 <b>
-                  {cf.first} {cf.nick ? `"${cf.nick}" ` : ""}
-                  {cf.surname}
+                  {nickLine(cf.first, cf.nick, cf.nickAt)} {cf.surname}
                 </b>
                 , {cf.age}, from {townOf(cf)}, {countryOf(cf.country).name}; {DIVISIONS[cf.div].name.toLowerCase()}, {heightText(cf.height)} with a {inches(cf.reach)} reach, a {BUILDS[cf.build ?? "athletic"].name.toLowerCase()} build walking at {bodyWalk(cf)} lb, {ARTS[cf.art].name.toLowerCase()} background ({stylesLine(cf).toLowerCase()}). Starts as a{" "}
                 {START.find((s) => s.v === cf.start)?.label.toLowerCase()} at {startPromo(cf).name}.
@@ -677,7 +676,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
   const styleOf = (kind: StyleKind) => chosenStyle(cf, kind);
   const talent = TALENT.find((t) => t.v === cf.talent)!;
   const start = START.find((t) => t.v === cf.start)!;
-  const name = [cf.first.trim(), cf.nick?.trim() ? `"${cf.nick.trim()}"` : "", cf.surname.trim()].filter(Boolean).join(" ");
+  const name = [nickLine(cf.first, cf.nick, cf.nickAt), cf.surname.trim()].filter(Boolean).join(" ");
   const missing = !cf.first.trim() || !cf.surname.trim() ? "Give your fighter a first name and a surname." : townMissing ? "Type your home town, or pick one from the list." : null;
   const last = part === CREATE_PARTS.length - 1;
   // Each screen opens at its top.
@@ -693,7 +692,11 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
               <div className="grid id-grid">
                 <label className="field c4 id-half">First name<input className="input" value={cf.first} onChange={(e) => set("first", e.target.value)} placeholder="First name" /></label>
                 <label className="field c4 id-half">Surname<input className="input" value={cf.surname} onChange={(e) => set("surname", e.target.value)} placeholder="Surname" /></label>
-                <label className="field c4">Nickname<input className="input" value={cf.nick} onChange={(e) => set("nick", e.target.value)} placeholder="Optional" /></label>
+                <label className="field c4">Nickname<input className="input" value={cf.nick} maxLength={30} onChange={(e) => set("nick", e.target.value)} placeholder="Optional" /></label>
+                <div className="field c4">
+                  Nickname goes
+                  <Seg value={cf.nickAt === "front" ? "front" : "middle"} onChange={(v) => set("nickAt", v === "front" ? "front" : undefined)} options={[{ v: "middle", label: "In the middle" }, { v: "front", label: "In front" }]} />
+                </div>
                 <label className="field c6">
                   Country
                   <select className="input" value={cf.country} onChange={(e) => setCountry(e.target.value)}>
@@ -736,7 +739,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
             {/* The name as it will read on a fight poster, filled in as you type. */}
             <div className="id-card" aria-hidden="true">
               <div className="id-k"><Flag code={cf.country} /> {countryOf(cf.country).name}</div>
-              <div className={`id-first${cf.first.trim() || cf.nick?.trim() ? "" : " ph"}`}>{cf.first.trim() || "First name"}{cf.nick?.trim() ? ` "${cf.nick.trim()}"` : ""}</div>
+              <div className={`id-first${cf.first.trim() || cf.nick?.trim() ? "" : " ph"}`}>{nickLine(cf.first.trim() || "First name", cf.nick, cf.nickAt)}</div>
               <div className={`id-last${cf.surname.trim() ? "" : " ph"}`}>{cf.surname.trim() || "Surname"}</div>
               <div className="id-s">From {townOf(cf)} · {cf.age} years old</div>
             </div>
@@ -911,7 +914,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
             <section className="ready-card" aria-label="Your fighter">
               <div className="rc-name">
                 <div className="id-k"><Flag code={cf.country} /> {townOf(cf)}, {countryOf(cf.country).name}</div>
-                <div className="rc-first">{cf.first.trim() || "First name"}{cf.nick?.trim() ? ` "${cf.nick.trim()}"` : ""}</div>
+                <div className="rc-first">{nickLine(cf.first.trim() || "First name", cf.nick, cf.nickAt)}</div>
                 <div className="rc-last">{cf.surname.trim() || "Surname"}</div>
               </div>
               <div className="rc-facts">

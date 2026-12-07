@@ -13,7 +13,7 @@ import { ATTRS, ATTR_GROUPS, ATTR_INFO, ATTR_WEIGHT, GROUP_NAMES, PILLARS, ovr, 
 import type { Bout, Fighter, World } from "../../model/types";
 import { methodText, roundShort } from "../../engine/sim";
 import { beltNote, heldBelt, isBeltFight, reignLine, stakeLabel } from "../../world/belts";
-import { boutsOf, isChampion, otherRanks, p4pRank, rankLabel, recordText, resultFor, amRecordText, fullName, nameLines } from "../../world/core";
+import { boutsOf, isChampion, otherRanks, p4pRank, rankLabel, recordText, resultFor, amRecordText, fullName, nameLines, nickLine } from "../../world/core";
 import { earlyDeveloper, potentialText, primeText, primeWindow } from "../../world/development";
 import { PrimeChart } from "../primechart";
 import { clockRead } from "../../world/bodyclock";
@@ -132,7 +132,7 @@ function Hero({ w, f, tabs }: { w: World; f: Fighter; tabs: React.ReactNode }) {
           {f.ctrl && <span className="mine">Your fighter</span>}
         </>
       }
-      first={f.nick ? `"${f.nick}"` : nameLines(f).first}
+      first={f.nick ? nickLine(f.fam ? "" : f.first, f.nick, f.nickAt) : nameLines(f).first}
       title={f.nick || f.fam ? fullName(f) : f.surname}
       word={f.surname}
       size="sm"

@@ -11,6 +11,7 @@ import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fighter, World } from "../model/types";
 import { addNews, fullName, isChampion, rankOf } from "../world/core";
 import { addHeat, addMoment, addPop, fcOf, heatOf, stageMul } from "./rivals";
+import { farewellSet } from "./farewell";
 
 export type CallTone = "respect" | "callout" | "trash";
 
@@ -56,6 +57,7 @@ export function calloutCheck(w: World, f: Fighter, t: Fighter, viaTalk = false):
   const no = (why: string): CalloutCheck => ({ ok: false, why, credible: false, bookable: false, bmf: false });
   if (t.id === f.id) return no("That's you.");
   if (f.status !== "active") return no("Retired fighters don't call anyone out.");
+  if (farewellSet(w, f)) return no("Your farewell is set: the last fight is the only one left.");
   if (t.status !== "active") return no(`${t.surname} has retired.`);
   if (t.ctrl) return no("That's one of your own fighters.");
   if (t.gym === f.gym) return no(`You train with ${t.surname}.`);

@@ -11,7 +11,7 @@ import { CHAMP_PROMOS, PROMOTIONS, roundsFor, type PromoId } from "../data/promo
 import { ovrOf } from "../model/attributes";
 import type { Bout, BoutKind, Fact, FightOffer, Fighter, MMAEvent, World } from "../model/types";
 import { addNews, ageOf, availableFrom, daysSinceFight, fullName, nextId, otherRanks, rankIn, rankLabel, rankOf, rosterOf, stageFights } from "./core";
-import { lostToRecently, ratingFor } from "./rankings";
+import { lostToRecently, owedRematch, ratingFor } from "./rankings";
 import { tryoutProspect } from "./market";
 import { clearWant, nextWant, passedOn, snubbed } from "../career/promoter";
 import { setOdds } from "./odds";
@@ -342,7 +342,14 @@ export function bookingPass(w: World, rng: Rng): void {
  */
 function availableIn(w: World, ev: MMAEvent, d: DivisionId): Fighter[] {
   const ps = w.promos[ev.promo];
-  return rosterOf(w, ev.promo, d).filter((f) => !f.ctrl && f.id !== ps.champs[d] && f.id !== ps.interim[d] && readyFor(w, f, ev) && !waitingForTitle(w, f));
+  return rosterOf(w, ev.promo, d).filter((f) => !f.ctrl && f.id !== ps.champs[d] && f.id !== ps.interim[d] && readyFor(w, f, ev) && !waitingForTitle(w, f) && !awaitingRematch(w, ev.promo, f));
+}
+
+/** The former champion named for the immediate rematch: no other fight meanwhile. */
+function awaitingRematch(w: World, promo: MMAEvent["promo"], f: Fighter): boolean {
+  const ps = w.promos[promo];
+  const champ = ps.champs[f.div];
+  return ps.contender[f.div] === f.id && !!champ && owedRematch(w, f, champ);
 }
 
 /** Has a belt holder waited well past the usual gap between defences? */
@@ -354,6 +361,9 @@ function contenderFor(w: World, ev: MMAEvent, d: DivisionId, champ: Fighter, poo
   const ps = w.promos[ev.promo];
   const named = ps.contender[d] ? w.fighters[ps.contender[d]!] : null;
   if (named && pool.includes(named)) return named;
+  // The former champion owed the rematch isn't fit yet: the champion waits for it, unless
+  // kept waiting far too long or the wait would run past half a year from now.
+  if (named && named.status === "active" && owedRematch(w, named, champ.id) && !keptWaiting(w, ev, champ) && availableFrom(named) - ev.day < 180) return null;
   const ranks = ps.ranks[d] ?? [];
   const limit = PROMOTIONS[ev.promo].rankSize ? 5 : 3;
   for (const id of ranks.slice(0, limit)) {
@@ -371,9 +381,13 @@ function contenderFor(w: World, ev: MMAEvent, d: DivisionId, champ: Fighter, poo
   // A champion kept waiting gets the best challenger available: champions don't
   // take non-title fights, so the promotion finds them one.
   if (keptWaiting(w, ev, champ)) {
-    const ranked = ranks.slice(0, limit * 2).map((id) => w.fighters[id]).find((f) => f && f.id !== champ.id && pool.includes(f) && f.streak >= 0 && !lostToRecently(w, f, champ.id));
+    const fits = (f: Fighter | undefined): f is Fighter => !!f && f.id !== champ.id && pool.includes(f) && !lostToRecently(w, f, champ.id);
+    const ranked = ranks.slice(0, limit * 2).map((id) => w.fighters[id]).find((f) => fits(f) && f.streak >= 0);
     if (ranked) return ranked;
-    return pool.filter((f) => f.id !== champ.id && f.streak >= 1 && !lostToRecently(w, f, champ.id)).sort((a, b) => b.elo - a.elo)[0] ?? null;
+    // A show with rankings never gives the belt's shot to someone outside them: anyone ranked
+    // who is free, else no title fight on this card.
+    if (PROMOTIONS[ev.promo].rankSize) return ranks.map((id) => w.fighters[id]).find((f) => fits(f)) ?? null;
+    return pool.filter((f) => fits(f) && f.streak >= 1).sort((a, b) => b.elo - a.elo)[0] ?? null;
   }
   return null;
 }
@@ -700,6 +714,8 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
         o = c;
         k = "title";
       } else if (waitingForTitle(w, f) && !(c && passed.has(c.id))) return null; // promised the title on arrival: nothing else meanwhile
+      // Owed the immediate rematch: the next fight is the belt, once the champion is fit.
+      else if (c && !passed.has(c.id) && owedRematch(w, f, c.id) && availableFrom(c) - ev.day < 180) return null;
     } else if (!champ && ((ps.ranks[d] ?? []).slice(0, 2).includes(f.id) || (ps.contender[d] === f.id && waitingForTitle(w, f)))) {
       const other = (ps.ranks[d] ?? []).slice(0, 3).map((id) => w.fighters[id]).find((x) => x && x.id !== f.id && pool.includes(x));
       if (other) {

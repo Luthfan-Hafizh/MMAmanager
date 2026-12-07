@@ -5,7 +5,7 @@ import { ageAt } from "../core/time";
 import { tidyText } from "../core/util";
 import { Rng } from "../core/rng";
 import { countryOf } from "../data/countries";
-import type { DivisionId } from "../data/divisions";
+import { DIVISIONS, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, TIER_RANK, type PromoId, type Tier } from "../data/promotions";
 import { ovr } from "../model/attributes";
 import type { Bout, Fighter, Gym, MMAEvent, News, World } from "../model/types";
@@ -277,6 +277,19 @@ export function p4pRank(w: World, f: Fighter): number | null {
 
 export function isChampion(w: World, f: Fighter): boolean {
   return !!f.promo && w.promos[f.promo]?.champs[f.div] === f.id;
+}
+
+/** The undisputed belts a fighter holds at their promotion, lightest first: two or more is a double champion. */
+export function beltsOf(w: World, f: Fighter): DivisionId[] {
+  const ps = f.promo ? w.promos[f.promo] : undefined;
+  if (!ps) return [];
+  return (Object.keys(ps.champs) as DivisionId[]).filter((d) => ps.champs[d] === f.id).sort((a, b) => DIVISIONS[a].limit - DIVISIONS[b].limit);
+}
+
+/** "the lightweight and welterweight titles" */
+export function beltsText(w: World, f: Fighter): string {
+  const ds = beltsOf(w, f).map((d) => DIVISIONS[d].name.toLowerCase());
+  return ds.length > 1 ? `${ds.slice(0, -1).join(", ")} and ${ds[ds.length - 1]} titles` : `${ds[0] ?? ""} title`;
 }
 
 export function isInterim(w: World, f: Fighter): boolean {

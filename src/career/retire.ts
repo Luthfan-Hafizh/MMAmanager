@@ -27,7 +27,25 @@ export function retirementTalk(w: World, rng: Rng): void {
     if (talked && w.day - Number(talked.split(":")[1]) < 180) continue;
     // The ending is already settled: a farewell asked for or booked.
     if (farewellOf(w, f) || (f.booked && w.bouts[f.booked]?.farewell === f.id)) continue;
-    if ((age >= 36 && f.streak <= -2) || koLosses >= 2 || (age >= 39 && f.streak <= 0)) {
+    // Two knockouts in three fights end the talk about the future only for a fighter past 30, or
+    // one with years of wear already (the second brain scan's mark, career/arc.ts). A young fighter
+    // hears about the chin instead: time off, neck work, defence in camp.
+    const worn = f.dmg >= 170;
+    if (koLosses >= 2 && age < 30 && !worn) {
+      const chin = fc.goals.find((g) => g.startsWith("chin:"));
+      if (!chin || w.day - Number(chin.split(":")[1]) >= 180) {
+        fc.goals = [...fc.goals.filter((g) => !g.startsWith("chin:")), `chin:${w.day}`];
+        notify(w, {
+          kind: "info",
+          fighter: f.id,
+          from: coachOf(w.gyms[f.gym]),
+          subject: "Two knockouts: look after the chin",
+          body: `${f.first}, two knockout losses in your last three fights. At ${Math.floor(age)} nobody is talking about the end, but a chin that gets cracked early stays cracked. Take real time off before the next one, keep the neck work in every strength session, and let the camp drill the defence before the offence. Pick the next opponent for the fight you want, not the money.`,
+        });
+      }
+      continue;
+    }
+    if ((age >= 36 && f.streak <= -2) || (koLosses >= 2 && (age >= 30 || worn)) || (age >= 39 && f.streak <= 0)) {
       fc.goals = [...fc.goals.filter((g) => !g.startsWith("talk:")), `talk:${w.day}`];
       notify(w, {
         kind: "info",
@@ -43,7 +61,9 @@ export function retirementTalk(w: World, rng: Rng): void {
 /** The talk, in the coach's words: why now, that it's the fighter's call, and how to end it well. */
 function talkBody(w: World, f: Fighter, age: number, koLosses: number): string {
   const why = koLosses >= 2
-    ? "Two knockout losses in your last three fights"
+    ? age < 30
+      ? `${Math.floor(age)} years old, but two knockout losses in your last three fights on top of years of wear`
+      : "two knockout losses in your last three fights"
     : f.streak <= -2
       ? `${Math.floor(age)} years old and ${-f.streak} losses in a row`
       : `${Math.floor(age)} years old, and the last fights have been harder than they should be`;

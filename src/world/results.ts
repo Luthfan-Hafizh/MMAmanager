@@ -14,8 +14,9 @@ import { suggestPlan, type FightPlan } from "../engine/plan";
 import { assists } from "../career/difficulty";
 import { predictability, preparedPlan, sharpOf, sheetMisread } from "../career/intel";
 import { simulate, methodPhrase, roundWords, type Condition, type FightInput, type FightOutcome, type FitSide, isFinish } from "../engine/sim";
-import { addNews, fullName, isControlled, rankOf, ringRust, touch, touchRoster } from "./core";
+import { addNews, beltsOf, beltsText, fullName, isControlled, rankOf, ringRust, touch, touchRoster } from "./core";
 import { fightStyle } from "./fightstyle";
+import { saneFighter } from "./sane";
 import { familiarity } from "./familiar";
 import { packRounds } from "./report";
 import { eloUpdate, entryElo, nameContenders, rankingNews, rankScore, updateP4P, updateRankings, unrank } from "./rankings";
@@ -120,6 +121,9 @@ export function conditionFor(w: World, f: Fighter, b: Bout, rng: Rng): Partial<C
 export function fightInputFor(w: World, b: Bout, rng: Rng, seed: number, log: boolean): FightInput {
   const a = w.fighters[b.a];
   const bb = w.fighters[b.b];
+  // A broken number on either fighter would leave both missing everything (world/sane.ts).
+  saneFighter(a);
+  saneFighter(bb);
   const tierRank = { amateur: 0, local: 1, regional: 2, tryout: 3, league: 4, major: 5 }[PROMOTIONS[b.promo].tier];
   const plans = planSetup(w, b, a, bb);
   const met = metBefore(w, b) + metOnMats(w, b);
@@ -716,6 +720,7 @@ function handleTitle(w: World, rng: Rng, b: Bout, winner: Fighter | null, loser:
       startReign(w, winner, b, "vacant");
       note(winner, "Won the vacant title");
       story(`NEW CHAMPION: ${fullName(winner)} wins the vacant ${belt}, beating ${fullName(loser)} ${by}${at}.`, [winner.id, loser.id]);
+      doubleChamp(w, b, winner, story);
     } else if (winner && loser) {
       note(winner, "Missed weight: not eligible for the belt");
       story(`${fullName(winner)} beats ${fullName(loser)} ${by}${at}, but missed weight: the ${belt} stays vacant.`, [winner.id, loser.id]);
@@ -783,7 +788,21 @@ function handleTitle(w: World, rng: Rng, b: Bout, winner: Fighter | null, loser:
       : `NEW CHAMPION: ${fullName(winner)} beats ${fullName(loser)} ${by} for the ${belt}${at}.`,
     [winner.id, loser.id],
   );
+  doubleChamp(w, b, winner, story);
   return true;
+}
+
+/**
+ * A belt won while holding one at another weight: a double champion, the rarest thing in the
+ * sport. The news leads with it, the fame jumps, and the legacy counts it on top of the belt.
+ */
+function doubleChamp(w: World, b: Bout, f: Fighter, story: (text: string, fighters: string[]) => void): void {
+  const held = beltsOf(w, f);
+  if (held.length < 2) return;
+  const p = PROMOTIONS[b.promo];
+  story(`DOUBLE CHAMPION: ${fullName(f)} holds the ${p.short} ${beltsText(w, f)} at the same time${held.length > 2 ? ", a champion at three weights" : ""}.`, [f.id]);
+  f.pop = clamp(f.pop + 6, 0, 100);
+  f.legacy = Math.round(((f.legacy ?? 0) + (p.tier === "major" ? 12 : p.tier === "league" ? 6 : 2)) * 10) / 10;
 }
 
 /** The end of a card: bonuses, rankings, contenders, the pound-for-pound list. */

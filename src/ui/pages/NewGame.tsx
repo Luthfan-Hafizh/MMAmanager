@@ -669,7 +669,9 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
   const picks = STYLE_KINDS.map((k) => chosenStyle(cf, k));
   // As the styles shape them (what the edits start from), and with the edits: the career's own numbers.
   const shaped = createdAttrs(base, picks, target);
-  const expect = createdAttrs(base, picks, target, cf.edits);
+  // Moving points is for Easy: on Normal and harder the career starts with the numbers it was dealt.
+  const canMove = difficulty === "easy";
+  const expect = createdAttrs(base, picks, target, canMove ? cf.edits : undefined);
   // A new background starts the three styles from its own usual ones again.
   const setArt = (art: BaseArt) => setCf({ ...cf, art, strike: undefined, wrestle: undefined, grapple: undefined });
   const regions = Object.values(REGIONS);
@@ -893,7 +895,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
           ))}
         </Panel>
       )}
-      {part === 3 && <AttrEditor cf={cf} setCf={setCf} shaped={shaped} final={expect} target={target} picks={picks} />}
+      {part === 3 && <AttrEditor cf={cf} setCf={setCf} shaped={shaped} final={expect} target={target} picks={picks} locked={!canMove} />}
       {part === 4 && (
         <div className="grid create-cols create-path">
           <div className="c6">
@@ -955,8 +957,8 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
 }
 
 /** Before the career: the attributes as the background, body and styles make them, and points moved between them. */
-function AttrEditor({ cf, setCf, shaped, final, target, picks }: { cf: CreatedFighter; setCf: (c: CreatedFighter) => void; shaped: Record<AttrKey, number>; final: Record<AttrKey, number>; target: number; picks: StyleId[] }) {
-  const ed = cf.edits ?? {};
+function AttrEditor({ cf, setCf, shaped, final, target, picks, locked }: { cf: CreatedFighter; setCf: (c: CreatedFighter) => void; shaped: Record<AttrKey, number>; final: Record<AttrKey, number>; target: number; picks: StyleId[]; locked?: boolean }) {
+  const ed: AttrEdits = locked ? {} : cf.edits ?? {};
   const left = editsLeft(ed);
   const moved = editsMoved(ed);
   const keyOf = new Map<AttrKey, string[]>();
@@ -970,14 +972,14 @@ function AttrEditor({ cf, setCf, shaped, final, target, picks }: { cf: CreatedFi
   return (
     <Panel
       title="Attributes"
-      hint={`Move points from one attribute to another: up to ${EDIT_LIMIT} either way, ${EDIT_POOL} in all. The overall stays at ${target}.`}
-      acts={moved > 0 || left > 0 ? <button type="button" className="btn sm" onClick={() => setCf({ ...cf, edits: undefined })}>Reset</button> : undefined}
+      hint={locked ? `The numbers the career starts with. Moving points between them is for Easy: on Normal and harder the career starts with what it was dealt.` : `Move points from one attribute to another: up to ${EDIT_LIMIT} either way, ${EDIT_POOL} in all. The overall stays at ${target}.`}
+      acts={!locked && (moved > 0 || left > 0) ? <button type="button" className="btn sm" onClick={() => setCf({ ...cf, edits: undefined })}>Reset</button> : undefined}
     >
       <div className="ae-head">
-        <div><b className={left > 0 ? "warn" : ""}>{left}</b><span>{left === 1 ? "point" : "points"} to give</span></div>
-        <div><b>{moved}/{EDIT_POOL}</b><span>moved</span></div>
+        {!locked && <div><b className={left > 0 ? "warn" : ""}>{left}</b><span>{left === 1 ? "point" : "points"} to give</span></div>}
+        {!locked && <div><b>{moved}/{EDIT_POOL}</b><span>moved</span></div>}
         <div><b>{Math.round(ovrOf(final))}</b><span>overall</span></div>
-        <p className="small dim">Take a point off an attribute (−) to give it to another (+). In bold, what your styles are built on: each one lifts them already, paid for by what no style of yours uses. Inborn (<i>chin, power, strength, speed, toughness, heart</i>) follow the level less than the skills; training still builds them, the chin with neck work.{left > 0 ? " Points taken off and not given count for nothing: spend them." : ""}</p>
+        <p className="small dim">{locked ? "" : "Take a point off an attribute (−) to give it to another (+). "}In bold, what your styles are built on: each one lifts them already, paid for by what no style of yours uses. Inborn (<i>chin, power, strength, speed, toughness, heart</i>) follow the level less than the skills; training still builds them, the chin with neck work.{!locked && left > 0 ? " Points taken off and not given count for nothing: spend them." : ""}</p>
       </div>
       <div className="ae-grid">
         {(Object.keys(ATTR_GROUPS) as AttrGroup[]).map((g) => (
@@ -990,9 +992,9 @@ function AttrEditor({ cf, setCf, shaped, final, target, picks }: { cf: CreatedFi
               return (
                 <div key={k} className={`ae-row${by ? " key" : ""}${d ? (d > 0 ? " ae-up" : " ae-down") : ""}`} title={by ? `Built on by: ${by.join(", ")}` : isInnate(k) ? "Inborn: follows the level less" : undefined}>
                   <span className="nm">{ATTR_INFO[k].name}{isInnate(k) && <i className="inb" aria-label="inborn">•</i>}</span>
-                  <button type="button" className="ae-b" aria-label={`${ATTR_INFO[k].name} down`} disabled={!canEdit(ed, shaped, k, -1)} onClick={() => bump(k, -1)}>−</button>
+                  {locked ? <span /> : <button type="button" className="ae-b" aria-label={`${ATTR_INFO[k].name} down`} disabled={!canEdit(ed, shaped, k, -1)} onClick={() => bump(k, -1)}>−</button>}
                   <b className={`a-${attrBand(v)}`}>{v}</b>
-                  <button type="button" className="ae-b" aria-label={`${ATTR_INFO[k].name} up`} disabled={!canEdit(ed, shaped, k, 1)} onClick={() => bump(k, 1)}>+</button>
+                  {locked ? <span /> : <button type="button" className="ae-b" aria-label={`${ATTR_INFO[k].name} up`} disabled={!canEdit(ed, shaped, k, 1)} onClick={() => bump(k, 1)}>+</button>}
                   <span className="ae-d">{d ? (d > 0 ? `+${d}` : d) : ""}</span>
                 </div>
               );

@@ -116,6 +116,11 @@ export function farewellOf(w: World, f: Fighter): Farewell | undefined {
   return st && st.promo === f.promo ? st : undefined;
 }
 
+/** The ending is settled: a farewell asked for, agreed or booked. No call-outs and no next opponent after this. */
+export function farewellSet(w: World, f: Fighter): boolean {
+  return !!farewellOf(w, f) || (!!f.booked && w.bouts[f.booked]?.farewell === f.id);
+}
+
 /** The booked fight billed as the farewell. */
 export function farewellBout(w: World, f: Fighter): Bout | null {
   const st = farewellOf(w, f);

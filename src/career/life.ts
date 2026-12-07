@@ -36,6 +36,10 @@ import { calloutTargets } from "./fightweek";
 import { boutLimit } from "./shortnotice";
 import { scheduleBoxing } from "./brand";
 import { surpriseOk, surpriseSent } from "./surprise";
+import { farewellSet } from "./farewell";
+
+/** Life events that look to a next fight: none once the farewell is set. */
+const FAREWELL_SKIP = new Set(["aicallout", "cageside", "champface"]);
 
 interface Ctx {
   f: Fighter;
@@ -2039,7 +2043,10 @@ export function lifeWeekly(w: World, rng: Rng): void {
     const fams = (life.fam = life.fam ?? {});
     // An event that keeps happening waits longer each time and comes less often; a year
     // without it takes one repeat off.
+    // With the farewell settled, nothing that looks to a next fight: no call-outs, no face-offs.
+    const ending = farewellSet(w, c.f);
     const opts = LIFE.filter((d) => {
+      if (ending && FAREWELL_SKIP.has(d.id)) return false;
       const r = repeats(w, life, d.id);
       return (life.seen[d.id] ?? -99999) + d.cooldown * (1 + REPEAT_WAIT * r) + REPEAT_GAP * r <= w.day && !!d.fightWeek === inWeek;
     })

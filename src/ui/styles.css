@@ -3316,6 +3316,13 @@ body { background-image: radial-gradient(1200px 600px at 100% 0%, rgba(210, 32, 
 .plaque-belt { font-size: 11px; font-weight: 700; padding: 2px 7px; border: 1.5px solid var(--gold); border-radius: 2px; }
 .plaque-legacy { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
 .hofw { list-style: none; margin: 6px 0 0; padding: 0; }
+/* The all-time number one, above the list. */
+.goat-card { margin-bottom: 14px; }
+.goat-nums { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 12px; }
+.goat-nums div { display: flex; flex-direction: column; }
+.goat-nums b { font-size: 26px; line-height: 1; }
+.goat-nums span { font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); margin-top: 4px; }
+.goat-tag { color: var(--gold); font-weight: 800; }
 .hofw-row { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; column-gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
 .hofw-row:first-child { border-top: 0; }
 .hofw-row > b { grid-row: 1 / span 2; grid-column: 2; align-self: center; font-variant-numeric: tabular-nums; }
@@ -3966,6 +3973,9 @@ a.nf-corner:hover { color: #fff; }
 .pc-axis { font-size: 9px; fill: var(--ink-3); }
 .pc-div { fill: none; stroke: var(--ink-3); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .pc-me { fill: none; stroke: var(--red); stroke-width: 2.5; }
+/* The favour under the matchmaker's terms: its own line, wrapping in a narrow column rather than running out of it. */
+.mini-tag.favour-line { display: table; max-width: 100%; margin-top: 5px; white-space: normal; }
+.favour-until { opacity: 0.75; white-space: nowrap; }
 .pc-now { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 2 2; }
 .pc-key { display: inline-block; width: 14px; height: 0; border-top: 2.5px solid var(--red); vertical-align: middle; margin-right: 3px; }
 .pc-key.div { border-top: 1.5px dashed var(--ink-3); }

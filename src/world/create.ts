@@ -48,6 +48,7 @@ import type { PedigreeLevel } from "../model/types";
 import { initAgencies } from "./agencies";
 import { monthlyNeeds } from "./needs";
 import { ensureStaff } from "../career/people";
+import { saneFighter } from "./sane";
 
 // The save format's version lives in world/saveversion.ts, so the title screen can read it
 // without this module: bump it there, with a migrate step here.
@@ -376,6 +377,8 @@ export function repair(w: World): World {
     if (p.template === "custom") p.custom = true;
     p.focus = (["balanced", "striking", "wrestling", "grappling", "conditioning"] as const).find((x) => x === p.template) ?? "balanced";
   }
+  // Numbers that aren't numbers, whatever broke them: the fight engine can't use them (world/sane.ts).
+  for (const f of Object.values(w.fighters ?? {})) saneFighter(f);
   // Promotions added since the save was made (Road to UFC).
   for (const id of PROMO_IDS) if (!w.promos[id]) w.promos[id] = blankPromo(id);
   applyWorld(w);
@@ -1222,7 +1225,7 @@ export function createPlayerFighter(w: World, cf: CreatedFighter, o: NewGameOpti
   const st = f.style!;
   // The attributes: as New Career showed them, from the background, the body, the picked styles and the edits.
   const expect = expectedAttrs({ div: cf.div, ovr: level, art: cf.art, age: cf.age, height: cf.height, walk: f.walk, build: cf.build });
-  f.attrs = createdAttrs(expect, [st.s, st.w, st.g], level, cf.edits, f.attrs) as Fighter["attrs"];
+  f.attrs = createdAttrs(expect, [st.s, st.w, st.g], level, o.difficulty === "easy" ? cf.edits : undefined, f.attrs) as Fighter["attrs"];
   f.best = Math.round(ovrOf(f.attrs));
   f.elo = entryElo(f.promo!, ovrOf(f.attrs), 1200);
   // A fighter far ahead of the record knows the styles deeper too.

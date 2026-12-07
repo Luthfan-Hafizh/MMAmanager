@@ -67,6 +67,38 @@ export function legacyMonthly(w: World): void {
   const t = ymd(w.day);
   const ifw = nextDow(dayOf(t.y, 6, 1), 5);
   if (w.day === ifw) induct(w);
+  goatWatch(w);
+}
+
+/**
+ * A new name at the top of the all-time list: the news says so, and when it's one of yours, the
+ * call that the career is now the measure everyone else is held to. The first look at a save
+ * from before this only notes who is there (and tells the player if it's theirs).
+ */
+export function goatWatch(w: World): void {
+  const [top, next] = goatList(w, 2);
+  if (!top || w.goat?.id === top.id) return;
+  const first = !w.goat;
+  const was = w.goat ? w.fighters[w.goat.id] : undefined;
+  w.goat = { id: top.id, since: w.day };
+  const lead = Math.round((top.legacy ?? 0) - (next?.legacy ?? 0));
+  if (!first) addNews(w, { kind: "other", fighters: [top.id, ...(was ? [was.id] : [])], big: true, text: `${fullName(top)} passes ${was ? fullName(was) : "the field"} as the greatest of all time: ${Math.round(top.legacy ?? 0)} legacy points, ${lead} clear.` });
+  if (!w.career.fc[top.id]) return;
+  const c = hofCase(w, top);
+  notify(w, {
+    kind: "title",
+    fighter: top.id,
+    from: "The MMA world",
+    subject: `${fullName(top)}: the greatest of all time`,
+    body: `${was && !first ? `${fullName(top)} has passed ${fullName(was)}. ` : ""}No fighter in this world has a career like it: first on the all-time list, ${lead} legacy points ahead of ${next ? fullName(next) : "anyone"}. ${c.citation} Every great who comes after is measured against this.`,
+    facts: [
+      { k: "All-time", v: "#1", tone: "good" },
+      { k: "Legacy", v: `${Math.round(top.legacy ?? 0)}, ${lead} ahead of #2`, tone: "good" },
+      ...(c.titles.length ? [{ k: "Titles", v: c.titles.join(", ") }] : []),
+      ...(c.defenses ? [{ k: "Title defences", v: String(c.defenses) }] : []),
+      { k: "Record", v: `${top.rec.w}-${top.rec.l}${top.rec.d ? `-${top.rec.d}` : ""}` },
+    ],
+  });
 }
 
 export function goatList(w: World, n = 30): Fighter[] {
@@ -465,6 +497,13 @@ export function checkRecords(w: World, promo: PromoId, onBreak?: (f: Fighter, la
     }
     if (!held || held.who !== who || held.v !== top.v) book[k] = { who, v: top.v };
   }
+}
+
+/** The case for number one on the all-time list: the citation, the lead over number two, and since when. */
+export function goatCase(w: World): { f: Fighter; next?: Fighter; lead: number; since?: number; c: HofCase } | null {
+  const [f, next] = goatList(w, 2);
+  if (!f) return null;
+  return { f, next, lead: Math.round((f.legacy ?? 0) - (next?.legacy ?? 0)), since: w.goat?.id === f.id ? w.goat.since : undefined, c: hofCase(w, f) };
 }
 
 export function legacyText(v: number): string {

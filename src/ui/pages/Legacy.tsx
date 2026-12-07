@@ -6,7 +6,7 @@ import { countryOf } from "../../data/countries";
 import { medalTable } from "../../world/championships";
 import { AWARD_NAME } from "../../world/awards";
 import { go } from "../router";
-import { goatList, HOF_LEGACY, hofCase, hofEligibleYear, hofWatch, legacyText, realBook, records, type RecordScope } from "../../world/legacy";
+import { goatCase, goatList, HOF_LEGACY, hofCase, hofEligibleYear, hofWatch, legacyText, realBook, records, type RecordScope } from "../../world/legacy";
 import { RECORDS_SOURCE } from "../../data/realrecords";
 import { careerRecap } from "../../career/retire";
 import { recordText, fullName } from "../../world/core";
@@ -53,6 +53,7 @@ function Goat({ w }: { w: World }) {
   return (
     <div className="grid">
       <div className={retired ? "c8" : "c12"}>
+        <GoatCard w={w} />
         <div className="panel">
           <table className="tbl">
             <thead><tr><th className="c">#</th><th>Fighter</th><th className="sm-hide">Division</th><th className="r sm-hide">Record</th><th className="sm-hide">Status</th><th className="r">Legacy</th></tr></thead>
@@ -64,7 +65,7 @@ function Goat({ w }: { w: World }) {
                   <td className="sm-hide">{DIVISIONS[f.div].name}</td>
                   <td className="r sm-hide">{recordText(f)}</td>
                   <td className="small sm-hide">{f.status === "retired" ? "Retired" : f.promo ? PROMOTIONS[f.promo].short : "Free agent"}{w.hof.some((h) => h.fighter === f.id) ? " · Hall of Fame" : ""}</td>
-                  <td className="r"><b className="num" style={{ fontSize: 20 }}>{Math.round(f.legacy ?? 0)}</b> <span className="tiny dim sm-hide">{legacyText(f.legacy ?? 0)}</span></td>
+                  <td className="r"><b className="num" style={{ fontSize: 20 }}>{Math.round(f.legacy ?? 0)}</b> <span className={`tiny sm-hide ${i === 0 ? "goat-tag" : "dim"}`}>{i === 0 ? "Greatest of all time" : legacyText(f.legacy ?? 0)}</span></td>
                 </tr>
               ))}
             </tbody>
@@ -82,6 +83,42 @@ function Goat({ w }: { w: World }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Number one on the all-time list: the case for it, the lead, and since when. */
+function GoatCard({ w }: { w: World }) {
+  const g = goatCase(w);
+  if (!g) return null;
+  const { f, next, lead, since, c } = g;
+  const mine = !!w.career.fc[f.id];
+  const finishRate = f.rec.w ? Math.round((c.finishes / f.rec.w) * 100) : 0;
+  const hof = w.hof.find((h) => h.fighter === f.id);
+  return (
+    <article className={`panel plaque goat-card${mine ? " mine" : ""}`}>
+      <div className="panel-b">
+        <div className="plaque-top">
+          <span className="label">The greatest of all time</span>
+          {mine && <span className="plaque-you">Yours</span>}
+        </div>
+        <Link to={`/fighter/${f.id}`} className="dx plaque-name"><Flag code={f.country} /> {fullName(f)}</Link>
+        <div className="plaque-meta small">
+          <span>{DIVISIONS[f.div].name}</span>·<span>{recordText(f)}</span>{c.years && <>·<span>{c.years}</span></>}{hof && <>·<span>Hall of Fame, class of {hof.year}</span></>}
+        </div>
+        <div className="goat-nums">
+          <div><b className="num">{Math.round(f.legacy ?? 0)}</b><span>legacy</span></div>
+          <div><b className="num">+{lead}</b><span>{next ? `ahead of ${next.surname}` : "ahead"}</span></div>
+          {c.defenses > 0 && <div><b className="num">{c.defenses}</b><span>title defence{c.defenses === 1 ? "" : "s"}</span></div>}
+          {f.rec.w > 0 && <div><b className="num">{finishRate}%</b><span>wins finished</span></div>}
+          {since !== undefined && <div><b className="num">{fmtLong(since)}</b><span>number one since</span></div>}
+        </div>
+        {c.titles.length > 0 && <div className="plaque-belts">{c.titles.map((t) => <span key={t} className="plaque-belt">{t}</span>)}</div>}
+        <p className="plaque-cite small">{c.citation}</p>
+        {c.wins.length > 0 && (
+          <div className="small dim">Best wins: {c.wins.map((x, i) => <span key={x.f.id}>{i ? ", " : ""}<Link to={`/fighter/${x.f.id}`}>{fullName(x.f)}</Link> ({x.how}, {x.year})</span>)}</div>
+        )}
+      </div>
+    </article>
   );
 }
 

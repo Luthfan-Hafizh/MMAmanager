@@ -13,7 +13,7 @@ import { ATTRS, ATTR_GROUPS, ATTR_INFO, ATTR_WEIGHT, GROUP_NAMES, PILLARS, ovr, 
 import type { Bout, Fighter, World } from "../../model/types";
 import { methodText, roundShort } from "../../engine/sim";
 import { beltNote, heldBelt, isBeltFight, reignLine, stakeLabel } from "../../world/belts";
-import { boutsOf, isChampion, otherRanks, p4pRank, rankLabel, recordText, resultFor, amRecordText, fullName, nameLines, nickLine } from "../../world/core";
+import { beltsOf, boutsOf, isChampion, otherRanks, p4pRank, rankLabel, recordText, resultFor, amRecordText, fullName, nameLines, nickLine } from "../../world/core";
 import { earlyDeveloper, potentialText, primeText, primeWindow } from "../../world/development";
 import { PrimeChart } from "../primechart";
 import { clockRead } from "../../world/bodyclock";
@@ -114,7 +114,7 @@ function Hero({ w, f, tabs }: { w: World; f: Fighter; tabs: React.ReactNode }) {
         // As UFC.com lays it out: the standing first (the belt, the rank, pound for pound),
         // then the division and the promotion in plain type, and the player's own marked apart.
         <>
-          {rank === "C" ? <span className="tag gold">Champion</span> : rank === "IC" ? <span className="tag gold">Interim champion</span> : rank ? <span className="tag red">{rank}</span> : null}
+          {rank === "C" ? <span className="tag gold">{beltsOf(w, f).length >= 2 ? "Double champion" : "Champion"}</span> : rank === "IC" ? <span className="tag gold">Interim champion</span> : rank ? <span className="tag red">{rank}</span> : null}
           {p4p && <span className="tag" title={`Number ${p4p} on the ${f.promo === "pfl" ? "PFL" : f.promo === "one" ? "ONE" : "UFC"} pound-for-pound list`}>#{p4p} P4P</span>}
           {w.promos.ufc?.bmf?.holder === f.id && <span className="tag bmf">BMF</span>}
           <span>{div.name} division · {where}</span>

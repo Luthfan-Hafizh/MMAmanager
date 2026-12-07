@@ -1340,6 +1340,8 @@ export interface World {
   ids: Record<string, number>;
   p4p: string[];
   hof: { fighter: string; year: number }[];
+  /** The top of the all-time list, and since when (world/legacy.ts goatWatch). */
+  goat?: { id: string; since: number };
   /** Who holds each all-time record ("ufc:wins"), so a broken one makes the news once (world/legacy.ts). */
   recordBook?: Record<string, { who: string; v: number }>;
   /** The elite rooms were filled with the world's own prospects (world/gymfill.ts). */

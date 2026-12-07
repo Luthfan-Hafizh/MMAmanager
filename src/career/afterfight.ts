@@ -12,7 +12,7 @@ import { PROMOTIONS } from "../data/promotions";
 import { ovr } from "../model/attributes";
 import type { Bout, Fact, Fighter, Reign, World } from "../model/types";
 import { methodPhrase, roundWords, type FightOutcome } from "../engine/sim";
-import { fullName, rankOf } from "../world/core";
+import { beltsOf, beltsText, fullName, rankOf } from "../world/core";
 import { notify } from "./inbox";
 import { payPurse } from "./money";
 import { ACHIEVEMENTS, achievementText, checkAchievements, grantQuiet } from "./achievements";
@@ -109,10 +109,13 @@ function beltOutcome(w: World, b: Bout, f: Fighter, opp: Fighter, how: string, w
   }
   if (note === "Won the title" || note === "Won the vacant title") {
     const vacant = note === "Won the vacant title";
+    // A second belt at another weight: the double champion.
+    const double = beltsOf(w, f).length >= 2;
+    const dbl = double ? ` ${f.surname} now holds the ${p.short} ${beltsText(w, f)} at the same time: a double champion, which only the very best have ever been.` : "";
     return {
-      subject: `${vacant ? "Won the vacant title" : "Won the title"}: beat ${them}`,
-      lead: vacant ? `${fullName(f)} beat ${ranked} ${by} for the vacant ${title}: ${f.surname} is the champion.` : `${fullName(f)} beat the champion, ${them}, ${by} and is the new ${p.short} ${div} champion.`,
-      facts: [{ k: "Belt", v: vacant ? "Won the vacant title" : "Won the title", tone: "good" }],
+      subject: double ? `Double champion: beat ${them}` : `${vacant ? "Won the vacant title" : "Won the title"}: beat ${them}`,
+      lead: (vacant ? `${fullName(f)} beat ${ranked} ${by} for the vacant ${title}: ${f.surname} is the champion.` : `${fullName(f)} beat the champion, ${them}, ${by} and is the new ${p.short} ${div} champion.`) + dbl,
+      facts: [{ k: "Belt", v: vacant ? "Won the vacant title" : "Won the title", tone: "good" }, ...(double ? [{ k: "Belts held", v: `Double champion: ${beltsText(w, f)}`, tone: "good" as const }] : [])],
       promo: newChampion(w, b, f, opp),
     };
   }

@@ -71,21 +71,24 @@ export function RapportLine({ w, fighter, promo }: { w: World; fighter: string; 
   const r = rapport(w, fighter, promo);
   const tone = rapportTone(r);
   return (
-    <span className={`rapport ${tone ?? ""}`} title="Your working relationship with the matchmaker: taking fights, saving cards, winning and making weight build it; weak excuses, missed weight and unanswered offers wear it down.">
-      Matchmaker: {rapportLabel(r).toLowerCase()} terms
-      <FavourChip w={w} fighter={fighter} promo={promo} />
-    </span>
+    <>
+      <span className={`rapport ${tone ?? ""}`} title="Your working relationship with the matchmaker: taking fights, saving cards, winning and making weight build it; weak excuses, missed weight and unanswered offers wear it down.">
+        Matchmaker: {rapportLabel(r).toLowerCase()} terms
+      </span>
+      {/* On a line of its own: inside the matchmaker's words it ran out of a narrow column. */}
+      <FavourChip w={w} fighter={fighter} promo={promo} line />
+    </>
   );
 }
 
 /** The favour a promotion owes for a short-notice save (career/snasks.ts), while it lasts and isn't spent. */
-export function FavourChip({ w, fighter, promo, block }: { w: World; fighter: string; promo: FightOffer["promo"]; block?: boolean }) {
+export function FavourChip({ w, fighter, promo, block, line }: { w: World; fighter: string; promo: FightOffer["promo"]; block?: boolean; line?: boolean }) {
   const v = favourFrom(w, fighter, promo);
   if (!v || v.used) return null;
   const until = fmtDate(v.day + FAVOUR_DAYS, { year: false });
   return (
-    <span className="mini-tag good" style={block ? { gridColumn: "1 / -1", justifySelf: "start" } : { marginLeft: 6 }} title={`You saved ${w.events[v.ev]?.name ?? "a card"} on short notice. ${v.paid ? "The thank-you on the purse is paid; " : "The next offer comes with 10% more; "}one fight can be turned down at no cost until ${until}.`}>
-      {PROMOTIONS[promo].short} owes you one, until {until}
+    <span className={`mini-tag good${line ? " favour-line" : ""}`} style={block ? { gridColumn: "1 / -1", justifySelf: "start" } : line ? undefined : { marginLeft: 6 }} title={`You saved ${w.events[v.ev]?.name ?? "a card"} on short notice. ${v.paid ? "The thank-you on the purse is paid; " : "The next offer comes with 10% more; "}one fight can be turned down at no cost until ${until}.`}>
+      {PROMOTIONS[promo].short} owes you one <span className="favour-until">· to {until}</span>
     </span>
   );
 }

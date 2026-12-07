@@ -282,7 +282,10 @@ export function nameContenders(w: World, promo: PromoId): void {
     const cur = ps.contender[d];
     if (cur) {
       const c = w.fighters[cur];
-      if (!c || c.status !== "active" || c.promo !== promo || c.div !== d || c.streak < 0 || cur === champ) ps.contender[d] = null;
+      // A losing streak ends a contender's claim, except the one the loss itself gave: the former
+      // champion owed the immediate rematch (a long reign, a close fight or the rematch clause,
+      // world/results.ts) has just lost, to the champion, and is next all the same.
+      if (!c || c.status !== "active" || c.promo !== promo || c.div !== d || (c.streak < 0 && !(champ && owedRematch(w, c, champ))) || cur === champ) ps.contender[d] = null;
       else continue;
     }
     if (!champ) continue;
@@ -293,6 +296,15 @@ export function nameContenders(w: World, promo: PromoId): void {
       ps.contender[d] = top.id;
     }
   }
+}
+
+/** The fighter's last fight was a title fight lost to this champion, within the year: the rematch the belt's loss earned. */
+export function owedRematch(w: World, f: Fighter, champId: string): boolean {
+  const b = w.bouts[f.bouts[f.bouts.length - 1]];
+  if (!b?.res || b.kind !== "title" || w.day - b.day > 365) return false;
+  const other = b.a === f.id ? b.b : b.a;
+  const won = b.res.winner === (b.a === f.id ? "b" : "a");
+  return other === champId && won;
 }
 
 export function lostToRecently(w: World, f: Fighter, otherId: string, days = 730): boolean {

@@ -11,7 +11,7 @@ import { blocking, unread } from "../../career/inbox";
 import { answer } from "../../career/actions";
 import { askForFight } from "../../career/offers";
 import { upcomingOf } from "../../world/calendar";
-import { fullName, isChampion, otherRanks, p4pRank, rankLabel, rankNumber, recordText, nameLines } from "../../world/core";
+import { beltsOf, fullName, isChampion, otherRanks, p4pRank, rankLabel, rankNumber, recordText, nameLines } from "../../world/core";
 import { billNo } from "../../world/stories";
 import { changed, toast, useWorld } from "../../state/store";
 import { Link, go } from "../router";
@@ -300,7 +300,7 @@ function FighterHome({ w, f }: { w: World; f: Fighter }) {
       <Band
         eyebrow={
           <>
-            {rl === "C" ? <span className="tag gold">Champion</span> : rl === "IC" ? <span className="tag gold">Interim champion</span> : rl ? <span className="tag red">{rl}</span> : null}
+            {rl === "C" ? <span className="tag gold">{beltsOf(w, f).length >= 2 ? "Double champion" : "Champion"}</span> : rl === "IC" ? <span className="tag gold">Interim champion</span> : rl ? <span className="tag red">{rl}</span> : null}
             {p4pRank(w, f) && <span className="tag">#{p4pRank(w, f)} P4P</span>}
             <span>{DIVISIONS[f.div].name}</span>
             <span>{f.promo ? PROMOTIONS[f.promo].name : "Free agent"}</span>

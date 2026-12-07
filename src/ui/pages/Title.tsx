@@ -30,6 +30,13 @@ const AMATEUR = PROMO_IDS.filter((id) => PROMOTIONS[id].tier === "amateur").leng
 
 /** What changed in this version. */
 const WHATS_NEW: { h: string; t: string }[] = [
+  { h: "Early developers", t: "Some arrive early, like Ian Garry: pick it for your fighter, or meet them in the world. The heavier men last longer." },
+  { h: "Trips that change you", t: "Thailand, Amsterdam, Dagestan or Rio: each leaves its mark on the stats and a technique. Plus the complete nak muay style." },
+  { h: "Techniques from training", t: "The jab, the double leg, the guillotine: every technique grows from the sessions that use it, the style's own moves fastest. One extra focus is optional." },
+  { h: "Short-notice deals", t: "Asked to step in? Ask for more money, a catchweight or a ranked fight next. Save a card and the promotion owes you one." },
+  { h: "Two new styles", t: "The top-pressure smotherer who holds you down, and the Greco-Roman body-lock wrestler on the fence." },
+  { h: "Build your fighter", t: "Your styles shape the stats, points move between attributes, and you can start years ahead of your record." },
+  { h: "Born with it", t: "The chin, power and the frame come mostly from birth, not the level; neck work and strength training still build them." },
   { h: "Game plans that win fights", t: "Opponents have habits: find them on tape, build the plan for them, and get a grade after." },
   { h: "Four difficulties", t: "Easy runs the corner for you; Hard and Very hard make you scout. Very hard shows ranges, not numbers." },
   { h: "A new look", t: "The fight poster across the game: a sidebar, poster bands, Ctrl+K to jump anywhere, a tab bar on phones." },

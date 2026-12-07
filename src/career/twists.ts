@@ -19,7 +19,7 @@ import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/division
 import { makeName } from "../data/names";
 import { PROMOTIONS, PROMO_IDS, type PromoId } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
-import type { Bout, Fact, Fighter, FighterCareer, MMAEvent, Message, World } from "../model/types";
+import type { Bout, Fact, Fighter, FighterCareer, MMAEvent, Message, TeamRole, World } from "../model/types";
 import { simulate } from "../engine/sim";
 import { addNews, ageOf, coachOf, fullName, gymMembers, namesInUse, nextId, rankOf, recordText, touch, touchRoster, withRng } from "../world/core";
 import { cancelBout, callOff, offerFight, orderCard, withdraw } from "../world/matchmaking";
@@ -35,6 +35,7 @@ import { ledger } from "./money";
 import { addHeat, addMoment, addPop, rivalsOf, stageMul } from "./rivals";
 import { adjustRapport, rapport } from "./promoter";
 import { fireStaff, STAFF_ROLES } from "./staff";
+import { staffName } from "./people";
 import { cutPlayer } from "./job";
 import { postponeBout } from "./injury";
 import { boutLimit } from "./shortnotice";
@@ -83,6 +84,8 @@ export interface TwistState {
   knows?: Record<string, number>;
   /** The head coach's nose is out of joint until this day. */
   rift?: number;
+  /** Hired coaches the head coach has already had it out with: never twice over the same one. */
+  clashed?: string[];
   /** The next fight is for someone: the name. */
   ded?: string;
   /** A legend's comeback against this fighter: who, and the bonus multiplier. */
@@ -1181,21 +1184,23 @@ const LIFE: LifeDef[] = [
   {
     // E71: the head coach's ultimatum.
     id: "ultimatum",
-    cooldown: 720,
-    weight: (w, c) => (w.career.mode === "fighter" && Object.keys(c.fc.team ?? {}).some((k) => k !== "nutrition") ? 0.6 : 0),
+    cooldown: 1095,
+    weight: (w, c) => clashWeight(w, c),
     make: (w, rng, c) => {
-      const team = c.fc.team ?? {};
-      const role = (Object.keys(team) as (keyof typeof team)[]).filter((k) => k !== "nutrition").sort((x, y) => (team[y] ?? 0) - (team[x] ?? 0))[0];
+      const role = clashRole(w, c);
       if (!role) return null;
+      const team = c.fc.team ?? {};
       const coach = coachOf(w.gyms[c.f.gym]);
       const rn = STAFF_ROLES.find((r) => r.id === role)!.name.toLowerCase();
+      const p = c.fc.staff?.[role];
+      if (p) (stateOf(c.fc).clashed ??= []).push(p.id);
       return {
         subject: `${coach}: "Me, or the ${rn}"`,
         from: coach,
-        body: `${coach} has had enough of the ${rn} ${you(w, c.f)} brought in: "Two voices in one camp is no voice. They change what I teach, they talk in your ear between my rounds. It's me or them." The ${rn} says the work speaks for itself. Whoever goes won't go quietly.`,
+        body: `${coach} has had enough of the ${rn} ${you(w, c.f)} brought in${p ? `, ${staffName(p)}` : ""}: "Two voices in one camp is no voice. They change what I teach, they talk in your ear between my rounds. It's me or them." The ${rn} says the work speaks for itself. Whoever goes won't go quietly.`,
         facts: [
           { k: "Head coach", v: `${coach}, ${w.gyms[c.f.gym]?.coaches.head ?? 55}` },
-          { k: STAFF_ROLES.find((r) => r.id === role)!.name, v: `${team[role]}` },
+          { k: STAFF_ROLES.find((r) => r.id === role)!.name, v: `${p ? `${staffName(p)}, ` : ""}${team[role]}${p ? `, ${p.temper === "fiery" ? "fiery" : "calm"}, ego ${p.ego}` : ""}` },
           { k: "Composure + fight IQ", v: `${attr(c.f, "composure") + attr(c.f, "fightIQ")}/40` },
         ],
         options: [
@@ -1240,6 +1245,37 @@ const LIFE: LifeDef[] = [
     },
   },
 ];
+
+/**
+ * The coach the head coach could clash with, if any: the best hired one (not the nutritionist),
+ * at a gym whose head coach isn't a real person (no made-up words for a real coach), with them
+ * long enough to step on toes, and not one they've had it out with already.
+ */
+function clashRole(w: World, c: LifeCtx): TeamRole | null {
+  if (w.career.mode !== "fighter") return null;
+  const g = w.gyms[c.f.gym];
+  if (!g || g.real || g.owner) return null;
+  const team = c.fc.team ?? {};
+  const role = (Object.keys(team) as TeamRole[]).filter((k) => k !== "nutrition").sort((x, y) => (team[y] ?? 0) - (team[x] ?? 0))[0];
+  const p = role ? c.fc.staff?.[role] : undefined;
+  if (!role || !p) return null;
+  if (w.day - (p.since ?? w.day) < 120) return null;
+  if ((stateOf(c.fc).clashed ?? []).includes(p.id)) return null;
+  return role;
+}
+
+/**
+ * How likely the clash: only with friction. A fiery temper, a big ego, and a coach as good as the
+ * head coach (a second voice the room listens to) each add to it; a calm, modest hire never clashes.
+ */
+function clashWeight(w: World, c: LifeCtx): number {
+  const role = clashRole(w, c);
+  const p = role ? c.fc.staff?.[role] : undefined;
+  if (!role || !p) return 0;
+  const head = w.gyms[c.f.gym]?.coaches.head ?? 55;
+  const score = (p.temper === "fiery" ? 1 : 0) + (p.ego >= 13 ? 1 : 0) + (p.q >= head - 3 ? 1 : 0);
+  return p.temper !== "fiery" && p.ego < 13 ? 0 : [0, 0.06, 0.2, 0.4][score];
+}
 
 const LIFE_BY = Object.fromEntries(LIFE.map((d) => [d.id, d]));
 const WEEK_BY = Object.fromEntries(WEEK.map((d) => [d.id, d]));

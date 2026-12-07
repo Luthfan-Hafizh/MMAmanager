@@ -6,7 +6,8 @@ import { blocking } from "../../career/inbox";
 import { openSession, sessionById } from "../../career/media";
 import { adviseContract, adviseInjury } from "../../career/advisor";
 import { AdviceCard, FightOfferView } from "../advice";
-import { DeclinePicker } from "../decline";
+import { AskPicker, DeclinePicker } from "../decline";
+import { canAsk } from "../../career/snasks";
 import { changed, toast, useWorld } from "../../state/store";
 import { fullName } from "../../world/core";
 import { go, Link } from "../router";
@@ -63,6 +64,8 @@ export function Inbox({ id }: { id?: string }) {
   const past = w.inbox.filter((m) => m.past).length;
   // The reasons for turning a fight down, open for this message.
   const [picking, setPicking] = useState<string | null>(null);
+  // The short-notice asks, open for this message.
+  const [asking, setAsking] = useState<string | null>(null);
   // A contract being signed on paper: the offer and the message it came in.
   const [signing, setSigning] = useState<{ o: ContractOffer; msg: string } | null>(null);
   // On a phone the list and the message stack: opening one scrolls to it.
@@ -99,13 +102,21 @@ export function Inbox({ id }: { id?: string }) {
       return;
     }
     const text = answer(w, cur.id, a);
+    if (a.startsWith("ask:")) {
+      // The matchmaker's reply is the offer now.
+      const next = w.inbox.find((m) => m.ref === cur.ref && m.needs && !m.done && m.id !== cur.id);
+      toast(text, "info");
+      changed();
+      if (next) go(`/inbox/${next.id}`);
+      return;
+    }
     if (text) toast(text, a.startsWith("decline") || a === "reject" || a === "pull-out" ? "info" : "good");
     changed();
   };
   // The decision answered, the next one waiting: one button away.
   const nextUp = blocking(w).filter((m) => !m.past && m.id !== cur?.id);
   // Keys 1 to 9 answer the open decision (not while typing, not with a modifier).
-  const pick = (a: { id: string }) => (cur?.kind === "offer" && a.id === "decline" ? setPicking(cur.id) : act(a.id));
+  const pick = (a: { id: string }) => (cur?.kind === "offer" && a.id === "decline" ? (setAsking(null), setPicking(cur.id)) : act(a.id));
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
@@ -213,6 +224,14 @@ export function Inbox({ id }: { id?: string }) {
                   </div>
                 ) : null;
               })()}
+              {cur.actions && !cur.done && asking === cur.id && cur.kind === "offer" && (() => {
+                const o = w.career.fightOffers.find((x) => x.id === cur.ref && x.status === "open");
+                return o && canAsk(w, o) ? (
+                  <div style={{ marginTop: 18 }}>
+                    <AskPicker w={w} o={o} onCancel={() => setAsking(null)} onPick={(k) => { setAsking(null); act(`ask:${k}`); }} />
+                  </div>
+                ) : null;
+              })()}
               {cur.actions && !cur.done && picking !== cur.id && cur.actions.some((a) => a.hint) && (
                 <div className="msg-choices">
                   <div className="label">What each choice does</div>
@@ -234,6 +253,10 @@ export function Inbox({ id }: { id?: string }) {
                       {a.label}{cur.kind === "offer" && a.id === "decline" ? "…" : ""}
                     </button>
                   ))}
+                  {cur.kind === "offer" && cur.ref && asking !== cur.id && (() => {
+                    const o = w.career.fightOffers.find((x) => x.id === cur.ref);
+                    return o && canAsk(w, o) ? <button className="btn" onClick={() => { setPicking(null); setAsking(cur.id); }}>Ask for…</button> : null;
+                  })()}
                   {cur.kind === "offer" && cur.ref && (() => {
                     const o = w.career.fightOffers.find((x) => x.id === cur.ref);
                     return o ? <Link to={`/fighter/${o.opp}`} className="btn ghost">Scout the opponent</Link> : null;

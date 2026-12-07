@@ -12,6 +12,7 @@ import { vacate } from "../world/titles";
 import { goatRank, legacyText } from "../world/legacy";
 import { fileAway, notify } from "./inbox";
 import { gymToAgency } from "./business";
+import { farewellCase, farewellOf } from "./farewell";
 
 export function retirementTalk(w: World, rng: Rng): void {
   void rng;
@@ -24,6 +25,8 @@ export function retirementTalk(w: World, rng: Rng): void {
     const koLosses = last3.filter((b) => b.res!.winner && b.res!.winner !== (b.a === f.id ? "a" : "b") && (b.res!.method === "KO" || b.res!.method === "TKO")).length;
     const talked = fc.goals.find((g) => g.startsWith("talk:"));
     if (talked && w.day - Number(talked.split(":")[1]) < 180) continue;
+    // The ending is already settled: a farewell asked for or booked.
+    if (farewellOf(w, f) || (f.booked && w.bouts[f.booked]?.farewell === f.id)) continue;
     if ((age >= 36 && f.streak <= -2) || koLosses >= 2 || (age >= 39 && f.streak <= 0)) {
       fc.goals = [...fc.goals.filter((g) => !g.startsWith("talk:")), `talk:${w.day}`];
       notify(w, {
@@ -31,10 +34,24 @@ export function retirementTalk(w: World, rng: Rng): void {
         fighter: f.id,
         from: coachOf(w.gyms[f.gym]),
         subject: "Time to talk about the future",
-        body: `${f.first}, ${koLosses >= 2 ? `two knockout losses in your last three fights` : `${Math.floor(age)} and ${-f.streak > 0 ? `${-f.streak} losses in a row` : "slowing down"}`} — the team wants you to think about how this ends. It's your call. You can retire from your profile whenever you're ready; a legend can ask the promotion there for a farewell fight first.`,
+        body: talkBody(w, f, age, koLosses),
       });
     }
   }
+}
+
+/** The talk, in the coach's words: why now, that it's the fighter's call, and how to end it well. */
+function talkBody(w: World, f: Fighter, age: number, koLosses: number): string {
+  const why = koLosses >= 2
+    ? "Two knockout losses in your last three fights"
+    : f.streak <= -2
+      ? `${Math.floor(age)} years old and ${-f.streak} losses in a row`
+      : `${Math.floor(age)} years old, and the last fights have been harder than they should be`;
+  const fc = farewellCase(w, f);
+  const how = fc?.ok
+    ? `If you want one last night, the ${PROMOTIONS[fc.promo].short} would give you a farewell fight: ask for it on your fighter page, under "The end".`
+    : `When you're ready, you can retire on your fighter page, under "The end"${fc ? `, which also shows whether the ${PROMOTIONS[fc.promo].short} would bill a farewell fight first` : ""}.`;
+  return `${f.first}, ${why}. Nobody is going to make you stop, and it's your call, but the team wants you to think about how this ends. ${how}`;
 }
 
 export interface Recap {

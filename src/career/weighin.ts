@@ -46,6 +46,11 @@ function her(f: Fighter, him: string, her: string): string {
   return f.sex === "F" ? her : him;
 }
 
+/** Amateurs fight unpaid: there's no purse to fine, so a miss calls the bout off. Pros fight at a catchweight and pay the fine. */
+export function amateurBout(b: Bout): boolean {
+  return PROMOTIONS[b.promo].tier === "amateur";
+}
+
 function big(b: Bout): boolean {
   const t = PROMOTIONS[b.promo].tier;
   return t === "major" || t === "league";
@@ -76,6 +81,7 @@ export function scaleDay(w: World, rng: Rng, b: Bout, mine: Partial<Record<Side,
   let stripped = false;
   if (missThem) stripped = stripAtScale(w, b, opp);
   if (missMe) missDecision(w, b, f, opp, me);
+  else if (missThem && amateurBout(b)) amateurOppMiss(w, b, f, opp, me);
   else if (missThem) oppMissDecision(w, b, f, opp, me, stripped);
   else faceoffDecision(w, rng, b, f, opp, me, mine[me]?.text ?? "");
   touch(w);
@@ -104,10 +110,11 @@ function missDecision(w: World, b: Bout, f: Fighter, opp: Fighter, side: Side): 
   const champ = (b.kind === "title" && ps.champs[b.div] === f.id) || (b.kind === "interim" && ps.interim[b.div] === f.id);
   const belt = b.kind === "title" || b.kind === "vacant" || b.kind === "interim";
   const nut = nutritionOf(w, f);
+  const am = amateurBout(b);
   const facts: Fact[] = [
     ...weighFacts(w, b, f, opp, side),
     { k: "Over by", v: `${over.toFixed(1)} lb`, tone: over > 2 ? "bad" : "warn" },
-    { k: "The fine", v: `${Math.round(pct * 100)}% of the purse (about ${money(Math.round(purse * pct))}) to ${opp.surname}`, tone: "bad" },
+    am ? { k: "No purse to fine", v: "Amateurs fight unpaid: a miss that stands calls the bout off", tone: "bad" } : { k: "The fine", v: `${Math.round(pct * 100)}% of the purse (about ${money(Math.round(purse * pct))}) to ${opp.surname}`, tone: "bad" },
   ];
   if (belt) facts.push({ k: "The belt", v: champ ? "Miss it and you are stripped: only the challenger can win it" : "You can't win the belt now", tone: "bad" });
   facts.push({ k: "The extra hour", v: `About ${Math.round(hourChance(over, nut) * 100)}% to make it, and the cut drains you more`, tone: "warn" });
@@ -117,14 +124,36 @@ function missDecision(w: World, b: Bout, f: Fighter, opp: Fighter, side: Side): 
     ref: b.id,
     from: "Athletic commission",
     subject: `Missed weight: ${over.toFixed(1)} lb over`,
-    body: `${fullName(f)} steps on the scale at ${wt.toFixed(1)} lb, ${over.toFixed(1)} lb over. The commission gives an hour to try again: back to the sauna, at a price on fight night. Or accept the miss: part of the purse goes to ${opp.surname}, and ${her(opp, "he", "she")} decides whether the fight still happens.`,
+    body: am
+      ? `${fullName(f)} steps on the scale at ${wt.toFixed(1)} lb, ${over.toFixed(1)} lb over. In the amateurs there's no purse to fine and no catchweight: make it in the extra hour, or the bout is off and the trip was for nothing.`
+      : `${fullName(f)} steps on the scale at ${wt.toFixed(1)} lb, ${over.toFixed(1)} lb over. The commission gives an hour to try again: back to the sauna, at a price on fight night. Or accept the miss: part of the purse goes to ${opp.surname}, and ${her(opp, "he", "she")} decides whether the fight still happens.`,
     needs: true,
     actions: [
       { id: "miss:hour", label: "Use the extra hour", primary: true },
-      { id: "miss:accept", label: "Accept the miss" },
+      am ? { id: "miss:accept", label: "Pull out of the bout", danger: true } : { id: "miss:accept", label: "Accept the miss" },
     ],
     facts,
     data: { step: "miss" },
+  });
+}
+
+/** The opponent misses in the amateurs: no catchweight, no fine to take. The bout is off. */
+function amateurOppMiss(w: World, b: Bout, f: Fighter, opp: Fighter, side: Side): void {
+  const ow = b.weighIn![other(side)];
+  const over = Math.round((ow - boutLimit(b) - weightAllowance(b)) * 10) / 10;
+  const facts = weighFacts(w, b, f, opp, side);
+  cancelBout(w, b, `${fullName(opp)} missed weight: no catchweight in the amateurs`);
+  const fc = w.career.fc[f.id];
+  if (fc) fc.camp = null;
+  addPop(opp, -0.5);
+  notify(w, {
+    kind: "weighin",
+    fighter: f.id,
+    ref: b.id,
+    from: "Athletic commission",
+    subject: `${opp.surname} missed weight: the bout is off`,
+    body: `${fullName(opp)} came in at ${ow.toFixed(1)} lb, ${over.toFixed(1)} lb over${b.extraHour === other(side) ? " even after the extra hour" : ""}. Amateurs fight unpaid, so there's no purse to fine and no catchweight: the bout is called off. ${f.first} made weight; the matchmaker can find another fight soon.`,
+    facts,
   });
 }
 
@@ -251,6 +280,18 @@ function extraHour(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, side: 
 function missStands(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, side: Side, prefix: string): string {
   const lim = boutLimit(b);
   const wt = b.weighIn![side];
+  if (amateurBout(b)) {
+    const ev = w.events[b.ev];
+    cancelBout(w, b, `${fullName(f)} missed weight: no catchweight in the amateurs`);
+    const fc = w.career.fc[f.id];
+    if (fc) {
+      fc.camp = null;
+      fc.lastAsk = w.day + 14;
+    }
+    addPop(f, -0.4);
+    addMoment(w, f, "life", `Missed weight for ${ev?.name ?? "an amateur bout"} (${wt.toFixed(1)} lb): the bout was called off.`, opp.id);
+    return `${prefix}The bout is off: in the amateurs there's no purse to fine and no catchweight. Nothing lost but the trip, and the organisers will remember it.`;
+  }
   const stripped = stripAtScale(w, b, f);
   const p = wt - lim > 4 ? 0.45 : wt - lim > 2.5 ? 0.75 : 0.9;
   const yes = stripped || rng.chance(p);

@@ -23,6 +23,7 @@ import type { Fact, FightOffer, Fighter, FighterCareer, World } from "../model/t
 import { addNews, fullName, isChampion, rankOf } from "../world/core";
 import { cutCheck } from "./shortnotice";
 import { addHeat, addPop } from "./rivals";
+import { favourFrom } from "./snasks";
 
 export type DeclineReason = "hurt" | "camp" | "weight" | "bigger" | "matchup" | "money" | "rest";
 
@@ -221,11 +222,19 @@ export function declineChoices(w: World, o: FightOffer): DeclineChoice[] {
   ];
   // A title fight turned down costs twice as much, unless the fighter is hurt.
   if (x.title) for (const c of list) if (c.cost && !(c.id === "hurt" && x.hurt)) c.cost *= 2;
+  // The promotion owes one for a short-notice save: this no costs nothing.
+  if (owedNo(w, o)) for (const c of list) if (c.cost && !c.raise) { c.cost = 0; c.take = `They owe you one for stepping in, so no hard feelings. ${c.take}`; }
   const honest = list.filter((c) => c.tone !== "bad");
   const pool = honest.length ? honest : list;
   const best = pool.reduce((a, c) => (c.cost < a.cost ? c : a), pool[0]);
   best.best = true;
   return list;
+}
+
+/** A favour to spend on this offer: not on another short-notice call, and only once. */
+function owedNo(w: World, o: FightOffer): boolean {
+  const v = favourFrom(w, o.fighter, o.promo);
+  return !!v && !v.used && !o.shortNotice && v.ev !== o.ev;
 }
 
 export interface DeclineOutcome {
@@ -243,6 +252,7 @@ export function applyDecline(w: World, rng: Rng, o: FightOffer, reason: DeclineR
   const { f, opp, fc } = x;
   const p = PROMOTIONS[o.promo];
   const before = rapport(w, f.id, o.promo);
+  if (!choice.raise && owedNo(w, o) && fc?.favour) fc.favour.used = true;
   adjustRapport(w, f, o.promo, -choice.cost, `Turned down ${opp.surname}: ${choice.label.charAt(0).toLowerCase()}${choice.label.slice(1)}`);
   if (choice.raise) {
     // The same fight, a better number, a few days to answer.

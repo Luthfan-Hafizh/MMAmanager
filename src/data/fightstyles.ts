@@ -17,7 +17,7 @@ import { STYLE_BALANCE } from "./stylebalance";
 export type StrikeStyle =
   | "outBoxer" | "pressure" | "counter" | "slugger" | "peekaboo" | "boxerPuncher"
   | "dutch" | "k1" | "sniper"
-  | "khao" | "femur" | "tae" | "mat" | "sok" | "bouk" | "lak"
+  | "khao" | "femur" | "tae" | "mat" | "sok" | "bouk" | "lak" | "nakmuay"
   | "point" | "kyokushin" | "flash" | "sanda"
   | "volume" | "brawler" | "basic"
   | "rangePocket" | "feint" | "late" | "bodySnatcher" | "shell"
@@ -26,12 +26,12 @@ export type StrikeStyle =
 export type WrestleStyle =
   | "chain" | "blast" | "grinder" | "rider" | "wrestleBoxer" | "clincher" | "pounder"
   | "scrambler" | "thrower" | "functional" | "sprawl"
-  | "frontHead" | "pacePusher" | "kneeShot" | "slam"
+  | "frontHead" | "pacePusher" | "kneeShot" | "slam" | "bodyLock"
   | "timing" | "grips";
 export type GrappleStyle =
   | "subHunter" | "guard" | "backTaker" | "legLocker" | "passer" | "catchWrestler" | "positional" | "getup"
   | "sweeper" | "guillotine" | "elbows"
-  | "judoFinisher" | "guardPuller" | "crucifix" | "guardStriker"
+  | "judoFinisher" | "guardPuller" | "crucifix" | "guardStriker" | "smother"
   | "strategic";
 export type StyleId = StrikeStyle | WrestleStyle | GrappleStyle;
 /** The three slots. */
@@ -349,6 +349,13 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     keys: ["chin", "composure", "counters", "toughness"], tech: ["checkKicks", "teep", "counterRight"], plan: "counter",
     t: { counter: 0.55, catch: 0.5, read: 0.35, teep: 0.2 },
   }),
+  nakmuay: D({
+    id: "nakmuay", kind: "strike", group: "Muay Thai", name: "Complete nak muay", from: "Muay Thai", arts: ["muaythai"],
+    desc: "Carlos Prates' way: all eight limbs, at every range. Low kicks and body kicks outside, punches and knees up the middle in the pocket, elbows and the plum in close. Nowhere is safe.",
+    how: ["Every weapon at every range", "Low kicks and body kicks outside", "Knees up the middle, elbows and the plum in close"],
+    keys: ["kicks", "clinchStrikes", "power", "boxing"], tech: ["legKick", "bodyKick", "elbows", "plumKnees"], plan: "muaythai",
+    t: { lowKick: 0.35, kick: 0.3, elbow: 0.4, knee: 0.35, clinch: 0.35, mix: 0.3, power: 0.2, body: 0.2 },
+  }),
   kyokushin: D({
     id: "kyokushin", kind: "strike", group: "Karate", name: "Kyokushin (full contact)", from: "Karate", arts: ["karate", "kickboxing"],
     desc: "Full-contact karate: hammering punches to the body, low kicks in close, and a body hardened to take the same back.",
@@ -499,6 +506,13 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     keys: ["topControl", "takedowns", "strength", "cardio"], tech: ["legRide", "singleLeg", "gnp", "cageWrestling"], plan: "grinder",
     t: { ride: 0.85, chain: 0.35, gnp: 0.25, fence: 0.15 },
   }),
+  bodyLock: D({
+    id: "bodyLock", kind: "wrestle", group: "Wrestling", name: "Body-lock wrestler", from: "Greco-Roman wrestling", arts: ["greco", "wrestling", "judo", "mma"],
+    desc: "Gets inside, locks the hands around the waist and trips, lifts or drags it down: the takedown that needs no shot, mostly against the fence.",
+    how: ["Locks the hands on the waist from the clinch", "Trips and lifts instead of shooting", "Best with the opponent on the fence"],
+    keys: ["clinchControl", "takedowns", "strength", "topControl"], tech: ["cageWrestling", "singleLeg", "legRide"], plan: "grinder",
+    t: { fence: 0.7, throw: 0.35, chain: 0.3, ride: 0.2 },
+  }),
   wrestleBoxer: D({
     id: "wrestleBoxer", kind: "wrestle", group: "Wrestling", name: "Wrestle-boxer", from: "Wrestling", arts: ["wrestling", "mma"],
     desc: "The threat of the takedown makes the hands work: level changes behind the punches, and nobody takes this fighter down either.",
@@ -627,6 +641,13 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     how: ["Short elbows from half guard", "Holds the position while it hurts", "Cuts open what it can't finish"],
     keys: ["topControl", "groundStrikes", "power", "strength"], tech: ["gnp", "elbows", "legRide"], plan: "grinder",
     t: { gnp: 0.55, elbow: 0.4, hold: 0.4, pass: 0.15 },
+  }),
+  smother: D({
+    id: "smother", kind: "grapple", group: "Brazilian jiu-jitsu", name: "Top-pressure smotherer", from: "Brazilian jiu-jitsu", arts: ["bjj", "wrestling", "sambo", "mma"],
+    desc: "Sean Brady's way on the mat: once on top, the opponent stays there. Chest to chest, heavy hips, every escape shut down, and the arm-triangle when the arms come up.",
+    how: ["Heavy chest-to-chest pressure: hard to get up from", "Shuts down every escape and wins the minutes", "Arm-triangles and chokes when the arms come up"],
+    keys: ["topControl", "passing", "strength", "subs"], tech: ["armTriangle", "legRide", "bodyTriangle"], plan: "grinder",
+    t: { hold: 0.65, ride: 0.55, pass: 0.5, hunt: 0.25 },
   }),
   strategic: D({
     id: "strategic", kind: "grapple", group: "Brazilian jiu-jitsu", name: "Strategic grappler", from: "Brazilian jiu-jitsu", arts: ["bjj", "sambo", "mma", "wrestling"],

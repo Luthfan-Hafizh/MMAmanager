@@ -219,7 +219,7 @@ export function Training({ id }: { id?: string }) {
                     <td><span className="row tight"><span className="promo-dot" style={{ background: d.color }} /> <b>{d.name}</b></span></td>
                     <td className="c">{counts.get(s) ?? 0}</td>
                     <td>{d.area === "head" ? "Head coach" : d.area === "sc" ? "Strength coach" : `${d.area} coach`} <span className="dim">{coachFor(w, f, d.area, coachQuality)}{coachFor(w, f, d.area, coachQuality) > coachQuality(gym, d.area) ? " (yours)" : ""}</span></td>
-                    <td className="small muted">{(Object.keys(d.attrs) as AttrKey[]).map((k) => `${ATTR_INFO[k].name}${d.how?.[k] ? ` (${d.how[k]})` : ""}`).join(", ") || (s === "drilling" ? "The technique you drill" : "Recovery")}</td>
+                    <td className="small muted">{(Object.keys(d.attrs) as AttrKey[]).map((k) => `${ATTR_INFO[k].name}${d.how?.[k] ? ` (${d.how[k]})` : ""}`).join(", ") || (s === "drilling" ? "Polishes every technique" : "Recovery")}</td>
                     <td className="r">{d.load > 0 ? d.load : <span className="good">{d.load}</span>}</td>
                   </tr>
                 );
@@ -259,9 +259,30 @@ export function Training({ id }: { id?: string }) {
         {w.career.mode !== "fighter" && <GymPanel w={w} f={f} />}
         <StaffPanel w={w} f={f} />
         <WeightPanel w={w} f={f} />
-        <Panel title="Technique to drill">
-          <select className="input" aria-label="Technique to drill" style={{ width: "100%" }} value={fc.plan.drill ?? ""} onChange={(e) => { fc.plan = { ...fc.plan, drill: (e.target.value || null) as TechId | null }; changed(); }}>
-            <option value="">Nothing in particular</option>
+        <Panel title="Techniques">
+          <p className="small muted" style={{ marginTop: 0 }}>Techniques grow from the sessions that use them: boxing sharpens the punches, kickboxing and Muay Thai the kicks, knees and elbows, wrestling the takedowns, jiu-jitsu the submissions. Your styles' own moves grow fastest.</p>
+          {preview && preview.techs.length > 0 ? (
+            <div className="stack" style={{ gap: 8, margin: "8px 0 12px" }}>
+              <div className="tiny dim">This week builds most</div>
+              {preview.techs.slice(0, 6).map((x) => {
+                const p = progress[x.tech] ?? 0;
+                // Measured over real months (camps, tapers, fatigue, the odd light week) a week gives about half the set week's pace.
+                const weeks = Math.max(1, Math.ceil((1 - p) / (x.progress * 0.5)));
+                return (
+                  <div key={x.tech} title={TECHNIQUES[x.tech].desc}>
+                    <div className="spread small">
+                      <span><b>{TECHNIQUES[x.tech].name}</b> <span className="dim">{MASTERY_NAMES[x.level].toLowerCase()}</span>{x.signature && <span className="tag" style={{ marginLeft: 6 }}>Style move</span>}{x.focus && <span className="tag" style={{ marginLeft: 6 }}>Focus</span>}</span>
+                      <span className="dim">{weeks > 52 ? "over a year" : `~${weeks} wk${weeks === 1 ? "" : "s"}`}</span>
+                    </div>
+                    <div className="bar thin"><i style={{ width: `${p * 100}%` }} /></div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : <p className="small dim">This week's sessions don't work on any technique.</p>}
+          <div className="tiny dim" style={{ marginBottom: 4 }}>Extra focus (optional): the drilling sessions go to one move</div>
+          <select className="input" aria-label="Technique to focus on" style={{ width: "100%" }} value={fc.plan.drill ?? ""} onChange={(e) => { fc.plan = { ...fc.plan, drill: (e.target.value || null) as TechId | null }; changed(); }}>
+            <option value="">No extra focus</option>
             {drillable.map((t) => (
               <option key={t} value={t}>{TECHNIQUES[t].name} ({MASTERY_NAMES[f.tech[t] ?? 0].toLowerCase()})</option>
             ))}
@@ -270,8 +291,7 @@ export function Training({ id }: { id?: string }) {
             <div style={{ marginTop: 10 }}>
               <p className="small muted">{TECHNIQUES[fc.plan.drill].desc}</p>
               <div className="spread small"><span className="dim">To the next level</span><b>{Math.round((progress[fc.plan.drill] ?? 0) * 100)}%</b></div>
-              <div className="bar thin"><i style={{ width: `${(progress[fc.plan.drill] ?? 0) * 100}%` }} /></div>
-              <p className="tiny dim" style={{ marginTop: 6 }}>Drilling sessions do most of the work; every fighting session adds a little. Typical: {TECHNIQUES[fc.plan.drill].weeks} weeks a level with two drilling sessions.</p>
+              <p className="tiny dim" style={{ marginTop: 6 }}>It still grows with the rest from the sessions that use it; the focus adds the drilling on top.</p>
             </div>
           )}
         </Panel>

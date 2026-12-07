@@ -164,7 +164,7 @@ export interface PlanStyles {
 export const STYLE_TD: Record<WrestleStyle, number> = {
   chain: 4, rider: 3.5, blast: 3, pounder: 2.5, grinder: 3, thrower: 2.5, clincher: 2.5,
   functional: 2.5, wrestleBoxer: 2.5, scrambler: 2, sprawl: 0,
-  frontHead: 1, pacePusher: 4, kneeShot: 0.5, slam: 3,
+  frontHead: 1, pacePusher: 4, kneeShot: 0.5, slam: 3, bodyLock: 2.5,
   timing: 2.5, grips: 2.5,
 };
 
@@ -192,6 +192,7 @@ export const STRIKE_DIALS: Record<StrikeStyle, StrikeDials> = {
   sok: { tempo: 1, risk: 1, range: 2, kicks: -1, counter: -1, clinch: 1, cage: true },
   bouk: { tempo: 2, risk: 1, range: 1, kicks: 0, counter: -2, clinch: 1, cage: true },
   lak: { tempo: -1, risk: -1, range: 0, kicks: 1, counter: 2, clinch: 0 },
+  nakmuay: { tempo: 1, risk: 0, range: 1, kicks: 1, counter: 0, clinch: 1, target: "mix" },
   kyokushin: { tempo: 1, risk: 0, range: 1, kicks: 1, counter: -1, target: "body", cage: true },
   point: { tempo: 0, risk: -1, range: -2, kicks: 1, counter: 1, clinch: -2, defense: "move" },
   flash: { tempo: 0, risk: 1, range: -1, kicks: 2, counter: 0, clinch: -1, target: "head" },
@@ -240,13 +241,13 @@ export function withStrikeStyle(p: FightPlan, s: StrikeStyle): FightPlan {
 /** What a grappling style does on top, and underneath, when the plan is the fighter's own. */
 export const STYLE_TOP: Record<GrappleStyle, TopMode> = {
   subHunter: "subs", guard: "subs", legLocker: "subs", backTaker: "balanced", passer: "balanced",
-  catchWrestler: "balanced", positional: "control", getup: "balanced",
+  catchWrestler: "balanced", positional: "control", getup: "balanced", smother: "control",
   sweeper: "balanced", guillotine: "subs", elbows: "gnp", strategic: "balanced",
   judoFinisher: "subs", guardPuller: "subs", crucifix: "gnp", guardStriker: "balanced",
 };
 export const STYLE_BOTTOM: Record<GrappleStyle, BottomMode> = {
   subHunter: "guard", guard: "guard", legLocker: "guard", backTaker: "balanced", passer: "balanced",
-  catchWrestler: "balanced", positional: "balanced", getup: "getup",
+  catchWrestler: "balanced", positional: "balanced", getup: "getup", smother: "balanced",
   sweeper: "balanced", guillotine: "guard", elbows: "balanced", strategic: "balanced",
   judoFinisher: "balanced", guardPuller: "guard", crucifix: "balanced", guardStriker: "guard",
 };

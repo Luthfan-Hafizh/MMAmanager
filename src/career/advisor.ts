@@ -441,7 +441,9 @@ export function ask(w: World, f: Fighter, id: string): Answer {
     if (room > 6) steps.push("You're still improving fast: train hard and don't rush into the wrong fights.");
     else if (age > 32) steps.push("The clock's running: take the fights that matter.");
     // A better room, named: the move that would do the most (career/gymfit.ts).
-    const move = g && (room > 1.5 || age < 30) ? betterGyms(w, f, 1)[0] : undefined;
+    // Not for a fighter who moved in the last eighteen months: give the new room time.
+    const settled = w.career.fc[f.id]?.gymSince === undefined || w.day - (w.career.fc[f.id]?.gymSince ?? 0) >= 540;
+    const move = g && settled && (room > 1.5 || age < 30) ? betterGyms(w, f, 1)[0] : undefined;
     if (move) steps.push(`${move.opt.g.name} would do more for you than ${g!.name}: training ${move.growth >= 0 ? "+" : ""}${Math.round(move.growth * 100)}%, a ceiling ${move.ceiling >= 0 ? "+" : ""}${move.ceiling} higher. Look at it on the Training page, under Gym.`);
     a = steps.join(" ");
   }

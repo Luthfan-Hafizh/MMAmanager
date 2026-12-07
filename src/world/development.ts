@@ -16,7 +16,8 @@ import { drain, type Steps } from "../core/steps";
 import { CLOCKS, clockWeight } from "./bodyclock";
 import { thinkingStyle } from "../data/fightstyles";
 
-const WEIGHT_SHIFT: Record<DivisionId, number> = { FLY: -0.8, BW: -0.5, FW: -0.3, LW: 0, WW: 0.3, MW: 0.6, LHW: 0.9, HW: 1.5, WSW: 0.6, WFLY: 0.7, WBW: 0.8 };
+// The lighter men run on speed and go first; the heavier keep their power, and their prime, into the mid-thirties.
+const WEIGHT_SHIFT: Record<DivisionId, number> = { FLY: -1, BW: -0.6, FW: -0.3, LW: 0, WW: 0.4, MW: 0.9, LHW: 1.4, HW: 2.2, WSW: 0.6, WFLY: 0.7, WBW: 0.9 };
 
 export function clockShift(f: Fighter): number {
   return WEIGHT_SHIFT[f.div] + (CLOCKS[f.hid.aging] ?? CLOCKS.normal).shift + (f.hid.lon ?? 0);
@@ -76,13 +77,32 @@ export function reachable(months: number, age: number, taper = true): number {
   return 1 - left;
 }
 
+/**
+ * The rare early developer: a top prospect who gets good years ahead of the usual (Ian Garry
+ * near the top at 26, Navajo Stirling with a dozen fights). Most of the room is filled by about
+ * 25; after that the usual slow climb to the peak, and the usual fade. About one in four of the
+ * world's made-up fighters with a ceiling of 84 or more, fixed by the fighter (no save change).
+ */
+export const EARLY_BY = 25;
+export function earlyDeveloper(f: Fighter): boolean {
+  if (f.hid.early) return true;
+  if (f.real || f.ctrl || f.hid.pot < 84) return false;
+  return hashString(`${f.id}:early-dev`) % 100 < 25;
+}
+
+/** The months the growth is spread over: to the peak, or for an early developer to about 25. */
+export function growthMonths(f: Fighter, age: number): number {
+  const m = monthsToPeak(f, age);
+  return earlyDeveloper(f) && age < EARLY_BY ? Math.min(m, Math.max(12, (EARLY_BY - age) * 12)) : m;
+}
+
 /** Monthly growth toward the potential for the fighters the world develops. */
 export function monthlyGrowth(f: Fighter, age: number, gymRep: number): number {
   const room = f.hid.pot - ovrOf(f.attrs);
   if (room <= 0) return 0;
   const coach = 0.8 + gymRep / 250;
   const pro = 0.75 + f.pers.professionalism / 40;
-  return room * growthRate(monthsToPeak(f, age), age) * coach * pro * devPace(f);
+  return room * growthRate(growthMonths(f, age), age) * coach * pro * devPace(f);
 }
 
 /**
@@ -181,13 +201,14 @@ export function* monthlyDevelopmentSteps(w: World, rng: Rng): Steps<void> {
  */
 export function outlookRoom(f: Fighter, day: number): number {
   const age = ageAt(f.birth, day);
-  const months = monthsToPeak(f, age) + (f.ctrl ? 12 : 0);
+  const months = growthMonths(f, age) + (f.ctrl ? 12 : 0);
   return Math.max(0, f.hid.pot - ovrOf(f.attrs)) * reachable(months, age, !f.ctrl);
 }
 
 export function potentialText(f: Fighter, day: number, scouted = 0.7): string {
   const room = outlookRoom(f, day);
   const fuzz = Math.round((1 - scouted) * 6);
+  if (earlyDeveloper(f) && ageAt(f.birth, day) < EARLY_BY + 2 && room > 2) return "Developing fast";
   if (room > 11) return fuzz > 2 ? "Huge potential" : "Could be special";
   if (room > 6) return "Plenty of room to grow";
   if (room > 2) return "Still improving";

@@ -33,6 +33,7 @@ import { rtuReplacement } from "./roadtoufc";
 import { gpReplacement, heldByBracket } from "./grandprix";
 import { champReplacement, heldByChamp } from "./championships";
 import { bookRealBouts, pairOf, realBilling } from "./realcards";
+import { favourFrom, THANKS_PAY } from "../career/snasks";
 
 const DEFENCE_GAP: Record<string, number> = { major: 140, league: 125, regional: 105, local: 95, amateur: 80, tryout: 0 };
 
@@ -813,6 +814,14 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
     pay.show = Math.round((pay.show * 1.5) / 1000) * 1000;
     pay.win = Math.round((pay.win * 1.5) / 1000) * 1000;
   }
+  // A short-notice save earlier: the next purse here says thank you.
+  const owed = !shortNotice && !extra.stay && pay.show > 0 ? favourFrom(w, f.id, ev.promo) : null;
+  const thanks = !!owed && !owed.paid;
+  if (thanks) {
+    pay.show = Math.round((pay.show * (1 + THANKS_PAY)) / 100) * 100;
+    pay.win = Math.round((pay.win * (1 + THANKS_PAY)) / 100) * 100;
+    owed!.paid = true;
+  }
   const days = ev.day - w.day;
   // Short notice can't wait: two days to answer with a week or more to go, a day inside a week, the same day at the end.
   const expires = shortNotice ? w.day + (days >= 8 ? 2 : days >= 4 ? 1 : 0) : Math.min(ev.day - 10, w.day + 5);
@@ -838,12 +847,13 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
     stay: extra.stay,
     replaced: extra.replaced,
     rankedDebut,
+    thanks: thanks || undefined,
   };
   bout.pending = offer.id;
   w.career.fightOffers.push(offer);
   const you = f.ctrl && w.career.mode === "manager" ? fullName(f) : "you";
   const rec = `${o.rec.w}-${o.rec.l}${o.rec.d ? `-${o.rec.d}` : ""}`;
-  const purse = pay.show ? `Purse: ${money(pay.show)} to show${pay.win ? ` and ${money(pay.win)} to win` : ""}.` : "Amateur bout: no purse.";
+  const purse = pay.show ? `Purse: ${money(pay.show)} to show${pay.win ? ` and ${money(pay.win)} to win` : ""}${thanks ? ", with a thank-you for the short-notice save" : ""}.` : "Amateur bout: no purse.";
   const out = extra.replaced ? w.fighters[extra.replaced] : undefined;
   if (shortNotice) {
     const limit = extra.limit ?? DIVISIONS[d].limit;

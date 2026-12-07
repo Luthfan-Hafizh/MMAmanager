@@ -61,6 +61,10 @@ export const HUNTS: Record<StyleId, Hunt[]> = {
   ],
   bouk: [{ attr: "cardio", how: "never stops coming forward" }],
   lak: [{ attr: "kicks", how: "catches a sloppy kick and punishes it" }],
+  nakmuay: [
+    { attr: "clinchControl", how: "knees and elbows punish a fighter who can't win the clinch" },
+    { attr: "toughness", how: "low kicks and body kicks every round add up" },
+  ],
   kyokushin: [{ attr: "toughness", how: "body shots and low kicks wear down a fighter who can't take them" }],
   point: [{ attr: "speed", how: "blitzes in faster than a slow fighter can react" }],
   flash: [{ attr: "strikeDef", how: "head kicks find a low guard" }],
@@ -100,6 +104,7 @@ export const HUNTS: Record<StyleId, Hunt[]> = {
   sprawl: [{ attr: "takedowns", how: "sprawls on a sloppy shot and punishes it" }],
   kneeShot: [{ attr: "takedowns", how: "a sloppy shot walks into the knee" }],
   slam: [{ attr: "toughness", how: "every takedown is a slam that hurts" }],
+  bodyLock: [{ attr: "clinchControl", how: "locks the hands on a fighter who can't break the grip" }],
   frontHead: [{ attr: "takedowns", how: "snaps down a sloppy shot and goes around to the back" }],
   pacePusher: [{ attr: "cardio", how: "shot after shot drains a fighter with a small tank" }],
   // Grappling
@@ -118,6 +123,7 @@ export const HUNTS: Record<StyleId, Hunt[]> = {
   judoFinisher: [{ attr: "subDef", how: "the throw lands straight into the armlock" }],
   guardPuller: [{ attr: "subDef", how: "pulls guard and attacks the neck and the arms" }],
   crucifix: [{ attr: "bottomGame", how: "traps the arms of a fighter who turtles and hits an open face" }],
+  smother: [{ attr: "bottomGame", how: "pins a fighter who has no way out from underneath" }, { attr: "cardio", how: "the weight on top empties a small gas tank" }],
   guardStriker: [{ attr: "topControl", how: "elbows and up-kicks from the bottom punish a loose top game" }],
 };
 
@@ -226,6 +232,7 @@ const WEB: C[] = [
   { a: "bouk", b: "sniper", zone: "pocket", needs: ["cardio", "aggression"], why: "the leg kicker never gets the range to kick", answer: { how: "stand and counter the way in", min: { counter: 2 } } },
   { a: "mat", b: "flash", zone: "pocket", needs: ["power", "chin"], why: "walks through the kicks to land the big punches", answer: { how: "keep moving, don't stand and kick", is: { defense: "move" } } },
   { a: "tae", b: "mat", zone: "long", needs: ["kicks"], why: "the kicks keep a puncher out of punching range", answer: { how: "walk through the kicks behind a high guard", is: { defense: "guard" } } },
+  { a: "nakmuay", b: "boxerPuncher", zone: "long", needs: ["kicks"], why: "low kicks and knees take a pure boxer's legs and body", answer: { how: "close the distance and wrestle", max: { range: 0 } } },
   { a: "sok", b: "peekaboo", zone: "pocket", needs: ["clinchStrikes"], why: "the elbows cut the slip inside", answer: { how: "stay out of elbow range", max: { range: 0 } } },
   { a: "point", b: "sok", zone: "long", needs: ["speed", "footwork"], why: "an elbow fighter never gets close enough", answer: { how: "let him come and counter the blitz", min: { counter: 1 } } },
   { a: "kyokushin", b: "volume", zone: "pocket", needs: ["toughness", "power"], why: "walks through the volume and breaks the body", answer: { how: "keep it long", max: { range: -1 } } },
@@ -260,6 +267,9 @@ const WEB: C[] = [
   { a: "slam", b: "grips", zone: "mat", needs: ["strength", "takedowns"], why: "power breaks the grips and the slam ends the grip fight", answer: { how: "stay out of the clinch", max: { clinch: 0 } } },
   { a: "scrambler", b: "slam", zone: "mat", needs: ["scrambles"], why: "lands on the feet, or on the back", answer: { how: "fewer, surer takedowns, and hold them", max: { takedowns: 2 } } },
   { a: "clincher", b: "wrestleBoxer", zone: "clinch", needs: ["clinchControl", "clinchStrikes"], why: "ties up the hands on the fence", answer: { how: "never stand in the clinch", max: { clinch: -2 } } },
+  { a: "bodyLock", b: "sprawl", zone: "clinch", needs: ["clinchControl", "takedowns"], why: "there's no shot to sprawl on: the takedown comes from the body lock", answer: { how: "stay off the fence and out of the clinch", max: { clinch: -1 } } },
+  { a: "smother", b: "sweeper", zone: "mat", needs: ["topControl", "strength"], why: "chest to chest, there's no underhook to come up on", answer: { how: "get up early instead of playing half guard", is: { bottom: "getup" } } },
+  { a: "guardStriker", b: "smother", zone: "mat", needs: ["groundStrikes"], why: "lying heavy on top means eating elbows from the bottom", answer: { how: "strike on top instead of holding", is: { top: "gnp" } } },
   { a: "rider", b: "scrambler", zone: "mat", needs: ["topControl"], why: "stays heavy and never gives the scramble", answer: { how: "get up early instead of scrambling", is: { bottom: "getup" } } },
   { a: "blast", b: "thrower", zone: "mat", needs: ["takedowns", "speed"], why: "shoots from open space before there's a clinch to throw from", answer: { how: "defend the shot first", is: { defense: "tdd" } } },
   { a: "thrower", b: "grinder", zone: "clinch", needs: ["clinchControl", "strength"], why: "the fence clinch gives the hip toss", answer: { how: "fewer clinches, more shots", max: { clinch: 0 } } },

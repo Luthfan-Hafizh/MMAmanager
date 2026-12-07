@@ -34,6 +34,7 @@ export const STYLE_BALANCE: Partial<Record<StyleId, number>> = {
   sok: 0.804,
   bouk: 0.805,
   lak: 0.945,
+  nakmuay: 0.85,
   kyokushin: 0.6,
   longShort: 1.241,
   distance: 0.6,

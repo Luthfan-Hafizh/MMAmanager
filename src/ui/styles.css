@@ -3926,3 +3926,31 @@ a.nf-corner:hover { color: #fff; }
 .tw-av { width: 32px; height: 32px; border-radius: 6px; background: var(--band); color: var(--band-ink); display: grid; place-items: center; font-weight: 900; font-stretch: 62%; font-size: 15px; flex: none; }
 .slot-ro { display: flex; align-items: center; width: 100%; height: 58px; background: var(--sheet-2); padding: 0 10px; font-stretch: 75%; font-weight: 800; font-size: 12.5px; letter-spacing: 0.06em; text-transform: uppercase; border-top: 4px solid; color: var(--ink); box-sizing: border-box; }
 .slot-ro.off { opacity: 0.45; }
+/* 4.3.1: a message's title uses the width there is: long subjects wrap in two balanced lines, not four. */
+.msg-body h3 { max-width: 34ch; text-wrap: balance; overflow-wrap: anywhere; }
+/* A row marked "wrap" means flex-wrap (rows wrap anyway), never the page container's padding and width. */
+.row.wrap { max-width: none; margin: 0; padding: 0; }
+/* Fight night's side column scrolls as a whole: a panel never shrinks and clips its last buttons. */
+.fn-side > * { flex-shrink: 0; }
+
+/* 4.4: New Career's attribute editor. */
+.ae-head { display: grid; grid-template-columns: repeat(3, auto) minmax(0, 1fr); gap: 8px 26px; align-items: center; margin-bottom: 14px; }
+.ae-head > div { display: flex; flex-direction: column; }
+.ae-head b { font-stretch: 62%; font-weight: 900; font-size: 34px; line-height: 0.95; }
+.ae-head b.warn { color: var(--red); }
+.ae-head span { font-stretch: 75%; font-weight: 800; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+.ae-head p { margin: 0; }
+.ae-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px 26px; }
+.ae-group h4 { display: flex; justify-content: space-between; font-stretch: 75%; font-weight: 900; text-transform: uppercase; letter-spacing: 0.06em; font-size: 13px; border-bottom: 2px solid var(--ink); padding-bottom: 4px; margin: 0 0 4px; }
+.ae-row { display: grid; grid-template-columns: minmax(0, 1fr) 26px 30px 26px 26px; align-items: center; gap: 4px; padding: 3px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.ae-row.key .nm { font-weight: 700; }
+.ae-row .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ae-row .inb { color: var(--ink-3); font-style: normal; margin-left: 4px; }
+.ae-row > b { text-align: center; font-stretch: 75%; font-weight: 900; font-size: 16px; }
+.ae-b { width: 26px; height: 24px; border: 1px solid var(--line-2); background: var(--sheet); color: var(--ink); font-weight: 800; cursor: pointer; padding: 0; line-height: 1; }
+.ae-b:hover:not(:disabled) { border-color: var(--ink); }
+.ae-b:disabled { opacity: 0.3; cursor: default; }
+.ae-d { font-size: 12px; font-weight: 800; text-align: right; }
+.ae-row.ae-up .ae-d { color: var(--a-good); }
+.ae-row.ae-down .ae-d { color: var(--red); }
+@media (max-width: 640px) { .ae-head { grid-template-columns: repeat(3, auto); } .ae-head p { grid-column: 1 / -1; } }

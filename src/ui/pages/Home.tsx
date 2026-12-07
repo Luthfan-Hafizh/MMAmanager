@@ -31,7 +31,8 @@ import { lazy, Suspense, useState } from "react";
 import { Loading } from "../components";
 
 const NextFighter = lazy(() => import("./NextFighter").then((m) => ({ default: m.NextFighter })));
-import { DeclinePicker } from "../decline";
+import { AskPicker, DeclinePicker } from "../decline";
+import { canAsk } from "../../career/snasks";
 import { becomeManager, careerRecap } from "../../career/retire";
 import { becomeCoach, protegeOptions } from "../../career/coach";
 import { FightOfferView, InjuryCard } from "../advice";
@@ -151,9 +152,22 @@ export function NextFightCard({ w, f }: { w: World; f: Fighter }) {
           <div className="row" style={{ marginTop: 14 }}>
             <button className="btn primary" onClick={() => { toast(answer(w, msg.id, "accept"), "good"); changed(); }}>{yes}</button>
             <button className="btn danger" onClick={() => setPicking(offer.id)}>{no}…</button>
+            {canAsk(w, offer) && <button className="btn" onClick={() => setPicking(`ask:${offer.id}`)}>Ask for…</button>}
             <Link to={`/inbox/${msg.id}`} className="textlink">All the reasons</Link>
             <Link to={`/fighter/${opp.id}`} className="textlink">Scout {opp.surname}</Link>
           </div>
+        )}
+        {msg && picking === `ask:${offer.id}` && (
+          <AskPicker
+            w={w}
+            o={offer}
+            onCancel={() => setPicking(null)}
+            onPick={(k) => {
+              toast(answer(w, msg.id, `ask:${k}`));
+              setPicking(null);
+              changed();
+            }}
+          />
         )}
         {msg && picking === offer.id && (
           <DeclinePicker

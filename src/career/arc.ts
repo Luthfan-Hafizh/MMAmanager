@@ -8,7 +8,8 @@ import { ageAt, fmtDate } from "../core/time";
 import { clamp, money } from "../core/util";
 import type { Pillar } from "../model/attributes";
 import { ATTR_GROUPS, type AttrKey } from "../model/attributes";
-import type { Bout, Fighter, Message, World } from "../model/types";
+import type { Bout, Fact, Fighter, Message, World } from "../model/types";
+import { TECHNIQUES, type TechId } from "../data/techniques";
 import { addNews, fullName, touch } from "../world/core";
 import { notify } from "./inbox";
 import { ledger } from "./money";
@@ -132,11 +133,21 @@ function brainCheck(w: World, f: Fighter): void {
 
 // ---------- trips abroad ----------
 
-const TRIPS: { id: string; place: string; pillar: Pillar; what: string; cost: number }[] = [
-  { id: "thai", place: "Phuket, Thailand", pillar: "striking", what: "a month of twice-a-day Muay Thai with fighters who have had 200 fights", cost: 9000 },
-  { id: "dag", place: "Makhachkala, Dagestan", pillar: "wrestling", what: "a month in the wrestling rooms that made the best wrestlers in the sport", cost: 8000 },
-  { id: "bjj", place: "Rio de Janeiro, Brazil", pillar: "grappling", what: "a month on the mats of the jiu-jitsu academies where the sport was born", cost: 8500 },
+/**
+ * Each trip: that game grows twice as fast for the month, and the place leaves its own mark
+ * for good (the lift, more for the young), and one of its techniques learned a level deeper.
+ */
+const TRIPS: { id: string; place: string; pillar: Pillar; what: string; cost: number; lift: Partial<Record<AttrKey, number>>; tech: TechId }[] = [
+  { id: "thai", place: "Phuket, Thailand", pillar: "striking", what: "twice-a-day Muay Thai with fighters who have had 200 fights: kicks, knees, the clinch and shins like wood", cost: 9000, lift: { kicks: 0.6, clinchStrikes: 0.6, toughness: 0.3, cardio: 0.3 }, tech: "plumKnees" },
+  { id: "dutch", place: "Amsterdam, Netherlands", pillar: "striking", what: "Dutch kickboxing: hard sparring, punch-kick combinations and the low kick at the end of every one", cost: 7500, lift: { boxing: 0.5, kicks: 0.5, power: 0.2, strikeDef: 0.3 }, tech: "legKick" },
+  { id: "dag", place: "Makhachkala, Dagestan", pillar: "wrestling", what: "the wrestling rooms that made the best wrestlers in the sport: chain wrestling, the ride, and a gas tank that doesn't empty", cost: 8000, lift: { takedowns: 0.6, clinchControl: 0.4, topControl: 0.5, cardio: 0.4 }, tech: "singleLeg" },
+  { id: "bjj", place: "Rio de Janeiro, Brazil", pillar: "grappling", what: "the jiu-jitsu academies where the sport was born: rolls with black belts every day, the back and the chokes", cost: 8500, lift: { subs: 0.6, bottomGame: 0.5, passing: 0.4, subDef: 0.4 }, tech: "backTake" },
 ];
+
+/** The young take more from a month abroad. */
+function absorb(age: number): number {
+  return age < 26 ? 1.2 : age < 31 ? 1 : 0.7;
+}
 
 function tripOffer(w: World, rng: Rng, f: Fighter): void {
   const fc = w.career.fc[f.id];
@@ -151,9 +162,9 @@ function tripOffer(w: World, rng: Rng, f: Fighter): void {
     ref: `trip:${f.id}:${w.day}`,
     from: "Head coach",
     subject: "A month abroad?",
-    body: `There's a gap before the next fight. A month away from the home gym, somewhere the sport is lived differently, does more than a month of the same sessions. Pick one.`,
+    body: `There's a gap before the next fight. A month away from the home gym, somewhere the sport is lived differently, does more than a month of the same sessions: that part of the game grows twice as fast while you're there, and the place leaves its mark for good. Pick one.`,
     actions: [...TRIPS.map((t) => ({ id: `trip:${t.id}`, label: `${t.place.split(",")[1].trim()} (${money(Math.round(t.cost * cut))})` })), { id: "trip:no", label: "Stay home" }],
-    facts: TRIPS.map((t) => ({ k: t.place, v: t.what })),
+    facts: TRIPS.map((t) => ({ k: t.place, v: `${t.what}. For good: ${liftText(t.lift)}, and the ${TECHNIQUES[t.tech].name.toLowerCase()}` })),
   });
 }
 
@@ -164,6 +175,12 @@ export function tripFactor(w: World, f: Fighter, k: AttrKey): number {
   return (ATTR_GROUPS[t.pillar] as readonly string[]).includes(k) ? 2 : 1;
 }
 
+const ATTR_LABEL = (k: AttrKey) => k.replace(/([A-Z])/g, " $1").toLowerCase().replace("tdd", "takedown defence").replace("sub def", "submission defence").replace(/^subs$/, "submissions");
+
+function liftText(lift: Partial<Record<AttrKey, number>>): string {
+  return (Object.keys(lift) as AttrKey[]).map((k) => `${ATTR_LABEL(k)} +${lift[k]}`).join(", ");
+}
+
 function tripEnd(w: World, f: Fighter): void {
   const fc = w.career.fc[f.id];
   const t = fc?.trip;
@@ -171,7 +188,27 @@ function tripEnd(w: World, f: Fighter): void {
   fc.trip = undefined;
   (fc.trips ??= []).push({ place: t.place, day: w.day });
   fc.morale = clamp((fc.morale ?? 60) + 4, 0, 100);
-  notify(w, { kind: "training", fighter: f.id, from: "Head coach", subject: `Back from ${t.place.split(",")[0]}`, body: `A month in ${t.place}: new partners, new habits, and a few tricks nobody at home has seen. The work shows, and the fighter came back hungry.`, facts: [{ k: "Morale", v: "+4", tone: "good" }] });
+  const def = TRIPS.find((x) => x.id === t.id) ?? TRIPS.find((x) => x.place === t.place);
+  const facts: Fact[] = [];
+  let learned = "";
+  if (def) {
+    // What the place leaves for good.
+    const k = absorb(ageAt(f.birth, w.day));
+    for (const a of Object.keys(def.lift) as AttrKey[]) f.attrs[a] = Math.round(clamp(f.attrs[a] + def.lift[a]! * k, 1, 20) * 10) / 10;
+    const lvl = f.tech[def.tech] ?? 0;
+    if (lvl < 3) {
+      f.tech[def.tech] = lvl + 1;
+      learned = ` The ${TECHNIQUES[def.tech].name.toLowerCase()} came home ${lvl ? "a level deeper" : "as something new"}.`;
+      facts.push({ k: "Technique", v: `${TECHNIQUES[def.tech].name}: level ${lvl + 1} of 3`, tone: "good" });
+    }
+  }
+  // The whole month, the faster training and the lift, against where it began.
+  if (t.base) {
+    const moved = (Object.keys(t.base) as AttrKey[]).map((a) => ({ a, d: Math.round((f.attrs[a] - t.base![a]!) * 10) / 10 })).filter((x) => x.d >= 0.1).sort((x, y) => y.d - x.d).slice(0, 6);
+    for (const x of moved) facts.push({ k: ATTR_LABEL(x.a).replace(/^./, (c) => c.toUpperCase()), v: `${t.base[x.a]} → ${f.attrs[x.a]} (+${x.d})`, tone: "good" });
+  }
+  facts.push({ k: "Morale", v: "+4", tone: "good" });
+  notify(w, { kind: "training", fighter: f.id, from: "Head coach", subject: `Back from ${t.place.split(",")[0]}`, body: `A month in ${t.place}: new partners, new habits, and a few tricks nobody at home has seen.${learned} The work shows, and the fighter came back hungry.`, facts });
 }
 
 // ---------- the hooks ----------
@@ -218,7 +255,9 @@ export function answerArc(w: World, m: Message, action: string): string {
     if (!t) return "Staying home.";
     const cost = Math.round(t.cost * (w.career.mode === "manager" ? 0.4 : 1));
     ledger(w, { amount: -cost, what: `Training trip: ${t.place}`, cat: "travel", fighter: f.id });
-    fc.trip = { place: t.place, pillar: t.pillar, until: w.day + 28 };
+    const base: Partial<Record<AttrKey, number>> = {};
+    for (const a of [...ATTR_GROUPS[t.pillar], ...(Object.keys(t.lift) as AttrKey[])] as AttrKey[]) base[a] = f.attrs[a];
+    fc.trip = { place: t.place, pillar: t.pillar, until: w.day + 28, id: t.id, base };
     touch(w);
     return `Off to ${t.place} for a month.`;
   }

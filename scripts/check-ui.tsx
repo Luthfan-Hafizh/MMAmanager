@@ -4,6 +4,8 @@
 import { renderToString } from "react-dom/server";
 import rosterJson from "../public/data/roster.json";
 import { createWorld, starterClients, addControlled } from "../src/world/create";
+import { INNATE } from "../src/world/shape";
+import { ATTRS as ALL_ATTRS, ovrOf as ovrAll } from "../src/model/attributes";
 import { startDayOf, type RosterFile } from "../src/world/real";
 import { setWorld } from "../src/state/store";
 import { advance, fightNight, openFightNight, quickSim, resolvePlayerBout } from "../src/sim/advance";
@@ -93,6 +95,7 @@ import { forceLife, LIFE_IDS } from "../src/career/life";
 import { forceTwist, TWIST_IDS } from "../src/career/twists";
 import { boutLimit } from "../src/career/shortnotice";
 import { makeBout } from "../src/world/matchmaking";
+import { askChoices, canAsk } from "../src/career/snasks";
 import { bmfPairing } from "../src/world/belts";
 import { Rng } from "../src/core/rng";
 import { applyResult, fightInputFor, signTo } from "../src/world/results";
@@ -259,6 +262,22 @@ function pages(w: World, label: string) {
   }
 }
 
+// An old save: inborn attributes as low as the skills (a chin near 5). Loading lifts them, the overall kept.
+{
+  const fail = (what: string) => { failures++; console.log(`  FAIL ${what}`); };
+  const ow = createWorld(roster, { name: "UI", seed: 79, mode: "fighter", difficulty: "normal", created: { first: "Old", surname: "Save", sex: "M", country: "US", div: "LW", age: 20, height: 70, reach: 72, stance: "orthodox", art: "boxing", talent: "prospect", start: "amateur" } });
+  const om = Object.values(ow.fighters).find((x) => x.ctrl)!;
+  const sk = ALL_ATTRS.filter((k) => !INNATE.includes(k));
+  const mean = sk.reduce((t, k) => t + om.attrs[k], 0) / sk.length;
+  for (const k of INNATE) om.attrs[k] = Math.round(mean * 10) / 10;
+  const chin0 = om.attrs.chin, ovr0 = ovrAll(om.attrs);
+  ow.v = 10;
+  migrate(ow, null);
+  if (om.attrs.chin < chin0 + 2) fail(`an old save's low chin was not lifted (${chin0} to ${om.attrs.chin})`);
+  if (Math.abs(ovrAll(om.attrs) - ovr0) > 0.5) fail("lifting an old save's inborn attributes moved the overall");
+  if (!ow.inbox.some((m) => m.subject.startsWith("What you were born with"))) fail("no message about the lifted inborn attributes");
+  console.log(`Old save: chin ${chin0} to ${om.attrs.chin}, overall ${ovr0.toFixed(1)} to ${ovrAll(om.attrs).toFixed(1)}`);
+}
 const fw = createWorld(roster, { name: "UI", seed: 77, mode: "fighter", difficulty: "normal", created: { first: "Ui", surname: "Check", sex: "F", country: "BR", div: "WFLY", age: 22, height: 66, reach: 67, stance: "southpaw", art: "bjj", talent: "prospect", start: "amateur" } });
 pages(fw, "Fighter career, day 0");
 play(fw, 240);
@@ -766,6 +785,75 @@ if (yearDone) {
       console.log(`Opponent missed weight, hold out for more: ${answer(sw2, om.id, "oppmiss:more")}`);
     }
   }
+  // The amateurs: no purse to fine and no catchweight, so a miss on either side calls the bout off.
+  {
+    const aev = sw2.upcoming.map((id) => sw2.events[id]).find((e) => PROMOTIONS[e.promo].tier === "amateur" && e.day - sw2.day > 3);
+    if (!aev) fail("no amateur event to weigh in at");
+    else for (const who of ["me", "them"] as const) {
+      if (me.booked && sw2.bouts[me.booked]?.status === "booked") cancelBout(sw2, sw2.bouts[me.booked], "check");
+      const foe = Object.values(sw2.fighters).find((x) => x.status === "active" && x.div === me.div && !x.booked && !x.ctrl && x.id !== me.id)!;
+      const ab = makeBout(sw2, aev, me, foe, "regular");
+      const mine = ab.a === me.id ? "a" : "b";
+      const theirs = mine === "a" ? "b" : "a";
+      const al = boutLimit(ab);
+      if (who === "me") {
+        withRng(sw2, (rng) => scaleDay(sw2, rng, ab, { [mine]: { weight: al + 2.4, made: false, drain: 0.2, text: "" } }));
+        const am = sw2.inbox.find((m) => m.ref === ab.id && m.needs && m.data?.step === "miss");
+        if (!am) fail("no decision when the player missed weight in the amateurs");
+        else {
+          if (!/no purse/i.test(am.body)) fail("the amateur miss doesn't say there's no purse to fine");
+          const t = answer(sw2, am.id, "miss:accept");
+          if (ab.status !== "cancelled") fail("an amateur weight miss did not call the bout off");
+          console.log(`Amateur, the player misses: ${t}`);
+        }
+      } else {
+        withRng(sw2, (rng) => scaleDay(sw2, rng, ab, { [mine]: { weight: al, made: true, drain: 0.1, text: "" } }, { [theirs]: { weight: al + 3, miss: true } }));
+        if (ab.status !== "cancelled") fail("an amateur opponent's weight miss did not call the bout off");
+        if (sw2.inbox.some((m) => m.ref === ab.id && m.data?.step === "oppmiss")) fail("an amateur opponent's miss offered a fine");
+        console.log(`Amateur, the opponent misses: ${sw2.inbox.find((m) => m.ref === ab.id)?.subject}`);
+      }
+    }
+  }
+  // A short-notice call: ask for something, take it, and the promotion owes one.
+  {
+    if (me.booked && sw2.bouts[me.booked]?.status === "booked") cancelBout(sw2, sw2.bouts[me.booked], "check");
+    for (const o of sw2.career.fightOffers) if (o.status === "open") o.status = "withdrawn";
+    const sev = sw2.upcoming.map((id) => sw2.events[id]).find((e) => e.promo === me.promo && e.day - sw2.day >= 5 && e.day - sw2.day <= 14);
+    const so = sev ? withRng(sw2, (rng) => offerFight(sw2, rng, sev, me, undefined, undefined, true)) : null;
+    if (!so) console.log("Short-notice asks: no event in range, skipped");
+    else {
+      const sm = sw2.inbox.find((m) => m.ref === so.id && m.needs)!;
+      if (!canAsk(sw2, so) || !askChoices(sw2, so).some((c) => c.id === "money")) fail("a short-notice call has nothing to ask for");
+      const show0 = so.show;
+      const t = answer(sw2, sm.id, "ask:money");
+      console.log(`Short notice, asked for more: ${t}`);
+      if (so.status !== "open") fail("asking for more lost the short-notice fight");
+      if (so.show < show0) fail("asking for more lowered the purse");
+      if (canAsk(sw2, so)) fail("a second ask was allowed");
+      const sm2 = sw2.inbox.find((m) => m.ref === so.id && m.needs && !m.done);
+      if (!sm2) fail("no fresh offer message after the ask");
+      else {
+        check("Inbox (after a short-notice ask)", <Inbox id={sm2.id} />);
+        answer(sw2, sm2.id, "accept");
+        const fav = sw2.career.fc[me.id]?.favour;
+        if (!fav || fav.promo !== so.promo) fail("saving a card left no favour owed");
+        if (!sw2.inbox.some((m) => m.subject === "Thank you for stepping in")) fail("no thank-you from the matchmaker");
+        // The favour paid back: the next ordinary offer pays more, and one no costs nothing.
+        const fb = sw2.bouts[me.booked ?? ""];
+        if (fb) { cancelBout(sw2, fb, "check"); fb.pending = undefined; }
+        const lev = sw2.upcoming.map((id) => sw2.events[id]).find((e) => e.promo === me.promo && e.id !== so.ev && e.day - sw2.day > 30);
+        const no = lev ? withRng(sw2, (rng) => offerFight(sw2, rng, lev, me)) : null;
+        if (!no) console.log("Short-notice favour: no later offer to check, skipped");
+        else {
+          if (!no.thanks) fail("the offer after a short-notice save carried no thank-you");
+          if (declineChoices(sw2, no).some((c) => c.cost > 0 && !c.raise)) fail("the owed favour didn't make a no free");
+          const nm = sw2.inbox.find((m) => m.ref === no.id && m.needs)!;
+          console.log(`Short-notice favour, turned down free: ${answer(sw2, nm.id, "decline:rest")}`);
+          if (!sw2.career.fc[me.id]?.favour?.used) fail("the free no was not spent");
+        }
+      }
+    }
+  }
   // Every unexpected event that can happen to this fighter now, answered.
   let made = 0;
   for (const id of LIFE_IDS) {
@@ -1000,13 +1088,13 @@ if (yearDone) {
 {
   const fail = (what: string) => { failures++; console.log(`  FAIL ${what}`); };
   const base = { first: "Home", surname: "Town", sex: "M" as const, country: "BR", div: "BW" as const, age: 21, height: 67, reach: 69, stance: "orthodox" as const, art: "bjj" as const, talent: "prospect" as const, start: "debut" as const };
-  // Four short screens (Identity, Body, Style, Talent and start), each with the bar at the
+  // Five short screens (Identity and start, Body, Style, Attributes, Trait), each with the bar at the
   // foot of the screen: nobody scrolls down a long page to reach Next (the user asked
   // "why you have to scroll down that much" of the one-page form).
   const screens = CREATE_PARTS.map((_, k) => renderToString(<CreateForm cf={base} setCf={() => {}} onBack={() => {}} onNext={() => {}} part={k} setPart={() => {}} />).replace(/<!-- -->/g, ""));
   const flat = screens.join("");
   if (!screens[0].includes("Home town") || !screens[0].includes("Curitiba") || !screens[0].includes("Somewhere else")) fail("the creation form does not offer the country's towns and somewhere else");
-  const own = ["Identity", "Weight class and body", "Background and style", "Signature trait"];
+  const own = ["Identity", "Weight class and body", "Background and style", "Attributes", "Signature trait"];
   const mixed = screens.findIndex((html, k) => own.some((t, j) => j !== k && html.includes(`<h3>${t}</h3>`)));
   const nexts = screens.map((html) => html.slice(html.indexOf('class="create-bar"')).match(/class="btn primary"[^>]*>(?:<span>)?([^<]+)/)?.[1] ?? "");
   const wantNext = [...CREATE_PARTS.slice(1).map(() => "Next"), "Start career"];

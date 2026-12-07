@@ -2,6 +2,7 @@
 // background, a body for the weight class, attributes that fit the level, and
 // the hidden things (potential, prime, how they age).
 
+import { fitOvr, innateMean, isInnate } from "./shape";
 import type { Rng } from "../core/rng";
 import { clamp } from "../core/util";
 import { countriesIn, countryOf, type RegionId } from "../data/countries";
@@ -77,7 +78,8 @@ export const GROUP_BIAS: Partial<Record<AttrKey, number>> = {
 export function expectedAttrs(o: { div: DivisionId; ovr: number; art: BaseArt; age: number; height: number; walk: number; build?: Build }): Record<AttrKey, number> {
   const mean = (o.ovr - 20) / 4;
   const a = {} as Record<AttrKey, number>;
-  for (const k of ATTRS) a[k] = mean + (ARTS[o.art].mods[k] ?? 0) * 0.85 + (GROUP_BIAS[k] ?? 0);
+  // The inborn attributes (the chin, the frame) follow the level much less than the skills (world/shape.ts).
+  for (const k of ATTRS) a[k] = (isInnate(k) ? innateMean(mean) : mean) + (ARTS[o.art].mods[k] ?? 0) * 0.85 + (GROUP_BIAS[k] ?? 0);
   for (const [k, v] of Object.entries(bodyEffects(o.div, o.height, o.walk, o.build)) as [AttrKey, number][]) a[k] += v;
   a.power += DIVISIONS[o.div].sex === "F" ? -0.6 : 0;
   const ageAdj = (o.age - 28) / 6;
@@ -88,10 +90,7 @@ export function expectedAttrs(o: { div: DivisionId; ovr: number; art: BaseArt; a
   a.chin += 0.2;
   a.power -= 0.18;
   for (const k of ATTRS) a[k] = clamp(a[k], 1, 20);
-  for (let pass = 0; pass < 3; pass++) {
-    const shift = (o.ovr - ovrOf(a)) / 4;
-    for (const k of ATTRS) a[k] = clamp(a[k] + shift, 1, 20);
-  }
+  fitOvr(a, o.ovr);
   return a;
 }
 
@@ -125,7 +124,7 @@ export function generateFighter(rng: Rng, o: GenOptions): Fighter {
   const talentStrike = rng.normal(0, 1.1);
   const talentGrapple = rng.normal(0, 1.1);
   for (const k of ATTRS) {
-    let v = mean + rng.normal(0, SPREAD) + (artDef.mods[k] ?? 0) * 0.85 + (GROUP_BIAS[k] ?? 0);
+    let v = (isInnate(k) ? innateMean(mean) : mean) + rng.normal(0, SPREAD) + (artDef.mods[k] ?? 0) * 0.85 + (GROUP_BIAS[k] ?? 0);
     if (["boxing", "kicks", "clinchStrikes", "power", "counters", "strikeDef", "footwork"].includes(k)) v += talentStrike;
     if (["takedowns", "tdd", "clinchControl", "topControl", "passing", "bottomGame", "subs", "subDef", "scrambles"].includes(k)) v += talentGrapple;
     a[k] = v;
@@ -147,12 +146,8 @@ export function generateFighter(rng: Rng, o: GenOptions): Fighter {
   a.chin += 0.2;
   a.power -= 0.18;
   for (const k of ATTRS) a[k] = clamp(a[k], 1, 20);
-  // Hit the target overall.
-  for (let pass = 0; pass < 3; pass++) {
-    const cur = ovrOf(a);
-    const shift = (o.ovr - cur) / 4;
-    for (const k of ATTRS) a[k] = clamp(a[k] + shift, 1, 20);
-  }
+  // Hit the target overall: the skills move, the inborn attributes stay as drawn.
+  fitOvr(a, o.ovr);
   for (const k of ATTRS) a[k] = Math.round(a[k] * 10) / 10;
 
   const cur = ovrOf(a);

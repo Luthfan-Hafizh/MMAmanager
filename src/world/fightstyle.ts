@@ -90,6 +90,8 @@ function realBonus(id: StyleId, r: RealSignals): number {
     case "sok": return (clinch - 0.5) * 30 + (r.finish - 0.5) * 20 + (clinchShare - 12) * 0.8 - 6;
     case "bouk": return (r.pressure - 0.55) * 45 + (clinch - 0.45) * 20 + (r.kicking - 0.45) * 10;
     // The wall takes the opponent's best and fires back: a striker's patience, not a wrestler's.
+    // Every weapon: kicks, the clinch and the finishes, none of them alone.
+    case "nakmuay": return Math.min(r.kicking - 0.4, clinch - 0.4) * 50 + (r.leg - 16) * 0.5 + (r.finish - 0.5) * 10 - 4;
     case "lak": return (r.counter - 0.45) * 40 + (r.def - 52) * 0.6 + (r.kicking - 0.45) * 10 - wc * 14;
     case "kyokushin": return (r.body - 20) * 1.2 + (r.leg - 18) * 0.8 + (r.pressure - 0.5) * 20;
     case "sanda": return (r.kicking - 0.55) * 30 + (clinch - 0.45) * 10 - 10;
@@ -126,6 +128,8 @@ function realBonus(id: StyleId, r: RealSignals): number {
     case "functional": return 5 - Math.max(0, r.td - 2.6) * 5 - Math.max(0, 0.6 - r.td) * 10;
     case "sprawl": return (r.tdDef - 65) * 1.2 - (r.tdEntry - 0.3) * 40 + (r.td < 1 ? 8 : 0);
     case "kneeShot": return (r.tdDef - 72) * 0.8 + (clinch - 0.45) * 20 - r.td * 3 - 4;
+    // Takedowns from the clinch rather than the shot.
+    case "bodyLock": return (r.clinch - 0.45) * 30 + (r.tdEntry - 0.4) * 25 + (r.td - 1.5) * 3 - 6;
     case "slam": return (r.td - 2.5) * 6 + (r.top - 0.55) * 20 + (r.finish - 0.55) * 15 - 8;
     case "frontHead": return (r.tdDef - 70) * 0.8 + (r.scramble - 0.7) * 30 + (r.subHunt - 0.3) * 10 - Math.max(0, 2 - r.td) * 4 - 10;
     case "pacePusher": return (r.td - 2.5) * 7 + (r.pace - 0.65) * 30 - 4;
@@ -143,6 +147,9 @@ function realBonus(id: StyleId, r: RealSignals): number {
     case "elbows": return (r.top - 0.55) * 30 + (r.finish - 0.5) * 20 + (r.groundShare - 15) * 0.6 - Math.max(0, r.subHunt - 0.3) * 30 - 6;
     case "judoFinisher": return (r.clinch - 0.45) * 20 + (r.subHunt - 0.4) * 25 - 12;
     case "guardPuller": return (r.subHunt - 0.45) * 35 - (r.td - 0.8) * 8 - (r.top - 0.4) * 20 - 8;
+    // Heavy on top: long control, a few chokes, little ground and pound.
+    // Holds it rather than hunts it: decisions and late finishes, not a fast tap.
+    case "smother": return (r.top - 0.6) * 40 + (r.groundShare - 18) * 0.5 + (r.sub - 0.5) * 6 - Math.max(0, r.finish - 0.45) * 30 - (r.subHunt - 0.5) * 10 - 9;
     case "crucifix": return (r.top - 0.6) * 30 + (r.groundShare - 20) * 0.6 + (r.finish - 0.5) * 10 - 12;
     case "guardStriker": return (0.4 - r.top) * 20 - (r.subHunt - 0.3) * 20 - 8;
     case "getup": return (r.tdDef - 60) * 0.5 - (r.td - 0.8) * 12 - (r.subHunt - 0.3) * 25 - (r.top - 0.4) * 15;

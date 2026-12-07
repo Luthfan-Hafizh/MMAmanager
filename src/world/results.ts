@@ -20,7 +20,7 @@ import { familiarity } from "./familiar";
 import { packRounds } from "./report";
 import { eloUpdate, entryElo, nameContenders, rankingNews, rankScore, updateP4P, updateRankings, unrank } from "./rankings";
 import { markDone } from "./calendar";
-import { orderCard, refreshCard } from "./matchmaking";
+import { cancelBout, orderCard, refreshCard } from "./matchmaking";
 import { afterFightCareer, payControlled } from "../career/afterfight";
 import { vacate } from "./titles";
 import { mediaPrep } from "../career/fightweek";
@@ -278,6 +278,12 @@ export function weighIns(w: World, rng: Rng, ev: MMAEvent): void {
       if (r.miss) out[side === "a" ? "missA" : "missB"] = true;
     }
     b.weighIn = out;
+    // Amateurs fight unpaid: no fine and no catchweight, so a miss calls the bout off (career/weighin.ts).
+    if ((out.missA || out.missB) && PROMOTIONS[b.promo].tier === "amateur") {
+      const f = w.fighters[out.missA ? b.a : b.b];
+      cancelBout(w, b, `${fullName(f)} missed weight: no catchweight in the amateurs`);
+      continue;
+    }
     if (out.missA || out.missB) {
       const f = w.fighters[out.missA ? b.a : b.b];
       b.catchweight = Math.ceil(Math.max(out.a, out.b));

@@ -27,6 +27,7 @@ import { adjustRapport, applyDecline, dealFactor, passOn, rapport, rapportFacts,
 import { arrivalTitleShot, bestReign, longReign, marketPay, perFight, promiseTitle, reignText } from "./standing";
 import { leaveTryout, tryoutInvites } from "./tryout";
 import { amRankOf } from "../world/amateur";
+import { askOnOffer, owe, thanksText, type SnAsk } from "./snasks";
 
 // ---------- fights ----------
 
@@ -76,8 +77,12 @@ export function acceptFight(w: World, offerId: string): string {
   }
   closeMessages(w, o.id, "Accepted");
   if (o.shortNotice && !o.stay) {
-    // Stepping up wins friends: the fans and the matchmaker remember it.
+    // Stepping up wins friends: the fans and the matchmaker remember it, and the promotion owes one.
     f.pop = clamp(f.pop + 1.5, 0, 100);
+    if (PROMOTIONS[o.promo].tier !== "amateur") {
+      owe(w, f, o);
+      notify(w, { kind: "info", fighter: f.id, from: `${PROMOTIONS[o.promo].short} matchmaker`, subject: `Thank you for stepping in`, body: thanksText(w, f, o), facts: [{ k: "Owed", v: "A better purse on the next offer", tone: "good" }, { k: "And", v: "One fight turned down in the next year at no cost", tone: "good" }, ...rapportFacts(w, f, o.promo)] });
+    }
     notify(w, {
       kind: "camp",
       fighter: f.id,
@@ -101,8 +106,9 @@ export function acceptFight(w: World, offerId: string): string {
       fighter: f.id,
       ref: b.id,
       from: "Head coach",
-      subject: `Camp starts: ${fullName(opp)}, ${fmtDate(o.day)}`,
-      body: `It's signed: ${fw ? "the last one. " : ""}${fullName(f)} vs ${fullName(opp)}${billNo(w, b)} at ${ev?.name}${rematchOf(w, b)}${fw ? ", billed as the farewell" : ""}. ${plural(Math.max(1, Math.round(days / 7)), "week")} to get ready${fw ? ": make it a camp to remember" : ""}. Set the camp (sparring partners, the cut, the game plan) on the Next fight page, and switch the training week to a fight camp.`,
+      // A fight signed months out: the camp itself starts six weeks out, as the coach's week runs it.
+      subject: `${days > 49 ? "Fight signed" : "Camp starts"}: ${fullName(opp)}, ${fmtDate(o.day)}`,
+      body: `It's signed: ${fw ? "the last one. " : ""}${fullName(f)} vs ${fullName(opp)}${billNo(w, b)} at ${ev?.name}${rematchOf(w, b)}${fw ? ", billed as the farewell" : ""}. ${days > 49 ? `The fight is ${plural(Math.round(days / 7), "week")} away, so the normal training goes on for now: the fight camp starts six weeks out, around ${fmtDate(o.day - 42)}${fw ? ". Make it a camp to remember" : ""}. Set the sparring partners, the cut and the game plan on the Next fight page any time before then.` : `${plural(Math.max(1, Math.round(days / 7)), "week")} to get ready${fw ? ": make it a camp to remember" : ""}. Set the sparring partners, the cut and the game plan on the Next fight page.`}${w.career.fc[f.id]?.plan.custom ? " Your training week is written by hand: switch it to a fight camp when the camp starts." : " The coach turns the training week into the fight camp when it's time."}`,
     });
   }
   if (fw) {
@@ -112,6 +118,33 @@ export function acceptFight(w: World, offerId: string): string {
   }
   touch(w);
   return "Fight accepted.";
+}
+
+/** Bargain over a short-notice call before answering: the reply comes as a fresh offer message. */
+export function askFight(w: World, offerId: string, ask: SnAsk): string {
+  const o = w.career.fightOffers.find((x) => x.id === offerId);
+  if (!o || o.status !== "open" || o.asked) return "You've already asked.";
+  const f = w.fighters[o.fighter];
+  const opp = w.fighters[o.opp];
+  const p = PROMOTIONS[o.promo];
+  const out = withRng(w, (rng) => askOnOffer(w, rng, o, ask));
+  closeMessages(w, o.id, ask === "money" ? "Asked for more money" : ask === "catch" ? "Asked for a catchweight" : "Asked for a ranked fight next");
+  notify(w, {
+    kind: "offer",
+    fighter: f.id,
+    ref: o.id,
+    from: `${p.short} matchmaker`,
+    subject: `Re: short notice, ${fullName(opp)}`,
+    body: `${out.text} ${o.expires <= w.day ? "They need an answer today." : `Answer by ${fmtDate(o.expires)}.`}`,
+    needs: true,
+    facts: out.facts,
+    actions: [
+      { id: "accept", label: "Take the fight", primary: true },
+      { id: "decline", label: "Turn it down", danger: true },
+    ],
+  });
+  touch(w);
+  return out.text;
 }
 
 /**

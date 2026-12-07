@@ -1,7 +1,7 @@
 // The people on a fighter's own team: named coaches and specialists with three numbers from 1
 // to 20, a reputation, a specialty, a temper, and the pay they ask. The market of those looking
 // for work changes every month; the best only take fighters at a level. The training reads a
-// person's quality (40-95, the scale of the gyms' coaches) through `fc.team`, as before.
+// person's quality (43-99, the scale of the gyms' coaches, whose best reach the high 90s) through `fc.team`, as before.
 
 import { Rng, hashString } from "../core/rng";
 import { clamp } from "../core/util";
@@ -32,7 +32,8 @@ const SPECS: Record<TeamRole, string[]> = {
 
 /** The quality the training reads from a person's first two numbers. */
 export function qualityOf(n: [number, number, number]): number {
-  return clamp(Math.round(30 + 3 * (n[0] * 0.6 + n[1] * 0.4)), 40, 95);
+  // Twenty and twenty is the best there is: as good as the best gyms' coaches.
+  return clamp(Math.round(40 + 3 * (n[0] * 0.6 + n[1] * 0.4)), 40, 99);
 }
 
 /** The weekly pay a coach of this quality asks: $250 for a good one (60), $600 a very good (72), $1,500 an elite (85). */
@@ -42,7 +43,7 @@ export function wageFor(q: number, rep = 50): number {
 }
 
 export function qualityWord(q: number): string {
-  return q >= 84 ? "Elite" : q >= 72 ? "Very good" : q >= 60 ? "Good" : q >= 50 ? "Decent" : "Learning";
+  return q >= 92 ? "World-class" : q >= 84 ? "Elite" : q >= 72 ? "Very good" : q >= 60 ? "Good" : q >= 50 ? "Decent" : "Learning";
 }
 
 export const LEVEL_TEXT: Record<StaffMember["level"], string> = {
@@ -61,7 +62,7 @@ export function makePerson(w: World, rng: Rng, role: TeamRole, q: number, home: 
   const culture = c.alt && rng.chance(c.alt[1]) ? c.alt[0] : c.culture;
   const name = makeName(rng, culture, sex);
   // Two numbers that make the quality asked, the third its own.
-  const avg = clamp((q - 30) / 3, 1, 20);
+  const avg = clamp((q - 40) / 3, 1, 20);
   const n0 = Math.round(clamp(avg + rng.range(-1.5, 1.5), 1, 20));
   const n1 = Math.round(clamp((avg - 0.6 * n0) / 0.4, 1, 20));
   const n2 = Math.round(clamp(avg + rng.range(-4, 3), 1, 20));
@@ -119,6 +120,7 @@ export function shownNums(w: World, p: StaffMember): ([number, number] | number)
 }
 
 const PER_ROLE = 4;
+const MARKET_SCALE = 2;
 
 /** The month's market: a few people per role, from a learner to an elite name. Half move on each month. */
 export function refreshMarket(w: World, rng: Rng): void {
@@ -127,10 +129,12 @@ export function refreshMarket(w: World, rng: Rng): void {
   const f = w.fighters[c.fighters[0]];
   const home = (f && w.gyms[f.gym]?.country) || f?.country || "US";
   const old = c.staffMarket;
-  const fresh = !old || w.day - old.day > 90;
+  // A market from before the scale reached the high 90s starts over.
+  const fresh = !old || w.day - old.day > 90 || old.scale !== MARKET_SCALE;
   const pool: StaffMember[] = [];
   // One from each band, the ones kept counted where they fall: a fair choice of price and quality.
-  const bands: [number, number][] = [[54, 62], [62, 70], [70, 78], [78, 90]];
+  // The top band reaches the best gyms' coaches (the high 90s): a name worth paying for.
+  const bands: [number, number][] = [[56, 66], [66, 76], [76, 86], [86, 98]];
   const band = (q: number) => {
     const i = bands.findIndex(([, hi]) => q < hi);
     return i < 0 ? bands.length - 1 : i;
@@ -151,12 +155,12 @@ export function refreshMarket(w: World, rng: Rng): void {
     }
   }
   pool.sort((x, y) => x.role.localeCompare(y.role) || y.q - x.q);
-  c.staffMarket = { day: w.day, pool };
+  c.staffMarket = { day: w.day, pool, scale: MARKET_SCALE };
 }
 
 /** The market now, made on first look if the career has none yet. */
 export function marketOf(w: World): StaffMember[] {
-  if (!w.career.staffMarket) refreshMarket(w, new Rng(`market-${w.seed ?? 0}-${w.day}`));
+  if (!w.career.staffMarket || w.career.staffMarket.scale !== MARKET_SCALE) refreshMarket(w, new Rng(`market-${w.seed ?? 0}-${w.day}`));
   return w.career.staffMarket?.pool ?? [];
 }
 

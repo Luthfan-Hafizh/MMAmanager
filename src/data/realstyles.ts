@@ -21,7 +21,7 @@ export const REAL_STYLES: Record<string, { s?: StrikeStyle; w?: WrestleStyle; g?
   "ufc-jack-della-maddalena": { s: "straight" },
   // The one-punch counter.
   "ufc-alex-pereira": { s: "powerCounter" },
-  "ufc-carlos-prates": { s: "powerCounter" },
+  "ufc-carlos-prates": { s: "nakmuay" },
   "ufc-derrick-lewis": { s: "powerCounter" },
   // Calf kicks, walking forward.
   "ufc-justin-gaethje": { s: "calfPressure" },
@@ -36,7 +36,8 @@ export const REAL_STYLES: Record<string, { s?: StrikeStyle; w?: WrestleStyle; g?
   // The knee waiting for the shot.
   "ufc-rafael-fiziev": { w: "kneeShot" },
   // The slam.
-  "ufc-khamzat-chimaev": { w: "slam" },
+  // Walks forward and takes it down: a pressure fighter, not a counter-puncher waiting on the feet.
+  "ufc-khamzat-chimaev": { s: "pressure", w: "slam" },
   "ufc-curtis-blaydes": { w: "slam" },
   // The pace: shot after shot, round after round.
   "ufc-merab-dvalishvili": { w: "pacePusher" },
@@ -45,6 +46,8 @@ export const REAL_STYLES: Record<string, { s?: StrikeStyle; w?: WrestleStyle; g?
   // The guard pull.
   "ufc-charles-oliveira": { g: "guardPuller" },
   "ufc-brian-ortega": { g: "guardPuller" },
+  // Heavy top pressure: on top, the opponent stays there.
+  "ufc-sean-brady": { g: "smother" },
   // The crucifix.
   "ufc-jon-jones": { g: "crucifix" },
 };

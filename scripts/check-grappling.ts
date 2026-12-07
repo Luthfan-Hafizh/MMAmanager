@@ -1,6 +1,6 @@
 // Wrestling and grappling are two different things: check the three styles keep them apart.
 //   npm run check:grappling            (240 fights a fighter)
-//   npm run check:grappling -- --quick (120)
+//   npm run check:grappling -- --quick (240)
 //
 // Real UFC fighters, simulated against their own division's ranked fighters, should
 // take people down and hunt submissions in the order they really do: Belal Muhammad
@@ -19,7 +19,8 @@ import { fightStyle, gameTag, upgradeStyle } from "../src/world/fightstyle";
 import type { Fighter, World } from "../src/model/types";
 
 const quick = process.argv.includes("--quick");
-const N = quick ? 120 : 240;
+// The quick run used 120 fights, too few for the 2.8 takedown line: Chimaev swung 2.6-2.8 on the draw.
+const N = quick ? 240 : 360;
 const roster = rosterJson as unknown as RosterFile;
 const real = new Map(roster.fighters.map((rf) => [rf.id, rf]));
 const t0 = Date.now();

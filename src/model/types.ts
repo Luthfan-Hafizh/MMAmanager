@@ -26,6 +26,8 @@ export interface Hidden {
   bigFight: number; // 1-20, how they handle the big stage
   /** The player's fighters: years the life they lead adds to (or takes from) the prime (world/bodyclock.ts). */
   lon?: number;
+  /** A created fighter picked as an early developer: most of the growth comes by about 25 (world/development.ts). */
+  early?: boolean;
 }
 
 export interface Personality {
@@ -711,6 +713,10 @@ export interface FightOffer {
   raised?: boolean;
   /** A first fight here against a ranked opponent, and the record elsewhere that earned it. */
   rankedDebut?: string;
+  /** On a short-notice call, what the manager asked for before answering (career/snasks.ts). */
+  asked?: "money" | "catch" | "next";
+  /** The purse carries the promotion's thank-you for an earlier short-notice save. */
+  thanks?: boolean;
 }
 
 /** How a contract offer ended. */
@@ -1009,6 +1015,8 @@ export interface FighterCareer {
   passed?: { opp: string; promo: PromoId; until: number }[];
   /** What the next offer should be after a no: a step up, or a more even fight. */
   want?: { promo: PromoId; kind: "up" | "even"; until: number };
+  /** A promotion owes this fighter for stepping in on short notice: a better next purse, and one fight turned down at no cost. */
+  favour?: { promo: PromoId; day: number; opp: string; ev: string; paid?: boolean; used?: boolean };
   /** What each promotion last offered and how it ended: a promotion coming back starts from there. */
   bids?: Partial<Record<PromoId, Bid>>;
   /** The last deal, kept through free agency: what the market has been paying. */
@@ -1038,7 +1046,7 @@ export interface FighterCareer {
   /** Brain scans passed (0-3) as the career damage grew. */
   brain?: number;
   /** A training trip abroad under way, the ones made, and when the last was offered. */
-  trip?: { place: string; pillar: "striking" | "wrestling" | "grappling"; until: number };
+  trip?: { place: string; pillar: "striking" | "wrestling" | "grappling"; until: number; /** Which trip (career/arc.ts), and the attributes when it began. */ id?: string; base?: Partial<Record<AttrKey, number>> };
   trips?: { place: string; day: number }[];
   tripAsk?: number;
   /** The brand's endorsement tier reached, a boxing night signed and the boxing record, the temptations offered, a loan out (career/brand.ts). */
@@ -1210,7 +1218,7 @@ export interface RivalAgency {
 export interface Career {
   mode: "fighter" | "manager";
   /** The coaches and specialists looking for work, refreshed monthly (career/people.ts). */
-  staffMarket?: { day: number; pool: StaffMember[] };
+  staffMarket?: { day: number; pool: StaffMember[]; /** 2 from 4.4: the scale that reaches the high 90s. */ scale?: number };
   /** Missing in saves from before 4.3: Normal. */
   difficulty?: import("../career/difficulty").Difficulty;
   /** What the film room has found on other fighters, by fighter id (career/intel.ts). */

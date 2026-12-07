@@ -117,18 +117,22 @@ function weekly(w: World, rng: Rng): void {
     const r = trainingWeek(w, f, plan, rng, true, (fc.adapt ? 0.75 : 1) * twistGrowth(w, fc));
     if (fc.adapt) fc.adapt--;
     fc.week = { growth: r.growth, fatigue: r.fatigue, injury: r.injury?.name };
-    // Technique drilling.
-    if (r.drilled) {
+    // Techniques: everything the week's sessions used, a little each; the level-ups said in one message.
+    if (r.techs?.length) {
       const prog = (fc as unknown as { drill?: Partial<Record<TechId, number>> });
       prog.drill = prog.drill ?? {};
-      const cur = (prog.drill[r.drilled.tech] ?? 0) + r.drilled.progress;
-      if (cur >= 1) {
-        prog.drill[r.drilled.tech] = 0;
-        f.tech[r.drilled.tech] = Math.min(3, (f.tech[r.drilled.tech] ?? 0) + 1);
-        const lvl = f.tech[r.drilled.tech]!;
-        notify(w, { kind: "training", fighter: f.id, from: "Technique coach", subject: `${TECHNIQUES[r.drilled.tech].name}: ${["", "working", "sharp", "second nature"][lvl]}`, body: `${fullName(f)}'s ${TECHNIQUES[r.drilled.tech].name.toLowerCase()} is now ${["", "a working technique", "sharp", "second nature"][lvl]}.${lvl >= 3 ? " Pick a new technique to drill." : ""}` });
-        if (lvl >= 3) fc.plan.drill = null;
-      } else prog.drill[r.drilled.tech] = cur;
+      const up: string[] = [];
+      for (const x of r.techs) {
+        const cur = (prog.drill[x.tech] ?? 0) + x.progress;
+        if (cur >= 1) {
+          prog.drill[x.tech] = 0;
+          f.tech[x.tech] = Math.min(3, (f.tech[x.tech] ?? 0) + 1);
+          const lvl = f.tech[x.tech]!;
+          up.push(`${TECHNIQUES[x.tech].name}: ${["", "working", "sharp", "second nature"][lvl]}`);
+          if (lvl >= 3 && fc.plan.drill === x.tech) fc.plan.drill = null;
+        } else prog.drill[x.tech] = Math.round(cur * 1000) / 1000;
+      }
+      if (up.length) notify(w, { kind: "training", fighter: f.id, from: "Head coach", subject: up.length === 1 ? up[0] : `${up.length} techniques move up`, body: `The work in the gym shows: ${fullName(f)}'s ${up.map((u) => u.toLowerCase()).join(", ")}. Techniques grow from the sessions that use them; the styles' own moves grow fastest.`, facts: up.map((u) => ({ k: u.split(":")[0], v: u.split(": ")[1], tone: "good" as const })) });
     }
     for (const sw of r.styled) {
       const sd = FIGHT_STYLES[sw.id];
@@ -141,18 +145,6 @@ function weekly(w: World, rng: Rng): void {
           body: `${fullName(f)}'s ${sd.name.toLowerCase()} game has moved up a level: ${now.toLowerCase()} (${Math.round(sw.after)}). ${sd.how[0]}, and it shows in sparring.`,
           facts: [{ k: "Style", v: sd.name }, { k: "Mastery", v: `${Math.round(sw.before)} → ${Math.round(sw.after)}`, tone: "good" }, { k: "Level", v: now }],
         });
-      }
-      if (sw.tech && sw.progress) {
-        const prog = (fc as unknown as { drill?: Partial<Record<TechId, number>> });
-        prog.drill = prog.drill ?? {};
-        const t = sw.tech;
-        const cur = (prog.drill[t] ?? 0) + sw.progress;
-        if (cur >= 1) {
-          prog.drill[t] = 0;
-          f.tech[t] = Math.min(3, (f.tech[t] ?? 0) + 1);
-          const lvl = f.tech[t]!;
-          notify(w, { kind: "training", fighter: f.id, from: "Technique coach", subject: `${TECHNIQUES[t].name}: ${["", "working", "sharp", "second nature"][lvl]}`, body: `Style coaching paid off: ${fullName(f)}'s ${TECHNIQUES[t].name.toLowerCase()} is now ${["", "a working technique", "sharp", "second nature"][lvl]}.` });
-        } else prog.drill[t] = cur;
       }
     }
     if (r.injury) playerInjured(w, rng, f, INJURY[r.injury.id], "training");

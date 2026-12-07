@@ -3,6 +3,7 @@
 
 import { PROMOTIONS } from "../data/promotions";
 import type { FightOffer, World } from "../model/types";
+import { askChoices, type SnAsk } from "../career/snasks";
 import { declineChoices, rapport, rapportLabel, rapportTone, type DeclineReason } from "../career/promoter";
 
 export function DeclinePicker({ w, o, onPick, onCancel }: { w: World; o: FightOffer; onPick: (r: DeclineReason) => void; onCancel: () => void }) {
@@ -32,6 +33,33 @@ export function DeclinePicker({ w, o, onPick, onCancel }: { w: World; o: FightOf
       <div className="row" style={{ marginTop: 10 }}>
         <button type="button" className="btn sm ghost" onClick={onCancel}>Keep the offer</button>
         <span className="tiny dim">Whoever you turn down is off the table for about four months: the next offer is someone else.</span>
+      </div>
+    </div>
+  );
+}
+
+/** A short-notice call: one thing to ask for before saying yes. */
+export function AskPicker({ w, o, onPick, onCancel }: { w: World; o: FightOffer; onPick: (a: SnAsk) => void; onCancel: () => void }) {
+  const choices = askChoices(w, o);
+  const ODDS = { likely: ["good", "Likely yes"], even: ["warn", "Could go either way"], long: ["bad", "Long shot"] } as const;
+  return (
+    <div className="decline" role="group" aria-label="Ask for something">
+      <div className="decline-h">
+        <b>They need you: ask for one thing</b>
+        <span className="small">One ask per call. A no keeps the offer as it was.</span>
+      </div>
+      <div className="decline-list">
+        {choices.map((c) => (
+          <button key={c.id} type="button" className={`decline-row ${ODDS[c.odds][0]}`} onClick={() => onPick(c.id)}>
+            <span className="dr-say"><b>{c.label}</b></span>
+            <span className="dr-take">"{c.say}" {c.take}</span>
+            <span className="dr-cost">{ODDS[c.odds][1]}</span>
+          </button>
+        ))}
+      </div>
+      <div className="row" style={{ marginTop: 10 }}>
+        <button type="button" className="btn sm ghost" onClick={onCancel}>Don't ask</button>
+        <span className="tiny dim">The closer the fight and the better your terms with the matchmaker, the likelier a yes.</span>
       </div>
     </div>
   );

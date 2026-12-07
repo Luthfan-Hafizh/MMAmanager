@@ -13,7 +13,10 @@ import type { PedigreeLevel } from "../../model/types";
 import { PROMOTIONS, promoFor } from "../../data/promotions";
 import { ovr } from "../../model/attributes";
 import type { Stance, World } from "../../model/types";
-import { createWorld, starterClients, addControlled, START_OVR, type CreatedFighter, type NewGameOptions, type StartLevel, type Talent } from "../../world/create";
+import { ABILITY, abilityAllowed, startOvr, type Ability } from "../../world/create";
+import { EDIT_LIMIT, EDIT_POOL, canEdit, createdAttrs, editsLeft, editsMoved, isInnate, type AttrEdits } from "../../world/shape";
+import { ATTR_GROUPS, GROUP_NAMES, attrBand, groupRating, ovrOf, type AttrGroup } from "../../model/attributes";
+import { createWorld, starterClients, addControlled, type CreatedFighter, type NewGameOptions, type StartLevel, type Talent } from "../../world/create";
 import { realFighter, startDayOf, type RosterFile } from "../../world/real";
 import { fmtLong } from "../../core/time";
 import { potentialText } from "../../world/development";
@@ -224,7 +227,7 @@ function stylesLine(cf: CreatedFighter): string {
 }
 
 /** The create step as four short screens, none of which needs a scroll to reach Next. */
-export const CREATE_PARTS = ["Identity and start", "Body", "Style", "Trait and pedigree"] as const;
+export const CREATE_PARTS = ["Identity and start", "Body", "Style", "Attributes", "Trait and pedigree"] as const;
 
 type Step = "mode" | "origin" | "create" | "real" | "review" | "agency" | "clients";
 
@@ -660,7 +663,13 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
   // The fighter as the background and the body would make them: what the style fit is read from.
   const preview = previewAttrs(cf.art, cf.div, cf.height, walk, build);
   // The attributes the fighter will start with, before the dice: the style card's own numbers.
-  const expect = expectedAttrs({ div: cf.div, ovr: START_OVR[cf.start], art: cf.art, age: cf.age, height: cf.height, walk, build });
+  // The level: the start, and how far ahead of the record the fighter already is.
+  const target = startOvr(cf);
+  const base = expectedAttrs({ div: cf.div, ovr: target, art: cf.art, age: cf.age, height: cf.height, walk, build });
+  const picks = STYLE_KINDS.map((k) => chosenStyle(cf, k));
+  // As the styles shape them (what the edits start from), and with the edits: the career's own numbers.
+  const shaped = createdAttrs(base, picks, target);
+  const expect = createdAttrs(base, picks, target, cf.edits);
   // A new background starts the three styles from its own usual ones again.
   const setArt = (art: BaseArt) => setCf({ ...cf, art, strike: undefined, wrestle: undefined, grapple: undefined });
   const regions = Object.values(REGIONS);
@@ -733,7 +742,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
           </div>
           <div className="c6">
             <Panel title="Talent">
-              <Tiles label="Talent" value={cf.talent} onChange={(v) => set("talent", v)} options={TALENT.map((t) => ({ v: t.v, label: t.label, sub: t.sub }))} />
+              <Tiles label="Talent" value={cf.talent} onChange={(v) => setCf({ ...cf, talent: v, ability: cf.ability && !abilityAllowed(cf.ability, v) ? "standard" : cf.ability })} options={TALENT.map((t) => ({ v: t.v, label: t.label, sub: t.sub }))} />
               <p className="tile-desc">{talent.desc}</p>
             </Panel>
           </div>
@@ -746,6 +755,29 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
                 options={START.map((t) => ({ v: t.v, label: t.label, sub: `${t.record} · ${startPromo(cf, t.v).short}` }))}
               />
               <p className="tile-desc">{start.desc}</p>
+            </Panel>
+          </div>
+          <div className="c12">
+            <Panel title="Ability now" hint={`Apart from the record: the fighter starts at an overall of ${target}`}>
+              <Tiles<Ability>
+                label="Ability now"
+                value={cf.ability && abilityAllowed(cf.ability, cf.talent) ? cf.ability : "standard"}
+                onChange={(v) => { if (abilityAllowed(v, cf.talent)) setCf({ ...cf, ability: v }); }}
+                options={(Object.keys(ABILITY) as Ability[]).map((k) => ({ v: k, label: ABILITY[k].label, sub: abilityAllowed(k, cf.talent) ? ABILITY[k].sub : `Needs ${ABILITY[k].needs!.map((t) => TALENT.find((x) => x.v === t)!.label).join(" or ")}`, title: ABILITY[k].desc }))}
+              />
+              <p className="tile-desc">{ABILITY[cf.ability && abilityAllowed(cf.ability, cf.talent) ? cf.ability : "standard"].desc} The potential stays the talent's: the further ahead now, the less there is left to grow.</p>
+            </Panel>
+            <Panel title="Development" hint="When the growth comes">
+              <Tiles<"steady" | "early">
+                label="Development"
+                value={cf.early && cf.talent !== "average" ? "early" : "steady"}
+                onChange={(v) => { if (v === "steady" || cf.talent !== "average") setCf({ ...cf, early: v === "early" }); }}
+                options={[
+                  { v: "steady", label: "Steady", sub: "Best around 29 to 31", title: "The usual climb: better every year through the twenties." },
+                  { v: "early", label: "Early developer", sub: cf.talent === "average" ? "Needs Prospect or Phenom" : "Near the top by about 25", title: "Like Ian Garry or Navajo Stirling: good years ahead of the usual." },
+                ]}
+              />
+              <p className="tile-desc">{cf.early && cf.talent !== "average" ? "Most of the growth comes by about 25, so the big fights come early. The ceiling is the same; after 25 there is little left to add, and the fade comes at the usual age." : "Better every year through the twenties, at the best around 29 to 31."}</p>
             </Panel>
           </div>
         </div>
@@ -857,7 +889,8 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
           ))}
         </Panel>
       )}
-      {part === 3 && (
+      {part === 3 && <AttrEditor cf={cf} setCf={setCf} shaped={shaped} final={expect} target={target} picks={picks} />}
+      {part === 4 && (
         <div className="grid create-cols create-path">
           <div className="c6">
             <Panel title="Signature trait" hint="Optional: one thing you're known for, at a cost">
@@ -889,6 +922,8 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
                 <div className="rc-styles"><span>Styles</span><b>{STYLE_KINDS.map((k) => <i key={k}>{FIGHT_STYLES[styleOf(k)].name}</i>)}</b></div>
                 <div><span>Talent</span><b>{talent.label}</b></div>
                 <div><span>Start</span><b>{start.label} · {startPromo(cf).short}</b></div>
+                <div><span>Development</span><b>{cf.early && cf.talent !== "average" ? "Early developer" : "Steady"}</b></div>
+                <div><span>Ability now</span><b>{ABILITY[cf.ability && abilityAllowed(cf.ability, cf.talent) ? cf.ability : "standard"].label} · overall {target}</b></div>
               </div>
               <p className="rc-note">Difficulty: {DIFFICULTY_NAMES[difficulty as Difficulty] ?? difficulty}. The game saves itself in this browser after every step of the calendar; export a save file from Settings to keep a copy.</p>
             </section>
@@ -914,6 +949,58 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
     </div>
   );
 }
+
+/** Before the career: the attributes as the background, body and styles make them, and points moved between them. */
+function AttrEditor({ cf, setCf, shaped, final, target, picks }: { cf: CreatedFighter; setCf: (c: CreatedFighter) => void; shaped: Record<AttrKey, number>; final: Record<AttrKey, number>; target: number; picks: StyleId[] }) {
+  const ed = cf.edits ?? {};
+  const left = editsLeft(ed);
+  const moved = editsMoved(ed);
+  const keyOf = new Map<AttrKey, string[]>();
+  for (const id of picks) for (const k of FIGHT_STYLES[id].keys) keyOf.set(k, [...(keyOf.get(k) ?? []), FIGHT_STYLES[id].name]);
+  const bump = (k: AttrKey, d: 1 | -1) => {
+    if (!canEdit(ed, shaped, k, d)) return;
+    const next: AttrEdits = { ...ed, [k]: (ed[k] ?? 0) + d };
+    if (!next[k]) delete next[k];
+    setCf({ ...cf, edits: next });
+  };
+  return (
+    <Panel
+      title="Attributes"
+      hint={`Move points from one attribute to another: up to ${EDIT_LIMIT} either way, ${EDIT_POOL} in all. The overall stays at ${target}.`}
+      acts={moved > 0 || left > 0 ? <button type="button" className="btn sm" onClick={() => setCf({ ...cf, edits: undefined })}>Reset</button> : undefined}
+    >
+      <div className="ae-head">
+        <div><b className={left > 0 ? "warn" : ""}>{left}</b><span>{left === 1 ? "point" : "points"} to give</span></div>
+        <div><b>{moved}/{EDIT_POOL}</b><span>moved</span></div>
+        <div><b>{Math.round(ovrOf(final))}</b><span>overall</span></div>
+        <p className="small dim">Take a point off an attribute (−) to give it to another (+). In bold, what your styles are built on: each one lifts them already, paid for by what no style of yours uses. Inborn (<i>chin, power, strength, speed, toughness, heart</i>) follow the level less than the skills; training still builds them, the chin with neck work.{left > 0 ? " Points taken off and not given count for nothing: spend them." : ""}</p>
+      </div>
+      <div className="ae-grid">
+        {(Object.keys(ATTR_GROUPS) as AttrGroup[]).map((g) => (
+          <div key={g} className="ae-group">
+            <h4>{GROUP_NAMES[g]} <span>{groupRating(final, g)}</span></h4>
+            {(ATTR_GROUPS[g] as readonly AttrKey[]).map((k) => {
+              const d = ed[k] ?? 0;
+              const v = Math.round(final[k]);
+              const by = keyOf.get(k);
+              return (
+                <div key={k} className={`ae-row${by ? " key" : ""}${d ? (d > 0 ? " ae-up" : " ae-down") : ""}`} title={by ? `Built on by: ${by.join(", ")}` : isInnate(k) ? "Inborn: follows the level less" : undefined}>
+                  <span className="nm">{ATTR_INFO[k].name}{isInnate(k) && <i className="inb" aria-label="inborn">•</i>}</span>
+                  <button type="button" className="ae-b" aria-label={`${ATTR_INFO[k].name} down`} disabled={!canEdit(ed, shaped, k, -1)} onClick={() => bump(k, -1)}>−</button>
+                  <b className={`a-${attrBand(v)}`}>{v}</b>
+                  <button type="button" className="ae-b" aria-label={`${ATTR_INFO[k].name} up`} disabled={!canEdit(ed, shaped, k, 1)} onClick={() => bump(k, 1)}>+</button>
+                  <span className="ae-d">{d ? (d > 0 ? `+${d}` : d) : ""}</span>
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      <p className="tiny dim" style={{ marginBottom: 0 }}>These are the numbers the career starts with, give or take a few tenths. A signature trait or a pedigree on the next screen still moves them.</p>
+    </Panel>
+  );
+}
+
 
 function RealPicker({ roster, seed, value, onPick, onBack, onNext }: { roster: RosterFile; seed: number; value: string | null; onPick: (id: string) => void; onBack: () => void; onNext: () => void }) {
   const [promo, setPromo] = useState<"ufc" | "pfl">("ufc");

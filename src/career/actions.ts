@@ -2,7 +2,8 @@
 
 import type { World } from "../model/types";
 import { withRng, touch } from "../world/core";
-import { acceptFight, declineFight, rejectContract, signContract } from "./offers";
+import { acceptFight, askFight, declineFight, rejectContract, signContract } from "./offers";
+import type { SnAsk } from "./snasks";
 import { answerMedia, answerMicrophone, type Tone } from "./fightweek";
 import { answerInjury } from "./injury";
 import { autoPlay, sessionById, skipSession } from "./media";
@@ -36,7 +37,7 @@ export function answer(w: World, msgId: string, action: string): string {
     text = answerFarewell(w, m, action);
   } else if (m.kind === "offer" && m.ref) {
     // "decline:<reason>" says why; a bare "decline" (an old message) gives no reason.
-    text = action === "accept" ? acceptFight(w, m.ref) : declineFight(w, m.ref, false, action.startsWith("decline:") ? (action.slice(8) as DeclineReason) : undefined);
+    text = action === "accept" ? acceptFight(w, m.ref) : action.startsWith("ask:") ? askFight(w, m.ref, action.slice(4) as SnAsk) : declineFight(w, m.ref, false, action.startsWith("decline:") ? (action.slice(8) as DeclineReason) : undefined);
   } else if (action.startsWith("tryout:")) {
     text = answerTryout(w, m, action);
   } else if (action.startsWith("charity:") || action.startsWith("exh:")) {

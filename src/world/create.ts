@@ -16,7 +16,8 @@ import type { Bout, Career, Contract, Fighter, Gym, PromoState, Stance, World } 
 import { defaultTraining } from "../career/training";
 import { ensureSchedule, fixVenues } from "./calendar";
 import { addNews, fullName, nextId, rankOf, touch, withRng, touchRoster, namesInUse } from "./core";
-import { generateFighter, makeRecord, pickCountry } from "./generate";
+import { expectedAttrs, generateFighter, makeRecord, pickCountry } from "./generate";
+import { createdAttrs, fitOvr, INNATE, innateMean, type AttrEdits } from "./shape";
 import { seedRecords } from "./legacy";
 import { applyWorld } from "./history";
 import { setupChallenge } from "../career/modes";
@@ -228,6 +229,10 @@ export function migrate(w: World, roster: RosterFile | null): World {
     for (const f of Object.values(w.fighters)) if (f.style) upgradeStyle(f, w.seed);
     w.v = 10;
   }
+  if (w.v < 11) {
+    liftInborn(w);
+    w.v = 11;
+  }
   return w;
 }
 
@@ -235,6 +240,43 @@ export function migrate(w: World, roster: RosterFile | null): World {
  * Passing for a fighter from before the split: their old top control (now riding), moved
  * toward the jiu-jitsu side for a submission grappler and the wrestling side for a wrestler.
  */
+/**
+ * Format 11: the inborn attributes (chin, power, strength, speed, toughness, heart) no longer
+ * follow the level all the way down. Saves made before had them as low as the skills, so a young
+ * amateur's chin sat near 6. Each made-up fighter's inborn attributes rise by what the new
+ * shape adds at their level (never down), and the skills give a little back so the overall
+ * stays where it was. Real fighters keep the numbers their records gave them.
+ */
+export function liftInborn(w: World): void {
+  for (const f of Object.values(w.fighters)) {
+    if (f.real || !f.attrs) continue;
+    const a = f.attrs;
+    const before = ovrOf(a);
+    const mean = ATTRS.reduce((s, k) => s + a[k], 0) / ATTRS.length;
+    const lift = innateMean(mean) - mean;
+    if (lift <= 0.05) continue;
+    const was = { chin: a.chin, power: a.power, strength: a.strength };
+    for (const k of INNATE) a[k] = Math.round(Math.min(20, a[k] + lift) * 10) / 10;
+    fitOvr(a, before);
+    for (const k of ATTRS) a[k] = Math.round(a[k] * 10) / 10;
+    if (f.ctrl && w.career?.fighters?.includes(f.id)) {
+      notify(w, {
+        kind: "training",
+        fighter: f.id,
+        from: "Head coach",
+        subject: "What you were born with, measured again",
+        body: `The chin, the power, the strength, the speed, the toughness and the heart are mostly what a fighter is born with, not what the level says, and ${f.ctrl && w.career.mode === "fighter" ? "yours" : `${f.surname}'s`} were rated too low. They're up about ${lift.toFixed(1)} each; the skills give a little back, so the overall stays at ${Math.round(before)}. Neck work in the strength sessions still builds the chin from here.`,
+        facts: [
+          { k: "Chin", v: `${was.chin} → ${a.chin}`, tone: "good" },
+          { k: "Power", v: `${was.power} → ${a.power}`, tone: "good" },
+          { k: "Strength", v: `${was.strength} → ${a.strength}`, tone: "good" },
+          { k: "Overall", v: `${Math.round(before)}, the same` },
+        ],
+      });
+    }
+  }
+}
+
 export function fillPassing(f: Fighter): void {
   const a = f.attrs as Fighter["attrs"] & { passing?: number };
   if (!a || typeof a.passing === "number") return;
@@ -544,6 +586,37 @@ export interface CreatedFighter {
   signature?: SignatureId;
   /** A background at the top of the base art's sport (world/pedigree.ts). */
   pedigree?: PedigreeLevel;
+  /** How good they already are, apart from the record: a few fights in and far ahead of it. */
+  ability?: Ability;
+  /** Early developer: most of the growth by about 25, like Ian Garry (needs a prospect's talent or better). */
+  early?: boolean;
+  /** Points moved between attributes before the career (world/shape.ts). */
+  edits?: AttrEdits;
+}
+
+export type Ability = "standard" | "ahead" | "bluechip" | "readymade";
+
+/** What each starting ability adds to the start level's overall, and the talent it needs. */
+export const ABILITY: Record<Ability, { add: number; label: string; sub: string; desc: string; needs?: Talent[] }> = {
+  standard: { add: 0, label: "As the record", sub: "Level with the start", desc: "As good as the record says: the climb is the career." },
+  ahead: { add: 8, label: "Ahead of it", sub: "About +8 overall", desc: "Better than the record: years in a good room before the first fight. Less left to grow into." },
+  bluechip: { add: 15, label: "Blue-chip", sub: "About +15 overall", desc: "A handful of fights and already at the level of a big promotion's roster. The matchmakers will notice fast; less left to grow into.", needs: ["prospect", "phenom"] },
+  readymade: { add: 22, label: "Ready-made", sub: "About +22 overall", desc: "Ten fights in and already at the level of a top-five contender: the rare one who arrives finished. Close to the ceiling from day one.", needs: ["phenom"] },
+};
+
+/** The potential a talent gives, before the difficulty. */
+export const TALENT_POT: Record<Talent, number> = { average: 72, prospect: 82, phenom: 90 };
+
+/** Whether a starting ability goes with a talent. */
+export function abilityAllowed(ab: Ability, t: Talent): boolean {
+  return !ABILITY[ab].needs || ABILITY[ab].needs!.includes(t);
+}
+
+/** The overall a created fighter starts at: the start level, the ability on top, always a few points under the potential. */
+export function startOvr(cf: Pick<CreatedFighter, "start" | "ability" | "talent">): number {
+  const ab = cf.ability && abilityAllowed(cf.ability, cf.talent) ? cf.ability : "standard";
+  const base = START_OVR[cf.start] + ABILITY[ab].add;
+  return Math.min(base, TALENT_POT[cf.talent] - 4);
 }
 
 export interface NewGameOptions {
@@ -1091,9 +1164,8 @@ export function startMastery(start: StartLevel, kind: StyleKind, fit: number, ow
 
 export function createPlayerFighter(w: World, cf: CreatedFighter, o: NewGameOptions): Fighter {
   const region = countryOf(cf.country).region;
-  const level = START_OVR[cf.start];
-  const potBy: Record<Talent, number> = { average: 72, prospect: 82, phenom: 90 };
-  const pot = potBy[cf.talent] + (o.difficulty === "easy" ? 3 : o.difficulty === "hard" ? -3 : o.difficulty === "veryhard" ? -5 : 0);
+  const level = startOvr(cf);
+  const pot = TALENT_POT[cf.talent] + (o.difficulty === "easy" ? 3 : o.difficulty === "hard" ? -3 : o.difficulty === "veryhard" ? -5 : 0);
   const f = withRng(w, (rng) => {
     // The chosen body shapes the fighter: height moves strength and footwork.
     const g = generateFighter(rng, { id: nextId(w, "p"), country: cf.country, region, div: cf.div, ovr: level, age: cf.age, day: w.day, art: cf.art, pot, height: cf.height, reach: cf.reach, build: cf.build, walk: cf.walk });
@@ -1109,6 +1181,7 @@ export function createPlayerFighter(w: World, cf: CreatedFighter, o: NewGameOpti
     // A created fighter never gets a hidden early fade; the clock is set from the styles below.
     g.hid.aging = "normal";
     g.hid.peak = Math.round(clamp(rng.normal(29.5, 0.8), 28, 31) * 10) / 10;
+    if (cf.early && cf.talent !== "average") g.hid.early = true;
     g.hid.consistency = Math.max(g.hid.consistency, 11);
     g.pers.professionalism = Math.max(g.pers.professionalism, 13);
     g.gym = cf.gym && w.gyms[cf.gym] ? cf.gym : pickGym(w, rng, cf.country, level + 8).id;
@@ -1139,7 +1212,14 @@ export function createPlayerFighter(w: World, cf: CreatedFighter, o: NewGameOpti
   if (cf.wrestle) switchStyle(f, cf.wrestle);
   if (cf.grapple) switchStyle(f, cf.grapple);
   const st = f.style!;
-  const startAt = (kind: StyleKind, id: StyleId) => startMastery(cf.start, kind, styleFit(f.attrs, id), stylesForArt(cf.art, kind).includes(id));
+  // The attributes: as New Career showed them, from the background, the body, the picked styles and the edits.
+  const expect = expectedAttrs({ div: cf.div, ovr: level, art: cf.art, age: cf.age, height: cf.height, walk: f.walk, build: cf.build });
+  f.attrs = createdAttrs(expect, [st.s, st.w, st.g], level, cf.edits, f.attrs) as Fighter["attrs"];
+  f.best = Math.round(ovrOf(f.attrs));
+  f.elo = entryElo(f.promo!, ovrOf(f.attrs), 1200);
+  // A fighter far ahead of the record knows the styles deeper too.
+  const ahead = Math.round((level - START_OVR[cf.start]) * 0.8);
+  const startAt = (kind: StyleKind, id: StyleId) => Math.min(80, startMastery(cf.start, kind, styleFit(f.attrs, id), stylesForArt(cf.art, kind).includes(id)) + ahead);
   st.sm = startAt("strike", st.s);
   st.wm = startAt("wrestle", st.w);
   st.gm = startAt("grapple", st.g);

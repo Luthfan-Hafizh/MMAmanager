@@ -5,6 +5,7 @@
 // it is built on with the fighter's own numbers, and where it is fought. New Career shows
 // one slot at a time at full size, the families and tiles on the left and the card beside them.
 
+import { STYLE_LIFT } from "../world/shape";
 import { useEffect, useState } from "react";
 import { ATTR_INFO, attrBand, type AttrKey } from "../model/attributes";
 import type { BaseArt } from "../data/styles";
@@ -206,7 +207,7 @@ export function StylePicker({ kind, art, value, attrs, onChange, label, start, e
                     {ATTR_INFO[k].name.toLowerCase()} <b className={`a-${attrBand(Math.round(expect[k]))}`}>{Math.round(expect[k])}</b>
                   </span>
                 ))}
-                <span className="dim"> · your average {Math.round(avg)}</span>
+                <span className="dim"> · your average {Math.round(avg)}. Picking it lifts these by about {STYLE_LIFT} each at the start.</span>
               </>
             ) : (
               cur.keys.map((k) => ATTR_INFO[k].name.toLowerCase()).join(", ")

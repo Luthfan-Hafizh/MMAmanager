@@ -75,6 +75,7 @@ export function FightOfferView({ w, o, f, compact }: { w: World; o: FightOffer; 
           {o.debut && <span>{PROMOTIONS[o.debut].short} debut</span>}
           {f.div !== o.div && <span>Up a division</span>}
           {o.limit && <span>Catchweight</span>}
+          {o.asked && <span>Asked: {o.asked === "money" ? "more money" : o.asked === "catch" ? "a catchweight" : "a ranked fight next"}</span>}
           <span className="sn-ans">{answer}</span>
         </div>
       )}
@@ -125,7 +126,7 @@ export function FightOfferView({ w, o, f, compact }: { w: World; o: FightOffer; 
         <div>
           <div className="label">Purse</div>
           <div><b>{o.show ? money(o.show) : "No purse"}</b>{o.win ? <span className="small dim"> + {money(o.win)} to win</span> : null}</div>
-          <div className="small dim">{o.raised ? "Their better number" : o.shortNotice && !o.stay ? "Short-notice money" : PROMOTIONS[o.promo].short} · <RapportLine w={w} fighter={f.id} promo={o.promo} /></div>
+          <div className="small dim">{o.raised ? "Their better number" : o.asked === "money" ? "After you asked" : o.thanks ? "With a thank-you for the save" : o.shortNotice && !o.stay ? "Short-notice money" : PROMOTIONS[o.promo].short} · <RapportLine w={w} fighter={f.id} promo={o.promo} /></div>
         </div>
       </div>
       {!compact && (

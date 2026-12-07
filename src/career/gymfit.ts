@@ -131,13 +131,16 @@ export function betterGyms(w: World, f: Fighter, n = 3): GymCompare[] {
   return gymOptions(w, f)
     .filter((o) => o.chance >= 0.35 && o.cost <= cash)
     .map((o) => compareGym(w, f, o, now))
-    .filter((c) => c.growth >= 0.08 || c.ceiling >= 1)
+    // Only a clear step up is worth the move: a year of chemistry is lost.
+    .filter((c) => c.growth >= 0.15 || c.ceiling >= 2)
     .sort((a, b) => b.growth * 10 + b.ceiling - (a.growth * 10 + a.ceiling))
     .slice(0, n);
 }
 
 /** How long a manager waits before saying it again. */
-const ADVICE_EVERY = 180;
+const ADVICE_EVERY = 365;
+/** After a move the manager leaves the new gym alone this long: the chemistry takes a year to build. */
+const SETTLE = 540;
 
 /**
  * Monthly: the manager looks at the gym. A fighter with growing left to do, in a room that holds
@@ -152,6 +155,7 @@ export function gymAdviceMonthly(w: World): void {
     if (!f || !fc || f.status !== "active" || f.amateur) continue;
     if (fc.gymAdvice !== undefined && w.day - fc.gymAdvice < ADVICE_EVERY) continue;
     if (fc.adapt) continue;
+    if (fc.gymSince !== undefined && w.day - fc.gymSince < SETTLE) continue;
     // Only while there is still something to build.
     if (outlookRoom(f, w.day) < 1.5 && ageAt(f.birth, w.day) > 29) continue;
     const b = f.booked ? w.bouts[f.booked] : null;
@@ -186,7 +190,7 @@ function adviseGym(w: World, f: Fighter, best: GymCompare[]): Message {
     fighter: f.id,
     from: manager,
     subject: `${g?.name ?? "The gym"} is holding ${w.career.mode === "manager" ? f.surname : "you"} back`,
-    body: `${I}'ve been looking at where ${you} train${w.career.mode === "manager" ? "s" : ""}. ${why.length ? `At ${g?.name ?? "the gym"} ${why.join(", and ")}. ` : ""}There's more to get out of ${w.career.mode === "manager" ? "this talent" : "your talent"} somewhere else:\n\n${lines.join("\n")}\n\nA move costs a few weeks of settling in and the chemistry with a gym takes a year to build again, so it should be the right one. Or stay, and ${team ? "we'll" : "I'll"} leave it for six months.`,
+    body: `${I}'ve been looking at where ${you} train${w.career.mode === "manager" ? "s" : ""}. ${why.length ? `At ${g?.name ?? "the gym"} ${why.join(", and ")}. ` : ""}There's more to get out of ${w.career.mode === "manager" ? "this talent" : "your talent"} somewhere else:\n\n${lines.join("\n")}\n\nA move costs a few weeks of settling in and the chemistry with a gym takes a year to build again, so it should be the right one. Or stay, and ${team ? "we'll" : "I'll"} leave it for a year.`,
     facts,
     ref: `gym:${w.day}`,
     actions: [

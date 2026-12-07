@@ -176,7 +176,8 @@ function coachMonthly(w: World, rng: Rng, f: Fighter): void {
 // ---------- sparring partners ----------
 
 function partnersMonthly(w: World, rng: Rng, f: Fighter): void {
-  if (!f.gym || !rng.chance(1 / 8)) return;
+  // About once a year someone comes or goes: rooms don't turn over every season.
+  if (!f.gym || !rng.chance(1 / 12)) return;
   const g = w.gyms[f.gym];
   const fc = w.career.fc[f.id];
   if (!g || g.owner || !fc) return;

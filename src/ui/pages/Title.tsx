@@ -28,28 +28,14 @@ const VERSION = B.version.replace(/\.0$/, "");
 const PRO = PROMO_IDS.filter((id) => ["major", "league", "regional", "local"].includes(PROMOTIONS[id].tier)).length;
 const AMATEUR = PROMO_IDS.filter((id) => PROMOTIONS[id].tier === "amateur").length;
 
-/** What changed in this version. */
+/** What changed in this version: the newest few, a line each. */
 const WHATS_NEW: { h: string; t: string }[] = [
-  { h: "Events with a story", t: "Every unexpected event says why it's happening now, shows where you stand and what your team thinks, and keeps what changed. Some come back weeks later, and the fighter page keeps the story." },
-  { h: "More to ask for", t: "On a short-notice call: a main-card spot, a guaranteed bonus or travel paid. A new opponent's camp may ask you for a catchweight." },
-  { h: "Your prime, drawn", t: "The fighter page shows the career's shape against an ordinary fighter of the division, and who develops early." },
-  { h: "Coaches and trips", t: "A coach who specialises in your style teaches it faster; the world-class pick who they work with. Trips build styles too, and tire you out." },
-  { h: "Early developers", t: "Some arrive early, like Ian Garry: pick it for your fighter, or meet them in the world. The heavier men last longer." },
-  { h: "Trips that change you", t: "Thailand, Amsterdam, Dagestan or Rio: each leaves its mark on the stats and a technique. Plus the complete nak muay style." },
-  { h: "Techniques from training", t: "The jab, the double leg, the guillotine: every technique grows from the sessions that use it, the style's own moves fastest. One extra focus is optional." },
-  { h: "Short-notice deals", t: "Asked to step in? Ask for more money, a catchweight or a ranked fight next. Save a card and the promotion owes you one." },
-  { h: "Two new styles", t: "The top-pressure smotherer who holds you down, and the Greco-Roman body-lock wrestler on the fence." },
-  { h: "Build your fighter", t: "Your styles shape the stats, points move between attributes, and you can start years ahead of your record." },
-  { h: "Born with it", t: "The chin, power and the frame come mostly from birth, not the level; neck work and strength training still build them." },
-  { h: "Game plans that win fights", t: "Opponents have habits: find them on tape, build the plan for them, and get a grade after." },
-  { h: "Four difficulties", t: "Easy runs the corner for you; Hard and Very hard make you scout. Very hard shows ranges, not numbers." },
-  { h: "A new look", t: "The fight poster across the game: a sidebar, poster bands, Ctrl+K to jump anywhere, a tab bar on phones." },
-  { h: "ONE Championship", t: "A third big league, mostly Asian, with its own champions and rankings." },
-  { h: "Grand Prix", t: "Eight-fighter brackets: the PFL's $1M in even years, ONE's in odd years." },
-  { h: "Fight night", t: "The walkout, the crowd, the booth, the towel, and robbed decisions to appeal." },
-  { h: "Your story", t: "A nemesis, a signature finish, a brand, trips abroad and a career card to share." },
-  { h: "New ways to play", t: "Coach a protégé, buy a promotion, take a challenge, play a scenario." },
-  { h: "Contracts on paper", t: "Every deal reads like the real thing, signed in each fighter's own hand." },
+  { h: "Events with a story", t: "Why it happens, what your team thinks, and what changed after." },
+  { h: "Short-notice deals", t: "Ask for money, a catchweight, a main-card spot or a bonus." },
+  { h: "Techniques from training", t: "Every move grows from the sessions that use it." },
+  { h: "Early developers", t: "Some arrive early, like Garry; the heavier men last longer." },
+  { h: "Trips abroad", t: "Thailand, Amsterdam, Dagestan or Rio leave their mark." },
+  { h: "New styles", t: "Brady's top pressure, the body-lock wrestler and Prates' nak muay." },
 ];
 
 const PATHS: { to: string; icon: keyof typeof Icons; h: string; t: string }[] = [

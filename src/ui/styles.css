@@ -2866,7 +2866,7 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .ts-install { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border: 1px solid var(--red); border-radius: 999px; background: rgba(210, 32, 31, 0.14); color: var(--band-ink); font: 700 13px/1 inherit; cursor: pointer; transition: background 0.15s; }
 .ts-install:hover { background: var(--red); }
 .ts-news-btn i { width: 7px; height: 7px; border-radius: 50%; background: var(--red-2); box-shadow: 0 0 0 3px rgba(234, 46, 44, 0.25); }
-.ts-news { position: absolute; right: var(--ts-pad); top: calc(100% + 10px); width: min(400px, calc(100vw - 32px)); padding: 16px 18px 18px; background: #141414; border: 1px solid var(--band-line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6); animation: ts-pop 0.18s ease both; }
+.ts-news { position: absolute; right: var(--ts-pad); top: calc(100% + 10px); width: min(360px, calc(100vw - 32px)); max-height: calc(100vh - 120px); max-height: calc(100dvh - 120px); overflow-y: auto; padding: 16px 18px 18px; background: #141414; border: 1px solid var(--band-line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6); animation: ts-pop 0.18s ease both; }
 .ts-news ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
 .ts-news li { display: grid; gap: 2px; padding-left: 14px; border-left: 2px solid var(--red); font-size: 13.5px; line-height: 1.45; color: var(--band-ink-2); }
 .ts-news li b { color: var(--band-ink); font-weight: 700; }

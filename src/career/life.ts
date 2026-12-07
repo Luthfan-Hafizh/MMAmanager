@@ -2135,7 +2135,7 @@ export function forceLife(w: World, f: Fighter, id: string): Message | null {
     body: made.body,
     facts: made.facts,
     needs: true,
-    actions: made.options.map((o) => ({ id: `life:${o.id}`, label: o.label, primary: o.primary, danger: o.danger })),
+    actions: made.options.map((o) => ({ id: `life:${o.id}`, label: o.label, primary: o.primary, danger: o.danger, hint: o.hint ?? HINTS[id]?.(c)[o.id] })),
     data: { ...(made.data ?? {}), ev: id },
   });
 }

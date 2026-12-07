@@ -233,6 +233,12 @@ export function migrate(w: World, roster: RosterFile | null): World {
     liftInborn(w);
     w.v = 11;
   }
+  if (w.v < 12) {
+    // Format 12: the real styles added since (Brady's top pressure, Prates' complete nak muay,
+    // Chimaev as a pressure fighter): the real fighters pinned to a style get it, with its moves.
+    for (const f of Object.values(w.fighters)) if (f.real && !f.ctrl && applyIqStyle(f)) grantStyleTech(f);
+    w.v = 12;
+  }
   return w;
 }
 

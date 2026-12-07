@@ -10,7 +10,9 @@ import { money } from "../../core/util";
 import { yearOf } from "../../core/time";
 import { coachQuality } from "../../career/training";
 import { fireStaff, hirePerson, oneOnOne, STAFF_ROLES, wageOf } from "../../career/staff";
-import { hireBlock, LEVEL_TEXT, marketOf, plainNums, qualityWord, shownNums, STAFF_NUMS, staffName } from "../../career/people";
+import { slotOf } from "../../data/fightstyles";
+import { fightStyle } from "../../world/fightstyle";
+import { hireBlock, specFits, LEVEL_TEXT, marketOf, plainNums, qualityWord, shownNums, STAFF_NUMS, staffName } from "../../career/people";
 
 const COACHED = ["striking", "wrestling", "grappling", "sc"] as const;
 
@@ -134,6 +136,7 @@ function Market({ w, f, role }: { w: World; f: Fighter; role: TeamRole }) {
                 <Nums w={w} p={p} />
                 <div className="tm-deal">
                   <span className="tm-q">{plain ? qualityWord(p.q) : `Rep ${p.rep}`}</span>
+                  {yourStyle(f, p) && <span className="mini-tag gold" title="A specialist in the style you fight in: teaches it 30% faster">Your style</span>}
                   <b>{money(p.wage)}<small> a week</small></b>
                   <span className="tiny dim">{block ?? LEVEL_TEXT[p.level]}</span>
                   <button
@@ -162,6 +165,12 @@ function Market({ w, f, role }: { w: World; f: Fighter; role: TeamRole }) {
       )}
     </Panel>
   );
+}
+
+/** A coach whose specialty is the style the fighter fights in. */
+function yourStyle(f: Fighter, p: StaffMember): boolean {
+  const kind = p.role === "striking" ? "strike" : p.role === "wrestling" ? "wrestle" : p.role === "grappling" ? "grapple" : null;
+  return !!kind && specFits(p.spec, slotOf(fightStyle(f), kind).id);
 }
 
 export function Team({ id }: { id?: string }) {

@@ -232,3 +232,33 @@ export function primeText(f: Fighter, day: number): string {
 }
 
 export { DIVISIONS };
+
+/**
+ * A career's shape, age by age, on a scale where the peak is 100: the growth (an early developer
+ * does most of it by 25), the prime, then the fade year by year. For the chart on the fighter page.
+ */
+export function careerCurve(f: Fighter, from = 18, to = 42): { age: number; v: number }[] {
+  const fs = fadeStart(f);
+  const peak = fs + 0.5;
+  const growEnd = earlyDeveloper(f) ? Math.min(peak, EARLY_BY + 1) : peak;
+  const out: { age: number; v: number }[] = [];
+  let lost = 0;
+  for (let age = from; age <= to; age += 0.5) {
+    let v: number;
+    if (age < growEnd) {
+      const t = clamp((age - from) / Math.max(1, growEnd - from), 0, 1);
+      v = 100 - 22 * (1 - t) * (1 - t);
+    } else {
+      if (age > fs) lost += yearlyDecline(f, age) * 0.5;
+      v = 100 - lost;
+    }
+    out.push({ age, v: Math.max(40, v) });
+  }
+  return out;
+}
+
+/** The same shape for an ordinary fighter of the division: no body clock, no early growth, no wear. */
+export function divisionCurve(div: DivisionId, from = 18, to = 42): { age: number; v: number }[] {
+  const typical = { id: `typical:${div}`, div, real: true, ctrl: false, dmg: 0, hid: { peak: 29.3, aging: "normal", lon: 0, pot: 70 } } as unknown as Fighter;
+  return careerCurve(typical, from, to);
+}

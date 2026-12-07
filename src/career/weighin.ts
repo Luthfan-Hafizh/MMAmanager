@@ -284,13 +284,22 @@ function missStands(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, side:
     const ev = w.events[b.ev];
     cancelBout(w, b, `${fullName(f)} missed weight: no catchweight in the amateurs`);
     const fc = w.career.fc[f.id];
+    const misses = (fc?.amMisses ?? 0) + 1;
     if (fc) {
       fc.camp = null;
       fc.lastAsk = w.day + 14;
+      fc.amMisses = misses;
     }
     addPop(f, -0.4);
-    addMoment(w, f, "life", `Missed weight for ${ev?.name ?? "an amateur bout"} (${wt.toFixed(1)} lb): the bout was called off.`, opp.id);
-    return `${prefix}The bout is off: in the amateurs there's no purse to fine and no catchweight. Nothing lost but the trip, and the organisers will remember it.`;
+    addMoment(w, f, "life", `Missed weight for ${ev?.name ?? "an amateur bout"} (${wt.toFixed(1)} lb): the bout was called off${misses > 1 ? `, miss number ${misses}` : ""}.`, opp.id);
+    // The amateur body keeps the misses: the second (and every one after) sits the fighter down.
+    if (misses >= 2) {
+      const days = misses === 2 ? 60 : 120;
+      f.susp = Math.max(f.susp ?? 0, w.day + days);
+      f.suspWhy = `missing weight ${misses} times in the amateurs`;
+      return `${prefix}The bout is off, and it's miss number ${misses} on the record. The amateur body sits ${fullName(f)} down for ${days / 30} months: no bouts until the weight is under control.`;
+    }
+    return `${prefix}The bout is off: in the amateurs there's no purse to fine and no catchweight. It goes on the record: one more miss and the amateur body sits ${fullName(f)} down for two months.`;
   }
   const stripped = stripAtScale(w, b, f);
   const p = wt - lim > 4 ? 0.45 : wt - lim > 2.5 ? 0.75 : 0.9;

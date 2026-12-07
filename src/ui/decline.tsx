@@ -3,7 +3,8 @@
 
 import { PROMOTIONS } from "../data/promotions";
 import type { FightOffer, World } from "../model/types";
-import { askChoices, type SnAsk } from "../career/snasks";
+import { askChoices, FAVOUR_DAYS, favourFrom, type SnAsk } from "../career/snasks";
+import { fmtDate } from "../core/time";
 import { declineChoices, rapport, rapportLabel, rapportTone, type DeclineReason } from "../career/promoter";
 
 export function DeclinePicker({ w, o, onPick, onCancel }: { w: World; o: FightOffer; onPick: (r: DeclineReason) => void; onCancel: () => void }) {
@@ -72,6 +73,19 @@ export function RapportLine({ w, fighter, promo }: { w: World; fighter: string; 
   return (
     <span className={`rapport ${tone ?? ""}`} title="Your working relationship with the matchmaker: taking fights, saving cards, winning and making weight build it; weak excuses, missed weight and unanswered offers wear it down.">
       Matchmaker: {rapportLabel(r).toLowerCase()} terms
+      <FavourChip w={w} fighter={fighter} promo={promo} />
+    </span>
+  );
+}
+
+/** The favour a promotion owes for a short-notice save (career/snasks.ts), while it lasts and isn't spent. */
+export function FavourChip({ w, fighter, promo, block }: { w: World; fighter: string; promo: FightOffer["promo"]; block?: boolean }) {
+  const v = favourFrom(w, fighter, promo);
+  if (!v || v.used) return null;
+  const until = fmtDate(v.day + FAVOUR_DAYS, { year: false });
+  return (
+    <span className="mini-tag good" style={block ? { gridColumn: "1 / -1", justifySelf: "start" } : { marginLeft: 6 }} title={`You saved ${w.events[v.ev]?.name ?? "a card"} on short notice. ${v.paid ? "The thank-you on the purse is paid; " : "The next offer comes with 10% more; "}one fight can be turned down at no cost until ${until}.`}>
+      {PROMOTIONS[promo].short} owes you one, until {until}
     </span>
   );
 }

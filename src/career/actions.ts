@@ -27,6 +27,7 @@ import { answerTwist } from "./twists";
 import { answerBrand } from "./brand";
 import { answerSpecial } from "../world/specialcards";
 import { answerXs } from "./xsport";
+import { addStory, changes, scheduleFollow, snap } from "./eventstory";
 
 export function answer(w: World, msgId: string, action: string): string {
   const m = w.inbox.find((x) => x.id === msgId);
@@ -86,10 +87,17 @@ export function answer(w: World, msgId: string, action: string): string {
     text = answerChapter(w, m, action);
   } else if (action.startsWith("gym:")) {
     text = answerGym(w, m, action);
-  } else if (action.startsWith("life:")) {
-    text = answerLife(w, m, action.slice(5));
-  } else if (action.startsWith("tw:")) {
-    text = answerTwist(w, m, action);
+  } else if (action.startsWith("life:") || action.startsWith("tw:")) {
+    // An event's decision: what changed is kept on the message and in the career's story; a thread left hanging gets its follow-up.
+    const f = m.fighter ? w.fighters[m.fighter] : undefined;
+    const before = f ? snap(w, f) : null;
+    text = action.startsWith("life:") ? answerLife(w, m, action.slice(5)) : answerTwist(w, m, action);
+    if (f && before) {
+      const pick = m.actions?.find((a) => a.id === action)?.label ?? "";
+      m.outcome = { pick, facts: changes(w, f, before) };
+      addStory(w, f, m, pick, text);
+      scheduleFollow(w, f, String(m.data?.ev ?? m.data?.tw ?? ""), action.replace(/^(life|tw):/, ""), m.data ?? {});
+    }
   } else if ((action.startsWith("callout:") || action === "titleshot" || action === "bmfcall" || action === "superfight") && m.fighter) {
     text = answerMicrophone(w, w.fighters[m.fighter], action);
   } else if (action.startsWith("belts:keep:")) {

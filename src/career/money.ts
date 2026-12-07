@@ -121,7 +121,9 @@ export function payPurse(w: World, f: Fighter, b: Bout, won: boolean, bonusCount
   const show = pay?.show ?? f.contract?.show ?? p.showLow;
   const winMoney = won ? pay?.win ?? f.contract?.win ?? show : 0;
   const compliance = compliancePay(w, f, b);
-  const bonus = b.promo === "ufc" ? bonusCount * ufcBonus(w) : 0;
+  // A bonus guaranteed in a short-notice deal (career/snasks.ts) is paid whatever happened.
+  const sure = b.sure?.f === f.id ? b.sure.amount : 0;
+  const bonus = (b.promo === "ufc" ? bonusCount * ufcBonus(w) : 0) + sure;
   // The finish bonus is for a finish without a $100,000 award: a Performance of the Night pays $100,000, not $125,000.
   const finish = b.promo === "ufc" && finishBonus && bonusCount === 0 ? UFC_FINISH_BONUS : 0;
   const fine = Math.round((show + winMoney) * fined);
@@ -133,7 +135,7 @@ export function payPurse(w: World, f: Fighter, b: Bout, won: boolean, bonusCount
   const fc = w.career.fc[f.id];
   const manager = fc?.manager ? Math.round((show + winMoney + bonus + finish + ppv) * (fc.manager.cut / 100)) : 0;
   const fees = p.tier === "amateur" ? 150 : p.tier === "local" ? 450 : p.tier === "regional" ? 900 : 1800;
-  const travel = p.tier === "amateur" ? 400 : p.tier === "local" ? 600 : p.tier === "regional" ? 700 : 0;
+  const travel = b.travelPaid === f.id ? 0 : p.tier === "amateur" ? 400 : p.tier === "local" ? 600 : p.tier === "regional" ? 700 : 0;
   const before = yearPurses(w, f.id);
   const tax = Math.round(Math.max(0, gross - gymCut - manager) * taxRate(before + gross));
   const net = gross - gymCut - manager - fees - travel - tax;
@@ -142,7 +144,8 @@ export function payPurse(w: World, f: Fighter, b: Bout, won: boolean, bonusCount
     ledger(w, { amount: show, what: `Show money, ${w.events[b.ev]?.name ?? ""}`, cat: "purse", fighter: f.id });
     if (winMoney) ledger(w, { amount: winMoney, what: "Win money", cat: "purse", fighter: f.id });
     if (compliance) ledger(w, { amount: compliance, what: "UFC fight-week compliance pay", cat: "purse", fighter: f.id });
-    if (bonus) ledger(w, { amount: bonus, what: bonusCount > 1 ? "Two performance bonuses" : "Performance bonus", cat: "bonus", fighter: f.id });
+    if (bonus - sure) ledger(w, { amount: bonus - sure, what: bonusCount > 1 ? "Two performance bonuses" : "Performance bonus", cat: "bonus", fighter: f.id });
+    if (sure) ledger(w, { amount: sure, what: "Guaranteed bonus (the short-notice deal)", cat: "bonus", fighter: f.id });
     if (finish) ledger(w, { amount: finish, what: "UFC finish bonus", cat: "bonus", fighter: f.id });
     if (ppv) ledger(w, { amount: ppv, what: "Pay-per-view share", cat: "purse", fighter: f.id });
     if (fine) ledger(w, { amount: -fine, what: "Fine for missing weight", cat: "fine", fighter: f.id });

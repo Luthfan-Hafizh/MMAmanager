@@ -7,7 +7,9 @@
 import type { Camp, CampSite, Fighter, Gym, StaffMember, TeamRole, World } from "../model/types";
 import { Rng } from "../core/rng";
 import { money } from "../core/util";
-import { makePerson, qualityWord, staffName, wageFor } from "./people";
+import { makePerson, qualityWord, specFits, staffName, wageFor } from "./people";
+import { FIGHT_STYLES, slotOf } from "../data/fightstyles";
+import { fightStyle } from "../world/fightstyle";
 import { gymQuality } from "./moves";
 import { ledger } from "./money";
 import { notify } from "./inbox";
@@ -43,6 +45,14 @@ export function hireStaff(w: World, f: Fighter, role: TeamRole, q: number): stri
 }
 
 /** A person joins the fighter's own team, in place of whoever had the role. */
+/** A specialist in the fighter's own style says so on the hire. */
+function specLine(f: Fighter, p: StaffMember): string {
+  const kind = p.role === "striking" ? "strike" : p.role === "wrestling" ? "wrestle" : p.role === "grappling" ? "grapple" : null;
+  if (!kind) return "";
+  const id = slotOf(fightStyle(f), kind).id;
+  return specFits(p.spec, id) ? ` It's the style ${f.surname} fights in: the ${FIGHT_STYLES[id].name.toLowerCase()} will come on faster.` : "";
+}
+
 export function hirePerson(w: World, f: Fighter, p: StaffMember): string {
   const fc = w.career.fc[f.id];
   if (!fc) return "";
@@ -56,7 +66,7 @@ export function hirePerson(w: World, f: Fighter, p: StaffMember): string {
     fighter: f.id,
     from: staffName(p),
     subject: `${staffName(p)} joins as ${r.name.toLowerCase()}`,
-    body: `${fullName(f)} hires ${staffName(p)}, a ${qualityWord(p.q).toLowerCase()} ${r.name.toLowerCase()} known for ${p.spec.toLowerCase()}, at ${money(p.wage)} a week.${was ? ` ${staffName(was)} moves on.` : ""} ${r.what}: where the gym's coach is weaker, this one counts.`,
+    body: `${fullName(f)} hires ${staffName(p)}, a ${qualityWord(p.q).toLowerCase()} ${r.name.toLowerCase()} known for ${p.spec.toLowerCase()}, at ${money(p.wage)} a week.${specLine(f, p)}${was ? ` ${staffName(was)} moves on.` : ""} ${r.what}: where the gym's coach is weaker, this one counts.`,
   });
   return `${staffName(p)} hired.`;
 }

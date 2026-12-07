@@ -92,6 +92,7 @@ import { fightsInPromo, rosterOf } from "../src/world/core";
 import type { Bout } from "../src/model/types";
 import { scaleDay } from "../src/career/weighin";
 import { forceLife, LIFE_IDS } from "../src/career/life";
+import { followWeekly } from "../src/career/eventstory";
 import { forceTwist, TWIST_IDS } from "../src/career/twists";
 import { boutLimit } from "../src/career/shortnotice";
 import { makeBout } from "../src/world/matchmaking";
@@ -861,8 +862,30 @@ if (yearDone) {
     if (!m) continue;
     made++;
     if (made === 1) check("Inbox (life event)", <Inbox id={m.id} />);
+    if (!m.data?.why) fail(`life event ${id} has no "why now" line`);
     const text = answer(sw2, m.id, m.actions![m.actions!.length - 1].id);
     if (!text) fail(`life event ${id} gave no answer`);
+    if (!m.outcome) fail(`life event ${id} kept no outcome`);
+  }
+  {
+    // An event with a follow-up: the choice is kept in the story, and the follow-up comes weeks later.
+    const fcx = sw2.career.fc[me.id];
+    const story = fcx.story?.length ?? 0;
+    const m = forceLife(sw2, me, "hospital");
+    if (m) {
+      const visit = m.actions!.find((x) => x.id === "life:visit")!;
+      answer(sw2, m.id, visit.id);
+      if ((fcx.story?.length ?? 0) <= story) fail("an event choice did not go into the career story");
+      const due = fcx.follow?.find((x) => x.key === "hospital:visit");
+      if (!due) fail("the hospital visit scheduled no follow-up");
+      else {
+        due.day = sw2.day;
+        followWeekly(sw2);
+        const fu = sw2.inbox.find((x) => x.from === "Follow-up");
+        if (!fu) fail("the follow-up never came");
+        else console.log(`Event follow-up: "${fu.subject}"; outcome kept: ${m.outcome?.facts.map((x) => `${x.k} ${x.v}`).join(", ") || "none"}`);
+      }
+    } else console.log("Event follow-up: the hospital visit can't happen right now, skipped");
   }
   console.log(`Life events: ${made} of ${LIFE_IDS.length} possible for ${me.surname} right now, all answered`);
   // The unexpected (career/twists.ts): every one that can happen now, answered.

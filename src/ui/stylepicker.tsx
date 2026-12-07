@@ -6,6 +6,7 @@
 // one slot at a time at full size, the families and tiles on the left and the card beside them.
 
 import { STYLE_LIFT } from "../world/shape";
+import { styleExamples } from "../data/realstyles";
 import { useEffect, useState } from "react";
 import { ATTR_INFO, attrBand, type AttrKey } from "../model/attributes";
 import type { BaseArt } from "../data/styles";
@@ -166,6 +167,7 @@ export function StylePicker({ kind, art, value, attrs, onChange, label, start, e
           {m0 != null && <span className="sp-tag sp-start">Starts at mastery <b>{m0}</b> · {masteryName(m0)}</span>}
         </div>
         <p className="sp-desc">{cur.desc}</p>
+        {styleExamples(cur.id).length > 0 && <p className="tiny dim" style={{ margin: "-4px 0 10px" }}>Fights this way: {styleExamples(cur.id).join(", ")}</p>}
         <div className="sp-cols">
           <div>
             <div className="label">In the fight</div>

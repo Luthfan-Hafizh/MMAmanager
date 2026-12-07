@@ -3954,3 +3954,40 @@ a.nf-corner:hover { color: #fff; }
 .ae-row.ae-up .ae-d { color: var(--a-good); }
 .ae-row.ae-down .ae-d { color: var(--red); }
 @media (max-width: 640px) { .ae-head { grid-template-columns: repeat(3, auto); } .ae-head p { grid-column: 1 / -1; } }
+
+/* 4.5: a small chip inside a line of text (the favour owed, a style move, a focus). */
+.mini-tag { display: inline-block; font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; padding: 1px 6px; border: 1px solid var(--line-2); border-radius: 2px; color: var(--ink-2); vertical-align: 1px; line-height: 1.5; }
+.mini-tag.good { border-color: var(--a-good); color: var(--a-good); }
+.mini-tag.gold { border-color: var(--gold); color: var(--gold); }
+.prime-chart { margin: 8px 0 0; }
+.prime-chart svg { display: block; }
+.pc-prime { fill: var(--gold); opacity: 0.14; }
+.pc-grid { stroke: var(--line); stroke-width: 1; }
+.pc-axis { font-size: 9px; fill: var(--ink-3); }
+.pc-div { fill: none; stroke: var(--ink-3); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.pc-me { fill: none; stroke: var(--red); stroke-width: 2.5; }
+.pc-now { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 2 2; }
+.pc-key { display: inline-block; width: 14px; height: 0; border-top: 2.5px solid var(--red); vertical-align: middle; margin-right: 3px; }
+.pc-key.div { border-top: 1.5px dashed var(--ink-3); }
+.ae-effects { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.ae-effects ul { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.ae-effects li { font-size: 13px; }
+.ae-effects li.up b { color: var(--a-good); }
+.ae-effects li.down b { color: var(--red); }
+
+/* 4.5: an event message: why now, where you stand, the team's view, the outcome. */
+.msg-why { margin: 10px 0 12px; font-size: 14px; color: var(--ink-2); }
+.msg-why b { font-stretch: 75%; font-weight: 900; text-transform: uppercase; letter-spacing: 0.08em; font-size: 11px; color: var(--red); margin-right: 8px; }
+.msg-sit { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin-top: 14px; padding: 8px 10px; background: var(--sheet-2); border-left: 3px solid var(--line-2); font-size: 13px; }
+.msg-sit .label { margin-right: 4px; }
+.msg-sit .sit i { font-style: normal; color: var(--ink-3); margin-right: 5px; font-size: 12px; }
+.msg-sit .sit { font-weight: 700; }
+.msg-sit .sit.good { color: var(--a-good); }
+.msg-sit .sit.bad { color: var(--red); }
+.msg-sit .sit.warn { color: var(--gold); }
+.msg-choices .odds { display: inline-flex; gap: 6px; margin-left: 8px; }
+.msg-choices .tv { display: block; font-style: italic; color: var(--ink-3); margin-top: 2px; }
+.msg-outcome { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--line); }
+.msg-outcome .label { margin-bottom: 6px; }
+.story-log { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 10px; }
+.story-log li { display: grid; gap: 2px; border-left: 2px solid var(--line-2); padding-left: 10px; }

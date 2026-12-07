@@ -30,6 +30,10 @@ const AMATEUR = PROMO_IDS.filter((id) => PROMOTIONS[id].tier === "amateur").leng
 
 /** What changed in this version. */
 const WHATS_NEW: { h: string; t: string }[] = [
+  { h: "Events with a story", t: "Every unexpected event says why it's happening now, shows where you stand and what your team thinks, and keeps what changed. Some come back weeks later, and the fighter page keeps the story." },
+  { h: "More to ask for", t: "On a short-notice call: a main-card spot, a guaranteed bonus or travel paid. A new opponent's camp may ask you for a catchweight." },
+  { h: "Your prime, drawn", t: "The fighter page shows the career's shape against an ordinary fighter of the division, and who develops early." },
+  { h: "Coaches and trips", t: "A coach who specialises in your style teaches it faster; the world-class pick who they work with. Trips build styles too, and tire you out." },
   { h: "Early developers", t: "Some arrive early, like Ian Garry: pick it for your fighter, or meet them in the world. The heavier men last longer." },
   { h: "Trips that change you", t: "Thailand, Amsterdam, Dagestan or Rio: each leaves its mark on the stats and a technique. Plus the complete nak muay style." },
   { h: "Techniques from training", t: "The jab, the double leg, the guillotine: every technique grows from the sessions that use it, the style's own moves fastest. One extra focus is optional." },

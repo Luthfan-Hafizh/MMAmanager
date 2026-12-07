@@ -12,6 +12,7 @@ import { PROMOTIONS, TIER_RANK } from "../data/promotions";
 import type { Fighter, StaffMember, TeamRole, World } from "../model/types";
 import { assists } from "./difficulty";
 import { rankOf } from "../world/core";
+import { FIGHT_STYLES, type StyleId } from "../data/fightstyles";
 
 /** The three numbers of each role, in order. The first two make the quality. */
 export const STAFF_NUMS: Record<TeamRole, [string, string, string]> = {
@@ -29,6 +30,38 @@ const SPECS: Record<TeamRole, string[]> = {
   sc: ["Endurance", "Explosive power", "Injury prevention", "Strength at the weight"],
   nutrition: ["Water-cut science", "Long diets", "Big cuts", "Rehydration"],
 };
+
+/** The styles each specialty teaches best: a whole group, or these styles by name. */
+const SPEC_STYLES: Record<string, { groups?: string[]; ids?: string[] }> = {
+  Boxing: { groups: ["Boxing"] },
+  "Muay Thai": { groups: ["Muay Thai"] },
+  Kickboxing: { groups: ["Kickboxing", "Striking"] },
+  "Counter-striking": { ids: ["counter", "powerCounter", "sniper", "shell", "adaptive"] },
+  "Pressure boxing": { ids: ["pressure", "volume", "bodySnatcher", "calfPressure", "brawler"] },
+  "Karate distance": { groups: ["Karate", "Taekwondo"], ids: ["point", "distance"] },
+  Freestyle: { groups: ["Wrestling"] },
+  Folkstyle: { groups: ["Wrestling"] },
+  "Chain wrestling": { groups: ["Wrestling"], ids: ["chain"] },
+  "Cage wrestling": { groups: ["Wrestling"] },
+  "Greco-Roman clinch": { ids: ["bodyLock", "clincher", "thrower"] },
+  Sambo: { groups: ["Sambo", "Judo"] },
+  "Back takes": { ids: ["backTaker", "rider", "crucifix"] },
+  "Leg locks": { ids: ["legLocker"] },
+  "Top pressure": { ids: ["smother", "passer", "positional", "pounder"] },
+  "Guard and sweeps": { ids: ["guard", "sweeper", "guardPuller", "guardStriker"] },
+  "Wrestle-grappling": { ids: ["scrambler", "catchWrestler", "frontHead", "getup"] },
+  "No-gi submissions": { ids: ["subHunter", "guillotine", "judoFinisher"] },
+};
+
+/** Whether a coach's specialty is the style the fighter fights in: it's taught faster (career/training.ts). */
+export function specFits(spec: string | undefined, style: StyleId): boolean {
+  const m = spec ? SPEC_STYLES[spec] : undefined;
+  if (!m) return false;
+  return !!(m.ids?.includes(style) || (m.groups && m.groups.includes(FIGHT_STYLES[style]?.group ?? "")));
+}
+
+/** How much faster a matching specialist teaches the style. */
+export const SPEC_FIT = 1.3;
 
 /** The quality the training reads from a person's first two numbers. */
 export function qualityOf(n: [number, number, number]): number {
@@ -95,6 +128,12 @@ export function staffName(p: StaffMember): string {
 
 /** Whether a person will work with this fighter, and if not, why. */
 export function hireBlock(w: World, f: Fighter, p: StaffMember): string | null {
+  // The world-class pick their fighters: a contender, the big stage or a star, or nothing.
+  if (p.q >= 92) {
+    const t = f.promo ? TIER_RANK[PROMOTIONS[f.promo].tier] : 0;
+    const rk = rankOf(w, f);
+    return (t >= 4 && rk !== null && rk <= 15) || f.pop >= 55 ? null : "World-class: only works with ranked fighters on the biggest stage, or a star. Win your way there first";
+  }
   if (p.level === 0) return null;
   const tier = f.promo ? TIER_RANK[PROMOTIONS[f.promo].tier] : 0;
   if (p.level === 1) return tier >= 2 || f.pop >= 15 ? null : "Only takes pros at regional level or above, or a fighter with a following";

@@ -271,7 +271,7 @@ export function Training({ id }: { id?: string }) {
                 return (
                   <div key={x.tech} title={TECHNIQUES[x.tech].desc}>
                     <div className="spread small">
-                      <span><b>{TECHNIQUES[x.tech].name}</b> <span className="dim">{MASTERY_NAMES[x.level].toLowerCase()}</span>{x.signature && <span className="tag" style={{ marginLeft: 6 }}>Style move</span>}{x.focus && <span className="tag" style={{ marginLeft: 6 }}>Focus</span>}</span>
+                      <span><b>{TECHNIQUES[x.tech].name}</b> <span className="dim">{MASTERY_NAMES[x.level].toLowerCase()}</span>{x.signature && <span className="mini-tag gold" style={{ marginLeft: 6 }}>Style move</span>}{x.focus && <span className="mini-tag good" style={{ marginLeft: 6 }}>Focus</span>}</span>
                       <span className="dim">{weeks > 52 ? "over a year" : `~${weeks} wk${weeks === 1 ? "" : "s"}`}</span>
                     </div>
                     <div className="bar thin"><i style={{ width: `${p * 100}%` }} /></div>

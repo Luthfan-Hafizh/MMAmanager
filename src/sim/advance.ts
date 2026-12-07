@@ -38,6 +38,7 @@ import { monthlyAgency } from "../career/agency";
 import { fightWeekDaily } from "../career/fightweek";
 import { pressDaily } from "../career/media";
 import { lifeAfterEvent, lifeWeekly } from "../career/life";
+import { followWeekly } from "../career/eventstory";
 import { twistGrowth, twistsDaily } from "../career/twists";
 import { coolHeat } from "../career/rivals";
 import { driftRapport } from "../career/promoter";
@@ -164,6 +165,7 @@ function weekly(w: World, rng: Rng): void {
   coolHeat(w);
   driftRapport(w);
   lifeWeekly(w, rng);
+  followWeekly(w);
 }
 
 function* monthlySteps(w: World, rng: Rng): Steps<void> {

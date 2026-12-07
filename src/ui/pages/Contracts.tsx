@@ -19,6 +19,7 @@ import { PitchPanel } from "../pitch";
 import { Fragment } from "react";
 import { JOB_NAMES, jobSecurity } from "../../world/jobsecurity";
 import { PaperDialog, SignDialog } from "../contractpaper";
+import { FavourChip } from "../decline";
 
 /** How safe the place on the roster is, and why (world/jobsecurity.ts). */
 function JobPanel({ w, f }: { w: World; f: Fighter }) {
@@ -271,6 +272,7 @@ function MatchmakerPanel({ w, f }: { w: World; f: Fighter }) {
               <span className="rp-name"><PromoBadge p={p} /></span>
               <Bar v={r} kind={tone === "good" ? "info" : tone === "bad" ? "red" : tone === "warn" ? "warn" : "gold"} title={`${Math.round(r)} of 100`} />
               <b className={tone === "good" ? "good" : tone === "bad" ? "bad" : tone === "warn" ? "gold-t" : ""}>{rapportLabel(r)}</b>
+              <FavourChip w={w} fighter={f.id} promo={p} block />
             </div>
           );
         })}

@@ -1,4 +1,5 @@
 import { CHALLENGES, type ChallengeId } from "../../career/modes";
+import { FIGHT_EFFECT } from "../../data/attreffect";
 import { DIFFICULTY_DESC, DIFFICULTY_NAMES, type Difficulty } from "../../career/difficulty";
 import { useEffect, useMemo, useState } from "react";
 import { COUNTRY_LIST, REGIONS, countryOf } from "../../data/countries";
@@ -996,6 +997,18 @@ function AttrEditor({ cf, setCf, shaped, final, target, picks }: { cf: CreatedFi
           </div>
         ))}
       </div>
+      {moved > 0 && (
+        <div className="ae-effects">
+          <div className="label">What changes in a fight</div>
+          <ul>
+            {(Object.keys(ed) as AttrKey[]).filter((k) => ed[k]).map((k) => (
+              <li key={k} className={ed[k]! > 0 ? "up" : "down"}>
+                <b>{ed[k]! > 0 ? `+${ed[k]}` : ed[k]} {ATTR_INFO[k].name.toLowerCase()}:</b> {ed[k]! > 0 ? FIGHT_EFFECT[k] : `a little weaker here (higher means ${FIGHT_EFFECT[k]})`}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <p className="tiny dim" style={{ marginBottom: 0 }}>These are the numbers the career starts with, give or take a few tenths. A signature trait or a pedigree on the next screen still moves them.</p>
     </Panel>
   );

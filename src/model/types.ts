@@ -495,6 +495,12 @@ export interface Bout {
   farewell?: string;
   /** Moved up to headline the card after the main event fell out (career/life.ts). */
   headline?: boolean;
+  /** Short-notice deals (career/snasks.ts): a main-card spot, a bonus guaranteed to one fighter, the team's travel paid. */
+  feature?: boolean;
+  sure?: { f: string; amount: number };
+  travelPaid?: string;
+  /** The new opponent's camp asked for the catchweight to take the fight on short notice. */
+  campCatch?: boolean;
   /** What the unexpected did to this fight, per side, and a main event kept at three rounds (career/twists.ts). */
   tw?: { a?: import("../career/twists").TwistEdge; b?: import("../career/twists").TwistEdge; three?: boolean };
 }
@@ -669,6 +675,8 @@ export interface Message {
   past?: string;
   /** What a decision needs to remember (the event behind it, the people in it). */
   data?: Record<string, string | number>;
+  /** An event's decision once made: the choice and each change it brought (career/eventstory.ts). */
+  outcome?: { pick: string; facts: Fact[] };
 }
 
 export interface Fact {
@@ -714,7 +722,7 @@ export interface FightOffer {
   /** A first fight here against a ranked opponent, and the record elsewhere that earned it. */
   rankedDebut?: string;
   /** On a short-notice call, what the manager asked for before answering (career/snasks.ts). */
-  asked?: "money" | "catch" | "next";
+  asked?: "money" | "catch" | "next" | "spot" | "bonus" | "travel";
   /** The purse carries the promotion's thank-you for an earlier short-notice save. */
   thanks?: boolean;
 }
@@ -1016,6 +1024,12 @@ export interface FighterCareer {
   /** What the next offer should be after a no: a step up, or a more even fight. */
   want?: { promo: PromoId; kind: "up" | "even"; until: number };
   /** A promotion owes this fighter for stepping in on short notice: a better next purse, and one fight turned down at no cost. */
+  /** The career's story: every event, the choice made and what came of it (career/eventstory.ts). */
+  story?: { day: number; title: string; pick: string; text: string }[];
+  /** Follow-ups waiting to close an event's thread. */
+  follow?: { day: number; key: string; data?: Record<string, string | number> }[];
+  /** Amateur weight misses on the record: the second sits the fighter down (career/weighin.ts). */
+  amMisses?: number;
   favour?: { promo: PromoId; day: number; opp: string; ev: string; paid?: boolean; used?: boolean };
   /** What each promotion last offered and how it ended: a promotion coming back starts from there. */
   bids?: Partial<Record<PromoId, Bid>>;

@@ -20,7 +20,7 @@ import { fullName, isChampion, rankOf } from "../world/core";
 import { cutCheck, noticeHurt } from "./shortnotice";
 import { adjustRapport, rapport } from "./promoter";
 
-export type SnAsk = "money" | "catch" | "next";
+export type SnAsk = "money" | "catch" | "next" | "spot" | "bonus" | "travel";
 
 export interface AskChoice {
   id: SnAsk;
@@ -50,7 +50,7 @@ function band(p: number): AskChoice["odds"] {
   return p >= 0.6 ? "likely" : p >= 0.4 ? "even" : "long";
 }
 
-const CATCH_LB = (limit: number) => (limit <= 135 ? 3 : limit <= 170 ? 5 : 8);
+export const CATCH_LB = (limit: number) => (limit <= 135 ? 3 : limit <= 170 ? 5 : 8);
 
 /** Whether this call can be bargained over at all. */
 export function canAsk(w: World, o: FightOffer): boolean {
@@ -59,7 +59,16 @@ export function canAsk(w: World, o: FightOffer): boolean {
 
 function chances(w: World, o: FightOffer, f: Fighter): Record<SnAsk, number> {
   const lev = leverage(w, o, f);
-  return { money: clamp(0.4 + lev, 0.1, 0.9), catch: clamp(0.62 + lev, 0.2, 0.95), next: clamp(0.5 + lev, 0.15, 0.9) };
+  return {
+    money: clamp(0.4 + lev, 0.1, 0.9), catch: clamp(0.62 + lev, 0.2, 0.95), next: clamp(0.5 + lev, 0.15, 0.9),
+    // A better slot costs the promotion little; a guaranteed bonus is real money; travel is cheap and usual.
+    spot: clamp(0.5 + lev, 0.15, 0.9), bonus: clamp(0.32 + lev, 0.08, 0.85), travel: clamp(0.72 + lev, 0.3, 0.95),
+  };
+}
+
+/** The bonus asked for: half a performance bonus in the UFC, half the show money elsewhere. */
+export function sureBonus(o: FightOffer): number {
+  return o.promo === "ufc" ? 25000 : Math.max(1000, Math.round((o.show * 0.5) / 500) * 500);
 }
 
 /** The asks open on this call, each with how the matchmaker is likely to take it. */
@@ -77,6 +86,17 @@ export function askChoices(w: World, o: FightOffer): AskChoice[] {
   if (!o.limit && o.div === f.div && !title && (cut.risk === "normal" || cut.risk === "hard" || cut.risk === "too much")) {
     const lb = CATCH_LB(limit);
     out.push({ id: "catch", label: `A ${limit + lb} lb catchweight`, say: `We can't cut ${cut.lb} lb safely in ${noticeText(days)}.`, odds: band(p.catch), take: `${lb} lb over the limit makes the cut ${cutCheck(f, limit + lb, days).risk === "too much" ? "still very hard" : "safer"}. Promotions agree to this often on short notice.` });
+  }
+  const tier = PROMOTIONS[o.promo].tier;
+  const b = Object.values(w.bouts).find((x) => x.pending === o.id);
+  // The prelims: a spot on the main card means the TV audience and a bigger name after.
+  if (b && (tier === "major" || tier === "league") && b.order > 4 && !title) {
+    out.push({ id: "spot", label: "A main-card spot", say: "If we save your card, put us where people can see it.", odds: band(p.spot), take: "The fight moves up to the main card: more viewers and more popularity, win or lose." });
+  }
+  if (tier === "major" || tier === "league") {
+    out.push({ id: "bonus", label: `A ${money(sureBonus(o))} bonus, guaranteed`, say: "Guarantee a bonus and we're in.", odds: band(p.bonus), take: "Paid whatever happens in the fight. Promotions agree to it for the fighter who saves a card, but not often." });
+  } else {
+    out.push({ id: "travel", label: "Travel paid for the team", say: "Cover the coaches' flights and the hotel.", odds: band(p.travel), take: "The travel and hotel off your purse. Regional promotions agree to this most of the time." });
   }
   const rk = rankOf(w, f);
   if (rk === null || rk > 3) {
@@ -120,6 +140,30 @@ export function askOnOffer(w: World, rng: Rng, o: FightOffer, ask: SnAsk): { tex
       text = `${opp.surname}'s team agrees to ${o.limit} lb${answer === "half" ? ` (not the ${limit + full} you asked for)` : ""}. ${cut.lb > 0 ? `That leaves ${cut.lb} lb to cut.` : "There's no cut left to make."}`;
       facts.push({ k: "Weight", v: `${o.limit} lb catchweight`, tone: "good" });
     }
+  } else if (ask === "spot") {
+    if (answer === "no" || !b) text = `"The main card is set." The fight stays where it is on the prelims; the offer stands as it was.`;
+    else {
+      b.feature = true;
+      const ev = w.events[b.ev];
+      if (ev) orderCardFn?.(w, ev);
+      text = answer === "yes" ? `Done: the fight moves to the main card of ${ev?.name ?? "the event"}.` : `Halfway: the last fight on the main card if the order allows; "no promises past that". The fight moves up.`;
+      facts.push({ k: "Card", v: "Main card", tone: "good" });
+    }
+  } else if (ask === "bonus") {
+    const amount = answer === "yes" ? sureBonus(o) : answer === "half" ? Math.round(sureBonus(o) / 2 / 500) * 500 : 0;
+    if (!amount || !b) text = `"Bonuses are earned in the cage." No guarantee; the offer stands as it was.`;
+    else {
+      b.sure = { f: f.id, amount };
+      text = answer === "yes" ? `Agreed: ${money(amount)} on top of the purse, whatever happens.` : `They meet you halfway: ${money(amount)} guaranteed. "Win big and there's more."`;
+      facts.push({ k: "Guaranteed bonus", v: money(amount), tone: "good" });
+    }
+  } else if (ask === "travel") {
+    if (answer === "no" || !b) text = `"Our budget is our budget." The travel stays on you; the offer stands as it was.`;
+    else {
+      b.travelPaid = f.id;
+      text = answer === "yes" ? `Done: ${p.short} books the flights and the hotel for the team.` : `They'll book the hotel and the flights for you and one coach. Close enough: the travel is off your purse.`;
+      facts.push({ k: "Travel", v: "Paid by the promotion", tone: "good" });
+    }
   } else {
     const fc = w.career.fc[f.id];
     if (answer === "no") text = `"Let's see how the fight goes first." No promise about what comes next; the offer stands as it was.`;
@@ -133,6 +177,12 @@ export function askOnOffer(w: World, rng: Rng, o: FightOffer, ask: SnAsk): { tex
   if (answer === "no" && rapport(w, f.id, o.promo) < 40) adjustRapport(w, f, o.promo, -1, `Bargained over the short-notice call against ${opp.surname}`);
   facts.push({ k: "Answer by", v: o.expires <= w.day ? "Today" : fmtDate(o.expires) });
   return { text, facts, tone: answer === "yes" ? "good" : answer === "half" ? "warn" : "bad" };
+}
+
+/** Set by world/matchmaking.ts, which imports this file: the card is put in order again after a spot is won. */
+let orderCardFn: ((w: World, ev: import("../model/types").MMAEvent) => void) | null = null;
+export function setOrderCard(fn: (w: World, ev: import("../model/types").MMAEvent) => void): void {
+  orderCardFn = fn;
 }
 
 // ---------- the favour ----------

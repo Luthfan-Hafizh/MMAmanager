@@ -7,6 +7,7 @@
 
 import { reinventFactor, tripFactor } from "./arc";
 import { coachFor } from "./staff";
+import { SPEC_FIT, specFits } from "./people";
 import { ceilingOf, gymFit } from "./gymfit";
 import { Rng } from "../core/rng";
 import { clamp } from "../core/util";
@@ -401,7 +402,9 @@ export function trainingWeek(w: World, f: Fighter, plan: TrainingPlan, rng: Rng,
     // A thinking style is taught by the head coach as much as by the striking or wrestling coach: a smart head coach teaches it faster.
     const area = coachFor(w, f, STYLE_COACH[kind], coachQuality);
     const coach = thinkingStyle(id) ? 0.4 * area + 0.6 * coachFor(w, f, "head", coachQuality) : area;
-    const step = rel * STYLE_RATE * (0.5 + styleFit(f.attrs, id) / 100) * (0.55 + coach / 110) * (0.75 + f.attrs.fightIQ / 40) * INT_GROWTH[plan.intensity] * (1 - cur / 125) * hurtTrain * fatPenalty;
+    // Your own coach for this side of the game, a specialist in this very style: it's taught faster.
+    const spec = specFits(w.career.fc[f.id]?.staff?.[STYLE_COACH[kind]]?.spec, id) ? SPEC_FIT : 1;
+    const step = spec * rel * STYLE_RATE * (0.5 + styleFit(f.attrs, id) / 100) * (0.55 + coach / 110) * (0.75 + f.attrs.fightIQ / 40) * INT_GROWTH[plan.intensity] * (1 - cur / 125) * hurtTrain * fatPenalty;
     styled.push({ id, kind, before: cur, after: clamp(cur + step, 0, 99), rel });
   }
   // The signature moves now grow with every technique the sessions use (techWeek above).

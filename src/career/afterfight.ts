@@ -279,6 +279,8 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
       if (fc.plan.custom && (fc.plan.template === "camp" || fc.plan.template === "taper")) fc.plan = { ...fc.plan, intensity: 0, template: "light", week: ["boxing", "recovery", "bjj", "rest", "film", "recovery", "drilling", "rest", "conditioning", "rest"] };
     }
     f.morale = Math.max(0, Math.min(100, f.morale + (won ? 10 : lost ? -12 : 0)));
+    // The main-card spot from a short-notice deal: the bigger audience remembers the name, win or lose.
+    if (b.feature && (b.a === f.id || b.b === f.id)) addPop(f, won ? 0.8 : 0.4);
     clearCallout(w, f, opp.id);
     if (b.kind === "bmf" && fc) fc.bmfCall = undefined;
     // A rivalry settled in the cage: the winner cashes in, and the heat cools unless it was close.

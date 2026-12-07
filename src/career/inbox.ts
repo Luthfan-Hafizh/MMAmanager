@@ -3,9 +3,11 @@
 import type { Message, World } from "../model/types";
 import { nextId } from "../world/core";
 import { tidyText } from "../core/util";
+import { moreScene, whyNow } from "./eventtext";
 
 export function notify(w: World, m: Omit<Message, "id" | "day" | "read"> & { day?: number; read?: boolean }): Message {
   const msg: Message = { id: nextId(w, "m"), day: m.day ?? w.day, read: m.read ?? false, ...m, subject: tidyText(m.subject), body: tidyText(m.body) };
+  dress(w, msg);
   w.inbox.unshift(msg);
   if (w.inbox.length > 400) {
     // Drop the oldest messages that need nothing.
@@ -14,6 +16,19 @@ export function notify(w: World, m: Omit<Message, "id" | "day" | "read"> & { day
     }
   }
   return msg;
+}
+
+/** An unexpected event's decision: why now, and a line more of scene for this fighter (career/eventtext.ts). */
+function dress(w: World, msg: Message): void {
+  const id = String(msg.data?.ev ?? msg.data?.tw ?? "");
+  if (msg.kind !== "life" || !msg.needs || !id || !msg.fighter || msg.data?.why) return;
+  const f = w.fighters[msg.fighter];
+  const fc = w.career.fc[msg.fighter];
+  if (!f || !fc) return;
+  const why = whyNow(w, f, fc, id);
+  const more = moreScene(w, f, fc, id);
+  if (why) msg.data = { ...msg.data, why };
+  if (more) msg.body = `${msg.body} ${tidyText(more)}`;
 }
 
 export function blocking(w: World): Message[] {

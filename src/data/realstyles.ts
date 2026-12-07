@@ -51,3 +51,15 @@ export const REAL_STYLES: Record<string, { s?: StrikeStyle; w?: WrestleStyle; g?
   // The crucifix.
   "ufc-jon-jones": { g: "crucifix" },
 };
+
+const NAME_FIX: Record<string, string> = { omalley: "O'Malley", jr: "Jr.", della: "Della", maddalena: "Maddalena" };
+
+/** A real fighter's name from the roster id ("ufc-sean-omalley" is Sean O'Malley). */
+function nameOfId(id: string): string {
+  return id.replace(/^[a-z]+-/, "").split("-").map((p) => NAME_FIX[p] ?? p.charAt(0).toUpperCase() + p.slice(1)).join(" ");
+}
+
+/** The real fighters the game puts in this style, as examples on the style card. Only those pinned above. */
+export function styleExamples(style: string): string[] {
+  return Object.entries(REAL_STYLES).filter(([, v]) => v.s === style || v.w === style || v.g === style).map(([id]) => nameOfId(id));
+}

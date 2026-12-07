@@ -8,11 +8,14 @@ import { ageAt, fmtDate } from "../core/time";
 import { clamp, money } from "../core/util";
 import type { Pillar } from "../model/attributes";
 import { ATTR_GROUPS, type AttrKey } from "../model/attributes";
-import type { Bout, Fact, Fighter, Message, World } from "../model/types";
+import type { Bout, Fact, Fighter, Injury, Message, World } from "../model/types";
 import { TECHNIQUES, type TechId } from "../data/techniques";
 import { addNews, fullName, touch } from "../world/core";
 import { notify } from "./inbox";
 import { ledger } from "./money";
+import { hashString } from "../core/rng";
+import { FIGHT_STYLES, setSlot, slotOf, type StyleKind } from "../data/fightstyles";
+import { fightStyle } from "../world/fightstyle";
 
 const you = (w: World, f: Fighter) => (w.career.mode === "manager" ? fullName(f) : "you");
 
@@ -137,12 +140,18 @@ function brainCheck(w: World, f: Fighter): void {
  * Each trip: that game grows twice as fast for the month, and the place leaves its own mark
  * for good (the lift, more for the young), and one of its techniques learned a level deeper.
  */
-const TRIPS: { id: string; place: string; pillar: Pillar; what: string; cost: number; lift: Partial<Record<AttrKey, number>>; tech: TechId }[] = [
-  { id: "thai", place: "Phuket, Thailand", pillar: "striking", what: "twice-a-day Muay Thai with fighters who have had 200 fights: kicks, knees, the clinch and shins like wood", cost: 9000, lift: { kicks: 0.6, clinchStrikes: 0.6, toughness: 0.3, cardio: 0.3 }, tech: "plumKnees" },
-  { id: "dutch", place: "Amsterdam, Netherlands", pillar: "striking", what: "Dutch kickboxing: hard sparring, punch-kick combinations and the low kick at the end of every one", cost: 7500, lift: { boxing: 0.5, kicks: 0.5, power: 0.2, strikeDef: 0.3 }, tech: "legKick" },
-  { id: "dag", place: "Makhachkala, Dagestan", pillar: "wrestling", what: "the wrestling rooms that made the best wrestlers in the sport: chain wrestling, the ride, and a gas tank that doesn't empty", cost: 8000, lift: { takedowns: 0.6, clinchControl: 0.4, topControl: 0.5, cardio: 0.4 }, tech: "singleLeg" },
-  { id: "bjj", place: "Rio de Janeiro, Brazil", pillar: "grappling", what: "the jiu-jitsu academies where the sport was born: rolls with black belts every day, the back and the chokes", cost: 8500, lift: { subs: 0.6, bottomGame: 0.5, passing: 0.4, subDef: 0.4 }, tech: "backTake" },
+const TRIPS: { id: string; place: string; pillar: Pillar; what: string; cost: number; lift: Partial<Record<AttrKey, number>>; tech: TechId; kind: StyleKind; groups: string[] }[] = [
+  { id: "thai", place: "Phuket, Thailand", pillar: "striking", what: "twice-a-day Muay Thai with fighters who have had 200 fights: kicks, knees, the clinch and shins like wood", cost: 9000, lift: { kicks: 0.6, clinchStrikes: 0.6, toughness: 0.3, cardio: 0.3 }, tech: "plumKnees", kind: "strike", groups: ["Muay Thai"] },
+  { id: "dutch", place: "Amsterdam, Netherlands", pillar: "striking", what: "Dutch kickboxing: hard sparring, punch-kick combinations and the low kick at the end of every one", cost: 7500, lift: { boxing: 0.5, kicks: 0.5, power: 0.2, strikeDef: 0.3 }, tech: "legKick", kind: "strike", groups: ["Kickboxing", "Striking"] },
+  { id: "dag", place: "Makhachkala, Dagestan", pillar: "wrestling", what: "the wrestling rooms that made the best wrestlers in the sport: chain wrestling, the ride, and a gas tank that doesn't empty", cost: 8000, lift: { takedowns: 0.6, clinchControl: 0.4, topControl: 0.5, cardio: 0.4 }, tech: "singleLeg", kind: "wrestle", groups: ["Wrestling", "Sambo"] },
+  { id: "bjj", place: "Rio de Janeiro, Brazil", pillar: "grappling", what: "the jiu-jitsu academies where the sport was born: rolls with black belts every day, the back and the chokes", cost: 8500, lift: { subs: 0.6, bottomGame: 0.5, passing: 0.4, subDef: 0.4 }, tech: "backTake", kind: "grapple", groups: ["Brazilian jiu-jitsu"] },
 ];
+
+/** The price climbs with the name: a known fighter gets the private sessions, the better hotel and the hangers-on. */
+function tripCost(w: World, f: Fighter, t: (typeof TRIPS)[number]): number {
+  const fame = 1 + Math.min(1.5, Math.max(0, f.pop - 20) / 40);
+  return Math.round((t.cost * fame * (w.career.mode === "manager" ? 0.4 : 1)) / 100) * 100;
+}
 
 /** The young take more from a month abroad. */
 function absorb(age: number): number {
@@ -155,16 +164,18 @@ function tripOffer(w: World, rng: Rng, f: Fighter): void {
   const b = f.booked ? w.bouts[f.booked] : null;
   if (b && b.status === "booked" && b.day - w.day < 75) return;
   fc.tripAsk = w.day;
-  const cut = w.career.mode === "manager" ? 0.4 : 1;
   notify(w, {
     kind: "training",
     fighter: f.id,
     ref: `trip:${f.id}:${w.day}`,
     from: "Head coach",
     subject: "A month abroad?",
-    body: `There's a gap before the next fight. A month away from the home gym, somewhere the sport is lived differently, does more than a month of the same sessions: that part of the game grows twice as fast while you're there, and the place leaves its mark for good. Pick one.`,
-    actions: [...TRIPS.map((t) => ({ id: `trip:${t.id}`, label: `${t.place.split(",")[1].trim()} (${money(Math.round(t.cost * cut))})` })), { id: "trip:no", label: "Stay home" }],
-    facts: TRIPS.map((t) => ({ k: t.place, v: `${t.what}. For good: ${liftText(t.lift)}, and the ${TECHNIQUES[t.tech].name.toLowerCase()}` })),
+    body: `There's a gap before the next fight. A month away from the home gym, somewhere the sport is lived differently, does more than a month of the same sessions: that part of the game grows twice as fast while you're there, and the place leaves its mark for good, on the stats and on the styles it teaches. It's twice a day, though: expect to come home tired, and there's a small chance of an injury.${f.pop > 30 ? " And with your name, the trip costs more: private sessions, a better hotel, people who want a photo." : ""} Pick one.`,
+    actions: [...TRIPS.map((t) => ({ id: `trip:${t.id}`, label: `${t.place.split(",")[1].trim()} (${money(tripCost(w, f, t))})` })), { id: "trip:no", label: "Stay home" }],
+    facts: [
+      ...TRIPS.map((t) => ({ k: t.place, v: `${t.what}. For good: ${liftText(t.lift)}, the ${TECHNIQUES[t.tech].name.toLowerCase()}, and ${t.groups[0]} styles` })),
+      { k: "The cost of it", v: "Fatigue up when you're back; about a 1 in 12 chance of a training injury", tone: "warn" as const },
+    ],
   });
 }
 
@@ -191,6 +202,25 @@ function tripEnd(w: World, f: Fighter): void {
   const def = TRIPS.find((x) => x.id === t.id) ?? TRIPS.find((x) => x.place === t.place);
   const facts: Fact[] = [];
   let learned = "";
+  let after = "";
+  if (def) {
+    // The styles the place teaches: the matching one a good step, any other of that kind a little.
+    const st = fightStyle(f);
+    const { id, m } = slotOf(st, def.kind);
+    const match = def.groups.includes(FIGHT_STYLES[id]?.group ?? "");
+    const gain = (match ? 5 : 2) * absorb(ageAt(f.birth, w.day)) * (1 - m / 125);
+    setSlot(st, def.kind, id, Math.round(clamp(m + gain, 0, 99) * 10) / 10);
+    facts.push({ k: FIGHT_STYLES[id].name, v: `${Math.round(m)} → ${Math.round(m + gain)}${match ? " (the style the place teaches)" : ""}`, tone: "good" });
+    // Twice a day for a month: tired, and now and then hurt.
+    f.fatigue = Math.min(100, f.fatigue + 15);
+    facts.push({ k: "Fatigue", v: `+15, now ${Math.round(f.fatigue)}`, tone: "warn" });
+    if (hashString(`${f.id}:${w.day}:trip`) % 12 === 0 && !f.injury) {
+      const hurt: { name: string; area: Injury["area"] } = def.kind === "strike" ? { name: "Bruised shin", area: "leg" } : def.kind === "wrestle" ? { name: "Tweaked neck", area: "back" } : { name: "Sprained elbow", area: "arm" };
+      f.injury = { name: hurt.name, area: hurt.area, until: w.day + 21, severity: 1, from: "training", start: w.day };
+      facts.push({ k: "Injury", v: `${hurt.name}: three weeks`, tone: "bad" });
+      after = ` It cost something: a ${hurt.name.toLowerCase()} from the last week, three weeks to heal.`;
+    }
+  }
   if (def) {
     // What the place leaves for good.
     const k = absorb(ageAt(f.birth, w.day));
@@ -208,7 +238,7 @@ function tripEnd(w: World, f: Fighter): void {
     for (const x of moved) facts.push({ k: ATTR_LABEL(x.a).replace(/^./, (c) => c.toUpperCase()), v: `${t.base[x.a]} → ${f.attrs[x.a]} (+${x.d})`, tone: "good" });
   }
   facts.push({ k: "Morale", v: "+4", tone: "good" });
-  notify(w, { kind: "training", fighter: f.id, from: "Head coach", subject: `Back from ${t.place.split(",")[0]}`, body: `A month in ${t.place}: new partners, new habits, and a few tricks nobody at home has seen.${learned} The work shows, and the fighter came back hungry.`, facts });
+  notify(w, { kind: "training", fighter: f.id, from: "Head coach", subject: `Back from ${t.place.split(",")[0]}`, body: `A month in ${t.place}: new partners, new habits, and a few tricks nobody at home has seen.${learned} The work shows, and the fighter came back hungry, if tired.${after}`, facts });
 }
 
 // ---------- the hooks ----------
@@ -253,7 +283,7 @@ export function answerArc(w: World, m: Message, action: string): string {
   if (action.startsWith("trip:")) {
     const t = TRIPS.find((x) => `trip:${x.id}` === action);
     if (!t) return "Staying home.";
-    const cost = Math.round(t.cost * (w.career.mode === "manager" ? 0.4 : 1));
+    const cost = tripCost(w, f, t);
     ledger(w, { amount: -cost, what: `Training trip: ${t.place}`, cat: "travel", fighter: f.id });
     const base: Partial<Record<AttrKey, number>> = {};
     for (const a of [...ATTR_GROUPS[t.pillar], ...(Object.keys(t.lift) as AttrKey[])] as AttrKey[]) base[a] = f.attrs[a];

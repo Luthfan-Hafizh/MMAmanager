@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AWARD_NAME, awardsOf } from "../../world/awards";
 import { fogWidth } from "../../career/intel";
-import { ageYears, fmtDate, fmtLong, fmtMonth, clock, yearOf } from "../../core/time";
+import { ageAt, ageYears, fmtDate, fmtLong, fmtMonth, clock, yearOf } from "../../core/time";
 import { cmOf, heightText, plural } from "../../core/util";
 import { countryOf } from "../../data/countries";
 import { DIVISIONS } from "../../data/divisions";
@@ -14,7 +14,8 @@ import type { Bout, Fighter, World } from "../../model/types";
 import { methodText, roundShort } from "../../engine/sim";
 import { beltNote, heldBelt, isBeltFight, reignLine, stakeLabel } from "../../world/belts";
 import { boutsOf, isChampion, otherRanks, p4pRank, rankLabel, recordText, resultFor, amRecordText, fullName, nameLines } from "../../world/core";
-import { potentialText, primeText, primeWindow } from "../../world/development";
+import { earlyDeveloper, potentialText, primeText, primeWindow } from "../../world/development";
+import { PrimeChart } from "../primechart";
 import { clockRead } from "../../world/bodyclock";
 import { SIGNATURES, signaturesOf, topSignatures } from "../../world/traits";
 import { changed, toast, useWorld } from "../../state/store";
@@ -416,14 +417,41 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
             <div className="spread"><span className="label">Rating</span><span className="row tight"><Stars v={ovr(f.attrs)} /> {ovrBand(ovr(f.attrs))}</span></div>
             <div className="spread" style={{ marginTop: 6 }}><span className="label">Outlook</span><span>{potentialText(f, w.day, f.ctrl ? 1 : 0.5)}</span></div>
             <div className="spread" style={{ marginTop: 6 }}><span className="label">Career stage</span><span>{primeText(f, w.day)}</span></div>
+            <div className="spread" style={{ marginTop: 6 }}><span className="label">Development</span><span>{earlyDeveloper(f) ? "Early developer: most of the growing done by 25" : "Steady: grows into the prime"}</span></div>
+            <div className="spread" style={{ marginTop: 6 }}><span className="label">Expected prime</span><span>About {primeWindow(f)[0]} to {primeWindow(f)[1]}</span></div>
             <div className="spread" style={{ marginTop: 6 }}><span className="label">Popularity</span><span>{Math.round(f.pop)}/100 · {compact(followers(f.pop))} followers</span></div>
             {caller && heatOf(w, caller.id, f.id) > 0 && <div className="spread" style={{ marginTop: 6 }}><span className="label">Heat with {caller.surname}</span><span>{heatOf(w, caller.id, f.id)}/100</span></div>}
           </div>
+          {f.status === "active" && <PrimeChart f={f} age={ageAt(f.birth, w.day)} />}
         </Panel>
         <Rivals w={w} f={f} />
+        <EventLog w={w} f={f} />
         {f.ctrl && w.career.mode === "fighter" && f.status === "active" && <TheEnd w={w} f={f} />}
       </div>
     </div>
+  );
+}
+
+/** The career's story: every unexpected event, the choice made and what came of it (career/eventstory.ts). */
+function EventLog({ w, f }: { w: World; f: Fighter }) {
+  const [all, setAll] = useState(false);
+  const list = w.career.fc[f.id]?.story ?? [];
+  if (!list.length) return null;
+  const shown = all ? list : list.slice(0, 6);
+  return (
+    <Panel title="Choices that shaped the career" hint={`${list.length} moment${list.length === 1 ? "" : "s"}`}>
+      <ol className="story-log">
+        {shown.map((x, i) => (
+          <li key={i}>
+            <span className="dim tiny">{fmtDate(x.day, { year: true })}</span>
+            <b>{x.title}</b>
+            {x.pick && <span className="small">Chose: {x.pick}</span>}
+            <span className="small muted">{x.text}</span>
+          </li>
+        ))}
+      </ol>
+      {list.length > 6 && <button type="button" className="btn sm ghost" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${list.length}`}</button>}
+    </Panel>
   );
 }
 

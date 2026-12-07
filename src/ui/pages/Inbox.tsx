@@ -1,3 +1,4 @@
+import { choiceOdds, situation, teamView } from "../../career/eventstory";
 import { useEffect, useRef, useState } from "react";
 import { fmtDate } from "../../core/time";
 import type { Message } from "../../model/types";
@@ -190,8 +191,17 @@ export function Inbox({ id }: { id?: string }) {
                   </>
                 )}
               </div>
+              {cur.data?.why && <p className="msg-why"><b>Why now</b>{String(cur.data.why)}</p>}
               {cur.facts && cur.facts.length > 0 && <Facts facts={cur.facts} />}
               <div className="text">{cur.body}</div>
+              {cur.kind === "life" && cur.needs && !cur.done && cur.fighter && w.fighters[cur.fighter] && (
+                <div className="msg-sit" aria-label="Where you stand">
+                  <span className="label">Where you stand</span>
+                  {situation(w, w.fighters[cur.fighter]).map((x) => (
+                    <span key={x.k} className={`sit ${x.tone ?? ""}`}><i>{x.k}</i>{x.v}</span>
+                  ))}
+                </div>
+              )}
               {cur.data?.session && (() => {
                 const s = sessionById(w, String(cur.data!.session));
                 return s ? (
@@ -232,19 +242,34 @@ export function Inbox({ id }: { id?: string }) {
                   </div>
                 ) : null;
               })()}
-              {cur.actions && !cur.done && picking !== cur.id && cur.actions.some((a) => a.hint) && (
-                <div className="msg-choices">
-                  <div className="label">What each choice does</div>
-                  <ul>
-                    {cur.actions.filter((a) => a.hint).map((a) => (
-                      <li key={a.id} className={a.danger ? "danger" : a.primary ? "primary" : ""}>
-                        <b>{a.label}</b>
-                        <span>{a.hint}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+              {cur.actions && !cur.done && picking !== cur.id && (cur.actions.some((a) => a.hint) || cur.kind === "life") && (() => {
+                const tv = teamView(w, cur);
+                return (
+                  <div className="msg-choices">
+                    <div className="label">What each choice does{tv ? ` · ${tv.who}'s view` : ""}</div>
+                    <ul>
+                      {cur.actions.filter((a) => a.hint || tv).map((a) => {
+                        const od = choiceOdds(a.hint);
+                        return (
+                          <li key={a.id} className={a.danger ? "danger" : a.primary ? "primary" : ""}>
+                            <b>{a.label}</b>
+                            <span>
+                              {a.hint}
+                              {(od.band || od.lasts) && (
+                                <span className="odds">
+                                  {od.band && <span className={`mini-tag ${od.band === "likely" ? "good" : od.band === "even" ? "gold" : ""}`}>{od.pct}% chance · {od.band}</span>}
+                                  {od.lasts && <span className="mini-tag">Lasts {od.lasts}</span>}
+                                </span>
+                              )}
+                              {tv?.lines[a.id] && <em className="tv">"{tv.lines[a.id]}"</em>}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                );
+              })()}
               {cur.actions && !cur.done && picking !== cur.id && (
                 <div className="row" style={{ marginTop: 18 }}>
                   {cur.actions.map((a, i) => (
@@ -261,6 +286,12 @@ export function Inbox({ id }: { id?: string }) {
                     const o = w.career.fightOffers.find((x) => x.id === cur.ref);
                     return o ? <Link to={`/fighter/${o.opp}`} className="btn ghost">Scout the opponent</Link> : null;
                   })()}
+                </div>
+              )}
+              {cur.outcome && (
+                <div className="msg-outcome">
+                  {cur.outcome.pick && <div className="label">You chose: <b>{cur.outcome.pick}</b></div>}
+                  {cur.outcome.facts.length > 0 ? <Facts facts={cur.outcome.facts} /> : <div className="tiny dim">Nothing in the numbers moved.</div>}
                 </div>
               )}
               {cur.done && (cur.done.length > 28 ? <p className="msg-done">{cur.done}</p> : <div className="badge" style={{ marginTop: 16 }}>{cur.done}</div>)}

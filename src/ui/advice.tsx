@@ -17,6 +17,8 @@ import { RapportLine } from "./decline";
 import { QuickTape } from "./tape";
 
 /** The adviser's verdict, the headline and the reasons for and against. */
+const ASKED: Record<NonNullable<FightOffer["asked"]>, string> = { money: "more money", catch: "a catchweight", next: "a ranked fight next", spot: "a main-card spot", bonus: "a guaranteed bonus", travel: "travel paid" };
+
 export function AdviceCard({ a, compact }: { a: Advice; compact?: boolean }) {
   const initials = a.who.split(/[\s,]+/).filter((x) => x && x[0] === x[0].toUpperCase()).slice(0, 2).map((x) => x[0]).join("");
   return (
@@ -75,7 +77,7 @@ export function FightOfferView({ w, o, f, compact }: { w: World; o: FightOffer; 
           {o.debut && <span>{PROMOTIONS[o.debut].short} debut</span>}
           {f.div !== o.div && <span>Up a division</span>}
           {o.limit && <span>Catchweight</span>}
-          {o.asked && <span>Asked: {o.asked === "money" ? "more money" : o.asked === "catch" ? "a catchweight" : "a ranked fight next"}</span>}
+          {o.asked && <span>Asked: {ASKED[o.asked]}</span>}
           <span className="sn-ans">{answer}</span>
         </div>
       )}

@@ -33,7 +33,7 @@ import { rtuReplacement } from "./roadtoufc";
 import { gpReplacement, heldByBracket } from "./grandprix";
 import { champReplacement, heldByChamp } from "./championships";
 import { bookRealBouts, pairOf, realBilling } from "./realcards";
-import { favourFrom, THANKS_PAY } from "../career/snasks";
+import { CATCH_LB, favourFrom, setOrderCard, THANKS_PAY } from "../career/snasks";
 
 const DEFENCE_GAP: Record<string, number> = { major: 140, league: 125, regional: 105, local: 95, amateur: 80, tryout: 0 };
 
@@ -299,6 +299,9 @@ export function orderCard(w: World, ev: MMAEvent): void {
   // A fight moved up to headline heads even a real card.
   const top = list.findIndex((b) => b.headline && b.status !== "cancelled");
   if (top > 0) list.unshift(...list.splice(top, 1));
+  // A main-card spot won in a short-notice deal: no lower than fifth.
+  const feat = list.findIndex((b) => b.feature && b.status !== "cancelled");
+  if (feat > 4) list.splice(4, 0, ...list.splice(feat, 1));
   ev.bouts = list.map((b) => b.id);
   const p = PROMOTIONS[ev.promo];
   list.forEach((b, i) => {
@@ -823,6 +826,16 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
     owed!.paid = true;
   }
   const days = ev.day - w.day;
+  // A new opponent on short notice who can't make the weight in time: their camp asks for a catchweight as the price of taking the fight.
+  if (extra.stay && !extra.limit && bd === f.div && p.tier !== "amateur" && days >= 1) {
+    const lim = DIVISIONS[bd].limit;
+    const theirs = cutCheck(o, lim, days);
+    if (theirs.risk === "hard" || theirs.risk === "too much") {
+      extra = { ...extra, limit: lim + CATCH_LB(lim) };
+      bout.limit = extra.limit;
+      bout.campCatch = true;
+    }
+  }
   // Short notice can't wait: two days to answer with a week or more to go, a day inside a week, the same day at the end.
   const expires = shortNotice ? w.day + (days >= 8 ? 2 : days >= 4 ? 1 : 0) : Math.min(ev.day - 10, w.day + 5);
   const offer: FightOffer = {
@@ -862,7 +875,9 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
     const when = days <= 1 ? "tomorrow" : `in ${days} days`;
     const big = p.tier === "major" || p.tier === "league";
     const why = extra.stay
-      ? "Your opponent is out; the promotion found a new one."
+      ? bout.campCatch
+        ? `Your opponent is out. ${o.surname}'s camp will take it, but not at ${DIVISIONS[d].limit} lb in ${days} days: they ask for ${limit} lb. Take it at the catchweight, or the fight is off.`
+        : "Your opponent is out; the promotion found a new one."
       : extra.debut
       ? `${p.short} needs a name with a record like yours, and your deal lets them call.`
       : d !== f.div
@@ -1150,3 +1165,6 @@ export function hypeOf(w: World, f: Fighter): number {
 }
 
 export { DEFENCE_GAP, DIVISIONS };
+
+// A main-card spot won on a short-notice call puts the card in order again (career/snasks.ts).
+setOrderCard(orderCard);

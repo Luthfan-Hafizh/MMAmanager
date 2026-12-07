@@ -286,6 +286,28 @@ export function beltsOf(w: World, f: Fighter): DivisionId[] {
   return (Object.keys(ps.champs) as DivisionId[]).filter((d) => ps.champs[d] === f.id).sort((a, b) => DIVISIONS[a].limit - DIVISIONS[b].limit);
 }
 
+/**
+ * The weights a fighter has been a promotion's undisputed champion at, lightest first. Two is a
+ * double champion: holding both at once is nearly impossible now, so the belts won at two weights
+ * over a career count (Conor McGregor held both; Alex Pereira and Ilia Topuria won them one after the other).
+ */
+export function titleWeights(w: World, f: Fighter, promo = f.promo): DivisionId[] {
+  const ps = promo ? w.promos[promo] : undefined;
+  if (!ps) return [];
+  return [...new Set(ps.reigns.filter((r) => r.fighter === f.id && !r.interim).map((r) => r.div))].sort((a, b) => DIVISIONS[a].limit - DIVISIONS[b].limit);
+}
+
+/** A champion at two weights or more at the promotion they fight for. */
+export function isDoubleChamp(w: World, f: Fighter): boolean {
+  return titleWeights(w, f).length >= 2;
+}
+
+/** "featherweight and lightweight" */
+export function weightsText(ds: DivisionId[]): string {
+  const n = ds.map((d) => DIVISIONS[d].name.toLowerCase());
+  return n.length > 1 ? `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}` : n[0] ?? "";
+}
+
 /** "the lightweight and welterweight titles" */
 export function beltsText(w: World, f: Fighter): string {
   const ds = beltsOf(w, f).map((d) => DIVISIONS[d].name.toLowerCase());

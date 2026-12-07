@@ -28,7 +28,7 @@ import { notify } from "./inbox";
 import { ledger } from "./money";
 import { playerInjured, postponeBout } from "./injury";
 import { adjustRapport } from "./promoter";
-import { canMove, moveDivision } from "./moves";
+import { askFirst, askMove, canMove, moveDivision } from "./moves";
 import { hireStaff } from "./staff";
 import { addHeat, addMoment, addPop, followers, compact, rivalsOf, stageMul } from "./rivals";
 import { callOut } from "./social";
@@ -937,7 +937,8 @@ const LIFE: LifeDef[] = [
       morale(c, -6);
       if (opt === "up") {
         const up = neighbourDivisions(c.f.div).up;
-        if (up && canMove(w, c.f, up).ok) return `${moveDivision(w, c.f, up)} No more cuts like that one.`;
+        // In the UFC or the PFL the promotion has its say first (career/moves.ts).
+        if (up && canMove(w, c.f, up).ok) return askFirst(c.f) ? `${askMove(w, c.f, up)} No more cuts like that one.` : `${moveDivision(w, c.f, up)} No more cuts like that one.`;
         return "There's no division above to move to. The cut will have to be managed.";
       }
       if (opt === "nutrition") {
@@ -1165,7 +1166,7 @@ const LIFE: LifeDef[] = [
     resolve: (w, rng, c, opt) => {
       if (opt === "up") {
         const up = neighbourDivisions(c.f.div).up;
-        if (up && canMove(w, c.f, up).ok) return moveDivision(w, c.f, up);
+        if (up && canMove(w, c.f, up).ok) return askFirst(c.f) ? askMove(w, c.f, up) : moveDivision(w, c.f, up);
         return "There's no division up to go to.";
       }
       if (opt === "gym") {

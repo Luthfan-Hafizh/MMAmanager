@@ -14,7 +14,7 @@ import { suggestPlan, type FightPlan } from "../engine/plan";
 import { assists } from "../career/difficulty";
 import { predictability, preparedPlan, sharpOf, sheetMisread } from "../career/intel";
 import { simulate, methodPhrase, roundWords, type Condition, type FightInput, type FightOutcome, type FitSide, isFinish } from "../engine/sim";
-import { addNews, beltsOf, beltsText, fullName, isControlled, rankOf, ringRust, touch, touchRoster } from "./core";
+import { addNews, beltsOf, beltsText, fullName, titleWeights, weightsText, isControlled, rankOf, ringRust, touch, touchRoster } from "./core";
 import { fightStyle } from "./fightstyle";
 import { saneFighter } from "./sane";
 import { familiarity } from "./familiar";
@@ -41,6 +41,7 @@ import { specialResults } from "./specialcards";
 import { promoterAfterEvent } from "../career/modes";
 import { champResults } from "./championships";
 import { twistEdge, twistKnown, twistsAfterEvent } from "../career/twists";
+import { weightMisses } from "../career/moves";
 
 export { ringRust } from "./core";
 
@@ -797,10 +798,19 @@ function handleTitle(w: World, rng: Rng, b: Bout, winner: Fighter | null, loser:
  * sport. The news leads with it, the fame jumps, and the legacy counts it on top of the belt.
  */
 function doubleChamp(w: World, b: Bout, f: Fighter, story: (text: string, fighters: string[]) => void): void {
-  const held = beltsOf(w, f);
-  if (held.length < 2) return;
+  // A champion at a new weight: the first reign at this one, with a belt won at another before.
+  const divs = titleWeights(w, f, b.promo);
+  const firstHere = w.promos[b.promo].reigns.filter((r) => r.fighter === f.id && !r.interim && r.div === b.div).length === 1;
+  if (divs.length < 2 || !firstHere) return;
   const p = PROMOTIONS[b.promo];
-  story(`DOUBLE CHAMPION: ${fullName(f)} holds the ${p.short} ${beltsText(w, f)} at the same time${held.length > 2 ? ", a champion at three weights" : ""}.`, [f.id]);
+  const both = beltsOf(w, f).length >= 2;
+  const others = weightsText(divs.filter((d) => d !== b.div));
+  story(
+    both
+      ? `DOUBLE CHAMPION: ${fullName(f)} holds the ${p.short} ${beltsText(w, f)} at the same time${divs.length > 2 ? ", a champion at three weights" : ""}.`
+      : `DOUBLE CHAMPION: ${fullName(f)} is a ${divs.length > 2 ? "three" : "two"}-division ${p.short} champion, the ${DIVISIONS[b.div].name.toLowerCase()} title after the ${others} belt${divs.length > 2 ? "s" : ""}.`,
+    [f.id],
+  );
   f.pop = clamp(f.pop + 6, 0, 100);
   f.legacy = Math.round(((f.legacy ?? 0) + (p.tier === "major" ? 12 : p.tier === "league" ? 6 : 2)) * 10) / 10;
 }
@@ -824,6 +834,8 @@ export function finishEvent(w: World, rng: Rng, ev: MMAEvent): void {
   }
   // Pay the player's fighters now the bonuses are known.
   for (const b of done) if (isControlled(w, b.a) || isControlled(w, b.b)) payControlled(w, b);
+  // Missed weight too far, or too often: a move up.
+  weightMisses(w, ev);
   twistsAfterEvent(w, ev);
   if (ev.promo === "dwcs") dwcsContracts(w, rng, ev);
   rtuResults(w, rng, ev);
@@ -833,6 +845,8 @@ export function finishEvent(w: World, rng: Rng, ev: MMAEvent): void {
   champResults(w, rng, ev);
   markDone(w, ev);
   const p = PROMOTIONS[ev.promo];
+  // No rankings at the local shows, but a run of wins still earns the next title shot.
+  if (!p.rankSize && p.tier === "local") nameContenders(w, ev.promo);
   if (p.rankSize) {
     const divs = [...new Set(done.map((b) => b.div))];
     updateRankings(w, ev.promo, divs);

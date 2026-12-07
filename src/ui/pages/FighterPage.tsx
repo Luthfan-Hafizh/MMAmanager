@@ -13,13 +13,14 @@ import { ATTRS, ATTR_GROUPS, ATTR_INFO, ATTR_WEIGHT, GROUP_NAMES, PILLARS, ovr, 
 import type { Bout, Fighter, World } from "../../model/types";
 import { methodText, roundShort } from "../../engine/sim";
 import { beltNote, heldBelt, isBeltFight, reignLine, stakeLabel } from "../../world/belts";
-import { beltsOf, boutsOf, isChampion, otherRanks, p4pRank, rankLabel, recordText, resultFor, amRecordText, fullName, nameLines, nickLine } from "../../world/core";
+import { isDoubleChamp, boutsOf, isChampion, otherRanks, p4pRank, rankLabel, recordText, resultFor, amRecordText, fullName, nameLines, nickLine } from "../../world/core";
 import { earlyDeveloper, potentialText, primeText, primeWindow } from "../../world/development";
 import { PrimeChart } from "../primechart";
 import { clockRead } from "../../world/bodyclock";
 import { SIGNATURES, signaturesOf, topSignatures } from "../../world/traits";
 import { changed, toast, useWorld } from "../../state/store";
 import { retirePlayer } from "../../career/retire";
+import { DEFENCE_GAP, defenceGap, setDefencePace } from "../../world/matchmaking";
 import { askFarewell, callOffFarewell, farewellBout, farewellCase, farewellChoice, farewellOf } from "../../career/farewell";
 import { go, Link } from "../router";
 import { Empty, FighterLink, Flag, Form, Panel, Seg, Stars, Tabs, confirmBox } from "../components";
@@ -114,7 +115,8 @@ function Hero({ w, f, tabs }: { w: World; f: Fighter; tabs: React.ReactNode }) {
         // As UFC.com lays it out: the standing first (the belt, the rank, pound for pound),
         // then the division and the promotion in plain type, and the player's own marked apart.
         <>
-          {rank === "C" ? <span className="tag gold">{beltsOf(w, f).length >= 2 ? "Double champion" : "Champion"}</span> : rank === "IC" ? <span className="tag gold">Interim champion</span> : rank ? <span className="tag red">{rank}</span> : null}
+          {rank === "C" ? <span className="tag gold">{isDoubleChamp(w, f) ? "Double champion" : "Champion"}</span> : rank === "IC" ? <span className="tag gold">Interim champion</span> : rank ? <span className="tag red">{rank}</span> : null}
+          {rank !== "C" && isDoubleChamp(w, f) && <span className="tag gold">Former double champion</span>}
           {p4p && <span className="tag" title={`Number ${p4p} on the ${f.promo === "pfl" ? "PFL" : f.promo === "one" ? "ONE" : "UFC"} pound-for-pound list`}>#{p4p} P4P</span>}
           {w.promos.ufc?.bmf?.holder === f.id && <span className="tag bmf">BMF</span>}
           <span>{div.name} division · {where}</span>
@@ -426,6 +428,7 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
         </Panel>
         <Rivals w={w} f={f} />
         <EventLog w={w} f={f} />
+        {f.ctrl && f.status === "active" && (rankLabel(w, f) === "C" || rankLabel(w, f) === "IC") && <DefencePace w={w} f={f} />}
         {f.ctrl && w.career.mode === "fighter" && f.status === "active" && <TheEnd w={w} f={f} />}
       </div>
     </div>
@@ -456,6 +459,35 @@ function EventLog({ w, f }: { w: World; f: Fighter }) {
 }
 
 /** The end of a career: retire whenever, or ask the promotion for a farewell fight first (career/farewell.ts). */
+/** A champion's say in how busy the reign is: the matchmaker books the next defence on this pace. */
+function DefencePace({ w, f }: { w: World; f: Fighter }) {
+  const fc = w.career.fc[f.id];
+  if (!fc || !f.promo) return null;
+  const p = PROMOTIONS[f.promo];
+  const pace = fc.defPace ?? 0;
+  const gap = defenceGap(w, f, p.tier);
+  const from = f.lastFight === null ? null : f.lastFight + gap - 20;
+  const usual = 365 / (DEFENCE_GAP[p.tier] ?? 120);
+  const usualText = usual < 1.5 ? "about once" : usual < 2.4 ? "about twice" : usual < 2.8 ? "two or three times" : "about three times";
+  const note =
+    pace === 4 ? "A defence about every three months: the busiest reign there is. More money and fame, and less time to heal between camps." :
+    pace === 3 ? "A defence about every four months: an active champion." :
+    pace === 1 ? `One defence a year. Sit out much past eleven months and ${p.short} can make an interim title.` :
+    pace === 2 ? "A defence about every six months." :
+    `${p.short} books a defence about every ${Math.round((DEFENCE_GAP[p.tier] ?? 120) / 30.4)} months, ${usualText} a year.`;
+  return (
+    <Panel title="Defending the belt">
+      <p className="small muted">How many title defences a year you want. The matchmaker books the next one once that much time has passed, as long as you're fit.</p>
+      <Seg
+        value={pace}
+        options={[{ v: 0, label: `${p.short}'s call` }, { v: 1, label: "1 a year" }, { v: 2, label: "2" }, { v: 3, label: "3" }, { v: 4, label: "4" }]}
+        onChange={(v) => { toast(setDefencePace(w, f, v)); changed(); }}
+      />
+      <p className="small pace-note">{note}{from !== null ? ` Next defence from about ${fmtDate(Math.max(from, w.day))}.` : ""}</p>
+    </Panel>
+  );
+}
+
 function TheEnd({ w, f }: { w: World; f: Fighter }) {
   const hist = useHistory(f.id, f.real, w.start);
   const lin = useLineage();

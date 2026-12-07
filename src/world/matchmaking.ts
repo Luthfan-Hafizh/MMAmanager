@@ -37,6 +37,25 @@ import { CATCH_LB, favourFrom, setOrderCard, THANKS_PAY } from "../career/snasks
 
 const DEFENCE_GAP: Record<string, number> = { major: 140, league: 125, regional: 105, local: 95, amateur: 80, tryout: 0 };
 
+/** Days between title fights for a champion who asked for 1-4 defences a year. */
+export const PACE_GAP: Record<number, number> = { 1: 330, 2: 175, 3: 118, 4: 88 };
+
+/** The gap the matchmaker leaves before a champion's next title fight: the pace the champion asked for, else the promotion's. */
+export function defenceGap(w: World, f: Fighter, tier: string): number {
+  const pace = w.career.fc[f.id]?.defPace;
+  return pace && PACE_GAP[pace] ? PACE_GAP[pace] : DEFENCE_GAP[tier] ?? 120;
+}
+
+/** Set how many title defences a year the champion wants (0: leave it to the promotion). */
+export function setDefencePace(w: World, f: Fighter, pace: number): string {
+  const fc = w.career.fc[f.id];
+  if (!fc) return "";
+  fc.defPace = pace >= 1 && pace <= 4 ? pace : undefined;
+  const short = f.promo ? PROMOTIONS[f.promo].short : "The promotion";
+  if (!fc.defPace) return `${short} books the defences at its usual pace.`;
+  return `${short} knows: ${fc.defPace === 1 ? "one defence a year" : `${fc.defPace} defences a year`}.`;
+}
+
 /** Rest a fighter wants between fights, a personal figure around the promotion's usual gap. */
 function restNeeded(f: Fighter, gap: number): number {
   const h = ((f.id.charCodeAt(f.id.length - 1) * 31 + f.bouts.length * 17) % 100) / 100;
@@ -364,6 +383,9 @@ function contenderFor(w: World, ev: MMAEvent, d: DivisionId, champ: Fighter, poo
   // The former champion owed the rematch isn't fit yet: the champion waits for it, unless
   // kept waiting far too long or the wait would run past half a year from now.
   if (named && named.status === "active" && owedRematch(w, named, champ.id) && !keptWaiting(w, ev, champ) && availableFrom(named) - ev.day < 180) return null;
+  // The player's fighter named next at a show without rankings: the shot is theirs, offered
+  // when both are free, unless the champion has been kept waiting far too long.
+  if (named && named.ctrl && named.status === "active" && named.div === d && !PROMOTIONS[ev.promo].rankSize && !keptWaiting(w, ev, champ)) return null;
   const ranks = ps.ranks[d] ?? [];
   const limit = PROMOTIONS[ev.promo].rankSize ? 5 : 3;
   for (const id of ranks.slice(0, limit)) {
@@ -418,7 +440,7 @@ function titleFights(w: World, rng: Rng, ev: MMAEvent, maxTitles: number): numbe
       const ranked = (ps.ranks[d] ?? []).map((id) => w.fighters[id]).filter((f) => f && pool.includes(f) && !f.ctrl);
       let cands = ranked.length >= 2 ? ranked : pool.filter((f) => !f.ctrl).sort((a, b) => b.elo - a.elo);
       const named = ps.contender[d] ? w.fighters[ps.contender[d]!] : null;
-      if (named && waitingForTitle(w, named)) {
+      if (named && (waitingForTitle(w, named) || (!p.rankSize && named.status === "active" && named.div === d))) {
         if (named.ctrl) continue; // the player's fighter is offered it instead
         if (pool.includes(named)) cands = [named, ...cands.filter((x) => x.id !== named.id && !teammates(x, named))];
       }
@@ -653,6 +675,8 @@ export interface OfferExtra {
   debut?: PromoId;
   stay?: boolean;
   replaced?: string;
+  /** A champion called to save a card whose main event fell out: the fight that was lost. */
+  rescue?: string;
 }
 
 export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: Fighter, kind?: BoutKind, shortNotice = false, replace?: Bout, extra: OfferExtra = {}): FightOffer | null {
@@ -680,7 +704,7 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
       // matchmaker agrees, else the top contender; or, called for and agreed, the champion
       // at the next weight with that belt on the line. A card taken home is the defence.
       const home = w.career.fc[f.id]?.life?.flags?.homeEv === ev.id;
-      const due = home || daysSinceFight(w, f) + (ev.day - w.day) >= DEFENCE_GAP[p.tier] - 20;
+      const due = home || daysSinceFight(w, f) + (ev.day - w.day) >= defenceGap(w, f, p.tier) - 20;
       if (!due) return null;
       const sf = superfightOpp(w, rng, f, ev);
       if (sf) {
@@ -702,11 +726,14 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
         o = c;
         k = "title";
       } else if (away || availableFrom(c) - ev.day > 120) {
-        const due = daysSinceFight(w, f) + (ev.day - w.day) >= DEFENCE_GAP[p.tier] - 20;
+        const due = daysSinceFight(w, f) + (ev.day - w.day) >= defenceGap(w, f, p.tier) - 20;
         if (!due) return null;
         o = contenderFor(w, ev, d, f, free);
         k = "interim";
       } else return null; // The champion is nearly back: the next fight is the unification.
+    } else if (champ && ps.contender[d] === f.id && f.streak < 0 && !owedRematch(w, f, champ) && lostToRecently(w, f, champ, 180)) {
+      // Lost the title shot itself: the name comes off the list, and it's back to winning fights.
+      ps.contender[d] = null;
     } else if (champ && ps.contender[d] === f.id) {
       const c = w.fighters[champ];
       // A title shot turned down: the matchmaker has moved on for now.
@@ -716,8 +743,11 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
       } else if (waitingForTitle(w, f) && !(c && passed.has(c.id))) return null; // promised the title on arrival: nothing else meanwhile
       // Owed the immediate rematch: the next fight is the belt, once the champion is fit.
       else if (c && !passed.has(c.id) && owedRematch(w, f, c.id) && availableFrom(c) - ev.day < 180) return null;
-    } else if (!champ && ((ps.ranks[d] ?? []).slice(0, 2).includes(f.id) || (ps.contender[d] === f.id && waitingForTitle(w, f)))) {
-      const other = (ps.ranks[d] ?? []).slice(0, 3).map((id) => w.fighters[id]).find((x) => x && x.id !== f.id && pool.includes(x));
+    } else if (!champ && ((ps.ranks[d] ?? []).slice(0, 2).includes(f.id) || (ps.contender[d] === f.id && (waitingForTitle(w, f) || !p.rankSize)))) {
+      // A show without rankings: the best of the rest on a run fights the named contender for it.
+      const other =
+        (ps.ranks[d] ?? []).slice(0, 3).map((id) => w.fighters[id]).find((x) => x && x.id !== f.id && pool.includes(x)) ??
+        (!p.rankSize ? pool.filter((x) => x.streak >= 1 && !teammates(f, x)).sort((a, b) => b.elo - a.elo)[0] : undefined);
       if (other) {
         o = other;
         k = "vacant";
@@ -894,6 +924,8 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
       ? bout.campCatch
         ? `Your opponent is out. ${o.surname}'s camp will take it, but not at ${DIVISIONS[d].limit} lb in ${days} days: they ask for ${limit} lb. Take it at the catchweight, or the fight is off.`
         : "Your opponent is out; the promotion found a new one."
+      : extra.rescue
+      ? `${extra.rescue} is off and nobody can replace it. ${p.short} asks its champion to save the card: a title defence, top of the bill.`
       : extra.debut
       ? `${p.short} needs a name with a record like yours, and your deal lets them call.`
       : d !== f.div
@@ -1013,6 +1045,8 @@ export function withdraw(w: World, rng: Rng, b: Bout, outId: string, why: string
   const big = p.tier === "major" || p.tier === "league";
   const titleFight = b.kind === "title" || b.kind === "interim" || b.kind === "vacant";
   const champOut = titleFight && w.promos[ev.promo].champs[b.div] === outId;
+  // The main event: if it can't be saved, the card needs a new one.
+  const wasMain = b.order === 0 && !b.rtu && !b.am && !b.gp && !ev.bouts.some((id) => w.bouts[id]?.status === "done");
   // A Road to UFC fight, or an amateur championship's: the bracket's next alternate steps in;
   // with none, the other fighter goes through.
   if (b.rtu || b.am || b.gp) {
@@ -1062,7 +1096,11 @@ export function withdraw(w: World, rng: Rng, b: Bout, outId: string, why: string
   // Nobody on the roster: the UFC rings a Contender Series alumnus from the regional scene,
   // the way many real short-notice debuts come about.
   const sub = (days >= 2 ? bestOpponent(w, rng, stay, willing, ev.promo, new Set()) : null) ?? (ev.promo === "ufc" && !titleFight && days >= 2 ? dwcsAlum(w, rng, stay, b, ev, days) : null);
-  if (sub && (!titleFight || rankOf(w, sub) !== null)) {
+  // A main event needs a name to sell it: inside three weeks, a ranked replacement or none, and the
+  // later the call, the likelier nobody worth headlining will take five rounds on it.
+  const headliner = wasMain && !!p.rankSize && (titleFight || days < 21);
+  const takes = !headliner || rng.chance(clamp(0.2 + days / 30, 0.3, 0.9));
+  if (sub && takes && ((!titleFight && !headliner) || rankOf(w, sub) !== null)) {
     if (b.a === outId) b.a = sub.id;
     else b.b = sub.id;
     b.replaced = outId;
@@ -1087,6 +1125,110 @@ export function withdraw(w: World, rng: Rng, b: Bout, outId: string, why: string
     addNews(w, { kind: "booking", promo: ev.promo, fighters: [outId, stayId], text: `${fullName(out)} vs. ${fullName(stay)} is off ${ev.name}: ${fullName(out)} withdrew (${why}).` });
   }
   if (stay.ctrl) callOff(w, b, stay, `${fullName(out)} has withdrawn (${why}) and there was no replacement in time.`, days);
+  if (wasMain && big && days >= 1) mainFell(w, rng, ev, b, titleFight, days, !!opts.quiet);
+}
+
+/**
+ * The main event is off and nobody could replace a fighter. Now and then, for a title fight, a
+ * champion from another weight steps in on short notice to defend their own belt at the top of
+ * the bill; it has happened only a handful of times. Otherwise the co-main event moves up to
+ * headline, five rounds, and once in a while, with the champion at that weight out a long time
+ * and two top-five fighters in it, it is made for an interim title to give the card a belt.
+ */
+function mainFell(w: World, rng: Rng, ev: MMAEvent, gone: Bout, title: boolean, days: number, quiet: boolean): void {
+  const p = PROMOTIONS[ev.promo];
+  const ps = w.promos[ev.promo];
+  const was = `${fullName(w.fighters[gone.a])} vs. ${fullName(w.fighters[gone.b])}`;
+  if (title && p.rankSize && days >= 5 && rng.chance(0.08) && champRescue(w, rng, ev, gone, days, was, quiet)) return;
+  const next = ev.bouts.map((id) => w.bouts[id]).find((x) => x && x.status === "booked" && !x.pending && !x.rtu && x.id !== gone.id);
+  if (!next) return;
+  next.headline = true;
+  const fa = w.fighters[next.a];
+  const fb = w.fighters[next.b];
+  const d = next.div;
+  const champ = ps.champs[d] ? w.fighters[ps.champs[d]!] : null;
+  const ra = rankOf(w, fa);
+  const rb = rankOf(w, fb);
+  const top5 = (r: number | null) => r !== null && r > 0 && r <= 6;
+  // The champion out injured or unbooked well into the new year: the belt can't wait on them.
+  const cb = champ?.booked ? w.bouts[champ.booked] : null;
+  const away = !!champ && (champ.status !== "active" || availableFrom(champ) - ev.day > 60 || (!cb && daysSinceFight(w, champ) + (ev.day - w.day) > 210));
+  let interim = false;
+  if (
+    p.rankSize && (next.kind === "regular" || next.kind === "eliminator") && champ && away && top5(ra) && top5(rb) &&
+    !ps.interim[d] && !beltBooked(w, ev.promo, d, "interim") && !beltBooked(w, ev.promo, d, "title") && rng.chance(0.6)
+  ) {
+    next.kind = "interim";
+    next.stake = stakeOf(w, next);
+    interim = true;
+  }
+  orderCard(w, ev);
+  setOdds(w, next);
+  const div = DIVISIONS[d].name.toLowerCase();
+  if (!quiet) addNews(w, { kind: "booking", promo: ev.promo, ev: ev.id, fighters: [fa.id, fb.id], big: true, text: `With ${was} off, ${fullName(fa)} vs. ${fullName(fb)} moves up to headline ${ev.name}${interim ? `, now for the interim ${div} title` : ""}: five rounds.` });
+  for (const [f, o, side] of [[fa, fb, "a"], [fb, fa, "b"]] as const) {
+    if (!f.ctrl) continue;
+    const pu = next.purses?.[side];
+    if (pu) {
+      pu.show = Math.round((pu.show * 1.15) / 100) * 100;
+      pu.win = Math.round((pu.win * 1.15) / 100) * 100;
+    }
+    notify(w, {
+      kind: "camp",
+      fighter: f.id,
+      from: `${p.short} matchmaker`,
+      subject: interim ? "The main event, for an interim belt" : "You're the main event now",
+      body: `${was} is off ${ev.name}. Your fight with ${fullName(o)} moves to the top of the card: five rounds${interim ? `, and with the champion out, ${p.short} puts the interim ${div} title on it` : ""}. The purse goes up 15%.`,
+      facts: [
+        { k: "Event", v: `${ev.name}, ${fmtDate(ev.day)}` },
+        { k: "Rounds", v: "Five" },
+        ...(interim ? [{ k: "At stake", v: `Interim ${DIVISIONS[d].name} title`, tone: "good" as const }] : []),
+        { k: "Days to go", v: `${days}` },
+      ],
+    });
+  }
+}
+
+/** A champion from another weight, fit, rested and able to make the weight, against a ranked contender at that weight. */
+function champRescue(w: World, rng: Rng, ev: MMAEvent, gone: Bout, days: number, was: string, quiet: boolean): boolean {
+  const ps = w.promos[ev.promo];
+  const p = PROMOTIONS[ev.promo];
+  const picks: { c: Fighter; o: Fighter; d: DivisionId }[] = [];
+  for (const d of Object.keys(ps.champs) as DivisionId[]) {
+    const id = ps.champs[d];
+    if (d === gone.div || !id) continue;
+    const c = w.fighters[id];
+    if (!c || c.promo !== ev.promo || c.div !== d || !readyFor(w, c, ev, { shortNotice: true })) continue;
+    if (daysSinceFight(w, c) + (ev.day - w.day) < 70 || c.injury) continue;
+    const lim = DIVISIONS[d].limit;
+    if (cutCheck(c, lim, days).risk === "too much") continue;
+    const pool = rosterOf(w, ev.promo, d)
+      .filter((x) => x.id !== c.id && x.id !== ps.interim[d] && !x.ctrl && !teammates(x, c) && readyFor(w, x, ev, { shortNotice: true }))
+      .filter((x) => {
+        const r = rankOf(w, x);
+        return r !== null && r > 0 && r <= 8 && cutCheck(x, lim, days).risk !== "too much";
+      })
+      .sort((x, y) => (rankOf(w, x) ?? 99) - (rankOf(w, y) ?? 99));
+    if (pool.length) picks.push({ c, o: pool[0], d });
+  }
+  if (!picks.length) return false;
+  const { c, o, d } = picks[rng.int(0, picks.length - 1)];
+  const div = DIVISIONS[d].name.toLowerCase();
+  if (c.ctrl) {
+    const off = offerFight(w, rng, ev, c, o, "title", true, undefined, { notice: days, rescue: was });
+    if (!off) return false;
+    const nb = Object.values(w.bouts).find((x) => x.pending === off.id);
+    if (nb) nb.headline = true;
+    orderCard(w, ev);
+    return true;
+  }
+  const nb = makeBout(w, ev, c, o, "title", { shortNotice: true, div: d, why: "A champion saves the card" });
+  nb.headline = true;
+  nb.notice = days;
+  if (ps.contender[d] === o.id) ps.contender[d] = null;
+  orderCard(w, ev);
+  if (!quiet) addNews(w, { kind: "booking", promo: ev.promo, ev: ev.id, fighters: [c.id, o.id], big: true, text: `${fullName(c)} saves ${ev.name}. With ${was} off, the ${p.short} ${div} champion steps in on ${noticeText(days)} to defend the belt against ${fullName(o)} in the main event.` });
+  return true;
 }
 
 /** A Contender Series alumnus at the weight, fit, free and credible against the opponent: signed on the spot. */

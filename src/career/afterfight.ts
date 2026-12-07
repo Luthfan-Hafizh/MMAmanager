@@ -12,7 +12,7 @@ import { PROMOTIONS } from "../data/promotions";
 import { ovr } from "../model/attributes";
 import type { Bout, Fact, Fighter, Reign, World } from "../model/types";
 import { methodPhrase, roundWords, type FightOutcome } from "../engine/sim";
-import { beltsOf, beltsText, fullName, rankOf } from "../world/core";
+import { beltsOf, beltsText, fullName, rankOf, titleWeights, weightsText } from "../world/core";
 import { notify } from "./inbox";
 import { payPurse } from "./money";
 import { ACHIEVEMENTS, achievementText, checkAchievements, grantQuiet } from "./achievements";
@@ -58,7 +58,7 @@ function newChampion(w: World, b: Bout, f: Fighter, opp: Fighter): NonNullable<B
   const months = Math.round((DEFENCE_GAP[p.tier] ?? 120) / 30.4);
   return {
     subject: `${p.short} ${div} champion`,
-    body: `${fullName(f)} is the new ${p.short} ${div} champion${ev ? `, crowned at ${ev.name}` : ""}. From here every fight at ${div} is for the belt: the matchmaker books a defence against the top contender about every ${months} months, and turning down two in a row costs the title.`,
+    body: `${fullName(f)} is the new ${p.short} ${div} champion${ev ? `, crowned at ${ev.name}` : ""}. From here every fight at ${div} is for the belt: the matchmaker books a defence against the top contender about every ${months} months (ask for more or fewer defences on the fighter page), and turning down two in a row costs the title.`,
     facts: [
       { k: "Belt", v: `${p.short} ${DIVISIONS[b.div].name}`, tone: "good" },
       { k: "Won", v: `${fmtDate(b.day)}${ev ? `, ${ev.name}` : ""}` },
@@ -110,12 +110,18 @@ function beltOutcome(w: World, b: Bout, f: Fighter, opp: Fighter, how: string, w
   if (note === "Won the title" || note === "Won the vacant title") {
     const vacant = note === "Won the vacant title";
     // A second belt at another weight: the double champion.
-    const double = beltsOf(w, f).length >= 2;
-    const dbl = double ? ` ${f.surname} now holds the ${p.short} ${beltsText(w, f)} at the same time: a double champion, which only the very best have ever been.` : "";
+    // A belt at a second weight: the double champion, holding both or not.
+    const divs = titleWeights(w, f, b.promo);
+    const firstHere = w.promos[b.promo].reigns.filter((r) => r.fighter === f.id && !r.interim && r.div === b.div).length === 1;
+    const double = divs.length >= 2 && firstHere;
+    const both = beltsOf(w, f).length >= 2;
+    const dbl = !double ? "" : both
+      ? ` ${f.surname} now holds the ${p.short} ${beltsText(w, f)} at the same time: a double champion, which only the very best have ever been.`
+      : ` A ${p.short} champion at ${weightsText(divs)}: ${f.surname} is a double champion, a two-weight world champion, which only the very best have ever been.`;
     return {
       subject: double ? `Double champion: beat ${them}` : `${vacant ? "Won the vacant title" : "Won the title"}: beat ${them}`,
       lead: (vacant ? `${fullName(f)} beat ${ranked} ${by} for the vacant ${title}: ${f.surname} is the champion.` : `${fullName(f)} beat the champion, ${them}, ${by} and is the new ${p.short} ${div} champion.`) + dbl,
-      facts: [{ k: "Belt", v: vacant ? "Won the vacant title" : "Won the title", tone: "good" }, ...(double ? [{ k: "Belts held", v: `Double champion: ${beltsText(w, f)}`, tone: "good" as const }] : [])],
+      facts: [{ k: "Belt", v: vacant ? "Won the vacant title" : "Won the title", tone: "good" }, ...(double ? [{ k: both ? "Belts held" : "Champion at", v: `Double champion: ${both ? beltsText(w, f) : weightsText(divs)}`, tone: "good" as const }] : [])],
       promo: newChampion(w, b, f, opp),
     };
   }

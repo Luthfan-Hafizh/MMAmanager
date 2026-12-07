@@ -21,7 +21,7 @@ export const ACHIEVEMENTS: Record<string, { name: string; desc: string }> = {
   "top5": { name: "Top five", desc: "Reach the UFC top five." },
   "ufc-champ": { name: "World champion", desc: "Win a UFC title." },
   "defence-3": { name: "Dynasty", desc: "Defend a UFC title three times." },
-  "two-division": { name: "Two-weight world champion", desc: "Hold UFC titles in two divisions." },
+  "two-division": { name: "Two-weight world champion", desc: "Win UFC titles in two divisions." },
   "bonus": { name: "Bonus night", desc: "Win a Fight or Performance of the Night bonus." },
   "upset": { name: "Giant killer", desc: "Beat a ranked fighter as an unranked one." },
 };

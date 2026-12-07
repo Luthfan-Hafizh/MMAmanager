@@ -14,6 +14,7 @@ import { PROMOTIONS, TIER_RANK, type PromoId } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Bout, Fighter, MMAEvent, World } from "../model/types";
 import { rankOf } from "../world/core";
+import { lostToRecently } from "../world/rankings";
 import { callFactor, passedOn, rapport } from "./promoter";
 import { tryoutHold } from "./tryout";
 import { heldByBracket } from "../world/grandprix";
@@ -96,6 +97,9 @@ export function findCall(w: World, ev: MMAEvent, b: Bout, stay: Fighter, days: n
     if (f.amateur || (f.promo && PROMOTIONS[f.promo].tier === "amateur")) continue;
     if (f.lastFight !== null && ev.day - f.lastFight < 21) continue;
     if (DIVISIONS[f.div].sex !== DIVISIONS[b.div].sex) continue;
+    // A belt on short notice goes to someone who has earned a look: not off a loss, and not
+    // against the fighter who just beat them.
+    if (title && (f.streak < 1 || lostToRecently(w, f, stay.id, 365))) continue;
     // Champions don't step in on short notice.
     const ps = w.promos[ev.promo];
     if (ps.champs[b.div] === id || ps.interim[b.div] === id || ps.champs[f.div] === id) continue;

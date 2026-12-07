@@ -239,6 +239,10 @@ export interface Fighter {
   /** A teammate this fighter has agreed to fight (career/circle.ts): the matchmaker may pair them. */
   mateOk?: string;
   dmg: number; // career wear
+  /** Days a pro weigh-in was missed: the promotion's patience (career/moves.ts weightMisses). */
+  misses?: number[];
+  /** Told to move up after a miss, with a fight already booked: the move comes after that fight. */
+  upNext?: { to: DivisionId; why: string };
   stats: CareerTotals;
   official?: OfficialStats;
   real?: boolean;
@@ -1032,6 +1036,10 @@ export interface FighterCareer {
   follow?: { day: number; key: string; data?: Record<string, string | number> }[];
   /** Amateur weight misses on the record: the second sits the fighter down (career/weighin.ts). */
   amMisses?: number;
+  /** The promotion asked for a move up after a miss and the fighter stayed: the next miss settles it (career/moves.ts). */
+  missWarn?: number;
+  /** As a champion: title defences a year asked for (1-4); unset, the promotion's usual pace. */
+  defPace?: number;
   favour?: { promo: PromoId; day: number; opp: string; ev: string; paid?: boolean; used?: boolean };
   /** What each promotion last offered and how it ended: a promotion coming back starts from there. */
   bids?: Partial<Record<PromoId, Bid>>;

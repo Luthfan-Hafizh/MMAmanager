@@ -273,10 +273,76 @@ export function updateP4P(w: World): void {
 }
 
 /** After a card: name a number one contender who has earned it. */
+/** The current run of wins, counted only where they came in this promotion, and how many of them were finishes. */
+function runHere(w: World, f: Fighter, promo: PromoId): { wins: number; finishes: number } {
+  let wins = 0;
+  let finishes = 0;
+  for (let k = f.bouts.length - 1; k >= 0; k--) {
+    const b = w.bouts[f.bouts[k]];
+    if (!b || b.status !== "done" || !b.res) continue;
+    const side = b.a === f.id ? "a" : "b";
+    if (b.res.winner !== side) break;
+    if (b.promo !== promo) break;
+    wins++;
+    if (b.res.method === "KO" || b.res.method === "TKO" || b.res.method === "SUB") finishes++;
+  }
+  return { wins, finishes };
+}
+
+/**
+ * A show without rankings still has belts, and the matchmaker still knows who has earned a go at
+ * one: three straight wins on its cards, or two finishes in a row. The best such run, the player's
+ * fighters included, is named next for the title (or, with the belt vacant, for the vacant title).
+ */
+function nameLocalContenders(w: World, promo: PromoId): void {
+  const ps = w.promos[promo];
+  const p = PROMOTIONS[promo];
+  for (const d of p.divisions) {
+    const champ = ps.champs[d];
+    const cur = ps.contender[d];
+    if (cur) {
+      const c = w.fighters[cur];
+      if (!c || c.status !== "active" || c.promo !== promo || c.div !== d || (c.streak < 0 && !(champ && owedRematch(w, c, champ))) || cur === champ) ps.contender[d] = null;
+      else continue;
+    }
+    let best: { f: Fighter; score: number } | null = null;
+    for (const f of rosterOf(w, promo, d)) {
+      if (f.id === champ || f.status !== "active" || f.div !== d) continue;
+      const run = runHere(w, f, promo);
+      if (run.wins < 3 && !(run.wins >= 2 && run.finishes >= 2)) continue;
+      if (champ && lostToRecently(w, f, champ, 365) && run.wins < 4) continue;
+      const score = run.wins * 100 + run.finishes * 40 + f.elo / 10;
+      if (!best || score > best.score) best = { f, score };
+    }
+    if (!best) continue;
+    const f = best.f;
+    ps.contender[d] = f.id;
+    if (!f.ctrl) continue;
+    const run = runHere(w, f, promo);
+    const holder = champ ? w.fighters[champ] : null;
+    const title = `${p.short} ${DIVISIONS[d].name.toLowerCase()} title`;
+    notify(w, {
+      kind: "title",
+      fighter: f.id,
+      from: `${p.short} matchmaker`,
+      subject: holder ? "Next in line for the belt" : "A shot at the vacant belt",
+      body: `${run.wins} straight wins on ${p.short} cards${run.finishes ? `, ${run.finishes === run.wins ? "all of them" : run.finishes} inside the distance` : ""}: ${f.surname} is next for the ${title}.${holder ? ` The champion, ${fullName(holder)}, defends against ${f.surname} next, once both are fit.` : " The belt is vacant: the next fight is for it."}`,
+      facts: [
+        { k: "Belt", v: title, tone: "good" },
+        { k: "Run here", v: `${run.wins} wins, ${run.finishes} finishes` },
+        ...(holder ? [{ k: "Champion", v: fullName(holder) }] : []),
+      ],
+    });
+  }
+}
+
 export function nameContenders(w: World, promo: PromoId): void {
   const ps = w.promos[promo];
   const p = PROMOTIONS[promo];
-  if (!p.rankSize) return;
+  if (!p.rankSize) {
+    if (p.tier === "local" || p.tier === "regional") nameLocalContenders(w, promo);
+    return;
+  }
   for (const d of p.divisions) {
     const champ = ps.champs[d];
     const cur = ps.contender[d];
@@ -298,13 +364,17 @@ export function nameContenders(w: World, promo: PromoId): void {
   }
 }
 
-/** The fighter's last fight was a title fight lost to this champion, within the year: the rematch the belt's loss earned. */
+/**
+ * The fighter's last fight was a title fight in which they lost the belt to this champion, within
+ * the year: the rematch the belt's loss earned. A challenger who came up short is owed nothing.
+ */
 export function owedRematch(w: World, f: Fighter, champId: string): boolean {
   const b = w.bouts[f.bouts[f.bouts.length - 1]];
   if (!b?.res || b.kind !== "title" || w.day - b.day > 365) return false;
   const other = b.a === f.id ? b.b : b.a;
   const won = b.res.winner === (b.a === f.id ? "b" : "a");
-  return other === champId && won;
+  if (other !== champId || !won) return false;
+  return (w.promos[b.promo]?.reigns ?? []).some((r) => r.fighter === f.id && r.div === b.div && !r.interim && r.lost !== undefined && Math.abs(r.lost - b.day) <= 1);
 }
 
 export function lostToRecently(w: World, f: Fighter, otherId: string, days = 730): boolean {

@@ -5,10 +5,11 @@
 import { clamp, money } from "../core/util";
 import { ageAt, fmtDate } from "../core/time";
 import { countryOf } from "../data/countries";
-import { DIVISIONS, ladderOf, type DivisionId } from "../data/divisions";
+import { DIVISIONS, ladderOf, neighbourDivisions, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, TIER_RANK } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
-import type { Fighter, Gym, World } from "../model/types";
+import type { Fighter, Gym, MMAEvent, World } from "../model/types";
+import { boutLimit } from "./shortnotice";
 import { addNews, coachOf, fullName, gymMembers, gymPlace, isChampion, rankOf, rosterOf, touch, withRng, touchRoster } from "../world/core";
 import { vacate } from "../world/titles";
 import { activityScore, updateRankings } from "../world/rankings";
@@ -359,12 +360,110 @@ export function weightAskDaily(w: World): void {
   }
 }
 
+/** Over by more than this many pounds, or a second miss inside two years: the promotion wants the fighter a weight up. */
+const MISS_BIG = 3;
+const MISS_AGAIN = 730;
+
+/**
+ * After a card: the fighters who missed weight on it. One bad miss (more than three pounds), or a
+ * second inside two years, and a promotion with rankings tells them to move up, the way the UFC
+ * has with its repeat missers. The world's fighters go; the player is asked, and a fighter who
+ * stays and misses again is moved all the same.
+ */
+export function weightMisses(w: World, ev: MMAEvent): void {
+  const p = PROMOTIONS[ev.promo];
+  if (p.tier === "amateur") return;
+  // Told to move up with a fight already booked: that fight was on this card, the move comes now.
+  for (const id of ev.bouts) {
+    const b = w.bouts[id];
+    if (b?.status !== "done") continue;
+    for (const fid of [b.a, b.b]) {
+      const f = w.fighters[fid];
+      const u = f?.upNext;
+      if (!f || !u || f.ctrl) continue;
+      f.upNext = undefined;
+      if (f.status !== "active" || f.div === u.to || (f.promo && isChampion(w, f))) continue;
+      shiftWeight(w, f, u.to);
+      addNews(w, { kind: "other", promo: ev.promo, fighters: [f.id], text: `After ${u.why}, the ${p.short} moves ${fullName(f)} up to ${DIVISIONS[u.to].name.toLowerCase()}.` });
+    }
+  }
+  for (const id of ev.bouts) {
+    const b = w.bouts[id];
+    if (!b?.weighIn || b.status !== "done") continue;
+    for (const side of ["a", "b"] as const) {
+      if (!(side === "a" ? b.weighIn.missA : b.weighIn.missB)) continue;
+      const f = w.fighters[b[side]];
+      if (!f || f.status !== "active") continue;
+      const over = (side === "a" ? b.weighIn.a : b.weighIn.b) - boutLimit(b);
+      const prior = (f.misses ?? []).filter((d) => w.day - d <= MISS_AGAIN && d !== b.day);
+      f.misses = [...prior, b.day];
+      if (!p.rankSize || (p.tier !== "major" && p.tier !== "league") || f.promo !== ev.promo) continue;
+      if (over <= MISS_BIG && prior.length === 0) continue;
+      const up = neighbourDivisions(f.div).up;
+      if (!up || !p.divisions.includes(up)) continue;
+      if (!f.ctrl && (isChampion(w, f) || f.walk > DIVISIONS[up].limit * 1.25)) continue;
+      if (f.ctrl && !canMove(w, f, up).ok) continue;
+      const at = DIVISIONS[up].name.toLowerCase();
+      const why = over > MISS_BIG ? `${over.toFixed(1)} lb over the limit` : "a second miss in two years";
+      const fc = w.career.fc[f.id];
+      if (f.ctrl && fc) {
+        // Told once already and stayed: this time the promotion makes the move.
+        if (fc.missWarn !== undefined && w.day - fc.missWarn <= MISS_AGAIN) {
+          fc.missWarn = undefined;
+          moveDivision(w, f, up, { forced: true });
+          notify(w, { kind: "contract", fighter: f.id, from: `${p.short} matchmaker`, subject: `Moved up to ${at}`, body: `${why.replace(/^./, (c) => c.toUpperCase())}, after the promotion asked for a move up and ${f.surname} stayed. That was the last chance: the ${p.short} books ${f.surname} at ${at} from now on.` });
+          continue;
+        }
+        notify(w, {
+          kind: "contract",
+          fighter: f.id,
+          from: `${p.short} matchmaker`,
+          subject: `The ${p.short} wants you at ${at}`,
+          body: `${why.replace(/^./, (c) => c.toUpperCase())}. The ${p.short} has seen enough at ${DIVISIONS[f.div].name.toLowerCase()} (${DIVISIONS[f.div].limit} lb): it wants ${f.surname} at ${at} (${DIVISIONS[up].limit} lb) from the next fight. Staying is possible, but the matchmaker won't like it, and another miss means the move is made for you.`,
+          needs: true,
+          actions: [
+            { id: "weight:up", label: `Move up to ${at}`, primary: true },
+            { id: "weight:keep", label: "Stay and make weight", danger: true },
+          ],
+          data: { to: up },
+          facts: [
+            { k: "The miss", v: `${over.toFixed(1)} lb over`, tone: "bad" },
+            { k: "Misses in two years", v: String(prior.length + 1), tone: prior.length ? "bad" : "warn" },
+            { k: "Walking weight", v: `${Math.round(f.walk)} lb` },
+          ],
+        });
+        continue;
+      }
+      if (f.ctrl) continue;
+      // A fight already booked at the old weight goes ahead; the move comes after it.
+      if (f.booked && w.bouts[f.booked]?.status === "booked") {
+        f.upNext = { to: up, why };
+        continue;
+      }
+      shiftWeight(w, f, up);
+      addNews(w, { kind: "other", promo: ev.promo, fighters: [f.id], text: `After ${why}, the ${p.short} moves ${fullName(f)} up to ${at}.` });
+    }
+  }
+}
+
 /** The answer to a no: stay, or move anyway. */
 export function answerWeight(w: World, m: { fighter?: string; data?: Record<string, unknown> }, action: string): string {
   const f = m.fighter ? w.fighters[m.fighter] : null;
   const to = m.data?.to as DivisionId | undefined;
   if (!f || !to) return "";
   if (action === "weight:stay") return `Staying at ${DIVISIONS[f.div].name.toLowerCase()}.`;
+  // The promotion asked for a move up after a miss.
+  if (action === "weight:keep") {
+    const fc = w.career.fc[f.id];
+    if (fc) fc.missWarn = w.day;
+    if (f.promo) adjustRapport(w, f, f.promo, -5, `Stayed at ${DIVISIONS[f.div].name.toLowerCase()} after the promotion asked for a move up`);
+    return `Staying at ${DIVISIONS[f.div].name.toLowerCase()}: the next miss and the promotion makes the move.`;
+  }
+  if (action === "weight:up") {
+    const chk = canMove(w, f, to);
+    if (!chk.ok) return chk.why;
+    return moveDivision(w, f, to);
+  }
   const chk = canMove(w, f, to);
   if (!chk.ok) return chk.why;
   if (f.promo) adjustRapport(w, f, f.promo, -8, `Moved to ${DIVISIONS[to].name.toLowerCase()} after the matchmaker said no`);

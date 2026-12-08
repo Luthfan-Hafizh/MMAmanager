@@ -20,6 +20,7 @@ import { ATTR_GROUPS, GROUP_NAMES, attrBand, groupRating, ovrOf, type AttrGroup 
 import { createWorld, starterClients, addControlled, type CreatedFighter, type NewGameOptions, type StartLevel, type Talent } from "../../world/create";
 import { realFighter, startDayOf, type RosterFile } from "../../world/real";
 import { fmtLong } from "../../core/time";
+import { frameText as frameLine } from "../../career/moves";
 import { potentialText } from "../../world/development";
 import { loadRoster, newGame, setBusy, setWorld, toast } from "../../state/store";
 import { databasePack, databaseSize, readDatabase } from "../../state/database";
@@ -227,10 +228,13 @@ function stylesLine(cf: CreatedFighter): string {
   return STYLE_KINDS.map((k, i) => (i ? FIGHT_STYLES[chosenStyle(cf, k)].name.toLowerCase() : FIGHT_STYLES[chosenStyle(cf, k)].name)).join(", ");
 }
 
-/** The create step as four short screens, none of which needs a scroll to reach Next. */
-export const CREATE_PARTS = ["Identity and start", "Body", "Style", "Attributes", "Trait and pedigree"] as const;
+/**
+ * The create step as three screens: who the fighter is, how they are built (body, styles and the
+ * attributes they make, side by side), and the last touches before the start.
+ */
+export const CREATE_PARTS = ["Who", "Build", "Review and start"] as const;
 
-type Step = "mode" | "origin" | "create" | "real" | "review" | "agency" | "clients";
+type Step = "mode" | "create" | "real" | "review" | "agency" | "clients";
 
 /** The home town as it will be saved: what was chosen or typed, or the country's first city. */
 /** The fighter as made on the create screens, ready for the world: the styles picked, the name trimmed. */
@@ -247,10 +251,10 @@ function townOf(cf: CreatedFighter): string {
 
 const OTHER_TOWN = "__other";
 
-const TALENT: { v: Talent; label: string; sub: string; desc: string }[] = [
-  { v: "average", label: "Hard worker", sub: "Potential about 72", desc: "A limited ceiling and a grinder's career." },
-  { v: "prospect", label: "Prospect", sub: "Potential about 82", desc: "Real talent: a UFC fighter if it goes right." },
-  { v: "phenom", label: "Phenom", sub: "Potential about 90", desc: "Once in a generation: built to be champion." },
+const TALENT: { v: Talent; label: string; sub: string; pot: number; desc: string }[] = [
+  { v: "average", label: "Hard worker", sub: "Potential about 72", pot: 72, desc: "A limited ceiling and a grinder's career." },
+  { v: "prospect", label: "Prospect", sub: "Potential about 82", pot: 82, desc: "Real talent: a UFC fighter if it goes right." },
+  { v: "phenom", label: "Phenom", sub: "Potential about 90", pot: 90, desc: "Once in a generation: built to be champion." },
 ];
 const START: { v: StartLevel; label: string; record: string; desc: string }[] = [
   { v: "amateur", label: "Amateur", record: "0-0", desc: "0-0 on your region's IMMAF circuit. No purses; turn pro when a promoter calls." },
@@ -327,6 +331,8 @@ export function NewGame() {
     start: "debut",
   });
   const [takeover, setTakeover] = useState<string | null>(null);
+  // Create a fighter, or take over a real one: chosen on the first screen with the kind of career.
+  const [origin, setOrigin] = useState<"create" | "real">("create");
   const [part, setPartRaw] = useState(0);
   const [reached, setReached] = useState(0);
   const setPart = (n: number) => {
@@ -353,9 +359,9 @@ export function NewGame() {
     }
   }, []);
 
-  const real = takeover !== null || step === "real" || step === "review";
-  const steps: Step[] = mode === "fighter" ? (real ? ["mode", "origin", "real", "review"] : ["mode", "origin", "create"]) : ["mode", "agency", "clients"];
-  const stepName: Record<Step, string> = { mode: "Career", origin: "Fighter", create: "Create", real: "Real fighter", review: "Ready", agency: "Agency", clients: "Clients" };
+  const real = origin === "real";
+  const steps: Step[] = mode === "fighter" ? (real ? ["mode", "real", "review"] : ["mode", "create"]) : ["mode", "agency", "clients"];
+  const stepName: Record<Step, string> = { mode: "Career", create: "Create", real: "Real fighter", review: "Ready", agency: "Agency", clients: "Clients" };
   // The stepper: the create step shows as its four screens, and a finished one can be gone back to.
   const at = steps.indexOf(step);
   const crumbs: { key: string; label: string; state: "on" | "done" | ""; go?: () => void }[] = [];
@@ -468,6 +474,21 @@ export function NewGame() {
             <Seg value={difficulty} onChange={setDifficulty} options={[{ v: "easy", label: "Easy" }, { v: "normal", label: "Normal" }, { v: "hard", label: "Hard" }, { v: "veryhard", label: "Very hard" }]} />
           </div>
           <p className="small dim diff-desc">{DIFFICULTY_DESC[difficulty]}</p>
+          {mode === "fighter" && (
+            <div className="ng-origin">
+              <div className="label">Your fighter</div>
+              <div className="choice-grid" role="radiogroup" aria-label="Your fighter">
+                <button role="radio" aria-checked={origin === "create"} className={`choice${origin === "create" ? " on" : ""}`} onClick={() => { setOrigin("create"); setTakeover(null); }}>
+                  <b>Create a fighter</b>
+                  <span>Name, home town, weight class, background, body and talent. Start as an amateur, a debutant or a regional prospect.</span>
+                </button>
+                <button role="radio" aria-checked={origin === "real"} className={`choice${origin === "real" ? " on" : ""}`} onClick={() => setOrigin("real")}>
+                  <b>Take over a real fighter</b>
+                  <span>Any fighter on the UFC or PFL roster of autumn 2026: their record, ranking, contract and rivals.</span>
+                </button>
+              </div>
+            </div>
+          )}
           {hasDb && (
             <>
               <div className="row" style={{ marginTop: 16 }}>
@@ -477,7 +498,7 @@ export function NewGame() {
               <p className="small dim diff-desc">{useDb === "mine" ? `The real fighters and gyms with your changes from the Editor: ${dbSize.fighters} fighter${dbSize.fighters === 1 ? "" : "s"}, ${dbSize.gyms} gym${dbSize.gyms === 1 ? "" : "s"}.` : "The real fighters and gyms as they are, without your changes."}</p>
             </>
           )}
-          {mode === "fighter" && (() => {
+          {mode === "fighter" && origin === "create" && (() => {
             const ch = CHALLENGES.find((c) => c.v === challenge) ?? CHALLENGES[0];
             return (
               <div className="ch-pick">
@@ -495,39 +516,22 @@ export function NewGame() {
                   <div className="ch-row"><span className="label">Rules</span><ul>{ch.rules.map((r) => <li key={r}>{r}</li>)}</ul></div>
                   <div className="ch-row"><span className="label">Start</span><p>{ch.start}</p></div>
                   <div className="ch-row"><span className="label">Tip</span><p>{ch.tip}</p></div>
-                  {ch.v !== "none" && <p className="tiny dim">For a fighter you create. Taking over a real fighter plays without a challenge.</p>}
                 </div>
               </div>
             );
           })()}
           <div className="row" style={{ marginTop: 16, justifyContent: "flex-end" }}>
-            <button className="btn primary" onClick={() => setStep(mode === "fighter" ? "origin" : "agency")}>Next</button>
+            <button className="btn primary" onClick={() => { if (mode !== "fighter") setStep("agency"); else if (origin === "real") setStep("real"); else { setStep("create"); setPart(0); } }}>
+              Next<span className="cb-next">: {mode !== "fighter" ? "Agency" : origin === "real" ? "Pick a real fighter" : CREATE_PARTS[0]}</span>
+            </button>
           </div>
         </Panel>
       )}
 
-      {step === "origin" && (
-        <Panel title="Your fighter">
-          <div className="choice-grid">
-            <button className="choice" onClick={() => { setTakeover(null); setStep("create"); setPart(0); }}>
-              <b>Create a fighter</b>
-              <span>Name, home town, weight class, martial arts background, body and talent. Start as an amateur, a debutant or a regional prospect.</span>
-            </button>
-            <button className="choice" onClick={() => setStep("real")}>
-              <b>Take over a real fighter</b>
-              <span>Any fighter on the UFC or PFL roster of autumn 2026: their record, ranking, contract and rivals.</span>
-            </button>
-          </div>
-          <div className="row" style={{ marginTop: 16 }}>
-            <button className="btn" onClick={() => setStep("mode")}>Back</button>
-          </div>
-        </Panel>
-      )}
-
-      {step === "create" && <CreateForm cf={cf} setCf={setCf} part={part} setPart={setPart} difficulty={difficulty} onBack={() => setStep("origin")} onNext={() => void start()} />}
+      {step === "create" && <CreateForm cf={cf} setCf={setCf} part={part} setPart={setPart} difficulty={difficulty} onBack={() => setStep("mode")} onNext={() => void start()} />}
 
       {step === "real" && roster && (
-        <RealPicker roster={roster} seed={seed} value={takeover} onPick={setTakeover} onBack={() => { setTakeover(null); setStep("origin"); }} onNext={() => takeover && setStep("review")} />
+        <RealPicker roster={roster} seed={seed} value={takeover} onPick={setTakeover} onBack={() => { setTakeover(null); setStep("mode"); }} onNext={() => takeover && setStep("review")} />
       )}
 
       {step === "review" && (
@@ -649,10 +653,8 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
   // A new build carries its usual walking weight with it.
   const setBuild = (b: Build) => setCf({ ...cf, build: b, walk: clamp(walk + Math.round((BUILDS[b].walk - BUILDS[build].walk) * d.limit), walkLo, walkHi) });
   const cut = cutDifficulty(cf.div, walk);
-  const cutText =
-    cut.lb === 0
-      ? `Fights at ${walk} lb, under the ${d.limit} lb limit: no cut at all, but giving size away to the big men.`
-      : `Cuts ${cut.lb} lb (${Math.round(cut.pct * 100)}%) to make ${d.limit}: ${cut.label === "brutal" ? "a brutal cut" : `${cut.label === "easy" ? "an" : "a"} ${cut.label} cut`}. Heavier is stronger on fight night; a harder cut drains the gas tank and the chin and makes missing weight likelier.`;
+  const cutText = cut.lb === 0 ? `No cut: fights at ${walk} lb, giving size away to the big men.` : `Cuts ${cut.lb} lb (${Math.round(cut.pct * 100)}%) to make ${d.limit}: ${cut.label === "brutal" ? "a brutal cut" : `${cut.label === "easy" ? "an" : "a"} ${cut.label} cut`}.`;
+  const cutTitle = "Heavier is stronger on fight night; a harder cut drains the gas tank and the chin and makes missing weight likelier.";
   // What the frame does, as the generator applies it, biggest first.
   const fx = (Object.entries(bodyEffects(cf.div, cf.height, walk, build)) as [AttrKey, number][]).filter(([, v]) => Math.abs(v) >= 0.15).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
   const reachEdge = cf.reach - d.reach;
@@ -681,268 +683,280 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
   const name = [nickLine(cf.first, cf.nick, cf.nickAt), cf.surname.trim()].filter(Boolean).join(" ");
   const missing = !cf.first.trim() || !cf.surname.trim() ? "Give your fighter a first name and a surname." : townMissing ? "Type your home town, or pick one from the list." : null;
   const last = part === CREATE_PARTS.length - 1;
+  const ovrNow = Math.round(ovrOf(expect));
+  // What the body does to each attribute, for the marks in the live table.
+  const bodyFx = Object.fromEntries(fx) as Partial<Record<AttrKey, number>>;
   // Each screen opens at its top.
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [part]);
+  const ability = cf.ability && abilityAllowed(cf.ability, cf.talent) ? cf.ability : "standard";
+  const early = !!cf.early && cf.talent !== "average";
   return (
     <div className="create">
-      {part === 0 && (
-        <div className="grid create-cols">
-          <div className="c7">
-            <Panel title="Identity">
-              <div className="grid id-grid">
-                <label className="field c4 id-half">First name<input className="input" value={cf.first} onChange={(e) => set("first", e.target.value)} placeholder="First name" /></label>
-                <label className="field c4 id-half">Surname<input className="input" value={cf.surname} onChange={(e) => set("surname", e.target.value)} placeholder="Surname" /></label>
-                <label className="field c4">Nickname<input className="input" value={cf.nick} maxLength={30} onChange={(e) => set("nick", e.target.value)} placeholder="Optional" /></label>
-                <div className="field c4">
-                  Nickname goes
-                  <Seg value={cf.nickAt === "front" ? "front" : "middle"} onChange={(v) => set("nickAt", v === "front" ? "front" : undefined)} options={[{ v: "middle", label: "In the middle" }, { v: "front", label: "In front" }]} />
+      <div className={`cr-layout cr-p${part}`}>
+        <div className="cr-main">
+          {part === 0 && (
+            <>
+              <Panel title="Identity">
+                <div className="grid id-grid">
+                  <label className="field c4 id-half">First name<input className="input" value={cf.first} onChange={(e) => set("first", e.target.value)} placeholder="First name" /></label>
+                  <label className="field c4 id-half">Surname<input className="input" value={cf.surname} onChange={(e) => set("surname", e.target.value)} placeholder="Surname" /></label>
+                  <label className="field c4">Nickname<input className="input" value={cf.nick} maxLength={30} onChange={(e) => set("nick", e.target.value)} placeholder="Optional" /></label>
+                  <div className="field c4">
+                    Nickname goes
+                    <Seg value={cf.nickAt === "front" ? "front" : "middle"} onChange={(v) => set("nickAt", v === "front" ? "front" : undefined)} options={[{ v: "middle", label: "In the middle" }, { v: "front", label: "In front" }]} />
+                  </div>
+                  <label className="field c4">
+                    Country
+                    <select className="input" value={cf.country} onChange={(e) => setCountry(e.target.value)}>
+                      {regions.map((r) => (
+                        <optgroup key={r.id} label={r.name}>
+                          {COUNTRY_LIST.filter((c) => c.region === r.id).map((c) => (
+                            <option key={c.code} value={c.code}>{c.name}</option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field c4" title="Where the fans back home are: the home-town fan club, the hospital visit and the parade after a title all happen there.">
+                    Home town
+                    <select className="input" value={otherTown ? OTHER_TOWN : cf.hometown || cities[0]} onChange={(e) => pickTown(e.target.value)}>
+                      {cities.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                      <option value={OTHER_TOWN}>Somewhere else…</option>
+                    </select>
+                    {otherTown && (
+                      <input className="input" value={cf.hometown ?? ""} maxLength={40} autoFocus aria-label="Your home town" placeholder={`A town in ${countryOf(cf.country).name}`} onChange={(e) => set("hometown", e.target.value)} />
+                    )}
+                  </label>
+                  <label className="field c6 id-half">
+                    Sex
+                    <Seg value={cf.sex} onChange={setSex} options={[{ v: "M", label: "Men" }, { v: "F", label: "Women" }]} />
+                  </label>
+                  <label className="field c6 id-half">
+                    Age: {cf.age}
+                    {/* Under 18 is the amateur circuit only: the start follows the age. */}
+                    <input type="range" min={16} max={34} value={cf.age} onChange={(e) => { const age = Number(e.target.value); setCf({ ...cf, age, start: age < 18 ? "amateur" : cf.start }); }} />
+                    <span className="field-note">{cf.age < 18 ? "Under 18: an amateur start only." : cf.age >= 30 ? "A late start: less time to reach the ceiling." : "The prime comes in the late twenties."}</span>
+                  </label>
                 </div>
-                <label className="field c6">
-                  Country
-                  <select className="input" value={cf.country} onChange={(e) => setCountry(e.target.value)}>
-                    {regions.map((r) => (
-                      <optgroup key={r.id} label={r.name}>
-                        {COUNTRY_LIST.filter((c) => c.region === r.id).map((c) => (
-                          <option key={c.code} value={c.code}>{c.name}</option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                </label>
-                <label className="field c6">
-                  Home town
-                  <select className="input" value={otherTown ? OTHER_TOWN : cf.hometown || cities[0]} onChange={(e) => pickTown(e.target.value)}>
-                    {cities.map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                    <option value={OTHER_TOWN}>Somewhere else…</option>
-                  </select>
-                  {otherTown && (
-                    <input className="input" value={cf.hometown ?? ""} maxLength={40} autoFocus aria-label="Your home town" placeholder={`A town in ${countryOf(cf.country).name}`} onChange={(e) => set("hometown", e.target.value)} />
-                  )}
-                </label>
-                <p className="tiny dim c12 town-note">Where the fans back home are: the home-town fan club, the hospital visit and the parade after a title all happen there.</p>
-                <label className="field c6 id-half">
-                  Sex
-                  <Seg value={cf.sex} onChange={setSex} options={[{ v: "M", label: "Men" }, { v: "F", label: "Women" }]} />
-                </label>
-                <label className="field c6 id-half">
-                  Age: {cf.age}
-                  {/* Under 18 is the amateur circuit only: the start follows the age. */}
-                  <input type="range" min={16} max={34} value={cf.age} onChange={(e) => { const age = Number(e.target.value); setCf({ ...cf, age, start: age < 18 ? "amateur" : cf.start }); }} />
-                  <span className="field-note">{cf.age < 18 ? "Under 18: an amateur start, on your region's IMMAF circuit." : cf.age >= 30 ? "A late start: less time to reach the ceiling." : "The prime comes in the late twenties."}</span>
-                </label>
+              </Panel>
+              <div className="grid create-cols">
+                <div className="c6">
+                  <Panel title="Talent">
+                    <Tiles label="Talent" value={cf.talent} onChange={(v) => setCf({ ...cf, talent: v, ability: cf.ability && !abilityAllowed(cf.ability, v) ? "standard" : cf.ability })} options={TALENT.map((t) => ({ v: t.v, label: t.label, sub: t.sub }))} />
+                    <p className="tile-desc">{talent.desc}</p>
+                  </Panel>
+                </div>
+                <div className="c6">
+                  <Panel title="Start">
+                    <Tiles
+                      label="Start"
+                      value={cf.start}
+                      onChange={(v) => setCf({ ...cf, start: v, age: v !== "amateur" && cf.age < 18 ? 18 : cf.age })}
+                      options={START.map((t) => ({ v: t.v, label: t.label, sub: `${t.record} · ${startPromo(cf, t.v).short}` }))}
+                    />
+                    <p className="tile-desc">{start.desc}</p>
+                  </Panel>
+                </div>
               </div>
-            </Panel>
-          </div>
-          <div className="c5">
-            {/* The name as it will read on a fight poster, filled in as you type. */}
-            <div className="id-card" aria-hidden="true">
-              <div className="id-k"><Flag code={cf.country} /> {countryOf(cf.country).name}</div>
-              <div className={`id-first${cf.first.trim() || cf.nick?.trim() ? "" : " ph"}`}>{nickLine(cf.first.trim() || "First name", cf.nick, cf.nickAt)}</div>
-              <div className={`id-last${cf.surname.trim() ? "" : " ph"}`}>{cf.surname.trim() || "Surname"}</div>
-              <div className="id-s">From {townOf(cf)} · {cf.age} years old</div>
-            </div>
-          </div>
-          <div className="c6">
-            <Panel title="Talent">
-              <Tiles label="Talent" value={cf.talent} onChange={(v) => setCf({ ...cf, talent: v, ability: cf.ability && !abilityAllowed(cf.ability, v) ? "standard" : cf.ability })} options={TALENT.map((t) => ({ v: t.v, label: t.label, sub: t.sub }))} />
-              <p className="tile-desc">{talent.desc}</p>
-            </Panel>
-          </div>
-          <div className="c6">
-            <Panel title="Start">
-              <Tiles
-                label="Start"
-                value={cf.start}
-                onChange={(v) => setCf({ ...cf, start: v, age: v !== "amateur" && cf.age < 18 ? 18 : cf.age })}
-                options={START.map((t) => ({ v: t.v, label: t.label, sub: `${t.record} · ${startPromo(cf, t.v).short}` }))}
-              />
-              <p className="tile-desc">{start.desc}</p>
-            </Panel>
-          </div>
-          <div className="c12">
-            <Panel title="Ability now" hint={`Apart from the record: the fighter starts at an overall of ${target}`}>
-              <Tiles<Ability>
-                label="Ability now"
-                value={cf.ability && abilityAllowed(cf.ability, cf.talent) ? cf.ability : "standard"}
-                onChange={(v) => { if (abilityAllowed(v, cf.talent)) setCf({ ...cf, ability: v }); }}
-                options={(Object.keys(ABILITY) as Ability[]).map((k) => ({ v: k, label: ABILITY[k].label, sub: abilityAllowed(k, cf.talent) ? ABILITY[k].sub : `Needs ${ABILITY[k].needs!.map((t) => TALENT.find((x) => x.v === t)!.label).join(" or ")}`, title: ABILITY[k].desc }))}
-              />
-              <p className="tile-desc">{ABILITY[cf.ability && abilityAllowed(cf.ability, cf.talent) ? cf.ability : "standard"].desc} The potential stays the talent's: the further ahead now, the less there is left to grow.</p>
-            </Panel>
-            <Panel title="Development" hint="When the growth comes">
-              <Tiles<"steady" | "early">
-                label="Development"
-                value={cf.early && cf.talent !== "average" ? "early" : "steady"}
-                onChange={(v) => { if (v === "steady" || cf.talent !== "average") setCf({ ...cf, early: v === "early" }); }}
-                options={[
-                  { v: "steady", label: "Steady", sub: "Best around 29 to 31", title: "The usual climb: better every year through the twenties." },
-                  { v: "early", label: "Early developer", sub: cf.talent === "average" ? "Needs Prospect or Phenom" : "Near the top by about 25", title: "Like Ian Garry or Navajo Stirling: good years ahead of the usual." },
-                ]}
-              />
-              <p className="tile-desc">{cf.early && cf.talent !== "average" ? "Most of the growth comes by about 25, so the big fights come early. The ceiling is the same; after 25 there is little left to add, and the fade comes at the usual age." : "Better every year through the twenties, at the best around 29 to 31."}</p>
-            </Panel>
-          </div>
-        </div>
-      )}
-      {part === 1 && (
-        <Panel title="Weight class and body" hint="The frame moves points between attributes: the overall stays the same">
-          <div className="row" style={{ marginBottom: 10 }}>
-            {divs.map((x) => (
-              <button key={x} className={`btn sm${cf.div === x ? " on" : ""}`} onClick={() => setDiv(x)}>
-                {DIVISIONS[x].name.replace("Women's ", "")} <span className="dim">{DIVISIONS[x].limit}</span>
-              </button>
-            ))}
-          </div>
-          <div className="tape" aria-label="Tale of the tape">
-            <div><span>Height</span><b>{heightText(cf.height)}</b><i>{Math.round(cf.height * 2.54)} cm</i></div>
-            <div><span>Reach</span><b>{inches(cf.reach)}</b><i>{Math.round(cf.reach * 2.54)} cm</i></div>
-            <div className={band.tone}><span>Ape index</span><b>{ape > 0 ? "+" : ape < 0 ? "−" : ""}{inches(Math.abs(ape))}</b><i>{band.label}</i></div>
-            <div className={cut.label === "hard" || cut.label === "brutal" ? "hot" : ""}><span>Walks at</span><b>{walk} lb</b><i>{cut.lb > 0 ? `cuts ${cut.lb} lb · ${cut.label}` : "no cut"}</i></div>
-            <div><span>Build</span><b>{BUILDS[build].name}</b><i>{BUILDS[build].sub}</i></div>
-          </div>
-          <div className="grid body-grid create-cols">
-            <div className="c6 body-col">
-              <label className="field">
-                <span className="body-h"><span>Height</span><b>{heightText(cf.height)} · {Math.round(cf.height * 2.54)} cm</b></span>
-                <input type="range" min={Math.round(d.height - 6)} max={Math.round(d.height + 6)} value={cf.height} onChange={(e) => setHeight(Number(e.target.value))} />
-                <span className="field-note">{frameText(cf.height, d.height, d.name.toLowerCase())}</span>
-              </label>
-              <label className="field">
-                <span className="body-h"><span>Reach</span><b>{inches(cf.reach)} · {Math.round(cf.reach * 2.54)} cm</b></span>
-                <input type="range" min={cf.height - 5} max={cf.height + 9} step={0.5} value={cf.reach} onChange={(e) => set("reach", Number(e.target.value))} />
-                <span className="field-note">{band.note} Long arms win at long range and get jammed inside, where the shorter fighter wants to be, unless the style is built for close range: elbows and knees need no reach.</span>
-              </label>
-              <label className="field">
-                <span className="body-h"><span>Walking weight</span><b>{walk} lb · {Math.round(walk * 0.4536)} kg</b></span>
-                <input type="range" min={walkLo} max={walkHi} value={walk} onChange={(e) => set("walk", Number(e.target.value))} />
-                <span className="field-note">{cutText}</span>
-              </label>
-            </div>
-            <div className="c6 body-col">
-              <div className="field">
-                <span className="body-h"><span>Build</span><b>{BUILDS[build].name}</b></span>
-                <Tiles label="Build" value={build} onChange={setBuild} options={BUILD_IDS.map((b) => ({ v: b, label: BUILDS[b].name, sub: BUILDS[b].sub }))} />
-                <span className="field-note">{BUILDS[build].desc}</span>
-              </div>
-              <label className="field">
-                Stance
-                <Seg<Stance> value={cf.stance} onChange={(v) => set("stance", v)} options={[{ v: "orthodox", label: "Orthodox" }, { v: "southpaw", label: "Southpaw" }, { v: "switch", label: "Switch" }]} />
-                <span className="field-note">{cf.stance === "southpaw" ? "Lefties are one fighter in five: awkward to prepare for." : cf.stance === "switch" ? "Both stances: the angles change mid-fight." : "Four fighters in five lead with the left foot."}</span>
-              </label>
-              <div className="body-fx" aria-label="What the body does">
-                <div className="label">What your body does</div>
-                <div className="fx-chips">
-                  {fx.map(([k, v]) => (
-                    <span key={k} className={`fx ${v > 0 ? "gain" : "cost"}`}>{ATTR_INFO[k].name} {v > 0 ? "+" : "−"}{Math.abs(v).toFixed(1)}</span>
+              {/* Most careers keep these as they are: folded away, with what they are set to on the fold. */}
+              <details className="cr-more panel">
+                <summary>
+                  <span className="cr-more-t">More options</span>
+                  <span className="cr-more-v">Ability now: <b>{ABILITY[ability].label}</b> · Development: <b>{early ? "Early developer" : "Steady"}</b></span>
+                </summary>
+                <div className="grid create-cols cr-more-b">
+                  <div className="c6">
+                    <div className="label">Ability now <span className="dim">· starts at an overall of {target}</span></div>
+                    <Tiles<Ability>
+                      label="Ability now"
+                      value={ability}
+                      onChange={(v) => { if (abilityAllowed(v, cf.talent)) setCf({ ...cf, ability: v }); }}
+                      options={(Object.keys(ABILITY) as Ability[]).map((k) => ({ v: k, label: ABILITY[k].label, sub: abilityAllowed(k, cf.talent) ? ABILITY[k].sub : `Needs ${ABILITY[k].needs!.map((t) => TALENT.find((x) => x.v === t)!.label).join(" or ")}`, title: ABILITY[k].desc }))}
+                    />
+                    <p className="tile-desc">{ABILITY[ability].desc} The potential stays the talent's: the further ahead now, the less left to grow.</p>
+                  </div>
+                  <div className="c6">
+                    <div className="label">Development</div>
+                    <Tiles<"steady" | "early">
+                      label="Development"
+                      value={early ? "early" : "steady"}
+                      onChange={(v) => { if (v === "steady" || cf.talent !== "average") setCf({ ...cf, early: v === "early" }); }}
+                      options={[
+                        { v: "steady", label: "Steady", sub: "Best around 29 to 31", title: "The usual climb: better every year through the twenties." },
+                        { v: "early", label: "Early developer", sub: cf.talent === "average" ? "Needs Prospect or Phenom" : "Near the top by about 25", title: "Like Ian Garry or Navajo Stirling: good years ahead of the usual." },
+                      ]}
+                    />
+                    <p className="tile-desc">{early ? "Most of the growth comes by about 25; the ceiling is the same, the fade at the usual age." : "Better every year through the twenties, at the best around 29 to 31."}</p>
+                  </div>
+                </div>
+              </details>
+            </>
+          )}
+          {part === 1 && (
+            <>
+              <Panel title="Weight class and body" hint="The body moves points between attributes; the overall stays the same">
+                <div className="row" style={{ marginBottom: 10 }}>
+                  {divs.map((x) => (
+                    <button key={x} className={`btn sm${cf.div === x ? " on" : ""}`} onClick={() => setDiv(x)}>
+                      {DIVISIONS[x].name.replace("Women's ", "")} <span className="dim">{DIVISIONS[x].limit}</span>
+                    </button>
                   ))}
-                  {Math.abs(reachEdge) >= 1 && (
-                    <span className={`fx ${reachEdge > 0 ? "gain" : "cost"}`}>Long range {reachEdge > 0 ? "+" : "−"}{(Math.min(8, Math.abs(reachEdge)) * RANGE_K.reachLong * 100).toFixed(1)}% accuracy</span>
-                  )}
-                  {reachEdge >= 1 && <span className="fx cost">Inside −{(jamRaw * 100).toFixed(1)}%: long arms jammed</span>}
-                  {reachEdge >= 1 && jamRaw - jamStyle > 0.004 && (
-                    <span className="fx gain" title="At full mastery: the style folds the long arms">{insideStyle.name}: only −{(jamStyle * 100).toFixed(1)}% inside</span>
-                  )}
-                  {reachEdge <= -1 && <span className="fx gain">Inside: the longer arms are the other one's problem</span>}
-                  {fx.length === 0 && Math.abs(reachEdge) < 1 && <span className="fx">A standard frame: nothing given up, nothing extra</span>}
                 </div>
-                <p className="tiny dim" style={{ marginTop: 8 }}>
-                  Against an average {d.name.toLowerCase()} ({heightText(d.height)}, a {inches(Math.round(d.reach * 2) / 2)} reach, walking at {typicalWalk(cf.div)} lb). Attribute points are on the 20-point scale, before the overall is set; the reach numbers are the fight engine's, for punches and kicks.
-                </p>
+                <div className="tape" aria-label="Tale of the tape">
+                  <div><span>Height</span><b>{heightText(cf.height)}</b><i>{Math.round(cf.height * 2.54)} cm</i></div>
+                  <div><span>Reach</span><b>{inches(cf.reach)}</b><i>{Math.round(cf.reach * 2.54)} cm</i></div>
+                  <div className={band.tone}><span>Ape index</span><b>{ape > 0 ? "+" : ape < 0 ? "−" : ""}{inches(Math.abs(ape))}</b><i>{band.label}</i></div>
+                  <div className={cut.label === "hard" || cut.label === "brutal" ? "hot" : ""}><span>Walks at</span><b>{walk} lb</b><i>{cut.lb > 0 ? `cuts ${cut.lb} lb · ${cut.label}` : "no cut"}</i></div>
+                  <div><span>Build</span><b>{BUILDS[build].name}</b><i>{BUILDS[build].sub}</i></div>
+                </div>
+                <div className="grid body-grid create-cols">
+                  <div className="c6 body-col">
+                    <label className="field">
+                      <span className="body-h"><span>Height</span><b>{heightText(cf.height)} · {Math.round(cf.height * 2.54)} cm</b></span>
+                      <input type="range" min={Math.round(d.height - 6)} max={Math.round(d.height + 6)} value={cf.height} onChange={(e) => setHeight(Number(e.target.value))} />
+                      <span className="field-note">{frameText(cf.height, d.height, d.name.toLowerCase())}</span>
+                    </label>
+                    <label className="field" title="Long arms win at long range and get jammed inside, where the shorter fighter wants to be, unless the style is built for close range: elbows and knees need no reach.">
+                      <span className="body-h"><span>Reach</span><b>{inches(cf.reach)} · {Math.round(cf.reach * 2.54)} cm</b></span>
+                      <input type="range" min={cf.height - 5} max={cf.height + 9} step={0.5} value={cf.reach} onChange={(e) => set("reach", Number(e.target.value))} />
+                      <span className="field-note">{band.note}</span>
+                    </label>
+                    <label className="field" title={cutTitle}>
+                      <span className="body-h"><span>Walking weight</span><b>{walk} lb · {Math.round(walk * 0.4536)} kg</b></span>
+                      <input type="range" min={walkLo} max={walkHi} value={walk} onChange={(e) => set("walk", Number(e.target.value))} />
+                      <span className="field-note">{cutText}</span>
+                      <span className="field-note">{frameLine(cf.height, walk, cf.div, build, cf.age)}</span>
+                    </label>
+                  </div>
+                  <div className="c6 body-col">
+                    <div className="field">
+                      <span className="body-h"><span>Build</span><b>{BUILDS[build].name}</b></span>
+                      <Tiles label="Build" value={build} onChange={setBuild} options={BUILD_IDS.map((b) => ({ v: b, label: BUILDS[b].name, sub: BUILDS[b].sub }))} />
+                      <span className="field-note">{BUILDS[build].desc}</span>
+                    </div>
+                    <label className="field">
+                      Stance
+                      <Seg<Stance> value={cf.stance} onChange={(v) => set("stance", v)} options={[{ v: "orthodox", label: "Orthodox" }, { v: "southpaw", label: "Southpaw" }, { v: "switch", label: "Switch" }]} />
+                      <span className="field-note">{cf.stance === "southpaw" ? "One fighter in five: awkward to prepare for." : cf.stance === "switch" ? "Both stances: the angles change mid-fight." : "Four fighters in five lead with the left foot."}</span>
+                    </label>
+                    {/* The reach in a fight (the attribute changes are marked in the table beside). */}
+                    <div className="body-fx" aria-label="The reach in a fight" title={`Against an average ${d.name.toLowerCase()}: ${heightText(d.height)}, a ${inches(Math.round(d.reach * 2) / 2)} reach, walking at ${typicalWalk(cf.div)} lb. The engine's numbers, for punches and kicks.`}>
+                      <div className="label">The reach in a fight</div>
+                      <div className="fx-chips">
+                        {Math.abs(reachEdge) >= 1 && (
+                          <span className={`fx ${reachEdge > 0 ? "gain" : "cost"}`}>Long range {reachEdge > 0 ? "+" : "−"}{(Math.min(8, Math.abs(reachEdge)) * RANGE_K.reachLong * 100).toFixed(1)}% accuracy</span>
+                        )}
+                        {reachEdge >= 1 && <span className="fx cost">Inside −{(jamRaw * 100).toFixed(1)}%: long arms jammed</span>}
+                        {reachEdge >= 1 && jamRaw - jamStyle > 0.004 && (
+                          <span className="fx gain" title="At full mastery: the style folds the long arms">{insideStyle.name}: only −{(jamStyle * 100).toFixed(1)}% inside</span>
+                        )}
+                        {reachEdge <= -1 && <span className="fx gain">Inside: the longer arms are the other one's problem</span>}
+                        {Math.abs(reachEdge) < 1 && <span className="fx">The division's usual reach: nothing given, nothing extra</span>}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </Panel>
+              <Panel
+                title="Background and style"
+                className="style-panel"
+                hint={<>{ARTS[cf.art].desc} {leavesOpen(cf.art).length ? <span title={openTitle(cf.art)}>Leaves open: <b>{openWords(leavesOpen(cf.art))}</b>.</span> : <span>Leaves nothing wide open.</span>}</>}
+                acts={
+                  <select className="input" value={cf.art} onChange={(e) => setArt(e.target.value as BaseArt)} aria-label="Martial arts background">
+                    {ART_IDS.map((a) => (
+                      <option key={a} value={a}>{ARTS[a].name}</option>
+                    ))}
+                  </select>
+                }
+              >
+                {/* The background as tiles on a laptop, two rows of six, each saying what it builds (a phone keeps the list in the header). */}
+                <BgPicker value={cf.art} onChange={setArt} />
+                {/* The three styles take turns, each at full size: a tab for each with the style it holds
+                    and how well that suits the body, then that one's tiles and card. */}
+                <div className="sp-kinds" role="tablist" aria-label="Which style to pick">
+                  {STYLE_KINDS.map((k, i) => {
+                    const id = styleOf(k);
+                    const f = styleFitFor(k, preview, id);
+                    return (
+                      <button key={k} type="button" role="tab" aria-selected={showKind === k} className={showKind === k ? "on" : ""} onClick={() => setShowKind(k)}>
+                        <span className="spk-k"><span className="spk-n" aria-hidden="true">{i + 1}</span><span className="spk-long">{PICK_LABEL[k]}</span><span className="spk-short">{KIND_NAMES[k]}</span></span>
+                        <b>{FIGHT_STYLES[id].name}</b>
+                        <span className={`sp-fit d${f.dots}`}><FitDots n={f.dots} /><span className="spk-fw">{f.label}</span></span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {/* All three are on the page (each remembers its family), only the chosen one shows. */}
+                {STYLE_KINDS.map((kind) => (
+                  <div key={kind} role="tabpanel" aria-label={PICK_LABEL[kind]} className={`sp-slot${showKind === kind ? " on" : ""}`}>
+                    <StylePicker kind={kind} art={cf.art} value={styleOf(kind)} attrs={preview} start={cf.start} expect={expect} onChange={(id) => setCf({ ...cf, [kind]: id })} />
+                  </div>
+                ))}
+              </Panel>
+              {/* Moving points is for Easy: folded under the styles, the table beside shows the result. */}
+              {canMove && (
+                <details className="cr-more cr-adjust" open={!!cf.edits && Object.keys(cf.edits).length > 0}>
+                  <summary>
+                    <span className="cr-more-t">Adjust points</span>
+                    <span className="cr-more-v">Easy: move up to {EDIT_POOL} points between attributes, {EDIT_LIMIT} either way</span>
+                  </summary>
+                  <AttrEditor cf={cf} setCf={setCf} shaped={shaped} final={expect} target={target} picks={picks} />
+                </details>
+              )}
+            </>
+          )}
+          {part === 2 && (
+            <>
+              <div className="grid create-cols create-path">
+                <div className="c6">
+                  <Panel title="Signature trait" hint="Optional: one thing you're known for, at a cost">
+                    <Tiles
+                      label="Signature trait"
+                      value={cf.signature ?? "none"}
+                      onChange={(v) => setCf({ ...cf, signature: v === "none" ? undefined : (v as SignatureId) })}
+                      options={[{ v: "none" as const, label: "None", sub: "Balanced" }, ...SIGNATURE_PICKS.map((p) => ({ v: p.id, label: SIGNATURES[p.id].name, sub: p.costText }))]}
+                    />
+                    <p className="tile-desc">{cf.signature ? `${SIGNATURES[cf.signature].desc}${SIGNATURES[cf.signature].effect ? ` ${SIGNATURES[cf.signature].effect}` : ""} The cost: ${SIGNATURE_PICKS.find((p) => p.id === cf.signature)?.costText}. Traits are also earned (and lost) over a career.` : "No signature trait: the attributes stay as the background and body make them. Traits are also earned (and lost) over a career."}</p>
+                  </Panel>
+                </div>
+                <div className="c6">
+                  <PedigreePanel cf={cf} setCf={setCf} />
+                </div>
               </div>
-            </div>
-          </div>
-        </Panel>
-      )}
-      {part === 2 && (
-        <Panel
-          title="Background and style"
-          className="style-panel"
-          hint={<>{ARTS[cf.art].desc} {leavesOpen(cf.art).length ? <span title={openTitle(cf.art)}>Leaves open: <b>{openWords(leavesOpen(cf.art))}</b>.</span> : <span>Leaves nothing wide open.</span>}</>}
-          acts={
-            <select className="input" value={cf.art} onChange={(e) => setArt(e.target.value as BaseArt)} aria-label="Martial arts background">
-              {ART_IDS.map((a) => (
-                <option key={a} value={a}>{ARTS[a].name}</option>
-              ))}
-            </select>
-          }
-        >
-          {/* The background as tiles on a laptop, two rows of six, each saying what it builds (a phone keeps the list in the header). */}
-          <BgPicker value={cf.art} onChange={setArt} />
-          {/* The three styles take turns, each at full size: a tab for each with the style it holds
-              and how well that suits the body, then that one's tiles and card. */}
-          <div className="sp-kinds" role="tablist" aria-label="Which style to pick">
-            {STYLE_KINDS.map((k, i) => {
-              const id = styleOf(k);
-              const f = styleFitFor(k, preview, id);
-              return (
-                <button key={k} type="button" role="tab" aria-selected={showKind === k} className={showKind === k ? "on" : ""} onClick={() => setShowKind(k)}>
-                  <span className="spk-k"><span className="spk-n" aria-hidden="true">{i + 1}</span><span className="spk-long">{PICK_LABEL[k]}</span><span className="spk-short">{KIND_NAMES[k]}</span></span>
-                  <b>{FIGHT_STYLES[id].name}</b>
-                  <span className={`sp-fit d${f.dots}`}><FitDots n={f.dots} /><span className="spk-fw">{f.label}</span></span>
-                </button>
-              );
-            })}
-          </div>
-          {/* All three are on the page (each remembers its family), only the chosen one shows. */}
-          {STYLE_KINDS.map((kind) => (
-            <div key={kind} role="tabpanel" aria-label={PICK_LABEL[kind]} className={`sp-slot${showKind === kind ? " on" : ""}`}>
-              <StylePicker kind={kind} art={cf.art} value={styleOf(kind)} attrs={preview} start={cf.start} expect={expect} onChange={(id) => setCf({ ...cf, [kind]: id })} />
-            </div>
-          ))}
-        </Panel>
-      )}
-      {part === 3 && <AttrEditor cf={cf} setCf={setCf} shaped={shaped} final={expect} target={target} picks={picks} locked={!canMove} />}
-      {part === 4 && (
-        <div className="grid create-cols create-path">
-          <div className="c6">
-            <Panel title="Signature trait" hint="Optional: one thing you're known for, at a cost">
-              <Tiles
-                label="Signature trait"
-                value={cf.signature ?? "none"}
-                onChange={(v) => setCf({ ...cf, signature: v === "none" ? undefined : (v as SignatureId) })}
-                options={[{ v: "none" as const, label: "None", sub: "Balanced" }, ...SIGNATURE_PICKS.map((p) => ({ v: p.id, label: SIGNATURES[p.id].name, sub: p.costText }))]}
-              />
-              <p className="tile-desc">{cf.signature ? `${SIGNATURES[cf.signature].desc}${SIGNATURES[cf.signature].effect ? ` ${SIGNATURES[cf.signature].effect}` : ""} The cost: ${SIGNATURE_PICKS.find((p) => p.id === cf.signature)?.costText}. Traits are also earned (and lost) over a career.` : "No signature trait: the attributes stay as the background and body make them. Traits are also earned (and lost) over a career."}</p>
-            </Panel>
-          </div>
-          <div className="c6">
-            <PedigreePanel cf={cf} setCf={setCf} />
-          </div>
-          <div className="c12">
-            <section className="ready-card" aria-label="Your fighter">
-              <div className="rc-name">
-                <div className="id-k"><Flag code={cf.country} /> {townOf(cf)}, {countryOf(cf.country).name}</div>
-                <div className="rc-first">{nickLine(cf.first.trim() || "First name", cf.nick, cf.nickAt)}</div>
-                <div className="rc-last">{cf.surname.trim() || "Surname"}</div>
-              </div>
-              <div className="rc-facts">
-                <div><span>Division</span><b>{d.name}</b></div>
-                <div><span>Age</span><b>{cf.age}</b></div>
-                <div><span>Height · reach</span><b>{heightText(cf.height)} · {inches(cf.reach)}</b></div>
-                <div><span>Walks at</span><b>{walk} lb</b></div>
-                <div><span>Background</span><b>{ARTS[cf.art].name}</b></div>
-                <div className="rc-styles"><span>Styles</span><b>{STYLE_KINDS.map((k) => <i key={k}>{FIGHT_STYLES[styleOf(k)].name}</i>)}</b></div>
-                <div><span>Talent</span><b>{talent.label}</b></div>
-                <div><span>Start</span><b>{start.label} · {startPromo(cf).short}</b></div>
-                <div><span>Development</span><b>{cf.early && cf.talent !== "average" ? "Early developer" : "Steady"}</b></div>
-                <div><span>Ability now</span><b>{ABILITY[cf.ability && abilityAllowed(cf.ability, cf.talent) ? cf.ability : "standard"].label} · overall {target}</b></div>
-              </div>
-              <p className="rc-note">Difficulty: {DIFFICULTY_NAMES[difficulty as Difficulty] ?? difficulty}. The game saves itself in this browser after every step of the calendar; export a save file from Settings to keep a copy.</p>
-            </section>
-          </div>
+              <p className="small dim cr-note">Difficulty: {DIFFICULTY_NAMES[difficulty as Difficulty] ?? difficulty}. The game saves itself in this browser after every step of the calendar; export a save file from Settings to keep a copy.</p>
+            </>
+          )}
         </div>
-      )}
-      {/* The way on stays in view: who you are making, and Back / Next to the next screen. */}
+        <aside className="cr-aside" aria-label="Your fighter">
+          <section className="cr-card">
+            <div className="id-k"><Flag code={cf.country} /> {townOf(cf)}, {countryOf(cf.country).name}</div>
+            <div className={`cr-first${cf.first.trim() || cf.nick?.trim() ? "" : " ph"}`}>{nickLine(cf.first.trim() || "First name", cf.nick, cf.nickAt)}</div>
+            <div className={`cr-last${cf.surname.trim() ? "" : " ph"}`}>{cf.surname.trim() || "Surname"}</div>
+            <div className="cr-facts">
+              <div><span>Age</span><b>{cf.age}</b></div>
+              <div><span>Division</span><b>{d.name}</b></div>
+              <div><span>Height · reach</span><b>{heightText(cf.height)} · {inches(cf.reach)}</b></div>
+              <div><span>Walks at</span><b>{walk} lb</b></div>
+              {part !== 1 && <div><span>Background</span><b>{ARTS[cf.art].name}</b></div>}
+              {part !== 1 && <div><span>Start</span><b>{start.label} · {startPromo(cf).short}</b></div>}
+              {part === 2 && <div className="cr-wide"><span>Styles</span><b>{stylesLine(cf)}</b></div>}
+              {part === 2 && <div><span>Development</span><b>{early ? "Early developer" : "Steady"}</b></div>}
+              {part === 2 && <div><span>Ability now</span><b>{ABILITY[ability].label}</b></div>}
+              <div className="cr-wide cr-ovr"><span>Overall · potential</span><b>{ovrNow} <i>→</i> about {talent.pot}</b></div>
+            </div>
+          </section>
+          {part === 1 && <LiveAttrs final={expect} picks={picks} body={bodyFx} />}
+        </aside>
+      </div>
+      {/* The way on stays in view: who you are making, the level, and Back / Next to the next screen. */}
       <div className="create-bar">
         <div className="cb-who">
           <b>{name || "Your fighter"}</b>
-          <span>
-            {cf.age}, {DIVISIONS[cf.div].name.toLowerCase()} · {ARTS[cf.art].name} · {stylesLine(cf)} · {talent.label} · {start.label}, {startPromo(cf).short}
-          </span>
+          <span>Overall {ovrNow} · potential about {talent.pot} · {talent.label}</span>
         </div>
         {missing && (part === 0 ? <span className="cb-hint">{missing}</span> : <button type="button" className="cb-hint cb-fix" onClick={() => setPart(0)}>{missing}</button>)}
         <div className="cb-acts">
@@ -953,6 +967,45 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * The attributes as the body, background and styles make them, live beside the Build screen:
+ * a pick on the left shows here at once. Bold: what the styles are built on; a dot: inborn;
+ * an arrow: what the body adds or takes.
+ */
+function LiveAttrs({ final, picks, body }: { final: Record<AttrKey, number>; picks: StyleId[]; body: Partial<Record<AttrKey, number>> }) {
+  const keyOf = new Map<AttrKey, string[]>();
+  for (const id of picks) for (const k of FIGHT_STYLES[id].keys) keyOf.set(k, [...(keyOf.get(k) ?? []), FIGHT_STYLES[id].name]);
+  return (
+    <section className="cr-live" aria-label="Attributes">
+      <div className="cr-live-h">
+        <b>Attributes</b>
+        <span>Bold: your styles' keys · <i className="inb">•</i> inborn · <em className="up">▲</em><em className="down">▼</em> the body</span>
+      </div>
+      {(Object.keys(ATTR_GROUPS) as AttrGroup[]).map((g) => (
+        <div key={g} className="cr-lg">
+          <h4>{GROUP_NAMES[g]} <span>{groupRating(final, g)}</span></h4>
+          <div className="cr-lrows">
+            {(ATTR_GROUPS[g] as readonly AttrKey[]).map((k) => {
+              const v = Math.round(final[k]);
+              const by = keyOf.get(k);
+              const fxv = body[k] ?? 0;
+              const tip = [by ? `Built on by: ${by.join(", ")}` : "", isInnate(k) ? "Inborn: follows the level less" : "", Math.abs(fxv) >= 0.15 ? `The body: ${fxv > 0 ? "+" : "−"}${Math.abs(fxv).toFixed(1)}` : ""].filter(Boolean).join(". ");
+              return (
+                <div key={k} className={`cr-lr${by ? " key" : ""}`} title={tip || undefined}>
+                  <span className="nm">{ATTR_INFO[k].name}{isInnate(k) && <i className="inb" aria-label="inborn">•</i>}</span>
+                  {Math.abs(fxv) >= 0.3 ? <em className={fxv > 0 ? "up" : "down"} aria-label={`the body ${fxv > 0 ? "adds" : "takes"} ${Math.abs(fxv).toFixed(1)}`}>{fxv > 0 ? "▲" : "▼"}</em> : <em />}
+                  <b className={`a-${attrBand(v)}`}>{v}</b>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+      <p className="tiny dim">The numbers the career starts with, give or take a few tenths; a trait or pedigree on the next screen still moves them.</p>
+    </section>
   );
 }
 
@@ -972,14 +1025,14 @@ function AttrEditor({ cf, setCf, shaped, final, target, picks, locked }: { cf: C
   return (
     <Panel
       title="Attributes"
-      hint={locked ? `The numbers the career starts with. Moving points between them is for Easy: on Normal and harder the career starts with what it was dealt.` : `Move points from one attribute to another: up to ${EDIT_LIMIT} either way, ${EDIT_POOL} in all. The overall stays at ${target}.`}
+      hint={locked ? "The numbers the career starts with" : `Up to ${EDIT_LIMIT} either way, ${EDIT_POOL} in all; the overall stays at ${target}`}
       acts={!locked && (moved > 0 || left > 0) ? <button type="button" className="btn sm" onClick={() => setCf({ ...cf, edits: undefined })}>Reset</button> : undefined}
     >
       <div className="ae-head">
         {!locked && <div><b className={left > 0 ? "warn" : ""}>{left}</b><span>{left === 1 ? "point" : "points"} to give</span></div>}
         {!locked && <div><b>{moved}/{EDIT_POOL}</b><span>moved</span></div>}
         <div><b>{Math.round(ovrOf(final))}</b><span>overall</span></div>
-        <p className="small dim">{locked ? "" : "Take a point off an attribute (−) to give it to another (+). "}In bold, what your styles are built on: each one lifts them already, paid for by what no style of yours uses. Inborn (<i>chin, power, strength, speed, toughness, heart</i>) follow the level less than the skills; training still builds them, the chin with neck work.{!locked && left > 0 ? " Points taken off and not given count for nothing: spend them." : ""}</p>
+        <p className="small dim">{locked ? "" : "Take a point off (−) to give it to another (+). "}Bold: what your styles are built on. Dotted: inborn, grows slower.{!locked && left > 0 ? " Points taken off and not given count for nothing: spend them." : ""}</p>
       </div>
       <div className="ae-grid">
         {(Object.keys(ATTR_GROUPS) as AttrGroup[]).map((g) => (
@@ -1014,7 +1067,6 @@ function AttrEditor({ cf, setCf, shaped, final, target, picks, locked }: { cf: C
           </ul>
         </div>
       )}
-      <p className="tiny dim" style={{ marginBottom: 0 }}>These are the numbers the career starts with, give or take a few tenths. A signature trait or a pedigree on the next screen still moves them.</p>
     </Panel>
   );
 }

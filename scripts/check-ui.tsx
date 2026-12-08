@@ -1111,13 +1111,13 @@ if (yearDone) {
 {
   const fail = (what: string) => { failures++; console.log(`  FAIL ${what}`); };
   const base = { first: "Home", surname: "Town", sex: "M" as const, country: "BR", div: "BW" as const, age: 21, height: 67, reach: 69, stance: "orthodox" as const, art: "bjj" as const, talent: "prospect" as const, start: "debut" as const };
-  // Five short screens (Identity and start, Body, Style, Attributes, Trait), each with the bar at the
-  // foot of the screen: nobody scrolls down a long page to reach Next (the user asked
-  // "why you have to scroll down that much" of the one-page form).
+  // Three screens (Who, Build, Review and start), each with the bar at the foot of the screen.
+  // Build holds the body, the styles and the attributes they make, live beside them (the user
+  // asked for a read-only Attributes screen to be merged into the page that makes the numbers).
   const screens = CREATE_PARTS.map((_, k) => renderToString(<CreateForm cf={base} setCf={() => {}} onBack={() => {}} onNext={() => {}} part={k} setPart={() => {}} />).replace(/<!-- -->/g, ""));
   const flat = screens.join("");
   if (!screens[0].includes("Home town") || !screens[0].includes("Curitiba") || !screens[0].includes("Somewhere else")) fail("the creation form does not offer the country's towns and somewhere else");
-  const own = ["Identity", "Weight class and body", "Background and style", "Attributes", "Signature trait"];
+  const own = ["Identity", "Weight class and body", "Signature trait"];
   const mixed = screens.findIndex((html, k) => own.some((t, j) => j !== k && html.includes(`<h3>${t}</h3>`)));
   const nexts = screens.map((html) => html.slice(html.indexOf('class="create-bar"')).match(/class="btn primary"[^>]*>(?:<span>)?([^<]+)/)?.[1] ?? "");
   const wantNext = [...CREATE_PARTS.slice(1).map(() => "Next"), "Start career"];
@@ -1129,7 +1129,7 @@ if (yearDone) {
   else console.log(`Creating a fighter: ${CREATE_PARTS.length} screens (${CREATE_PARTS.join(", ")}), ${(flat.match(/class="tile[ "]/g) ?? []).length} pick tiles; each ends in the bar with "Home Town" and ${nexts.map((t, k) => (k < CREATE_PARTS.length - 1 ? `${t}: ${CREATE_PARTS[k + 1]}` : t)).join(", ")}`);
   // The body: reach up to nine inches over the height (Jon Jones is +8.5), a tale of the
   // tape, and a frame that moves points between attributes without changing the level.
-  if (!flat.includes(`max="${base.height + 9}"`) || !flat.includes('class="tape"') || !flat.includes("What your body does")) fail("the creation form doesn't offer the full reach range, the tale of the tape or what the body does");
+  if (!flat.includes(`max="${base.height + 9}"`) || !flat.includes('class="tape"') || !screens[1].includes('class="cr-live"') || !screens[1].includes("Background and style") || !screens.every((html) => html.includes('class="cr-card"'))) fail("the creation form doesn't offer the full reach range, the tale of the tape, the live attributes beside the styles, or the fighter card on every screen");
   {
     const make = (body: Partial<typeof base> & { build: "lean" | "muscular"; walk: number }) => {
       const bw = createWorld(roster, { name: "UI", seed: 98, mode: "fighter", difficulty: "normal", created: { ...base, div: "LHW", height: 74, reach: 77, ...body } });

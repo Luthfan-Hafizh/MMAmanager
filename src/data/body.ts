@@ -113,3 +113,17 @@ export function apeBand(ape: number): { label: string; note: string; tone: "" | 
   if (ape >= -1) return { label: "Short", note: "Shorter than most fighters of that height.", tone: "short" };
   return { label: "Very short", note: "The bottom 2% of the UFC.", tone: "short" };
 }
+
+/**
+ * How a fighter's size reads at a division: walking under the weight its fighters usually carry
+ * (undersized), within it, or over. A frame built for a lighter division and bulked into the
+ * bottom of this one is still the small man. The pounds given away are against the middle.
+ */
+export function sizeAt(f: { walk: number; frame?: number }, d: DivisionId, walk = f.walk): { kind: "small" | "fine" | "big"; give: number } {
+  const [lo, hi] = walkRange(d);
+  const mid = (lo + hi) / 2;
+  if (d === "HW") return { kind: "fine", give: Math.round(mid - walk) };
+  if (walk < lo || (f.frame !== undefined && f.frame < lo && walk < lo + (hi - lo) * 0.3)) return { kind: "small", give: Math.round(mid - walk) };
+  if (walk > hi) return { kind: "big", give: Math.round(mid - walk) };
+  return { kind: "fine", give: Math.round(mid - walk) };
+}

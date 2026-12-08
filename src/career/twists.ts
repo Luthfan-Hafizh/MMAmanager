@@ -228,6 +228,8 @@ interface WeekDef {
   id: string;
   /** Days before the fight it can happen: first and last. */
   days: [number, number];
+  /** Days before the same story can come round again for this fighter (default WEEK_COOLDOWN). */
+  cooldown?: number;
   weight: (w: World, c: WeekCtx) => number;
   make: (w: World, rng: Rng, c: WeekCtx) => Made | null;
   resolve: (w: World, rng: Rng, c: WeekCtx, opt: string, data: Record<string, string | number>) => string;
@@ -248,6 +250,9 @@ function weekCtx(w: World, f: Fighter, fc: FighterCareer, boutId?: string): Week
 function hotelCost(tier: string): number {
   return tier === "major" ? 2400 : tier === "league" ? 1800 : tier === "regional" ? 700 : 350;
 }
+
+/** The same fight-week story doesn't come round twice inside a year. */
+const WEEK_COOLDOWN = 365;
 
 const WEEK: WeekDef[] = [
   {
@@ -365,7 +370,10 @@ const WEEK: WeekDef[] = [
     // E4: the opponent is arrested.
     id: "arrest",
     days: [3, 8],
-    weight: (w, c) => (c.opp.ctrl ? 0 : 0.6 + c.opp.pers.controversy / 40),
+    // An opponent in a cell in fight week is a once-in-a-career story, likelier with a wild one.
+    cooldown: 1825,
+    // Never a real fighter: no invented arrests for real people.
+    weight: (w, c) => (c.opp.ctrl || c.opp.real ? 0 : 0.15 + c.opp.pers.controversy / 120),
     make: (w, rng, c) => {
       const charge = rng.pick(["a fight outside a nightclub", "driving at 140 mph on a suspended licence", "an old warrant for unpaid fines", "a scuffle with hotel security", "a disturbance on a flight"]);
       const p = PROMOTIONS[c.b.promo];
@@ -601,6 +609,7 @@ const WEEK: WeekDef[] = [
     // E11: a head-butt at the face-off.
     id: "headbutt",
     days: [2, 4],
+    cooldown: 730,
     weight: (w, c) => (c.opp.ctrl ? 0 : 0.3 + c.opp.pers.controversy / 22),
     make: (w, rng, c) => ({
       subject: `${c.opp.surname} head-butts ${you(w, c.f)} at the face-off`,
@@ -720,7 +729,8 @@ function weekDaily(w: World, rng: Rng, f: Fighter, fc: FighterCareer): void {
   exMateCheck(w, c);
   if (st.bout === c.b.id || c.days < 2 || c.days > 8 || !surpriseOk(w, f, fc, 10)) return;
   if (!rng.chance(0.045 * twistRate(w))) return;
-  const opts = WEEK.filter((d) => c.days >= d.days[0] && c.days <= d.days[1]).map((d) => ({ d, wt: d.weight(w, c) })).filter((x) => x.wt > 0);
+  const seen = st.seen ?? {};
+  const opts = WEEK.filter((d) => c.days >= d.days[0] && c.days <= d.days[1] && (seen[d.id] ?? -99999) + (d.cooldown ?? WEEK_COOLDOWN) <= w.day).map((d) => ({ d, wt: d.weight(w, c) })).filter((x) => x.wt > 0);
   if (!opts.length) return;
   const d = rng.weighted(opts, (x) => x.wt).d;
   const made = d.make(w, rng, c);

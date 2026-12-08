@@ -17,7 +17,7 @@ import { answerChapter } from "./chapters";
 import { answerRtu } from "../world/roadtoufc";
 import { answerChamp } from "../world/championships";
 import { answerIfw } from "./ifw";
-import { answerTwoBelts } from "./superfight";
+import { answerSecondBelt, answerTwoBelts } from "./superfight";
 import { answerFarewell } from "./farewell";
 import { answerGp } from "../world/grandprix";
 import { answerCircle } from "./circle";
@@ -100,6 +100,8 @@ export function answer(w: World, msgId: string, action: string): string {
     }
   } else if ((action.startsWith("callout:") || action === "titleshot" || action === "bmfcall" || action === "superfight") && m.fighter) {
     text = answerMicrophone(w, w.fighters[m.fighter], action);
+  } else if (action.startsWith("sbelt:")) {
+    text = answerSecondBelt(w, m, action);
   } else if (action.startsWith("belts:keep:")) {
     text = answerTwoBelts(w, m, action);
   } else if (m.kind === "injury" && m.fighter && m.actions?.length) {

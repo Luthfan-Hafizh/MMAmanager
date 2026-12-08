@@ -3,8 +3,8 @@ import { money } from "../../core/util";
 import { countryOf, REGIONS, type RegionId } from "../../data/countries";
 import { DIVISIONS, neighbourDivisions } from "../../data/divisions";
 import type { Fighter, World } from "../../model/types";
-import { askFirst, askMove, canAsk, canMove, gymFee, gymOptions, gymQuality, joinGym, moveCase, moveDivision, moveOutlook, trainingPartners, walkRange } from "../../career/moves";
-import { fmtDate } from "../../core/time";
+import { askFirst, askMove, canAsk, canMove, gymFee, gymOptions, gymQuality, joinGym, moveCase, moveDivision, moveOutlook, trainingPartners, walkRange, frameRange, sizeAt } from "../../career/moves";
+import { ageAt, fmtDate } from "../../core/time";
 import { compareGym, gymFit } from "../../career/gymfit";
 import { PROMOTIONS } from "../../data/promotions";
 import { rankLabel, fullName, gymPlace } from "../../world/core";
@@ -155,6 +155,11 @@ export function WeightPanel({ w, f }: { w: World; f: Fighter }) {
         <b className="num" style={{ fontSize: 20, minWidth: 64, textAlign: "right" }}>{target} lb</b>
       </div>
       <p className="tiny dim">Bulking adds about 1.5 lb a month and a little strength; slimming down takes off about 2.5 lb a month. A lighter walking weight makes the cut easier, and makes moving down possible.</p>
+      <p className="tiny" style={{ marginTop: 4 }}>
+        {f.surname}'s frame carries about {frameRange(f, ageAt(f.birth, w.day)).lo}-{frameRange(f, ageAt(f.birth, w.day)).hi} lb.{" "}
+        {target > frameRange(f, ageAt(f.birth, w.day)).hi ? <span className="warn">Past {frameRange(f, ageAt(f.birth, w.day)).hi} lb the weight comes on slowly and costs speed and cardio.</span> : target < frameRange(f, ageAt(f.birth, w.day)).lo ? <span className="warn">Under {frameRange(f, ageAt(f.birth, w.day)).lo} lb the body is drying out: strength, chin and recovery pay.</span> : "Inside it, bulking and slimming cost nothing extra."}
+        {sizeAt(f, f.div).kind === "small" && <span className="warn"> Small for {d.name.toLowerCase()} at {f.walk} lb: bigger opponents have the edge in strength and power.</span>}
+      </p>
       <div className="row" style={{ marginTop: 8 }}>
         {nb.down && <button className="btn sm" disabled={!!pending} onClick={() => void move(nb.down!)} title={canMove(w, f, nb.down).why}>{ask ? `Ask the ${short}: down to ` : "Down to "}{DIVISIONS[nb.down].name.replace("Women's ", "")}</button>}
         {nb.up && <button className="btn sm" disabled={!!pending} onClick={() => void move(nb.up!)} title={canMove(w, f, nb.up).why}>{ask ? `Ask the ${short}: up to ` : "Up to "}{DIVISIONS[nb.up].name.replace("Women's ", "")}</button>}
@@ -169,6 +174,7 @@ export function WeightPanel({ w, f }: { w: World; f: Fighter }) {
             <div className="label">If {f.surname} moves to {DIVISIONS[to].name.toLowerCase()}</div>
             <ul className="tiny" style={{ margin: "4px 0 0 16px", padding: 0 }}>
               {o.gives.map((g) => <li key={g}>Gives up: {g}</li>)}
+              {o.size && <li>{o.size}</li>}
               <li>{o.ranks}</li>
               <li>First fight: {o.first}</li>
               {c && <li>The {short} is likely to say <b className={c.verdict === "yes" ? "good" : c.verdict === "prove" ? "warn" : "bad"}>{c.verdict === "yes" ? "yes" : c.verdict === "prove" ? "yes, after a test" : "no"}</b> ({c.score} of 100{c.reasons[0] ? `: ${c.reasons[0].text.toLowerCase()}` : ""})</li>}

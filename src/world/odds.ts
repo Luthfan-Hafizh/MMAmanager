@@ -7,6 +7,8 @@ import { clamp } from "../core/util";
 import { yearOf } from "../core/time";
 import { PROMOTIONS, type Tier } from "../data/promotions";
 import { ageAt } from "../core/time";
+import { sizeAt } from "../data/body";
+import { DIVISIONS } from "../data/divisions";
 import { groupScore, ovrOf, ATTR_INFO, type AttrKey } from "../model/attributes";
 import type { Bout, Fighter, World } from "../model/types";
 import { ringRust, fullName } from "./core";
@@ -59,7 +61,12 @@ export function lineFor(w: World, b: Bout): number | undefined {
   const a = w.fighters[b.a];
   const c = w.fighters[b.b];
   if (!a || !c) return undefined;
-  const p = winProb(w, a, c, b.day);
+  let p = winProb(w, a, c, b.day);
+  // One of them small for the weight: the books see the size gap too.
+  if (sizeAt(a, b.div).kind === "small" || sizeAt(c, b.div).kind === "small") {
+    const z = clamp((a.walk - c.walk) / (DIVISIONS[b.div].limit * 0.12), -1, 1);
+    p = 1 / (1 + Math.exp(-(Math.log(p / (1 - p)) + 0.45 * z)));
+  }
   const k = SHARP[PROMOTIONS[b.promo]?.tier ?? "regional"] ?? 1;
   return clamp(1 / (1 + Math.exp(-k * Math.log(p / (1 - p)))), 0.03, 0.97);
 }

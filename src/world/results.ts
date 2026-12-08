@@ -41,7 +41,8 @@ import { specialResults } from "./specialcards";
 import { promoterAfterEvent } from "../career/modes";
 import { champResults } from "./championships";
 import { twistEdge, twistKnown, twistsAfterEvent } from "../career/twists";
-import { weightMisses } from "../career/moves";
+import { sizeAt, weightMisses } from "../career/moves";
+import { seriesOf } from "../career/rivals";
 
 export { ringRust } from "./core";
 
@@ -65,6 +66,8 @@ export function conditionFor(w: World, f: Fighter, b: Bout, rng: Rng): Partial<C
   const opp = w.fighters[b.a === f.id ? b.b : b.a];
   // Outside the usual division, the size gap tells.
   if (opp && (f.div !== b.div || opp.div !== b.div)) c.size = sizeEdge(f, opp, boutLimit(b));
+  // In the division but walking under what its fighters carry (moved up past what the frame holds): the size gap tells all the same.
+  else if (opp && (sizeAt(f, b.div).kind === "small" || sizeAt(opp, b.div).kind === "small")) c.size = sizeEdge(f, opp, boutLimit(b));
   const fc = w.career.fc[f.id];
   const hurt = f.injury && f.injury.until > b.day ? f.injury : null;
   if (fc && fc.camp && fc.camp.bout === b.id) {
@@ -215,6 +218,16 @@ export function planSetup(w: World, b: Bout, a: Fighter, bb: Fighter): { planA?:
 }
 
 /** The allowance over the limit: a pound, none in a title fight. */
+/** A decision the fans call a robbery: the loser landed clearly more and wasn't out-wrestled, or a split the strikes don't support. */
+function robbery(b: Bout): boolean {
+  const r = b.res;
+  if (!r || r.method !== "DEC" || !r.winner || !r.stats) return false;
+  const wi = r.winner === "a" ? 0 : 1;
+  const ws = r.stats[wi].sigL;
+  const ls = r.stats[1 - wi].sigL;
+  return (ls >= ws * 1.18 + 6 && (r.stats[wi].tdL ?? 0) <= 2) || (r.verdict === "split" && ls > ws);
+}
+
 export function weightAllowance(b: Bout): number {
   return b.kind === "title" || b.kind === "vacant" || b.kind === "interim" ? 0 : 1;
 }
@@ -757,7 +770,9 @@ function handleTitle(w: World, rng: Rng, b: Bout, winner: Fighter | null, loser:
       const n = r?.defenses ?? 0;
       story(`${fullName(winner)} defends the ${belt}, beating ${fullName(loser)} ${by}${at}${n ? ` (${nth(n)} defence)` : ""}.`, [winner.id, loser.id]);
     }
-    if (rng.chance(0.25) && b.res?.verdict === "split") ps.contender[d] = loser.id;
+    // A challenger who came up short gets straight back in only for a robbery, a coin-flip split, or a decider at one win each.
+    const ls = seriesOf(w, loser.id, winner.id);
+    if (robbery(b) || (rng.chance(0.25) && b.res?.verdict === "split") || (ls.w === 1 && ls.l === 1 && rng.chance(0.6))) ps.contender[d] = loser.id;
     return true;
   }
   if (missed(winner)) {
@@ -770,9 +785,16 @@ function handleTitle(w: World, rng: Rng, b: Bout, winner: Fighter | null, loser:
     endReign(w, old, b, "lost");
     note(old, "Lost the title");
     const r = [...ps.reigns].reverse().find((x) => x.fighter === champId && x.div === d);
-    // Close fights and long reigns earn the immediate rematch.
-    // A rematch clause in the contract makes it certain.
-    if (b.res && (b.res.verdict === "split" || b.res.verdict === "majority" || (r && r.defenses >= 2) || old.contract?.rematch)) ps.contender[d] = champId;
+    // The immediate rematch is earned by the reign: two defences, or one and a close loss. Without
+    // a defence it takes more: a decision the fans call a robbery, a star the promotion can sell
+    // twice, or a series now at one win each (the trilogy). A rematch clause makes it certain.
+    const defs = r?.defenses ?? 0;
+    const close = b.res?.verdict === "split" || b.res?.verdict === "majority";
+    const robbed = robbery(b);
+    const star = old.pop >= 80;
+    const s = seriesOf(w, champId, winner.id);
+    const trilogy = s.w === 1 && s.l === 1;
+    if (b.res && (defs >= 2 || (defs >= 1 && close) || robbed || star || trilogy || old.contract?.rematch)) ps.contender[d] = champId;
     if (old.contract?.rematch) note(old, "Lost the title: the rematch clause holds");
   }
   ps.champs[d] = winner.id;

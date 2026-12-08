@@ -3,6 +3,7 @@ import { traitsOf, fightStyle, gameTag } from "../../world/fightstyle";
 import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, slotOf } from "../../data/fightstyles";
 import { useState } from "react";
 import { ageAt, fmtDate, durationText } from "../../core/time";
+import { sizeAt } from "../../data/body";
 import { heightText, money, pct, noticeText } from "../../core/util";
 import { DIVISIONS } from "../../data/divisions";
 import { PROMOTIONS } from "../../data/promotions";
@@ -255,6 +256,7 @@ function TaleOfTheTape({ w, f, opp, b }: { w: World; f: Fighter; opp: Fighter; b
       <Versus label="Age" a={age(f)} b={age(opp)} fmt={(v) => v.toFixed(0)} higher="bad" />
       <Versus label="Height" a={f.height} b={opp.height} fmt={heightText} higher="none" />
       <Versus label="Reach (in)" a={f.reach} b={opp.reach} />
+      <Versus label="Walks at (lb)" a={f.walk} b={opp.walk} fmt={(v) => v.toFixed(0)} higher="none" />
       <div className="versus"><div className="l">{cap(f.stance)}</div><div className="m">Stance</div><div className="r">{cap(opp.stance)}</div></div>
       <Versus label="Wins" a={f.rec.w} b={opp.rec.w} />
       <Versus label="Losses" a={f.rec.l} b={opp.rec.l} higher="bad" />
@@ -267,6 +269,7 @@ function TaleOfTheTape({ w, f, opp, b }: { w: World; f: Fighter; opp: Fighter; b
       <Versus label="Since last fight" a={layoff(f)} b={layoff(opp)} fmt={(v) => (v ? durationText(v) : "debut")} higher="none" />
       <TraitsVersus a={f} b={opp} />
       {(f.stance !== opp.stance || f.stance === "switch") && <p className="small dim" style={{ marginTop: 8 }}>{f.stance === "switch" || opp.stance === "switch" ? "A switch hitter takes open stance when it suits" : "Southpaw against orthodox: an open-stance fight"}: the rear straight and the body kick to the open side land more for both, the jab less. In real fights neither stance wins more.</p>}
+      {(sizeAt(f, b.div).kind === "small" || sizeAt(opp, b.div).kind === "small") && Math.abs(f.walk - opp.walk) >= 6 && <p className={`small ${f.walk < opp.walk ? "warn" : "good"}`} style={{ marginTop: 8 }}>{f.walk < opp.walk ? `Giving away about ${Math.round(opp.walk - f.walk)} lb: ${opp.surname} is the bigger, stronger fighter, and it tells on the fence and on the ground.` : `About ${Math.round(f.walk - opp.walk)} lb bigger than ${opp.surname}: the strength and the power are ${f.surname}'s.`}</p>}
       {(ringRust(layoff(f)) > 0 || ringRust(layoff(opp)) > 0) && <p className="small warn" style={{ marginTop: 8 }}>Ring rust: a fighter back after nine months or more has the timing off early, worst in round one.</p>}
     </Panel>
   );

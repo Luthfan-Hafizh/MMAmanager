@@ -3,13 +3,15 @@
 // cut, the strength of the opposition and the rankings.
 
 import { clamp, money } from "../core/util";
+import type { Rng } from "../core/rng";
 import { ageAt, fmtDate } from "../core/time";
 import { countryOf } from "../data/countries";
-import { DIVISIONS, ladderOf, neighbourDivisions, type DivisionId } from "../data/divisions";
+import { DIVISIONS, ladderOf, neighbourDivisions, typicalWalk, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, TIER_RANK } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Fighter, Gym, MMAEvent, World } from "../model/types";
 import { boutLimit } from "./shortnotice";
+import { sizeAt, walkRange as bodyWalkRange } from "../data/body";
 import { addNews, coachOf, fullName, gymMembers, gymPlace, isChampion, rankOf, rosterOf, touch, withRng, touchRoster } from "../world/core";
 import { vacate } from "../world/titles";
 import { activityScore, updateRankings } from "../world/rankings";
@@ -123,6 +125,83 @@ export function joinGym(w: World, f: Fighter, gymId: string): string {
 
 // ---------- weight classes ----------
 
+/**
+ * The walking weight a fighter's frame naturally carries: where the body sat when first measured,
+ * with room for being tall for that weight, but only as much as the body fills the height. A tall
+ * fighter who walks light for it (narrow shoulders, a slight build) has little room to grow; a
+ * thick one does. A few fighters have frames that carry two divisions, most carry one: the frame
+ * decides how far a move can go before the size gap starts to tell.
+ */
+export function frameOf(f: Fighter): number {
+  if (f.frame === undefined || !Number.isFinite(f.frame)) f.frame = frameFor(f.height, f.walk, f.div, f.build);
+  return f.frame;
+}
+
+/** The frame from the body alone: the walking weight, and the room height gives as far as the body fills it. */
+export function frameFor(height: number, walk: number, div: DivisionId, build?: Fighter["build"]): number {
+  const d = DIVISIONS[div];
+  // How full the body is for the division: walking heavy for it is a wide frame, light a narrow one.
+  const fill = clamp(0.5 + (walk - typicalWalk(div)) / (d.limit * 0.06), 0, 1);
+  const bk = build === "lean" ? 0.4 : build === "muscular" || build === "stocky" ? 1.2 : 1;
+  const tall = d.id === "HW" ? 0 : (height - d.height) * 2;
+  const room = tall > 0 ? tall * fill * bk : tall;
+  return Math.round((walk + clamp(room, -6, 8)) * 10) / 10;
+}
+
+/** How far over the frame the body can be built at an age: still filling out in the early twenties, harder to hold muscle in the thirties. */
+function growRoom(age?: number): number {
+  if (age === undefined) return 0.1;
+  return age < 24 ? 0.12 : age < 33 ? 0.1 : age < 36 ? 0.08 : 0.06;
+}
+
+/** The walking weights the frame can hold without paying for it: about 10% either way, less room up with age. */
+export function frameRange(f: Fighter, age?: number): { lo: number; hi: number } {
+  const fr = frameOf(f);
+  return { lo: Math.round(fr * 0.9), hi: Math.round(fr * (1 + growRoom(age))) };
+}
+
+/** For the creation screen: where a body like this naturally sits, and how far up it could go. */
+export function frameText(height: number, walk: number, div: DivisionId, build?: Fighter["build"], age?: number): string {
+  const fr = frameFor(height, walk, div, build);
+  const hi = Math.round(fr * (1 + growRoom(age)));
+  const reach: string[] = [];
+  let d: DivisionId | undefined = neighbourDivisions(div).up;
+  for (let k = 0; k < 2 && d; k++) {
+    const [lo, top] = bodyWalkRange(d);
+    const best = Math.min(hi, top);
+    const small = best < lo || (fr < lo && best < lo + (top - lo) * 0.3);
+    reach.push(`${DIVISIONS[d].name.toLowerCase()} ${small ? "would be too big for it" : k === 0 ? "is in reach" : "is in reach too: a rare frame"}`);
+    if (small) break;
+    d = neighbourDivisions(d).up;
+  }
+  return `Frame: built to walk around ${Math.round(fr)} lb, and to carry up to about ${hi} lb. ${reach.length ? reach.join("; ").replace(/^./, (c) => c.toUpperCase()) + "." : ""}`;
+}
+
+/**
+ * How the fighter's size reads at a division: walking under the weight its fighters usually carry
+ * (undersized), within it, or over. The pounds given away are against the division's middle.
+ */
+export { sizeAt };
+
+/** What a move would do to the body: where the frame lets the walking weight go, and how big that is at the new weight. */
+export function sizeOutlook(f: Fighter, to: DivisionId, age?: number): string {
+  const up = DIVISIONS[to].order > DIVISIONS[f.div].order;
+  const fr = frameRange(f, age);
+  const at = DIVISIONS[to].name.toLowerCase();
+  const [lo, hi] = bodyWalkRange(to);
+  if (up && (f.walk - DIVISIONS[f.div].limit) / DIVISIONS[f.div].limit >= 0.14) return `Size: cutting ${Math.round(((f.walk - DIVISIONS[f.div].limit) / DIVISIONS[f.div].limit) * 100)}% to make ${DIVISIONS[f.div].limit} lb is draining the fighter. At ${at} the cut is easy: fresher on the night, the chin and the gas tank back. Some fighters are a different fighter for it.`;
+  if (up) {
+    const best = Math.min(fr.hi, hi);
+    const s = sizeAt(f, to, best);
+    if (s.kind === "small") return `Size: the frame carries about ${fr.hi} lb, ${best < lo ? `under the ${lo} lb` : "at the bottom of the"} ${lo}-${hi} lb most ${at}s walk at. Every fight there is against bigger, stronger opponents, and bulking past ${fr.hi} lb costs speed and cardio.`.replace(`under the ${lo} lb ${lo}-${hi} lb`, `under the ${lo}-${hi} lb`);
+    if (f.walk < lo) return `Size: walking at ${f.walk} lb now, small for ${at} (${lo}-${hi} lb). The frame can carry about ${fr.hi} lb: bulk up before the first fight there.`;
+    return `Size: fine at ${at}. The frame carries up to about ${fr.hi} lb.`;
+  }
+  const need = Math.floor(DIVISIONS[to].limit * 1.16);
+  if (fr.lo > need) return `Size: the frame sits around ${frameOf(f)} lb; getting under ${need} lb means drying out below what the body holds (${fr.lo} lb), and the strength and the chin pay for it.`;
+  return `Size: the frame can come down to about ${fr.lo} lb; the cut to ${DIVISIONS[to].limit} lb gets harder, the opponents smaller.`;
+}
+
 export interface MoveCheck {
   ok: boolean;
   why: string;
@@ -175,6 +254,8 @@ export interface MoveOutlook {
   ranks: string;
   /** Who the first fight is likely against. */
   first: string;
+  /** What the move does to the body and the size gap. */
+  size?: string;
 }
 
 /** What a move would mean, for the weight panel. */
@@ -185,7 +266,8 @@ export function moveOutlook(w: World, f: Fighter, to: DivisionId, opts: { prove?
   const r = rankOf(w, f);
   if (isChampion(w, f)) gives.push(`The ${from} title: it is vacated`);
   else if (r !== null && r > 0) gives.push(`The #${r} ranking at ${from} (kept as a former standing for eighteen months, for a move back)`);
-  if (!f.promo || !PROMOTIONS[f.promo].rankSize) return { gives, ranks: "No rankings here", first: "The matchmaker's usual pick" };
+  const size = sizeOutlook(f, to, ageAt(f.birth, w.day));
+  if (!f.promo || !PROMOTIONS[f.promo].rankSize) return { gives, ranks: "No rankings here", first: "The matchmaker's usual pick", size };
   const n = PROMOTIONS[f.promo].rankSize;
   const st = standingFor(w, f, to);
   const xw = f.xw?.find((x) => x.promo === f.promo && x.div === to);
@@ -194,7 +276,7 @@ export function moveOutlook(w: World, f: Fighter, to: DivisionId, opts: { prove?
   const step = moveStep(st.rank, st.champ, { wins: xw?.beat.length, ...opts });
   const names = movePool(w, f, to, step).slice(0, 2).map((x) => x.surname);
   const by = st.back ? `${standingText(st.rank, st.champ, to)} from before` : standingText(st.rank, st.champ, f.div);
-  return { gives, ranks, first: `${stepText(step, n)}${names.length ? ` (${names.join(", ")})` : ""}, matched by ${by}${opts.prove ? " and a test first" : ""}` };
+  return { gives, size, ranks, first: `${stepText(step, n)}${names.length ? ` (${names.join(", ")})` : ""}, matched by ${by}${opts.prove ? " and a test first" : ""}` };
 }
 
 function movePool(w: World, f: Fighter, to: DivisionId, step: number): Fighter[] {
@@ -229,6 +311,7 @@ export function moveDivision(w: World, f: Fighter, to: DivisionId, opts: { prove
     f.standing = keep.length ? keep : undefined;
     f.moved = { promo, from, day: w.day, rank: st.rank, champ: st.champ || undefined, star: star || undefined, wins: xw?.beat.length || undefined, earned: earned || undefined, prove: opts.prove || undefined, forced: opts.forced || undefined };
   } else f.moved = undefined;
+  const lastMove = DIVISIONS[to].order > DIVISIONS[from].order ? moveUpKind(f, from, to) : null;
   shiftWeight(w, f, to);
   const r = rankOf(w, f);
   const at = DIVISIONS[to].name.toLowerCase();
@@ -238,7 +321,8 @@ export function moveDivision(w: World, f: Fighter, to: DivisionId, opts: { prove
   // The news, with the standing that comes along.
   const was = left.champ ? `${DIVISIONS[from].name.toLowerCase()} champion ` : left.rank ? `#${left.rank} ${DIVISIONS[from].name.toLowerCase()} ` : "";
   if (was || f.pop > 25 || chk.vacates) addNews(w, { kind: "other", promo: promo ?? undefined, fighters: [f.id], big: !!left.champ, text: `${was ? `${left.champ ? "The" : "Former"} ${was}` : ""}${fullName(f)} moves ${up ? "up" : "down"} to ${at}.` });
-  return `Moved to ${DIVISIONS[to].name}.`;
+  const done = DIVISIONS[to].order > DIVISIONS[from].order ? lastMove : null;
+  return `Moved to ${DIVISIONS[to].name}.${done === "freed" ? " No more brutal cuts: fresher on fight night, the chin and the gas tank back." : done === "small" ? " Small for the division: the size gap will tell against bigger opponents." : ""}`;
 }
 
 // ---------- asking the promotion ----------
@@ -475,9 +559,21 @@ export function answerWeight(w: World, m: { fighter?: string; data?: Record<stri
  * follow, and a place earned there with a win is kept. Belts are the caller's
  * business (a move vacates them; a double champion keeps the one at the new weight).
  */
+/**
+ * How a move up changes a fighter, by how hard the old cut was: someone drying out to make the
+ * old limit is a different fighter without it (fresher, a better chin, the gas tank back), while
+ * someone who was already the right size gives away strength to bigger men.
+ */
+export function moveUpKind(f: Fighter, from: DivisionId, to: DivisionId): "freed" | "even" | "small" {
+  const cut = (f.walk - DIVISIONS[from].limit) / DIVISIONS[from].limit;
+  if (cut >= 0.14) return "freed";
+  return sizeAt(f, to).kind === "small" ? "small" : "even";
+}
+
 export function shiftWeight(w: World, f: Fighter, to: DivisionId): void {
   const from = f.div;
   const up = DIVISIONS[to].order > DIVISIONS[from].order;
+  const kind = up ? moveUpKind(f, from, to) : null;
   f.div = to;
   touchRoster(w, f);
   // Results at the new weight were kept as a second place there; now it is the fighter's own,
@@ -485,11 +581,22 @@ export function shiftWeight(w: World, f: Fighter, to: DivisionId): void {
   const earned = f.xw?.find((x) => x.promo === f.promo && x.div === to && x.score !== undefined && x.beat.length > x.lost);
   if (f.xw) f.xw = f.xw.filter((x) => x.div !== to);
   const a = f.attrs;
-  if (up) {
+  if (kind === "freed") {
+    // The cut was taking more than it gave: no more drained nights.
+    a.cardio = clamp(a.cardio + 0.6, 1, 20);
+    a.chin = clamp(a.chin + 0.3, 1, 20);
+    a.recovery = clamp(a.recovery + 0.4, 1, 20);
+    a.strength = clamp(a.strength - 0.2, 1, 20);
+  } else if (kind === "small") {
     a.strength = clamp(a.strength - 0.9, 1, 20);
     a.power = clamp(a.power - 0.4, 1, 20);
     a.speed = clamp(a.speed + 0.3, 1, 20);
     a.cardio = clamp(a.cardio + 0.3, 1, 20);
+  } else if (up) {
+    a.strength = clamp(a.strength - 0.5, 1, 20);
+    a.power = clamp(a.power - 0.2, 1, 20);
+    a.speed = clamp(a.speed + 0.2, 1, 20);
+    a.cardio = clamp(a.cardio + 0.4, 1, 20);
   } else {
     a.strength = clamp(a.strength + 0.7, 1, 20);
     a.power = clamp(a.power + 0.3, 1, 20);
@@ -503,19 +610,66 @@ export function shiftWeight(w: World, f: Fighter, to: DivisionId): void {
   if (f.promo && PROMOTIONS[f.promo].rankSize) updateRankings(w, f.promo, [from, to]);
 }
 
+/**
+ * The world's fighters change weight too, the way the sport does: a big cutter drained by the
+ * cut goes up (often the better for it), and a fighter on a losing run who can make the weight
+ * tries the division below. Never a belt holder, never with a fight booked; a few a year.
+ */
+export function aiWeightMonthly(w: World, rng: Rng): void {
+  for (const f of Object.values(w.fighters)) {
+    if (f.ctrl || f.status !== "active" || !f.promo || f.amateur) continue;
+    const p = PROMOTIONS[f.promo];
+    if (p.tier === "amateur" || p.tier === "tryout") continue;
+    if (f.booked && w.bouts[f.booked]?.status === "booked") continue;
+    const ps = w.promos[f.promo];
+    if (ps.champs[f.div] === f.id || ps.interim[f.div] === f.id) continue;
+    const nb = neighbourDivisions(f.div);
+    const age = ageAt(f.birth, w.day);
+    const cut = (f.walk - DIVISIONS[f.div].limit) / DIVISIONS[f.div].limit;
+    if (nb.up && p.divisions.includes(nb.up) && cut >= 0.16 && age >= 24 && rng.chance(0.02)) {
+      const to = nb.up;
+      const from = f.div;
+      shiftWeight(w, f, to);
+      if (p.tier !== "local" || f.pop >= 30) addNews(w, { kind: "other", promo: f.promo, fighters: [f.id], text: `${fullName(f)} is done cutting to ${DIVISIONS[from].limit} lb: up to ${DIVISIONS[to].name.toLowerCase()} from the next fight.` });
+      continue;
+    }
+    if (nb.down && p.divisions.includes(nb.down) && f.streak <= -2 && age <= 33 && f.walk <= DIVISIONS[nb.down].limit * 1.15 && rng.chance(0.04)) {
+      const to = nb.down;
+      const from = f.div;
+      shiftWeight(w, f, to);
+      if (p.tier !== "local" || f.pop >= 30) addNews(w, { kind: "other", promo: f.promo, fighters: [f.id], text: `After ${-f.streak} losses in a row at ${DIVISIONS[from].name.toLowerCase()}, ${fullName(f)} drops to ${DIVISIONS[to].name.toLowerCase()}.` });
+    }
+  }
+}
+
 /** The walking weight drifts toward the target: about 1.5 lb a month up, 2.5 down. */
 export function walkMonthly(w: World): void {
   for (const id of w.career.fighters) {
     const f = w.fighters[id];
+    // A body still filling out: the frame grows a little each month into the mid-twenties.
+    if (f && f.status === "active" && ageAt(f.birth, w.day) < 25) f.frame = Math.round((frameOf(f) + 0.12) * 100) / 100;
     const fc = w.career.fc[id];
     if (!f || !fc?.walkTarget) continue;
     const d = fc.walkTarget - f.walk;
     if (Math.abs(d) < 0.5) continue;
     const age = ageAt(f.birth, w.day);
-    const step = d > 0 ? (age > 33 ? 1 : 1.5) : 2.5;
+    const fr = frameRange(f, age);
+    // Past what the frame carries, the weight comes on slowly and the extra is mostly slow weight;
+    // under it, the body is being dried out.
+    const over = d > 0 && f.walk >= fr.hi;
+    const under = d < 0 && f.walk <= fr.lo;
+    const step = d > 0 ? (age > 33 ? 1 : 1.5) * (over ? 0.35 : 1) : 2.5 * (under ? 0.5 : 1);
     f.walk = Math.round((f.walk + clamp(d, -step, step)) * 10) / 10;
     // Bulking adds a little strength; slimming down costs a little.
-    f.attrs.strength = clamp(f.attrs.strength + (d > 0 ? 0.05 : -0.04), 1, 20);
+    f.attrs.strength = clamp(f.attrs.strength + (d > 0 ? (over ? 0.02 : 0.05) : under ? -0.08 : -0.04), 1, 20);
+    if (over) {
+      f.attrs.speed = clamp(f.attrs.speed - 0.04, 1, 20);
+      f.attrs.cardio = clamp(f.attrs.cardio - 0.04, 1, 20);
+    }
+    if (under) {
+      f.attrs.chin = clamp(f.attrs.chin - 0.03, 1, 20);
+      f.attrs.recovery = clamp(f.attrs.recovery - 0.03, 1, 20);
+    }
   }
 }
 

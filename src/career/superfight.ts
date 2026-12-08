@@ -15,8 +15,12 @@ import { currentReign } from "../world/belts";
 import { readyFor } from "../world/matchmaking";
 import { vacateOne } from "../world/titles";
 import { notify } from "./inbox";
-import { shiftWeight } from "./moves";
+import { ageAt } from "../core/time";
+import { frameRange, shiftWeight, sizeAt } from "./moves";
+import { walkRange as bodyWalkRange } from "../data/body";
 import { addHeat, addMoment } from "./rivals";
+import { lostToRecently } from "../world/rankings";
+import { adjustRapport } from "./promoter";
 
 /** The champion one weight up (else down) that a champion could fight for a second belt. */
 export function superfightTarget(w: World, f: Fighter): { t: Fighter; div: DivisionId } | null {
@@ -35,6 +39,18 @@ export function superfightTarget(w: World, f: Fighter): { t: Fighter; div: Divis
     return { t, div: d };
   }
   return null;
+}
+
+/** The belt a weight up with nobody holding it, and the best contender there to fight for it. */
+export function vacantTarget(w: World, f: Fighter): { t: Fighter; div: DivisionId } | null {
+  if (!f.promo || f.status !== "active") return null;
+  const p = PROMOTIONS[f.promo];
+  const ps = w.promos[f.promo];
+  if (!p.rankSize || ps.champs[f.div] !== f.id) return null;
+  const up = neighbourDivisions(f.div).up;
+  if (!up || !p.divisions.includes(up) || ps.champs[up] || ps.interim[up]) return null;
+  const t = (ps.ranks[up] ?? []).slice(0, 3).map((id) => w.fighters[id]).find((x) => x && x.status === "active" && !x.ctrl && x.div === up && x.gym !== f.gym);
+  return t ? { t, div: up } : null;
 }
 
 /** A champion with a name can make the call: a defence behind them, or a star already. */
@@ -76,15 +92,160 @@ export function superfightOpp(w: World, rng: Rng, f: Fighter, ev: MMAEvent): { t
   const fc = w.career.fc[f.id];
   const c = fc?.superfight;
   if (!c) return null;
-  const sf = superfightTarget(w, f);
-  if (c.until < w.day || !sf || sf.t.id !== c.target || sf.div !== c.div) {
+  const sf = c.vacant ? vacantTarget(w, f) : superfightTarget(w, f);
+  if (c.until < w.day || !sf || (!c.vacant && sf.t.id !== c.target) || sf.div !== c.div) {
     // The call went stale, or the other belt changed hands.
     fc.superfight = undefined;
     return null;
   }
-  if (!readyFor(w, sf.t, ev) || !rng.chance(superfightOdds(w, f, sf.t))) return null;
+  // The promotion's own idea is booked as soon as both are free; a call has to sell itself.
+  if (!readyFor(w, sf.t, ev) || (!c.asked && !rng.chance(superfightOdds(w, f, sf.t)))) return null;
   fc.superfight = undefined;
   return sf;
+}
+
+/** How thoroughly a champion has run through the division: defences, the top five beaten, and the finishes in title fights won. */
+function dominance(w: World, f: Fighter): { defs: number; beaten: number; finishes: number } {
+  const ps = w.promos[f.promo!];
+  const r = currentReign(w, f.promo!, f.div, f.id);
+  const top = (ps.ranks[f.div] ?? []).slice(0, 5).map((id) => w.fighters[id]).filter((x): x is Fighter => !!x && x.id !== f.id);
+  const beaten = top.filter((x) => lostToRecently(w, x, f.id, 1460)).length;
+  let finishes = 0;
+  let seen = 0;
+  for (let k = f.bouts.length - 1; k >= 0 && seen < 3; k--) {
+    const b = w.bouts[f.bouts[k]];
+    if (!b?.res || (b.kind !== "title" && b.kind !== "vacant")) continue;
+    seen++;
+    const won = b.res.winner === (b.a === f.id ? "a" : "b");
+    if (won && (b.res.method === "KO" || b.res.method === "TKO" || b.res.method === "SUB")) finishes++;
+  }
+  return { defs: r?.defenses ?? 0, beaten, finishes };
+}
+
+/**
+ * The promotion's own idea: a champion who has cleared the division (three defences, or two with
+ * most of the top five beaten, the finishes or the fame to sell it) is asked to go for the belt a
+ * weight up, or down, keeping this one meanwhile. Asked between fights, about once a year at most.
+ */
+export function secondBeltMonthly(w: World, rng: Rng): void {
+  for (const id of w.career.fighters) {
+    const f = w.fighters[id];
+    const fc = w.career.fc[id];
+    if (!f || !fc || f.status !== "active" || !f.promo || !f.ctrl) continue;
+    if (fc.superfight || (fc.sbAsk !== undefined && w.day - fc.sbAsk < 330)) continue;
+    if (f.booked && w.bouts[f.booked]?.status === "booked") continue;
+    if (beltsHeld(w, f).length !== 1) continue;
+    const held = superfightTarget(w, f);
+    const sf = held ?? vacantTarget(w, f);
+    if (!sf) continue;
+    const vacant = !held;
+    const dm = dominance(w, f);
+    const dominant = dm.defs >= 3 || (dm.defs >= 2 && (dm.beaten >= 3 || dm.finishes >= 2 || f.pop >= 70));
+    if (!dominant || !rng.chance(0.35)) continue;
+    // Up a weight, the frame has to carry it: a champion too small for the next division is
+    // pitched it only as a star's gamble.
+    const upward = DIVISIONS[sf.div].order > DIVISIONS[f.div].order;
+    const reach = upward ? Math.min(frameRange(f, ageAt(f.birth, w.day)).hi, bodyWalkRange(sf.div)[1]) : f.walk;
+    const size = sizeAt(f, sf.div, reach);
+    if (size.kind === "small" && f.pop < 75) continue;
+    if (w.inbox.some((m) => m.fighter === f.id && m.data?.kind === "secondbelt" && m.needs && !m.done)) continue;
+    fc.sbAsk = w.day;
+    const p = PROMOTIONS[f.promo];
+    const { t, div } = sf;
+    const home = DIVISIONS[f.div].name.toLowerCase();
+    const dn = DIVISIONS[div].name.toLowerCase();
+    const up = DIVISIONS[div].order > DIVISIONS[f.div].order;
+    const why = [`${dm.defs} defence${dm.defs === 1 ? "" : "s"}`, dm.beaten ? `${dm.beaten} of the top five beaten` : "", dm.finishes >= 2 ? `${dm.finishes} of the last three title fights finished` : ""].filter(Boolean).join(", ");
+    notify(w, {
+      kind: "title",
+      fighter: f.id,
+      from: `${p.short} matchmaker`,
+      subject: "Go for the second belt?",
+      body: `${why.replace(/^./, (c) => c.toUpperCase())}: the ${p.short} thinks ${f.surname} has cleared out ${home}. ${vacant ? `The ${dn} title is vacant, and it wants ${f.surname} in the fight for it, against ${fullName(t)}, the best of the ${dn}s` : `It wants champion against champion: ${fullName(t)}, ${dn} champion, for the ${dn} title`}, ${up ? `up at ${DIVISIONS[div].limit} lb` : `down at ${DIVISIONS[div].limit} lb`}. The ${home} belt stays with ${f.surname} until the fight; win, and there are two belts to choose between. Say yes, and it's the next fight once both are free.`,
+      needs: true,
+      actions: [
+        { id: "sbelt:yes", label: `Go for the ${dn} belt`, primary: true },
+        { id: "sbelt:no", label: `Stay and defend at ${home}` },
+      ],
+      data: { kind: "secondbelt", target: t.id, div, vacant: vacant ? 1 : 0 },
+      facts: [
+        { k: "Defences", v: String(dm.defs), tone: "good" },
+        { k: "Top five beaten", v: `${dm.beaten} of 5` },
+        { k: vacant ? `For the vacant title` : `${DIVISIONS[div].name} champion`, v: `${fullName(t)}, ${t.rec.w}-${t.rec.l}${t.rec.d ? `-${t.rec.d}` : ""}` },
+        { k: "Weight", v: `${DIVISIONS[div].limit} lb (${up ? "up" : "down"} from ${DIVISIONS[f.div].limit})`, tone: up ? undefined : "warn" },
+        { k: "Size there", v: size.kind === "small" ? `Small: the frame carries about ${reach} lb, giving away around ${size.give} lb` : up ? `Fine: the frame carries about ${reach} lb` : "A harder cut", tone: size.kind === "small" ? "bad" : undefined },
+      ],
+    });
+  }
+}
+
+/** A champion fit and sitting out nine months: the promotion wants a defence, and says what a year will cost. */
+export function idleChampMonthly(w: World): void {
+  for (const id of w.career.fighters) {
+    const f = w.fighters[id];
+    const fc = w.career.fc[id];
+    if (!f || !fc || f.status !== "active" || !f.promo || beltsHeld(w, f).length === 0) continue;
+    const p = PROMOTIONS[f.promo];
+    if (!p.rankSize || (f.injury && f.injury.until > w.day) || (f.booked && w.bouts[f.booked]?.status === "booked")) continue;
+    const idle = f.lastFight === null ? 0 : w.day - f.lastFight;
+    if (idle < 270 || idle > 380 || (fc.idleWarn !== undefined && w.day - fc.idleWarn < 150)) continue;
+    fc.idleWarn = w.day;
+    notify(w, {
+      kind: "title",
+      fighter: f.id,
+      from: `${p.short} matchmaker`,
+      subject: "The belt needs defending",
+      body: `Nine months without a fight, and fit: the ${p.short} wants a defence booked. Past a year out, it makes an interim title and the ${DIVISIONS[f.div].name.toLowerCase()} division moves on without ${f.surname}. Take the next title offer, or set a busier pace on the fighter page.`,
+      facts: [
+        { k: "Last fight", v: `${Math.round(idle / 30.4)} months ago`, tone: "warn" },
+        { k: "Interim title", v: "Made after a year out", tone: "bad" },
+      ],
+    });
+  }
+}
+
+/** "sbelt:yes" or "sbelt:no": the champion's answer to the promotion's second-belt idea. */
+export function answerSecondBelt(w: World, m: Message, action: string): string {
+  const f = m.fighter ? w.fighters[m.fighter] : undefined;
+  const fc = f ? w.career.fc[f.id] : undefined;
+  if (!f || !fc || !f.promo) return "";
+  const t = w.fighters[String(m.data?.target ?? "")];
+  const div = m.data?.div as DivisionId | undefined;
+  const vacant = !!m.data?.vacant;
+  const sf = vacant ? vacantTarget(w, f) : superfightTarget(w, f);
+  if (action === "sbelt:no") {
+    adjustRapport(w, f, f.promo, -1, "Turned down the second belt");
+    return `${f.surname} stays at ${DIVISIONS[f.div].name.toLowerCase()}. The matchmaker books the next defence as usual.`;
+  }
+  if (!t || !div || !sf || (!vacant && sf.t.id !== t.id) || sf.div !== div) return `The ${DIVISIONS[div ?? f.div].name.toLowerCase()} belt has changed hands since: the idea is off for now.`;
+  fc.superfight = { target: sf.t.id, div, until: w.day + 300, asked: true, vacant: vacant || undefined };
+  adjustRapport(w, f, f.promo, 2, "Said yes to the second belt");
+  f.pop = clamp(f.pop + 1.5, 0, 100);
+  addHeat(w, f, t, 8, "Champion against champion, the promotion's idea");
+  addNews(w, { kind: "booking", promo: f.promo, fighters: [f.id, t.id], big: true, text: `The ${PROMOTIONS[f.promo].short} wants champion against champion: ${fullName(f)} will challenge ${fullName(t)} for the ${DIVISIONS[div].name.toLowerCase()} title.` });
+  return `Yes it is. When the next fight is due and ${t.surname} is free, it's champion against champion for the ${DIVISIONS[div].name.toLowerCase()} belt, with the ${DIVISIONS[f.div].name.toLowerCase()} title kept meanwhile.`;
+}
+
+/**
+ * The world's double champions: a few months with both belts, then the old one is given up and
+ * the champion stays at the weight just won, as the UFC's have.
+ */
+export function aiDoubleChampsMonthly(w: World): void {
+  for (const f of Object.values(w.fighters)) {
+    if (f.ctrl || f.status !== "active" || !f.promo) continue;
+    const held = beltsHeld(w, f);
+    if (held.length < 2) continue;
+    const ps = w.promos[f.promo];
+    const reigns = held.map((d) => ({ d, r: currentReign(w, f.promo!, d, f.id) })).sort((a, b) => (b.r?.won ?? 0) - (a.r?.won ?? 0));
+    const newest = reigns[0];
+    if (!newest.r || w.day - newest.r.won < 150) continue;
+    for (const { d } of reigns.slice(1)) {
+      vacateOne(w, f, f.promo, d, "vacated");
+      addNews(w, { kind: "title", promo: f.promo, fighters: [f.id], big: true, text: `${fullName(f)} gives up the ${PROMOTIONS[f.promo].short} ${DIVISIONS[d].name.toLowerCase()} title to stay at ${DIVISIONS[newest.d].name.toLowerCase()}.` });
+    }
+    if (f.div !== newest.d) shiftWeight(w, f, newest.d);
+    void ps;
+  }
 }
 
 /** The belts a fighter holds in a promotion, outright. */

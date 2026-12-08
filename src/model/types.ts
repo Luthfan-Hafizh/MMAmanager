@@ -210,6 +210,8 @@ export interface Fighter {
   reach: number;
   stance: Stance;
   walk: number;
+  /** The walking weight the frame naturally carries, set the first time it's needed (career/moves.ts frameOf). */
+  frame?: number;
   /** Body composition, for a created fighter (data/body.ts). */
   build?: Build;
   attrs: Attrs;
@@ -1018,7 +1020,11 @@ export interface FighterCareer {
   /** A call for the BMF title, alive until this day. */
   bmfCall?: number;
   /** A champion's call for the champion at another weight, and the belt it would be for (career/superfight.ts). */
-  superfight?: { target: string; div: DivisionId; until: number };
+  superfight?: { target: string; div: DivisionId; until: number; asked?: boolean; vacant?: boolean };
+  /** The day the promotion last asked this champion to go for a second belt (career/superfight.ts). */
+  sbAsk?: number;
+  /** The day the promotion last told this champion it wants a defence (career/superfight.ts idleChampMonthly). */
+  idleWarn?: number;
   /** Invited cageside at an event (where a face-off with the champion can happen). */
   cageside?: { ev: string; champ?: string };
   /** The working relationship with each promotion's matchmaker, 0..100 (50 when missing). */

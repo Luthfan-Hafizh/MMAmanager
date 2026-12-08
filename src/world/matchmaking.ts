@@ -4,7 +4,7 @@
 // booked. Fighters get hurt in camp; replacements come in on short notice.
 
 import { billing as billed, storyBooked, storyPull } from "./stories";
-import type { Rng } from "../core/rng";
+import { noise, type Rng } from "../core/rng";
 import { clamp, noticeText } from "../core/util";
 import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/divisions";
 import { CHAMP_PROMOS, PROMOTIONS, roundsFor, type PromoId } from "../data/promotions";
@@ -20,6 +20,9 @@ import { grudgeBonus, heatOf, rivalsOf, seriesOf } from "../career/rivals";
 import { makeInjury, trainingInjury } from "../data/injuries";
 import { beltBooked, beltKindFor, bmfPairing, currentReign, isBeltFight, refreshBelt, stakeFor, stakeOf } from "./belts";
 import { superfightOpp } from "../career/superfight";
+import { frameRange } from "../career/moves";
+import { sizeAt, walkRange as bodyWalkRange } from "../data/body";
+import { ageAt } from "../core/time";
 import { notify } from "../career/inbox";
 import { fightOfferPay, payShowOnly } from "../career/money";
 import { boutLimit, CUT_TEXT, cutCheck, findCall, type Call } from "../career/shortnotice";
@@ -35,7 +38,7 @@ import { champReplacement, heldByChamp } from "./championships";
 import { bookRealBouts, pairOf, realBilling } from "./realcards";
 import { CATCH_LB, favourFrom, setOrderCard, THANKS_PAY } from "../career/snasks";
 
-const DEFENCE_GAP: Record<string, number> = { major: 140, league: 125, regional: 105, local: 95, amateur: 80, tryout: 0 };
+const DEFENCE_GAP: Record<string, number> = { major: 185, league: 165, regional: 130, local: 115, amateur: 80, tryout: 0 };
 
 /** Days between title fights for a champion who asked for 1-4 defences a year. */
 export const PACE_GAP: Record<number, number> = { 1: 330, 2: 175, 3: 118, 4: 88 };
@@ -371,6 +374,30 @@ function awaitingRematch(w: World, promo: MMAEvent["promo"], f: Fighter): boolea
   return ps.contender[f.div] === f.id && !!champ && owedRematch(w, f, champ);
 }
 
+/**
+ * Now and then a dominant champion goes up for the belt a weight above, against that champion:
+ * champion against champion, the rarest and biggest fight a promotion makes. Both have to be due,
+ * fit and free, and the challenger's frame has to carry the weight.
+ */
+function aiSuperfight(w: World, ev: MMAEvent, champ: Fighter, d: DivisionId): boolean {
+  const p = PROMOTIONS[ev.promo];
+  if (!p.rankSize || (ev.promo === "ufc" && ev.kind !== "numbered") || noise(`superfight:${ev.id}:${d}`) >= 0.03) return false;
+  const r = currentReign(w, ev.promo, d, champ.id);
+  if ((r?.defenses ?? 0) < 3) return false;
+  const up = neighbourDivisions(d).up;
+  const ps = w.promos[ev.promo];
+  const oid = up && p.divisions.includes(up) ? ps.champs[up] : null;
+  const other = oid ? w.fighters[oid] : null;
+  if (!up || !other || other.ctrl || other.status !== "active" || teammates(champ, other) || !readyFor(w, other, ev)) return false;
+  if (daysSinceFight(w, other) + (ev.day - w.day) < DEFENCE_GAP[p.tier] || beltBooked(w, ev.promo, up, "title")) return false;
+  const reach = Math.min(frameRange(champ, ageAt(champ.birth, ev.day)).hi, bodyWalkRange(up)[1]);
+  if (sizeAt(champ, up, reach).kind === "small") return false;
+  const b = makeBout(w, ev, champ, other, "title", { div: up });
+  addNews(w, { kind: "booking", promo: ev.promo, ev: ev.id, fighters: [champ.id, other.id], big: true, text: `Champion against champion: ${fullName(champ)}, the ${p.short} ${DIVISIONS[d].name.toLowerCase()} champion, moves up to challenge ${fullName(other)} for the ${DIVISIONS[up].name.toLowerCase()} title at ${ev.name}.` });
+  void b;
+  return true;
+}
+
 /** Has a belt holder waited well past the usual gap between defences? */
 function keptWaiting(w: World, ev: MMAEvent, f: Fighter): boolean {
   return daysSinceFight(w, f) + (ev.day - w.day) >= DEFENCE_GAP[PROMOTIONS[ev.promo].tier] * 1.6;
@@ -456,17 +483,24 @@ function titleFights(w: World, rng: Rng, ev: MMAEvent, maxTitles: number): numbe
       // injured who chose to keep the belt gets an interim title made meanwhile.
       const hold = w.career.fc[champ.id]?.hold;
       const out = availableFrom(champ) - ev.day;
-      if (hold && hold.promo === ev.promo && hold.div === d && !ps.interim[d] && out > 60 && p.rankSize && !beltBooked(w, ev.promo, d, "interim")) {
+      // Fit and sitting out past a year (no defence taken): the division can't wait either.
+      const sitting = out <= 0 && daysSinceFight(w, champ) + (ev.day - w.day) > 380 && !(champ.booked && w.bouts[champ.booked]?.status === "booked");
+      if (((hold && hold.promo === ev.promo && hold.div === d && out > 60) || sitting) && !ps.interim[d] && p.rankSize && !beltBooked(w, ev.promo, d, "interim")) {
         const ranked = (ps.ranks[d] ?? []).map((id) => w.fighters[id]).filter((f) => f && pool.includes(f) && !f.ctrl && f.id !== champ.id);
         if (ranked.length >= 2 && !teammates(ranked[0], ranked[1])) {
           makeBout(w, ev, ranked[0], ranked[1], "interim");
           made++;
+          if (sitting) notify(w, { kind: "title", fighter: champ.id, from: `${p.short} matchmaker`, subject: "An interim title while you sit out", body: `More than a year without a defence, fit to fight: the ${p.short} won't keep the ${DIVISIONS[d].name.toLowerCase()} division waiting. ${fullName(ranked[0])} and ${fullName(ranked[1])} fight for the interim title at ${ev.name}; the winner is next for the real one.` });
         }
       } else if (ps.interim[d] && out > 120 && interimDefence(w, ev, d, champ, pool)) made++;
       continue;
     }
     const gap = DEFENCE_GAP[p.tier];
     const due = daysSinceFight(w, champ) + (ev.day - w.day) >= gap;
+    if (pool.includes(champ) && due && aiSuperfight(w, ev, champ, d)) {
+      made++;
+      continue;
+    }
     if (pool.includes(champ) && due) {
       // With an interim champion, the champion's next fight unifies the belts: the
       // champion waits for the interim champion, unless they're out a long time.
@@ -855,6 +889,12 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
     replace.pending = "x";
   }
   const pay = extra.stay ? fightOfferPay(w, f, ev.promo, false) : fightOfferPay(w, f, ev.promo, shortNotice);
+  // A busy champion sells: three title fights in the last year and the next one pays a tenth more.
+  const busy = k === "title" && ps.champs[d] === f.id && f.bouts.filter((id) => { const x = w.bouts[id]; return !!x?.res && isBeltFight(x) && ev.day - x.day <= 365; }).length >= 3;
+  if (busy) {
+    pay.show = Math.round((pay.show * 1.1) / 100) * 100;
+    pay.win = Math.round((pay.win * 1.1) / 100) * 100;
+  }
   // A grudge match sells, and the promotion pays for it.
   const grudge = grudgeBonus(w, f, o, pay.show, pay.win);
   if (grudge) pay.show += grudge;

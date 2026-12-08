@@ -154,7 +154,7 @@ function beltOutcome(w: World, b: Bout, f: Fighter, opp: Fighter, how: string, w
     const rematch = clause || ps.contender[b.div] === f.id;
     return {
       subject: `Lost the title to ${them}`,
-      lead: `${fullName(f)} lost the ${title} to ${them} ${by}.${old ? ` The reign lasted ${months} month${months === 1 ? "" : "s"}, with ${defences(old.defenses)}.` : ""}${clause ? " The rematch clause holds: the next fight is for the belt." : rematch ? " The promotion wants the immediate rematch." : ""}`,
+      lead: `${fullName(f)} lost the ${title} to ${them} ${by}.${old ? ` The reign lasted ${months} month${months === 1 ? "" : "s"}, with ${defences(old.defenses)}.` : ""}${clause ? " The rematch clause holds: the next fight is for the belt." : rematch ? " The promotion wants the immediate rematch." : old && old.defenses === 0 ? " Without a defence on the record there's no immediate rematch: back to the contenders." : " No immediate rematch: back to the contenders."}`,
       facts: [
         { k: "Belt", v: "Lost the title", tone: "bad" },
         ...(old ? [{ k: "The reign", v: `${fmtDate(old.won)} to ${fmtDate(b.day)}, ${defences(old.defenses)}` }] : []),

@@ -2,6 +2,7 @@
 // player: a decision in the inbox, a fight night, or the end of the week.
 
 import { staffWeekly } from "../career/staff";
+import { bumpTech, LEVEL_GIVES } from "../career/techniques";
 import { coachWeek } from "../career/coachweek";
 import { refreshMarket } from "../career/people";
 import { moveLines } from "../world/odds";
@@ -123,20 +124,22 @@ function weekly(w: World, rng: Rng): void {
     fc.week = { growth: r.growth, fatigue: r.fatigue, injury: r.injury?.name };
     // Techniques: everything the week's sessions used, a little each; the level-ups said in one message.
     if (r.techs?.length) {
-      const prog = (fc as unknown as { drill?: Partial<Record<TechId, number>> });
-      prog.drill = prog.drill ?? {};
-      const up: string[] = [];
+      const up: { t: TechId; lvl: number }[] = [];
       for (const x of r.techs) {
-        const cur = (prog.drill[x.tech] ?? 0) + x.progress;
-        if (cur >= 1) {
-          prog.drill[x.tech] = 0;
-          f.tech[x.tech] = Math.min(3, (f.tech[x.tech] ?? 0) + 1);
-          const lvl = f.tech[x.tech]!;
-          up.push(`${TECHNIQUES[x.tech].name}: ${["", "working", "sharp", "second nature"][lvl]}`);
-          if (lvl >= 3 && fc.plan.drill === x.tech) fc.plan.drill = null;
-        } else prog.drill[x.tech] = Math.round(cur * 1000) / 1000;
+        const lvl = bumpTech(w, f, x.tech, x.progress);
+        if (lvl) up.push({ t: x.tech, lvl });
       }
-      if (up.length) notify(w, { kind: "training", fighter: f.id, from: "Head coach", subject: up.length === 1 ? up[0] : `${up.length} techniques move up`, body: `The work in the gym shows: ${fullName(f)}'s ${up.map((u) => u.toLowerCase()).join(", ")}. Techniques grow from the sessions that use them; the styles' own moves grow fastest.`, facts: up.map((u) => ({ k: u.split(":")[0], v: u.split(": ")[1], tone: "good" as const })) });
+      const lv = (n: number) => ["", "working", "sharp", "second nature"][n];
+      if (up.length) {
+        notify(w, {
+          kind: "training",
+          fighter: f.id,
+          from: "Head coach",
+          subject: up.length === 1 ? `${TECHNIQUES[up[0].t].name} is ${lv(up[0].lvl)} now` : `${up.length} techniques move up`,
+          body: `The work in the gym shows: ${up.map((u) => `${fullName(f)}'s ${TECHNIQUES[u.t].name.toLowerCase()} is ${lv(u.lvl)}`).join("; ")}. ${up.length === 1 ? `${LEVEL_GIVES[up[0].lvl]}.` : "Each level makes a move come out more often and land cleaner."}`,
+          facts: up.map((u) => ({ k: TECHNIQUES[u.t].name, v: `${"●".repeat(u.lvl)}${"○".repeat(3 - u.lvl)} ${LEVEL_GIVES[u.lvl]}`, tone: "good" as const })),
+        });
+      }
     }
     for (const sw of r.styled) {
       const sd = FIGHT_STYLES[sw.id];

@@ -2308,6 +2308,36 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 /* The bar: a missing name sends you back to it; "Next: Body" says where Next goes. */
 .cb-fix { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }
 .cb-fix:hover { color: #ffd27a; }
+/* Training: the techniques. Levels as pips, the coach's pick for the camp, the moves already
+   in the game plan as chips, and the drilling focus as tiles that say what it buys. */
+.tp-pips { display: inline-flex; gap: 2px; margin-left: 4px; vertical-align: 1px; }
+.tp-pips i { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--ink-3); }
+.tp-pips i.on { background: var(--red); border-color: var(--red); }
+.tp-h { margin: 14px 0 6px; font-stretch: 75%; font-weight: 900; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+.tp-h:first-child { margin-top: 0; }
+.tp-h .dim { font-weight: 600; letter-spacing: 0; text-transform: none; font-size: 12px; }
+.tp-advice { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--gold); border-left-width: 3px; border-radius: var(--r); background: color-mix(in srgb, var(--gold) 8%, transparent); }
+.tp-advice.on { border-color: var(--a-good); background: color-mix(in srgb, var(--a-good) 8%, transparent); }
+.tp-adv-k { grid-column: 1 / -1; font-stretch: 75%; font-weight: 800; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+.tp-advice p { margin: 0; font-size: 13px; line-height: 1.35; }
+.tp-known { display: flex; flex-direction: column; gap: 5px; }
+.tp-kg { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: start; gap: 4px; }
+.tp-kg-n { padding-top: 4px; font-size: 11px; color: var(--ink-3); }
+.tp-kc { display: flex; flex-wrap: wrap; gap: 4px; }
+.tp-chip { display: inline-flex; align-items: center; padding: 2px 7px; border: 1px solid var(--line-2); border-radius: 999px; font-size: 12px; white-space: nowrap; }
+.tp-rows { display: flex; flex-direction: column; gap: 9px; }
+.tp-row .mini-tag { margin-left: 6px; }
+.tp-sub { margin-top: 3px; font-size: 11.5px; line-height: 1.35; color: var(--ink-2); }
+.tp-sub .good { color: var(--a-good); }
+.tp-sub .warn { color: var(--gold); }
+.tp-drill { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.tp-dt { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 7px 9px; text-align: left; background: var(--sheet); border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); font: inherit; cursor: pointer; }
+.tp-dt:hover { border-color: var(--line-2); }
+.tp-dt.on { border-color: var(--red); box-shadow: inset 3px 0 0 var(--red); }
+.tp-dt b { font-size: 13px; }
+.tp-dt span { font-size: 11px; color: var(--ink-3); }
+.tp-dt em { font-style: normal; font-stretch: 75%; font-weight: 800; font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); }
+.tp-other { width: 100%; margin-top: 6px; }
 @media (max-width: 860px) {
   .style-panel .panel-h select { width: 100%; }
 /* Creating a fighter: each screen's picks on the left, the fighter beside them as a fight

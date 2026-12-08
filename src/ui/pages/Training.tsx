@@ -8,12 +8,12 @@ import { INTENSITY_NAMES, SESSIONS, SESSION_IDS, SLOT_NAMES, STYLE_COACH, TEMPLA
 import { FIGHT_STYLES, KIND_NAMES, KIND_STYLES, STYLE_KINDS, masteryName, slotOf, styleFit, type StyleId, type StyleKind } from "../../data/fightstyles";
 import { fightStyle, switchStyle } from "../../world/fightstyle";
 import { Rng } from "../../core/rng";
-import { MASTERY_NAMES, TECHNIQUES, TECH_IDS, type TechId } from "../../data/techniques";
 import { changed, useWorld } from "../../state/store";
 import { go } from "../router";
 import { confirmBox, Empty, FighterLink, Panel, ScrollRow, Seg } from "../components";
 import { fullName } from "../../world/core";
 import { GymPanel, WeightPanel } from "./Moves";
+import { TechniquesPanel } from "../techpanel";
 import { STAFF_ROLES, wageOf, coachFor } from "../../career/staff";
 import { money } from "../../core/util";
 import { ageAt } from "../../core/time";
@@ -78,8 +78,6 @@ export function Training({ id }: { id?: string }) {
   };
   const notes = custom && preview ? coachNotes(w, f, fc.plan, preview.fatigue) : [];
   const eased = !custom && runs.intensity !== fc.plan.intensity;
-  const drillable = TECH_IDS.filter((t) => (f.tech[t] ?? 0) < 3);
-  const progress = (fc as unknown as { drill?: Partial<Record<TechId, number>> }).drill ?? {};
   const counts = new Map<SessionId, number>();
   for (const s of runs.week) counts.set(s, (counts.get(s) ?? 0) + 1);
   const camp = fc.camp;
@@ -259,42 +257,7 @@ export function Training({ id }: { id?: string }) {
         {w.career.mode !== "fighter" && <GymPanel w={w} f={f} />}
         <StaffPanel w={w} f={f} />
         <WeightPanel w={w} f={f} />
-        <Panel title="Techniques">
-          <p className="small muted" style={{ marginTop: 0 }}>Techniques grow from the sessions that use them: boxing sharpens the punches, kickboxing and Muay Thai the kicks, knees and elbows, wrestling the takedowns, jiu-jitsu the submissions. Your styles' own moves grow fastest.</p>
-          {preview && preview.techs.length > 0 ? (
-            <div className="stack" style={{ gap: 8, margin: "8px 0 12px" }}>
-              <div className="tiny dim">This week builds most</div>
-              {preview.techs.slice(0, 6).map((x) => {
-                const p = progress[x.tech] ?? 0;
-                // Measured over real months (camps, tapers, fatigue, the odd light week) a week gives about half the set week's pace.
-                const weeks = Math.max(1, Math.ceil((1 - p) / (x.progress * 0.5)));
-                return (
-                  <div key={x.tech} title={TECHNIQUES[x.tech].desc}>
-                    <div className="spread small">
-                      <span><b>{TECHNIQUES[x.tech].name}</b> <span className="dim">{MASTERY_NAMES[x.level].toLowerCase()}</span>{x.signature && <span className="mini-tag gold" style={{ marginLeft: 6 }}>Style move</span>}{x.focus && <span className="mini-tag good" style={{ marginLeft: 6 }}>Focus</span>}</span>
-                      <span className="dim">{weeks > 52 ? "over a year" : `~${weeks} wk${weeks === 1 ? "" : "s"}`}</span>
-                    </div>
-                    <div className="bar thin"><i style={{ width: `${p * 100}%` }} /></div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : <p className="small dim">This week's sessions don't work on any technique.</p>}
-          <div className="tiny dim" style={{ marginBottom: 4 }}>Extra focus (optional): the drilling sessions go to one move</div>
-          <select className="input" aria-label="Technique to focus on" style={{ width: "100%" }} value={fc.plan.drill ?? ""} onChange={(e) => { fc.plan = { ...fc.plan, drill: (e.target.value || null) as TechId | null }; changed(); }}>
-            <option value="">No extra focus</option>
-            {drillable.map((t) => (
-              <option key={t} value={t}>{TECHNIQUES[t].name} ({MASTERY_NAMES[f.tech[t] ?? 0].toLowerCase()})</option>
-            ))}
-          </select>
-          {fc.plan.drill && (
-            <div style={{ marginTop: 10 }}>
-              <p className="small muted">{TECHNIQUES[fc.plan.drill].desc}</p>
-              <div className="spread small"><span className="dim">To the next level</span><b>{Math.round((progress[fc.plan.drill] ?? 0) * 100)}%</b></div>
-              <p className="tiny dim" style={{ marginTop: 6 }}>It still grows with the rest from the sessions that use it; the focus adds the drilling on top.</p>
-            </div>
-          )}
-        </Panel>
+        {preview && runs && <TechniquesPanel w={w} f={f} fc={fc} plan={runs} techs={preview.techs} growthMul={preview.growthMul} />}
         <Panel title="Fighter">
           <FighterLink w={w} id={f.id} rank />
           <div className="small dim" style={{ marginTop: 6 }}>Fatigue {f.fatigue} · Sharpness {f.sharp} · Professionalism {f.pers.professionalism}/20</div>

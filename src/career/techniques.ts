@@ -1,0 +1,210 @@
+// Techniques around the gym and the fight: what each level gives, how a move fits the
+// fighter, the coach's pick for a camp, the moves worth drilling, and what a fight teaches.
+
+import { TECH_IDS, TECHNIQUES, type TechGroup, type TechId } from "../data/techniques";
+import { ATTR_INFO } from "../model/attributes";
+import type { Bout, Fighter, TrainingPlan, World } from "../model/types";
+import { fullName } from "../world/core";
+import { notify } from "./inbox";
+import { techWeek } from "./training";
+
+/** What each level gives in a fight. */
+export const LEVEL_GIVES = ["Not in the game plan", "In the game plan: thrown when it fits", "Thrown more, and lands cleaner", "Second nature: thrown without thinking, the best it gets"];
+
+/** How far each technique is toward its next level (0..1), kept on the fighter's career. */
+export function techProgress(w: World, f: Fighter): Partial<Record<TechId, number>> {
+  const fc = w.career.fc[f.id] as unknown as { drill?: Partial<Record<TechId, number>> } | undefined;
+  return fc?.drill ?? {};
+}
+
+/** Adds progress to a technique; returns the new level when it moves up. */
+export function bumpTech(w: World, f: Fighter, t: TechId, amount: number): number | null {
+  const fc = w.career.fc[f.id] as unknown as ({ drill?: Partial<Record<TechId, number>>; plan?: TrainingPlan } | undefined);
+  if (!fc || (f.tech[t] ?? 0) >= 3) return null;
+  fc.drill = fc.drill ?? {};
+  const cur = (fc.drill[t] ?? 0) + amount;
+  if (cur < 1) {
+    fc.drill[t] = Math.round(cur * 1000) / 1000;
+    return null;
+  }
+  fc.drill[t] = 0;
+  const lvl = Math.min(3, (f.tech[t] ?? 0) + 1);
+  f.tech[t] = lvl;
+  if (lvl >= 3 && fc.plan?.drill === t) fc.plan.drill = null;
+  return lvl;
+}
+
+/**
+ * How well the fighter's attributes suit a move, against the fighter's own level: the
+ * attributes a move uses set how fast it grows, so the ones built on strengths come quicker.
+ */
+export function techFit(f: Fighter, t: TechId): { label: string; tone: "good" | "" | "warn"; uses: string } {
+  const def = TECHNIQUES[t];
+  const avg = def.uses.reduce((a, k) => a + f.attrs[k], 0) / def.uses.length;
+  const vals = Object.values(f.attrs);
+  const mean = vals.reduce((a, v) => a + v, 0) / vals.length;
+  const uses = def.uses.map((k) => ATTR_INFO[k].name.toLowerCase()).join(" and ");
+  if (avg >= mean + 1.5) return { label: "Suits you: grows faster", tone: "good", uses };
+  if (avg <= mean - 1.5) return { label: "Weaker fit: grows slower", tone: "warn", uses };
+  return { label: "Fair fit", tone: "", uses };
+}
+
+/** Weeks to the next level at a week's pace (real months, with camps and light weeks, give about half the set week's pace). */
+export function weeksTo(p: number, step: number): number {
+  return step > 0 ? Math.max(1, Math.ceil((1 - p) / (step * 0.5))) : Infinity;
+}
+
+/** "Working in ~12 wks", or "Working: slow on this plan" when it is a long way off. */
+export function nextText(level: string, weeks: number): string {
+  return Number.isFinite(weeks) && weeks <= 52 ? `${level} in ~${weeks} wk${weeks === 1 ? "" : "s"}` : `${level}: ${Number.isFinite(weeks) ? "slow on this plan" : "not on this plan"}`;
+}
+
+/** "~12 wks", or an honest word when it is a long way off. */
+export function weeksText(weeks: number): string {
+  if (!Number.isFinite(weeks)) return "not this plan";
+  if (weeks > 52) return "slow on this plan";
+  return `~${weeks} wk${weeks === 1 ? "" : "s"}`;
+}
+
+const best = (f: Fighter, ids: TechId[], min = 1): TechId | null => {
+  const known = ids.filter((t) => (f.tech[t] ?? 0) >= min && (f.tech[t] ?? 0) < 3);
+  return known.sort((a, b) => (f.tech[b] ?? 0) - (f.tech[a] ?? 0))[0] ?? null;
+};
+
+/** The coach's pick for the camp: one move for this opponent, and why. */
+export function campAdvice(w: World, f: Fighter): { tech: TechId; why: string; opp: Fighter } | null {
+  const b = f.booked ? w.bouts[f.booked] : undefined;
+  if (!b || b.status !== "booked") return null;
+  const opp = w.fighters[b.a === f.id ? b.b : b.a];
+  if (!opp) return null;
+  const me = f.attrs;
+  const o = opp.attrs;
+  const n = opp.surname;
+  const open = (t: TechId) => (f.tech[t] ?? 0) < 3;
+  // A real weapon: high, and the best thing in that side of the game (not a striker's stray number).
+  const shooter = o.takedowns >= 14 && o.takedowns >= Math.max(o.boxing, o.kicks);
+  const kicker = o.kicks >= 14 && o.kicks >= Math.max(o.boxing, o.takedowns);
+  const rules: [boolean, TechId, string, number][] = [
+    [shooter && me.subs >= 11, "guillotine", `Takedowns are ${n}'s main weapon on the scouting sheet: a guillotine makes every lazy shot cost something.`, o.takedowns + 1],
+    [shooter, "sprawl", `Takedowns are ${n}'s main weapon on the scouting sheet: hips back, heavy, and make every shot cost.`, o.takedowns],
+    [o.tdd <= 9 && me.takedowns >= 11, me.scrambles > me.strength ? "singleLeg" : "doubleLeg", `The scouting sheet has ${n}'s takedown defence as a weak spot: chain the takedowns and the fight goes where you want it.`, 22 - o.tdd],
+    [o.bottomGame <= 9 && me.topControl >= 11, "gnp", `The scouting sheet has ${n} poor off the back: get on top and punish.`, 21 - o.bottomGame],
+    [o.subDef <= 9 && me.subs >= 11, o.bottomGame <= 10 ? "rnc" : "armTriangle", `The scouting sheet has ${n}'s submission defence as a weak spot: the chances will come.`, 21 - o.subDef],
+    [(opp.tech.checkKicks ?? 0) === 0 && o.footwork <= 11 && me.kicks >= 10, "calfKick", `The scouting sheet says ${n} doesn't check kicks: the calf kick takes the stance away.`, 18 - o.footwork],
+    [kicker, "checkKicks", `Kicks are ${n}'s main weapon on the scouting sheet: lift the shin and they hurt the kicker.`, o.kicks],
+    [o.strikeDef <= 9 && me.boxing >= 11, "jab", `The scouting sheet has ${n}'s striking defence as a weak spot: a sharp jab finds the range for everything behind it.`, 20 - o.strikeDef],
+    [o.cardio <= 9 && me.kicks >= 10, "bodyKick", `The scouting sheet has ${n}'s gas tank as a weak spot: body kicks bring the fade forward.`, 20 - o.cardio],
+  ];
+  const pick = rules.filter(([ok, t]) => ok && open(t)).sort((a, b) => b[3] - a[3])[0];
+  return pick ? { tech: pick[1], why: pick[2], opp } : null;
+}
+
+export interface DrillOption {
+  tech: TechId;
+  level: number;
+  p: number;
+  /** Weeks to the next level with the focus on it, and without. */
+  with: number;
+  without: number;
+  signature: boolean;
+  advised: boolean;
+}
+
+/** The moves worth drilling, best first: the coach's pick, the style's moves, the ones close to a level, the ones that suit the body. */
+export function drillOptions(w: World, f: Fighter, plan: TrainingPlan, mul: number, n = 6): DrillOption[] {
+  const prog = techProgress(w, f);
+  const base = new Map(techWeek(w, f, { ...plan, drill: null }, mul).map((x) => [x.tech, x] as const));
+  const advice = campAdvice(w, f);
+  const out: (DrillOption & { score: number })[] = [];
+  for (const t of TECH_IDS) {
+    const lvl = f.tech[t] ?? 0;
+    if (lvl >= 3) continue;
+    const b = base.get(t);
+    const sig = !!b?.signature;
+    if (TECHNIQUES[t].exclusive && lvl === 0 && !sig) continue;
+    const p = prog[t] ?? 0;
+    const fit = TECHNIQUES[t].uses.reduce((a, k) => a + f.attrs[k], 0) / TECHNIQUES[t].uses.length;
+    const advised = advice?.tech === t;
+    const score = (advised ? 6 : 0) + (sig ? 3 : 0) + p * 3 + (lvl >= 1 ? 1 : 0) + (fit - 10) / 4;
+    out.push({ tech: t, level: lvl, p, with: 0, without: weeksTo(p, b?.progress ?? 0), signature: sig, advised, score });
+  }
+  const top = out.sort((a, b) => b.score - a.score).slice(0, n);
+  for (const o of top) {
+    const step = techWeek(w, f, { ...plan, drill: o.tech }, mul).find((x) => x.tech === o.tech)?.progress ?? 0;
+    o.with = weeksTo(o.p, step);
+  }
+  return top.map(({ score: _s, ...o }) => o);
+}
+
+/** The technique a finish was made with, by its detail ("Head kick", "Rear-naked choke", "Leg kicks"). */
+function finishTech(f: Fighter, detail: string, ground: boolean): TechId | null {
+  const d = detail.toLowerCase();
+  const pairs: [RegExp, TechId][] = [
+    [/rear-naked|neck crank/, "rnc"], [/guillotine/, "guillotine"], [/d'arce|anaconda/, "darce"], [/arm-triangle/, "armTriangle"], [/triangle/, "triangle"],
+    [/armbar/, "armbar"], [/kimura|americana/, "kimura"], [/heel hook|kneebar/, "heelHook"],
+    [/head kick/, (f.tech.questionMark ?? 0) > (f.tech.headKick ?? 0) ? "questionMark" : "headKick"], [/flying knee/, "flyingKnee"], [/knee/, "plumKnees"],
+    [/backfist/, "spinningBackfist"], [/superman/, "superman"], [/body kick/, "bodyKick"], [/to the body/, "liverShot"],
+    [/leg kicks/, (f.tech.calfKick ?? 0) >= (f.tech.legKick ?? 0) ? "calfKick" : "legKick"],
+  ];
+  for (const [re, t] of pairs) if (re.test(d)) return t;
+  if (/elbow/.test(d)) return ground ? "gnp" : "elbows";
+  if (/punch/.test(d)) return ground ? "gnp" : best(f, ["overhand", "counterRight", "uppercut", "checkHook", "jab"], 0) ?? "overhand";
+  return null;
+}
+
+const GROUP_IDS = (g: TechGroup) => TECH_IDS.filter((t) => TECHNIQUES[t].group === g);
+
+/**
+ * What a fight teaches: the move that finished it grows most, and the moves the fight was
+ * fought with (the takedowns landed, the leg kicks, the time on top) a little. Only moves
+ * already in the game; a loss still teaches, a little less. Said in one message.
+ */
+export function techAfterFight(w: World, f: Fighter, b: Bout): void {
+  const r = b.res;
+  if (!r || !w.career.fc[f.id] || (r.method !== "KO" && r.method !== "TKO" && r.method !== "SUB" && r.method !== "DEC")) return;
+  const i = b.a === f.id ? 0 : 1;
+  const me = r.stats?.[i];
+  const them = r.stats?.[1 - i];
+  const won = r.winner === (i === 0 ? "a" : "b");
+  const k = won ? 1 : 0.7;
+  const gains = new Map<TechId, { amt: number; why: string }>();
+  const add = (t: TechId | null, amt: number, why: string) => {
+    if (!t || (f.tech[t] ?? 0) >= 3 || gains.has(t)) return;
+    gains.set(t, { amt: amt * k, why });
+  };
+  if (won && r.method !== "DEC") {
+    const ground = !!me && me.ground > me.dist + me.clinch;
+    const ft = finishTech(f, r.detail, ground);
+    // "Punches": the fighter's best punch takes the credit, as the hands that did it.
+    const generic = /^punch/i.test(r.detail) && !ground;
+    add(ft, ft && (f.tech[ft] ?? 0) >= 1 ? 0.5 : 0.35, generic ? "the punches that finished the fight" : "finished the fight with it");
+  }
+  if (me) {
+    if (me.tdL >= 2) add(best(f, ["doubleLeg", "singleLeg", "bodyLock", "trip", "judoThrow", "cageWrestling"]), 0.15, `${me.tdL} takedowns landed`);
+    if (me.ctrl >= 120) add(best(f, GROUP_IDS("Top game")), 0.15, `${Math.round(me.ctrl / 60)} minutes on top`);
+    if (me.leg >= 8) add(best(f, ["calfKick", "legKick"]), 0.12, `${me.leg} leg kicks landed`);
+    if (me.body >= 10) add(best(f, ["bodyKick", "liverShot"]), 0.12, `${me.body} to the body`);
+    if (me.head >= 20) add(best(f, ["jab", "overhand", "counterRight", "checkHook", "uppercut"]), 0.12, `${me.head} to the head`);
+    if (me.subA >= 2) add(best(f, GROUP_IDS("Submissions")), 0.12, `${me.subA} submission attempts`);
+  }
+  if (them && them.tdA >= 4 && them.tdL <= 1) add(best(f, ["sprawl"]), 0.15, `${them.tdA - them.tdL} of ${them.tdA} takedowns stopped`);
+  if (!gains.size) return;
+  const facts: { k: string; v: string; tone?: "good" }[] = [];
+  const ups: string[] = [];
+  for (const [t, g] of gains) {
+    const lvl = bumpTech(w, f, t, g.amt);
+    const name = TECHNIQUES[t].name;
+    if (lvl) {
+      ups.push(`${name} is now ${["", "working", "sharp", "second nature"][lvl]}`);
+      facts.push({ k: name, v: `Now ${["", "working", "sharp", "second nature"][lvl]}: ${g.why}`, tone: "good" });
+    } else facts.push({ k: name, v: `+${Math.round(g.amt * 100)}% to the next level: ${g.why}` });
+  }
+  notify(w, {
+    kind: "training",
+    fighter: f.id,
+    from: "Head coach",
+    subject: ups.length ? `${ups[0]}, from the fight` : "What the fight taught",
+    body: `${fullName(f)} learned in there: a move that works under the lights grows faster than any drill. ${ups.length ? `${ups.join("; ")}. ` : ""}It shows in the gym from this week.`,
+    facts,
+  });
+}

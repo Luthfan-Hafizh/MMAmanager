@@ -2338,8 +2338,6 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 .tp-dt span { font-size: 11px; color: var(--ink-3); }
 .tp-dt em { font-style: normal; font-stretch: 75%; font-weight: 800; font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); }
 .tp-other { width: 100%; margin-top: 6px; }
-@media (max-width: 860px) {
-  .style-panel .panel-h select { width: 100%; }
 /* Creating a fighter: each screen's picks on the left, the fighter beside them as a fight
    poster that fills in as you go; on the Build screen the attributes live under it, so a
    pick on the left shows in the numbers at once. */
@@ -2404,6 +2402,8 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
   .cr-aside { position: static; max-height: none; overflow: visible; }
   .cr-p0 .cr-aside, .cr-p1 .cr-card { display: none; }
 }
+@media (max-width: 860px) {
+  .style-panel .panel-h select { width: 100%; }
   .style-panel .panel-h .acts { flex: 1 1 100%; margin-left: 0; }
 }
 @media (max-width: 640px) {

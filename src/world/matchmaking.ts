@@ -1,4 +1,4 @@
-// Matchmaking. Cards are built a few weeks ahead (nine weeks for the UFC):
+// Matchmaking. Cards are built a few weeks ahead (ten weeks for the UFC):
 // title fights first, then ranked fighters against ranked fighters, prospects
 // against prospects. The player's fighters are offered fights instead of being
 // booked. Fighters get hurt in camp; replacements come in on short notice.
@@ -348,12 +348,17 @@ export function refreshCard(w: World, ev: MMAEvent): void {
   if (moved) orderCard(w, ev);
 }
 
+/** The furthest ahead any promotion builds a card: past it, nothing in the calendar is due. */
+const MAX_LEAD = Math.max(...Object.values(PROMOTIONS).map((p) => p.lead));
+
 export function bookingPass(w: World, rng: Rng): void {
   for (const id of w.upcoming) {
     const ev = w.events[id];
+    if (ev.day - w.day > MAX_LEAD) break;
     if (ev.status !== "planned") continue;
-    const p = PROMOTIONS[ev.promo];
-    if (w.day < ev.day - p.lead) break;
+    // Each promotion on its own lead: a small show's card not yet due mustn't hold back a
+    // bigger one later in the calendar (it did, and every card was made four or five weeks out).
+    if (w.day < ev.day - PROMOTIONS[ev.promo].lead) continue;
     buildCard(w, rng, ev);
   }
 }
@@ -544,7 +549,7 @@ function interimDefence(w: World, ev: MMAEvent, d: DivisionId, champ: Fighter, p
 }
 
 /** The shortest camp an ordinary offer to the player comes with, in days. */
-const MIN_CAMP_DAYS = 21;
+const MIN_CAMP_DAYS = 28;
 
 export function buildCard(w: World, rng: Rng, ev: MMAEvent): void {
   const p = PROMOTIONS[ev.promo];
@@ -567,7 +572,7 @@ export function buildCard(w: World, rng: Rng, ev: MMAEvent): void {
   for (const id of w.career.fighters) {
     const f = w.fighters[id];
     if (!f || f.promo !== ev.promo || !wantsOffer(w, f, ev)) continue;
-    // An ordinary offer comes with a camp: a card under three weeks away (all of them at once
+    // An ordinary offer comes with a camp: a card under four weeks away (all of them at once
     // when a world begins) is left to the next one. Late chances come as short-notice calls.
     if (ev.day - w.day < MIN_CAMP_DAYS) continue;
     // A card at home asked for in a pitch: the offer comes, whatever the matchmaker's mood.
@@ -1343,7 +1348,8 @@ export function fillGaps(w: World, rng: Rng): void {
     if (ev.status !== "booked") continue;
     const days = ev.day - w.day;
     if (days < 7) continue;
-    if (days > PROMOTIONS[ev.promo].lead) break;
+    if (days > MAX_LEAD) break;
+    if (days > PROMOTIONS[ev.promo].lead) continue;
     if (ev.promo === "dwcs" || ev.promo === "rtu" || CHAMP_PROMOS.has(ev.promo)) continue;
     const size = ev.kind === "numbered" ? 13 : PROMOTIONS[ev.promo].cardSize;
     const live = ev.bouts.filter((b) => w.bouts[b].status !== "cancelled").length;

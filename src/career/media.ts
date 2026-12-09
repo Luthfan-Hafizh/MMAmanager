@@ -15,7 +15,8 @@ import { FIGHT_STYLES } from "../data/fightstyles";
 import { methodPhrase, roundWords } from "../engine/sim";
 import { groundScore, groupScore } from "../model/attributes";
 import type { AnswerTone, Bout, Fighter, MediaKind, MediaQuestion, MediaSession, Message, World } from "../model/types";
-import { addNews, fullName, isChampion, nextId, rankOf, recordText, stageFights, touch, withRng } from "../world/core";
+import { addNews, beltsOf, fullName, isChampion, isInterim, nextId, rankOf, recordText, stageFights, touch, withRng } from "../world/core";
+import { isBeltFight } from "../world/belts";
 import { billNo } from "../world/stories";
 import { recordStanding } from "../world/legacy";
 import { fightStyle } from "../world/fightstyle";
@@ -241,7 +242,14 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
         { tone: "deflect", text: "I don't read what {he} says. I'm focused on me." },
       ],
     });
-  // The stakes.
+  // The stakes. Whose belt it is goes by the bout's weight, not the fighter's own: a champion
+  // moving up for a second belt is the challenger there.
+  const ps = w.promos[b.promo];
+  const div = DIVISIONS[b.div].name.toLowerCase();
+  const defending = ps?.champs[b.div] === f.id;
+  const interimHeld = ps?.interim[b.div] === f.id;
+  const myBelts = beltsOf(w, f).filter((d) => d !== b.div);
+  const oppBelts = beltsOf(w, opp).filter((d) => d !== b.div);
   if (b.kind === "bmf")
     out.push({
       q: "The BMF title is on the line. What does that belt mean to you?",
@@ -252,7 +260,72 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
         { tone: "funny", text: "It means I can't say no to anything for a year." },
       ],
     });
-  else if ((b.kind === "title" || b.kind === "vacant" || b.kind === "interim") && champ)
+  else if (b.stake === "unify")
+    // The champion against the interim champion: whichever side the fighter is on, the fight is for the belt itself.
+    out.push(
+      defending
+        ? {
+            q: `${opp.surname} holds the interim belt. On ${when} the two belts become one. Who walks out the champion?`,
+            answers: [
+              { tone: "respect", text: "{He} earned that belt the hard way. Now we find out who the real champion is." },
+              { tone: "confident", text: "There's one champion in this division. {He}'ll find out who it is." },
+              { tone: "trash", text: "An interim belt is a placeholder. I'm taking it off {him}." },
+              { tone: "deflect", text: "Belts don't fight. I'm focused on beating {him}." },
+            ],
+          }
+        : {
+            q: `You hold the interim ${div} belt. Beat ${opp.surname} on ${when} and you're the undisputed champion. What would that mean?`,
+            answers: [
+              { tone: "respect", text: "Everything. {He}'s the champion until somebody beats {him}, and I want to be the one who does." },
+              { tone: "confident", text: "I've been the best in this division for a while. After this nobody can argue." },
+              { tone: "trash", text: "{He}'s been keeping my belt warm. I'm collecting it." },
+              { tone: "deflect", text: "Undisputed or not, I just want to win the fight." },
+            ],
+          },
+    );
+  else if (b.stake === "interim-defence" && interimHeld)
+    out.push({
+      q: `You're putting the interim belt on the line against ${opp.surname}, with the champion still to come. A risk worth taking?`,
+      answers: [
+        { tone: "respect", text: "A champion fights whoever's next. Interim or not, I want to earn it." },
+        { tone: "confident", text: "It's not a risk. {He}'s a step on the way to the real belt." },
+        { tone: "trash", text: "{He} should thank me for the title shot." },
+        { tone: "deflect", text: "The promotion makes the fights. I win them." },
+      ],
+    });
+  else if (b.kind === "interim")
+    out.push({
+      q: b.stake === "interim-defence" ? `${opp.surname} holds the interim belt. Take it on ${when} and the champion is next. What would it mean?` : `This is for the interim ${div} title. Win, and the champion is next. What would it mean?`,
+      answers: [
+        { tone: "respect", text: "It's a big step. The real belt is the one I want, and this is the way to it." },
+        { tone: "confident", text: `Interim on ${when}, undisputed next.` },
+        { tone: "trash", text: `It means ${opp.surname} goes back to the queue.` },
+        { tone: "funny", text: "An interim belt still looks good on the mantelpiece." },
+      ],
+    });
+  else if (b.kind === "title" && defending && oppBelts.length)
+    // A champion from another weight comes for this one.
+    out.push({
+      q: `${opp.surname} is the ${DIVISIONS[oppBelts[0]].name.toLowerCase()} champion and wants your belt too. Champion against champion: does that change anything?`,
+      answers: [
+        { tone: "respect", text: "{He}'s earned the right to try. It's the biggest fight there is." },
+        { tone: "confident", text: "{He}'s a champion at another weight. This one is mine." },
+        { tone: "trash", text: "{He}'s greedy. {He}'ll go home with the belt {he} came with and a loss." },
+        { tone: "deflect", text: "A champion or a contender, I prepare the same way." },
+      ],
+    });
+  else if (b.kind === "title" && !defending && myBelts.length)
+    // The fighter is the champion at another weight, going after a second belt.
+    out.push({
+      q: `You're already the ${DIVISIONS[myBelts[0]].name.toLowerCase()} champion. Why risk it all for a second belt?`,
+      answers: [
+        { tone: "respect", text: "Legacy. I want to be remembered with the best who ever did it." },
+        { tone: "confident", text: "Because I can. Two belts, and nobody argues about who's the best." },
+        { tone: "trash", text: "{He}'s the easiest champion in the sport. A free belt." },
+        { tone: "funny", text: "One belt was getting lonely." },
+      ],
+    });
+  else if (b.kind === "title" && defending)
     out.push({
       q: `You're the champion. ${opp.surname} says your reign ends on ${when}. Does the pressure feel any different?`,
       answers: [
@@ -262,9 +335,9 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
         { tone: "deflect", text: "I don't think about pressure. Just the work." },
       ],
     });
-  else if (b.kind === "title" || b.kind === "vacant" || b.kind === "interim")
+  else if (b.kind === "title" || b.kind === "vacant")
     out.push({
-      q: `This is for the ${DIVISIONS[b.div].name.toLowerCase()} title. What would the belt mean to you?`,
+      q: b.kind === "vacant" ? `The ${div} title is vacant, and one of you leaves with it on ${when}. What would the belt mean to you?` : `This is for the ${div} title. What would the belt mean to you?`,
       answers: [
         { tone: "respect", text: "Everything. It's for my family and my team." },
         { tone: "confident", text: "It means I was right all along. It's coming home with me." },
@@ -363,10 +436,19 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
       { tone: "deflect", text: "You'll have to watch." },
     ],
   });
-  // What comes next.
+  // What comes next: not in a fight for a belt (a unification asked "the title?" of a fight for
+  // the title itself), nor of an interim champion, whose next fight is for the belt anyway.
   const rank = rankOf(w, f);
-  if (rank !== null && rank > 0 && rank <= 10 && !champ && !farewell)
-    out.push({
+  if (rank !== null && rank > 0 && rank <= 10 && !champ && !farewell && !isBeltFight(b) && !isInterim(w, f))
+    out.push(b.kind === "eliminator" ? {
+      q: "It's a title eliminator: win, and you're next for the belt. Does it feel close?",
+      answers: [
+        { tone: "respect", text: "Close, but {he}'s in the way and {he}'s dangerous. This one first." },
+        { tone: "confident", text: "Win this and the belt is next. That's the plan." },
+        { tone: "trash", text: "The champion is watching, and the champion is worried." },
+        { tone: "deflect", text: "Ask my manager." },
+      ],
+    } : {
       q: "Win this, and what's next? The title?",
       answers: [
         { tone: "respect", text: "One fight at a time. This one first." },

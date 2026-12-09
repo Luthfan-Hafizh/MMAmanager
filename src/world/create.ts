@@ -15,7 +15,7 @@ import { ATTRS, ovrOf } from "../model/attributes";
 import type { Bout, Career, Contract, Fighter, Gym, PromoState, Stance, World } from "../model/types";
 import { defaultTraining } from "../career/training";
 import { ensureSchedule, fixVenues } from "./calendar";
-import { addNews, fullName, nextId, rankOf, touch, withRng, touchRoster, namesInUse } from "./core";
+import { addNews, fullName, gymMembers, gymPlace, nextId, rankOf, touch, withRng, touchRoster, namesInUse } from "./core";
 import { expectedAttrs, generateFighter, makeRecord, pickCountry } from "./generate";
 import { createdAttrs, fitOvr, INNATE, innateMean, type AttrEdits } from "./shape";
 import { seedRecords } from "./legacy";
@@ -49,6 +49,7 @@ import { initAgencies } from "./agencies";
 import { monthlyNeeds } from "./needs";
 import { ensureStaff } from "../career/people";
 import { saneFighter } from "./sane";
+import { gymFee, gymOptions, gymQuality, isUfcPI } from "../career/moves";
 
 // The save format's version lives in world/saveversion.ts, so the title screen can read it
 // without this module: bump it there, with a migrate step here.
@@ -240,7 +241,61 @@ export function migrate(w: World, roster: RosterFile | null): World {
     for (const f of Object.values(w.fighters)) if (f.real && !f.ctrl && applyIqStyle(f)) grantStyleTech(f);
     w.v = 12;
   }
+  if (w.v < 13) {
+    // Format 13: the gyms rated again (scripts/build-data.mjs). The source simulated its gyms'
+    // staff, and American Kickboxing Academy rated below a Zagreb affiliate.
+    if (roster) rateGyms(w, roster);
+    // The UFC's institutes became its roster's alone: anyone else placed at one moves on.
+    leaveInstitutes(w);
+    w.v = 13;
+  }
   return w;
+}
+
+/**
+ * Format 13: the real gyms take the roster's levels, once. The famous camps rate as the elite
+ * rooms they are, and every other real gym by what its fighters have done; what the Editor
+ * changed in a gym stays as it was. The career's fighters hear about their own gym's change.
+ */
+export function rateGyms(w: World, roster: RosterFile): void {
+  const edited = new Map<string, Set<string>>();
+  for (const e of w.edits ?? []) {
+    if (e.k !== "gym") continue;
+    const keys = edited.get(e.id) ?? new Set<string>();
+    for (const k of Object.keys(e.set)) keys.add(k);
+    edited.set(e.id, keys);
+  }
+  const was = new Map<string, number>();
+  for (const rg of roster.gyms) {
+    const g = w.gyms[rg.id];
+    if (!g || !g.real || g.owner) continue;
+    const keep = edited.get(g.id);
+    was.set(g.id, gymQuality(g));
+    if (!keep?.has("rep")) g.rep = rg.rep;
+    if (!keep?.has("facilities")) g.facilities = rg.fac;
+    (["head", "striking", "grappling", "wrestling", "sc"] as const).forEach((k, i) => {
+      if (!keep?.has(`coaches.${k}`)) g.coaches[k] = rg.q[i];
+    });
+  }
+  const told = new Set<string>();
+  for (const id of w.career?.fighters ?? []) {
+    const f = w.fighters[id];
+    const g = f ? w.gyms[f.gym] : undefined;
+    const before = g ? was.get(g.id) : undefined;
+    if (!f || !g || before === undefined || told.has(g.id)) continue;
+    const now = gymQuality(g);
+    if (Math.abs(now - before) < 2) continue;
+    told.add(g.id);
+    const up = now > before;
+    notify(w, {
+      kind: "training",
+      fighter: f.id,
+      from: w.career.mode === "manager" ? "Agency office" : "Your manager",
+      subject: `${g.name} rates ${up ? "higher" : "lower"} now`,
+      body: `The new gym ratings are out, from what each room has made: the famous camps rate with the elite, and every other gym by what its fighters have done. ${g.name} rates ${now} now, from ${before}. ${up ? "Better-rated coaching means faster training and a higher ceiling." : "The training here counts for a little less than it did."}`,
+      facts: [{ k: "Room", v: `${before} → ${now}`, tone: up ? "good" : "warn" }],
+    });
+  }
 }
 
 /**
@@ -330,14 +385,13 @@ export function tidyGyms(w: World): void {
     delete w.gyms[from];
     moved = true;
   }
-  for (const [id, fx] of Object.entries(GYM_FIXES.fix as Record<string, { n?: string; c?: string; city?: string; hc?: string; rep?: number; fac?: number; q?: number[] }>)) {
+  // The levels are the roster's, taken once (format 13, rateGyms above): set again on every load,
+  // they undid the Editor's changes and a head coach's leaving.
+  for (const [id, fx] of Object.entries(GYM_FIXES.fix as Record<string, { n?: string; c?: string; city?: string; hc?: string }>)) {
     const g = w.gyms[id];
     if (!g) continue;
     if (fx.n) g.name = fx.n;
     if (fx.hc) g.headCoach = fx.hc;
-    if (fx.rep) g.rep = fx.rep;
-    if (fx.fac) g.facilities = fx.fac;
-    if (fx.q) g.coaches = { head: fx.q[0], striking: fx.q[1], grappling: fx.q[2], wrestling: fx.q[3], sc: fx.q[4] };
     if (fx.c) g.country = fx.c;
     if (fx.city) g.city = fx.city;
   }
@@ -678,8 +732,9 @@ function makeGym(w: World, rng: Rng, country: string, rep: number): Gym {
   return g;
 }
 
+/** The gyms a fighter can be placed at: never the UFC's institutes, which only its roster chooses. */
 function gymsIn(w: World, country: string): Gym[] {
-  return Object.values(w.gyms).filter((g) => g.country === country && !g.owner);
+  return Object.values(w.gyms).filter((g) => g.country === country && !g.owner && !isUfcPI(g));
 }
 
 /**
@@ -695,11 +750,58 @@ export function pickGym(w: World, rng: Rng, country: string, level: number, made
   let list = gymsIn(w, country);
   if (!list.length) {
     const region = countryOf(country).region;
-    list = Object.values(w.gyms).filter((g) => countryOf(g.country).region === region && !g.owner);
+    list = Object.values(w.gyms).filter((g) => countryOf(g.country).region === region && !g.owner && !isUfcPI(g));
   }
   if (!list.length) return makeGym(w, rng, country, 40);
   // Better fighters end up in better rooms.
   return rng.weighted(list, (g) => Math.exp(-Math.abs(g.rep - (level - 10)) / 14) + 0.02);
+}
+
+/**
+ * The UFC's institutes are for its roster (career/moves.ts). One of the world's own fighters no
+ * longer under UFC contract trains at a gym at home instead. A career fighter keeps the place for
+ * three months between deals; signed elsewhere, or longer without one, the manager finds the best
+ * room nearby that says yes. A real fighter's team is on record, and stays. Monthly.
+ */
+export function leaveInstitutes(w: World): number {
+  let moved = 0;
+  for (const pi of Object.values(w.gyms)) {
+    if (!isUfcPI(pi)) continue;
+    for (const x of [...gymMembers(w, pi.id)]) {
+      if (x.real || x.status !== "active" || x.promo === "ufc") continue;
+      const rng = new Rng(hashString(x.id) ^ w.seed);
+      const fc = x.ctrl ? w.career.fc[x.id] : undefined;
+      if (!fc) {
+        x.gym = pickGym(w, rng, x.country, ovrOf(x.attrs)).id;
+        moved++;
+        continue;
+      }
+      if (!x.promo && x.freeSince !== undefined && w.day - x.freeSince < 90) continue;
+      // Not in the middle of a camp: next month.
+      const bout = x.booked ? w.bouts[x.booked] : null;
+      if (bout && bout.status === "booked" && !bout.pending && bout.day - w.day < 28) continue;
+      const to =
+        gymOptions(w, x)
+          .filter((o) => o.g.country === pi.country && !o.g.owner && !o.closed && o.wait === undefined && o.chance >= 0.5)
+          .sort((a, b) => b.quality - a.quality)[0]?.g ?? pickGym(w, rng, pi.country, ovrOf(x.attrs));
+      x.gym = to.id;
+      to.fee = gymFee(to);
+      // The same country: a new room, not a new life.
+      fc.adapt = 4;
+      fc.gymSince = w.day;
+      moved++;
+      const mgr = w.career.mode === "manager";
+      notify(w, {
+        kind: "training",
+        fighter: x.id,
+        from: mgr ? (w.career.agency?.name ?? "The agency") : fc.manager ? (fc.manager.person ?? fc.manager.name) : "Your team",
+        subject: `${pi.name} closes its door`,
+        body: `The institute is only for fighters under UFC contract, and ${mgr ? `${fullName(x)} isn't` : "you aren't"} one any more. ${to.name} in ${gymPlace(to)} said yes: 4 weeks of settling in before training runs at full speed, and the gym takes ${to.fee}% of purses. The Training page has other gyms to ask.`,
+      });
+    }
+  }
+  if (moved) touchRoster(w);
+  return moved;
 }
 
 function blankPromo(id: PromoId): PromoState {

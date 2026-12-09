@@ -4,7 +4,7 @@
 import { ageAt } from "../core/time";
 import { tidyText } from "../core/util";
 import { Rng } from "../core/rng";
-import { countryOf } from "../data/countries";
+import { countryOf, type RegionId } from "../data/countries";
 import { DIVISIONS, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, TIER_RANK, type PromoId, type Tier } from "../data/promotions";
 import { ovr } from "../model/attributes";
@@ -179,6 +179,15 @@ export function freeAgents(w: World): Fighter[] {
 
 export function gymMembers(w: World, gym: string): Fighter[] {
   return index(w).byGym.get(gym) ?? [];
+}
+
+/**
+ * The region whose shows a fighter fights on below the world stage: where they train. A fighter
+ * who moved abroad to a camp is on that region's scene (a Brazilian at a Florida camp fights on
+ * American cards); the amateur medals and the national team stay with the passport.
+ */
+export function sceneOf(w: World, f: Fighter): RegionId {
+  return countryOf(w.gyms[f.gym]?.country ?? f.country).region;
 }
 
 export function isControlled(w: World, id: string): boolean {

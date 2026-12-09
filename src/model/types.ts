@@ -990,6 +990,10 @@ export interface FighterCareer {
   chapters?: import("../career/chapters").ChapterDone[];
   /** The day the manager last said the gym was holding the fighter back. */
   gymAdvice?: number;
+  /** Gyms that said no, and the day: the no stands six months (career/moves.ts). */
+  gymNo?: Record<string, number>;
+  /** Gyms the fighter left, and the day: an elite camp holds it against them for two years. */
+  gymLeft?: Record<string, number>;
   /** Day of the last short-notice call, so the phone doesn't ring every week. */
   lastCall?: number;
   /** A champion out injured who kept the belt: an interim title is fought meanwhile. */

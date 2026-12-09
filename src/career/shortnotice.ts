@@ -8,12 +8,11 @@
 // exposure, and a loss that is forgiven more easily than most.
 
 import { clamp } from "../core/util";
-import { countryOf } from "../data/countries";
 import { DIVISIONS, neighbourDivisions } from "../data/divisions";
 import { PROMOTIONS, TIER_RANK, type PromoId } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Bout, Fighter, MMAEvent, World } from "../model/types";
-import { rankOf } from "../world/core";
+import { rankOf, sceneOf } from "../world/core";
 import { lostToRecently } from "../world/rankings";
 import { callFactor, passedOn, rapport } from "./promoter";
 import { tryoutHold } from "./tryout";
@@ -130,8 +129,8 @@ export function findCall(w: World, ev: MMAEvent, b: Bout, stay: Fighter, days: n
       if (ev.promo === "ufc" && (o < 64 || f.rec.w < 5 || f.rec.w < f.rec.l * 2)) continue;
       if (ev.promo === "pfl" && (o < 60 || f.rec.w < 4 || f.rec.w < f.rec.l * 1.5)) continue;
       if (p.tier === "regional" && (o < 52 || f.rec.w < 2)) continue;
-      // Regional and local shows call fighters from their own region (a free agent's is home).
-      if ((p.tier === "regional" || p.tier === "local") && p.region !== "global" && p.region !== (f.promo ? PROMOTIONS[f.promo].region : countryOf(f.country).region)) continue;
+      // Regional and local shows call fighters from their own region (a free agent's is where they train).
+      if ((p.tier === "regional" || p.tier === "local") && p.region !== "global" && p.region !== (f.promo ? PROMOTIONS[f.promo].region : sceneOf(w, f))) continue;
       debut = ev.promo;
     }
     // Credible against this opponent?

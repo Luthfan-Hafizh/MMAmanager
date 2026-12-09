@@ -28,7 +28,7 @@ import { notify } from "./inbox";
 import { ledger } from "./money";
 import { playerInjured, postponeBout } from "./injury";
 import { adjustRapport } from "./promoter";
-import { askFirst, askMove, canMove, moveDivision } from "./moves";
+import { askFirst, askMove, canMove, countrymen, isUfcPI, moveDivision, settleDays } from "./moves";
 import { hireStaff } from "./staff";
 import { addHeat, addMoment, addPop, followers, compact, rivalsOf, stageMul } from "./rivals";
 import { callOut } from "./social";
@@ -292,6 +292,66 @@ const LIFE: LifeDef[] = [
       }
       if (c.f.pop >= 40) addPop(c.f, -0.3);
       return "They understand. Mostly.";
+    },
+  },
+  {
+    // The first months at a camp abroad: a long way from home. People from home in the room make
+    // it rarer, the young feel it more, and every answer costs something: money, a week of
+    // training, or the morale and the time it takes to settle.
+    id: "homesick",
+    family: "life",
+    cooldown: 150,
+    weight: (w, c) => {
+      const g = w.gyms[c.f.gym];
+      if (!g || g.owner || g.country === c.f.country || c.fc.gymSince === undefined) return 0;
+      const days = w.day - c.fc.gymSince;
+      if (days < 28 || days > 300) return 0;
+      const from = countrymen(w, c.f, g.id);
+      const far = countryOf(g.country).region !== countryOf(c.f.country).region;
+      return (far ? 3.2 : 1.6) * (from >= 3 ? 0.2 : from >= 1 ? 0.5 : 1) * (ageAt(c.f.birth, w.day) <= 21 ? 1.3 : 1);
+    },
+    make: (w, rng, c) => {
+      const g = w.gyms[c.f.gym]!;
+      const far = countryOf(g.country).region !== countryOf(c.f.country).region;
+      const fly = far ? 3500 : 1500;
+      const trip = far ? 2200 : 900;
+      const months = Math.max(1, Math.round((w.day - (c.fc.gymSince ?? w.day)) / 30));
+      const from = countrymen(w, c.f, g.id);
+      const settled = clamp((w.day - (c.fc.gymSince ?? w.day)) / settleDays(w, c.f, g), 0, 1);
+      const them = w.career.mode === "manager" ? c.f.first : "you";
+      return {
+        subject: "Missing home",
+        from: coachOf(g),
+        body: `${months} month${months === 1 ? "" : "s"} in ${g.city || countryOf(g.country).name}, a long way from ${homeCity(c.f)}. The food is wrong, the calls home come at odd hours, and it's starting to show: ${w.career.mode === "manager" ? `${c.f.first} is` : "you're"} quieter in the room and slower to the mat in the mornings.${from ? ` The ${from === 1 ? "one fighter" : `${from} fighters`} from home in the room help, but it's not the same.` : ""}${c.inCamp ? " And there's a fight to get ready for." : ""} Something has to give, or it gets worse before it gets better for ${them}.`,
+        facts: [
+          { k: "Settled in", v: `${Math.round(settled * 100)}%`, tone: "warn" },
+          { k: "From home in the room", v: String(from) },
+        ],
+        options: [
+          { id: "family", label: `Fly the family over (${money(fly)})`, primary: true, hint: "Morale up, and the gym feels like home sooner" },
+          { id: "trip", label: `A week at home (${money(trip)})`, hint: "Morale up, but a week of training lost" },
+          { id: "push", label: "Push through it", hint: "Morale down, and slower to settle in" },
+        ],
+        data: { fly, trip },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      if (opt === "family") {
+        pay(w, c.f, -Number(data.fly), "Flights for the family", "travel");
+        morale(c, 6);
+        c.fc.gymSince = (c.fc.gymSince ?? w.day) - 45;
+        return "The family lands on Saturday: a home-cooked meal and familiar voices in the flat, and on Monday the work looks lighter.";
+      }
+      if (opt === "trip") {
+        pay(w, c.f, -Number(data.trip), "A week at home", "travel");
+        morale(c, 4);
+        sharp(c.f, -4);
+        c.fc.adapt = (c.fc.adapt ?? 0) + 1;
+        return "A week at home: old friends, the old gym, a mother's cooking. Back on the plane a little rusty, and a lot lighter.";
+      }
+      morale(c, -5);
+      c.fc.gymSince = Math.min(w.day, (c.fc.gymSince ?? w.day) + 20);
+      return "Head down, more rounds. It doesn't go away, but the work gets done.";
     },
   },
   {
@@ -1218,7 +1278,9 @@ const LIFE: LifeDef[] = [
     weight: (w, c) => {
       const fl = flagsOf(c);
       const mate = typeof fl.feud === "string" ? w.fighters[fl.feud] : undefined;
-      return mate && mate.status === "active" && mate.gym === c.f.gym && w.day - Number(fl.feudDay ?? 0) >= 30 && rivalGym(w, c) ? 1.6 : 0;
+      const rg = rivalGym(w, c);
+      // The UFC's institutes take only its roster.
+      return mate && mate.status === "active" && mate.gym === c.f.gym && w.day - Number(fl.feudDay ?? 0) >= 30 && rg && (!isUfcPI(rg.gym) || mate.promo === "ufc") ? 1.6 : 0;
     },
     make: (w, rng, c) => {
       const mate = w.fighters[String(flagsOf(c).feud)];

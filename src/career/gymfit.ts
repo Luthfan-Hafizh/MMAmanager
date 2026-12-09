@@ -13,7 +13,7 @@ import type { Fact, Fighter, Gym, Message, World } from "../model/types";
 import { fullName, gymMembers, isChampion, rankOf, touch } from "../world/core";
 import { outlookRoom } from "../world/development";
 import { closeMessages, notify } from "./inbox";
-import { gymOptions, joinGym, type GymOption } from "./moves";
+import { gymOptions, isElite, joinGym, livesIn, settleDays, type GymOption } from "./moves";
 import { oneOnOne } from "./staff";
 
 /** The most the coaching and the room can add to a fighter's ceiling, in overall points. */
@@ -79,9 +79,10 @@ export function gymFit(w: World, f: Fighter, gymId = f.gym): GymFit {
   const coaching = Math.round((coachAt(w, f, g, "head") * 2 + coachAt(w, f, g, "striking") + coachAt(w, f, g, "wrestling") + coachAt(w, f, g, "grappling") + coachAt(w, f, g, "sc")) / 6);
   const partners = g ? partnersAt(w, f, g.id) : [];
   const room = roomScore(partners);
-  // A year to be settled in; a gym from before the chemistry was counted is home already.
+  // A year to be settled in, longer abroad (career/moves.ts settleDays); a gym from before the
+  // chemistry was counted is home already.
   const here = gymId === f.gym;
-  const chem = here ? (fc?.gymSince === undefined ? 1 : clamp((w.day - fc.gymSince) / 365, 0, 1)) : 0;
+  const chem = here ? (fc?.gymSince === undefined ? 1 : clamp((w.day - fc.gymSince) / settleDays(w, f, g), 0, 1)) : 0;
   const speed = (0.94 + Math.min(room, 5) * 0.03) * (0.97 + 0.05 * chem);
   const coach = clamp((coaching - LIFT_FROM) / 7, 0, 2.5);
   const fromRoom = clamp(room * 0.3, 0, 1.5);
@@ -124,17 +125,28 @@ export function compareGym(w: World, f: Fighter, opt: GymOption, now = gymFit(w,
   };
 }
 
-/** The best moves open to a fighter: gyms that would take them, they can pay for, and that do more. */
+/**
+ * The best moves open to a fighter: gyms that would likely take them, they can pay for, and that
+ * do more. None from an elite camp: nobody tells a fighter at one that the gym holds them back.
+ */
 export function betterGyms(w: World, f: Fighter, n = 3): GymCompare[] {
+  if (isElite(w.gyms[f.gym])) return [];
   const now = gymFit(w, f);
   const cash = w.career.mode === "fighter" ? w.career.money : Infinity;
   return gymOptions(w, f)
     .filter((o) => o.chance >= 0.35 && o.cost <= cash)
     .map((o) => compareGym(w, f, o, now))
-    // Only a clear step up is worth the move: a year of chemistry is lost.
-    .filter((c) => c.growth >= 0.15 || c.ceiling >= 2)
-    .sort((a, b) => b.growth * 10 + b.ceiling - (a.growth * 10 + a.ceiling))
+    // Only a clear step up is worth the move: a year of chemistry is lost. Abroad it has to be
+    // clearer still: the weeks of settling in, the homesickness, a year and a half to feel at home.
+    // A fighter already living abroad changes rooms in that country like one at home.
+    .filter((c) => (c.opt.g.country === f.country || c.opt.g.country === livesIn(w, f) ? c.growth >= 0.15 || c.ceiling >= 2 : c.growth >= 0.25 || c.ceiling >= 2.5))
+    .sort((a, b) => score(b) - score(a))
     .slice(0, n);
+}
+
+/** How the manager ranks a move: the speed and the ceiling, less the cost of living a long way from home. */
+function score(c: GymCompare): number {
+  return c.growth * 10 + c.ceiling - (c.opt.settle - 4) * 0.25;
 }
 
 /** How long a manager waits before saying it again. */
@@ -180,7 +192,7 @@ function adviseGym(w: World, f: Fighter, best: GymCompare[]): Message {
   if (now.coaching < 66) why.push(`the coaching averages ${now.coaching}`);
   if (now.room < 2) why.push(now.partners.length ? `nobody in the room pushes ${w.career.mode === "manager" ? f.first : "you"} at ${f.div === now.partners[0]?.f.div ? "the weight" : "this level"}` : "there's nobody to spar with at the weight");
   const top = best[0];
-  const lines = best.map((c) => `${c.opt.g.name} (${c.opt.g.city || c.opt.g.country}): training ${pct(c.growth)}, ceiling ${c.ceiling >= 0 ? "+" : ""}${c.ceiling}${c.fit.partners.some((p) => p.champ) ? ", a champion in the room" : c.fit.partners.length ? `, ${c.fit.partners.length} partners near the weight` : ""}, ${money(c.opt.cost)} to move, ${c.opt.g.fee}% of purses, ${Math.round(c.opt.chance * 100)}% they say yes`);
+  const lines = best.map((c) => `${c.opt.g.name} (${c.opt.g.city || c.opt.g.country}): training ${pct(c.growth)}, ceiling ${c.ceiling >= 0 ? "+" : ""}${c.ceiling}${c.fit.partners.some((p) => p.champ) ? ", a champion in the room" : c.fit.partners.length ? `, ${c.fit.partners.length} partners near the weight` : ""}, ${money(c.opt.cost)} to move, ${c.opt.g.fee}% of purses${c.opt.g.country !== f.country ? `, abroad (${c.opt.settle} weeks to settle in)` : ""}, ${Math.round(c.opt.chance * 100)}% they say yes`);
   const facts: Fact[] = [
     { k: "Now", v: `${g?.name ?? "No gym"}: coaching ${now.coaching}, ${now.partners.length} partners near the weight` },
     { k: "Best move", v: `${top.opt.g.name}: training ${pct(top.growth)}, ceiling ${top.ceiling >= 0 ? "+" : ""}${top.ceiling}`, tone: "good" },
@@ -190,7 +202,7 @@ function adviseGym(w: World, f: Fighter, best: GymCompare[]): Message {
     fighter: f.id,
     from: manager,
     subject: `${g?.name ?? "The gym"} is holding ${w.career.mode === "manager" ? f.surname : "you"} back`,
-    body: `${I}'ve been looking at where ${you} train${w.career.mode === "manager" ? "s" : ""}. ${why.length ? `At ${g?.name ?? "the gym"} ${why.join(", and ")}. ` : ""}There's more to get out of ${w.career.mode === "manager" ? "this talent" : "your talent"} somewhere else:\n\n${lines.join("\n")}\n\nA move costs a few weeks of settling in and the chemistry with a gym takes a year to build again, so it should be the right one. Or stay, and ${team ? "we'll" : "I'll"} leave it for a year.`,
+    body: `${I}'ve been looking at where ${you} train${w.career.mode === "manager" ? "s" : ""}. ${why.length ? `At ${g?.name ?? "the gym"} ${why.join(", and ")}. ` : ""}There's more to get out of ${w.career.mode === "manager" ? "this talent" : "your talent"} somewhere else:\n\n${lines.join("\n")}\n\nThe gym decides, not ${team ? "us" : "me"}: the good rooms turn down plenty who ask, and a no stands for six months. A move costs a few weeks of settling in, longer abroad, and the chemistry with a gym takes a year to build again, so it should be the right one. Or stay, and ${team ? "we'll" : "I'll"} leave it for a year.`,
     facts,
     ref: `gym:${w.day}`,
     actions: [

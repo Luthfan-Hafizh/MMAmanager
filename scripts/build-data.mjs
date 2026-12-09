@@ -160,7 +160,11 @@ const gyms = src.gyms.filter((g) => !GYM_FIX.merge[g.id]).map((g) => {
     ...(fx.hc ? { hc: fx.hc } : {}),
   };
 })
-  .concat(TEAMS.add)
+  // The teams added from the press take gym-fixes.json's levels too (FedorTeam, Eagles MMA Moscow).
+  .concat(TEAMS.add.map((g) => {
+    const fx = GYM_FIX.fix[g.id] ?? {};
+    return { ...g, rep: fx.rep ?? g.rep, fac: fx.fac ?? g.fac, q: fx.q ?? g.q };
+  }))
   .filter((g) => fighters.some((f) => f.g === g.id)); // a placeholder nobody trains at any more drops out
 
 const ranks = {};
@@ -177,6 +181,54 @@ const pflChamps = {};
 for (const [d, id] of Object.entries(src.pfl.champions ?? {})) pflChamps[DIV[d]] = id;
 const pflInterim = {};
 for (const [d, id] of Object.entries(src.pfl.interim ?? {})) pflInterim[DIV[d]] = id;
+
+// The gyms' levels. The source simulates its gyms' staff, and its levels say little about the
+// rooms: American Kickboxing Academy came out below a Zagreb affiliate, and the gym two of the
+// roster's best fighters train at near 50. The famous camps take the levels gym-fixes.json
+// gives them; every other gym is held to what its fighters have done on the big stages (a
+// champion most, then the ranked and the stars, then a little for every fighter on a UFC or
+// PFL roster): at least 54 and that, up to 84, where the famous camps begin, and no more than
+// 70 and that, as a room nobody ranked has come out of doesn't rate with the elite on paper
+// alone. A room with a champion and a few fighters comes out near 80; one with a single top-five
+// contender, the middle 60s. The level is the room's as career/moves.ts gymQuality weighs it,
+// and every coach and the facilities move together, so a gym keeps what it is best at.
+const ufcAt = new Map();
+for (const r of Object.values(ranks)) {
+  r.e.forEach((id, i) => ufcAt.set(id, i + 1));
+  if (r.c) ufcAt.set(r.c, 0);
+}
+const pflAt = new Map();
+for (const list of Object.values(pflRanks)) (list ?? []).forEach((id, i) => pflAt.set(id, i + 1));
+for (const id of Object.values(pflChamps)) if (id) pflAt.set(id, 0);
+const madeOf = (f) => {
+  const at = (f.p === "ufc" ? ufcAt : pflAt).get(f.id);
+  // A star nobody has ranked at a new weight yet (Alex Pereira at heavyweight) counts as a contender.
+  if (at === undefined) return f.pop >= 65 ? 8 : 0;
+  return f.p === "ufc" ? (at === 0 ? 14 : at <= 5 ? 9 : 5.5) : at === 0 ? 8 : at <= 5 ? 4.5 : 2.5;
+};
+const roomOf = (g) => (g.q[0] * 1.3 + g.q[1] + g.q[2] + g.q[3] + g.q[4] * 0.8 + g.fac * 0.9) / 6;
+// A scene that has made champions for thirty years: South America's rooms, deep in jiu-jitsu and
+// Muay Thai, rate a little higher than what their fighters have done on the big stages alone says.
+const REGION = {};
+for (const m of readFileSync("src/data/countries.ts", "utf8").matchAll(/C\("([A-Z-]+)", "[^"]+", "([a-z]+)"/g)) REGION[m[1]] = m[2];
+const SCENE = { sa: 5 };
+const moveBy = (v, d) => Math.max(30, Math.min(97, Math.round(v + d)));
+const rerated = [];
+for (const g of gyms) {
+  if (GYM_FIX.fix[g.id]?.q) continue;
+  const own = fighters.filter((f) => f.g === g.id && !f.rel && !f.ret);
+  const made = own.reduce((t, f) => t + madeOf(f), 0) + Math.min(8, own.length);
+  const was = roomOf(g);
+  const lift = SCENE[REGION[g.c]] ?? 0;
+  const to = Math.min(Math.max(was, Math.min(84, 54 + lift + made)), 70 + lift + made);
+  const d = to - was;
+  if (Math.abs(d) < 0.5) continue;
+  g.q = g.q.map((v) => moveBy(v, d));
+  g.fac = moveBy(g.fac, d);
+  g.rep = d > 0 ? Math.max(g.rep, Math.round(to)) : Math.min(g.rep, Math.round(to));
+  rerated.push(`${g.n} ${Math.round(was)}→${Math.round(roomOf(g))}`);
+}
+console.log(`gyms rated by their fighters: ${rerated.length} (${rerated.slice(0, 12).join(", ")}${rerated.length > 12 ? ", …" : ""})`);
 
 // The real date each champion won the belt, and the defences since: from the
 // fight histories (scripts/build-history.mjs), when they have been built.

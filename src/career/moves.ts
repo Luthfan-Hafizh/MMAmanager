@@ -4,10 +4,10 @@
 
 import { clamp, money } from "../core/util";
 import type { Rng } from "../core/rng";
-import { ageAt, fmtDate } from "../core/time";
-import { countryOf } from "../data/countries";
+import { ageAt, fmtDate, ymd } from "../core/time";
+import { countryOf, REGIONS } from "../data/countries";
 import { DIVISIONS, ladderOf, neighbourDivisions, typicalWalk, type DivisionId } from "../data/divisions";
-import { PROMOTIONS, TIER_RANK } from "../data/promotions";
+import { PROMOTIONS } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Fighter, Gym, MMAEvent, World } from "../model/types";
 import { boutLimit } from "./shortnotice";
@@ -31,6 +31,31 @@ export function gymFee(g: Gym): number {
   return g.rep >= 80 ? 15 : g.rep >= 70 ? 12 : 10;
 }
 
+/**
+ * The elite camps: the real rooms at the top (American Top Team, American Kickboxing Academy,
+ * City Kickboxing, Kill Cliff and the rest). A fighter there rarely leaves: the manager doesn't
+ * talk about other gyms, and the other elite camps don't take each other's fighters.
+ */
+export const ELITE_REP = 88;
+export function isElite(g: Gym | undefined): boolean {
+  return !!g && !!g.real && !g.owner && g.rep >= ELITE_REP && !isUfcPI(g);
+}
+
+/**
+ * The UFC's Performance Institutes, in Las Vegas, Shanghai and Mexico City: one level the world
+ * over, the best strength and conditioning there is, and a facility for the UFC's roster rather
+ * than a team: open to every fighter under UFC contract, closed to everyone else, and no camp's rival.
+ */
+const UFC_PI = new Set(["gym-real-19", "gym-real-125", "gym-real-233"]);
+export function isUfcPI(g: Gym | undefined): boolean {
+  return !!g && UFC_PI.has(g.id);
+}
+
+/** How long a gym's no stands before it hears the fighter again. */
+export const NO_STANDS = 180;
+/** How long a gym the fighter walked out of holds it against them. */
+const LEFT_STANDS = 730;
+
 export interface GymOption {
   g: Gym;
   quality: number;
@@ -44,6 +69,16 @@ export interface GymOption {
   chance: number;
   cost: number;
   why: string;
+  /** What counts against the fighter there: said with a no. */
+  doubts: string[];
+  /** A no not long ago: the day the gym hears the fighter again. */
+  wait?: number;
+  /** A door that isn't open to the fighter at all (the UFC's institutes, for anyone not on its roster). */
+  closed?: boolean;
+  /** Fighters from the fighter's own country in the room. */
+  home: number;
+  /** Weeks of settling in after a move there. */
+  settle: number;
 }
 
 /** The gym's best coaching, for picking a room: "Striking 83". */
@@ -62,11 +97,54 @@ export function trainingPartners(w: World, f: Fighter, n = 5): Fighter[] {
     .slice(0, n);
 }
 
-export function moveCost(f: Fighter, g: Gym): number {
-  const home = countryOf(f.country);
-  if (g.country === f.country) return 1500;
-  if (countryOf(g.country).region === home.region) return 4000;
+/** A move's cost from where the fighter lives now: across the country, within the region, or across the world. */
+export function moveCost(f: Fighter, g: Gym, from: string = f.country): number {
+  if (g.country === from) return 1500;
+  if (countryOf(g.country).region === countryOf(from).region) return 4000;
   return 9000;
+}
+
+/** The country a fighter lives in: the gym's (home, until a move abroad). */
+export function livesIn(w: World, f: Fighter): string {
+  return w.gyms[f.gym]?.country ?? f.country;
+}
+
+/** Fighters from the fighter's own country training at a gym. */
+export function countrymen(w: World, f: Fighter, gymId: string): number {
+  return gymMembers(w, gymId).filter((x) => x.id !== f.id && x.status === "active" && x.country === f.country).length;
+}
+
+/**
+ * Weeks of settling in at a new gym, training at three quarters: four at home. Abroad it's a new
+ * language, new food, a flat to find and the calls home at odd hours, and longer again on another
+ * continent; fighters from home in the room, a shared language and youth make it quicker. A move
+ * within the country the fighter already lives in is only a new room.
+ */
+export function settleWeeks(w: World, f: Fighter, g: Gym): number {
+  if (g.country === f.country || g.country === livesIn(w, f)) return 4;
+  const home = countryOf(f.country);
+  const there = countryOf(g.country);
+  let n = there.region === home.region ? 6 : 9;
+  const from = countrymen(w, f, g.id);
+  n -= from >= 3 ? 3 : from >= 1 ? 2 : 0;
+  if (there.culture === home.culture) n -= 1;
+  const age = ageAt(f.birth, w.day);
+  if (age <= 23) n -= 1;
+  else if (age >= 32) n += 1;
+  return clamp(n, 4, 10);
+}
+
+/** Days until a gym feels like home (career/gymfit.ts): a year in the fighter's own country, longer abroad without people from home in the room. */
+export function settleDays(w: World, f: Fighter, g: Gym | undefined): number {
+  if (!g || g.country === f.country) return 365;
+  if (countrymen(w, f, g.id) >= 2) return 400;
+  return countryOf(g.country).region === countryOf(f.country).region ? 455 : 545;
+}
+
+/** Abroad, for the gym's pages: "in Thailand, 9 weeks to settle, 2 from Brazil in the room". */
+export function abroadText(w: World, f: Fighter, g: Gym, weeks = settleWeeks(w, f, g), home = countrymen(w, f, g.id)): string {
+  if (g.country === f.country) return "";
+  return `Abroad: ${weeks} weeks to settle in, ${home ? `${home} from ${countryOf(f.country).name} in the room` : `nobody from ${countryOf(f.country).name} in the room`}`;
 }
 
 /** The career's own gym, for this fighter: the fighter's own, or the agency's for a client. */
@@ -74,9 +152,80 @@ function ownFor(w: World, f: Fighter, g: Gym): boolean {
   return g.owner === f.id || (g.owner === "agency" && w.career.mode === "manager" && w.career.fighters.includes(f.id));
 }
 
-export function gymOptions(w: World, f: Fighter): GymOption[] {
+/**
+ * Whether a gym takes the fighter. Most gyms take paying members; a good room chooses, and the
+ * better the room the harder it is: the level, the stage, the rank, the name and the form against
+ * the room's standard, and the youth and talent the coaches see in a session. Against it: a fighter
+ * who has left gym after gym, a bad name in the room, a room already full at the weight, a champion
+ * there the fighter would have to fight, or a gym the fighter walked out of. The elite camps don't
+ * take each other's fighters at all, near enough, and no elite room is ever a sure thing.
+ */
+function gymAnswer(w: World, f: Fighter, g: Gym): { chance: number; why: string; doubts: string[]; wait?: number; closed?: boolean } {
+  const fc = w.career.fc[f.id];
+  const no = fc?.gymNo?.[g.id];
+  if (no !== undefined && w.day - no < NO_STANDS) return { chance: 0, why: `Said no on ${fmtDate(no)}: they'll hear you again from ${fmtDate(no + NO_STANDS)}`, doubts: [], wait: no + NO_STANDS };
+  if (isUfcPI(g)) return f.promo === "ufc" ? { chance: 0.95, why: "The UFC's own institute: open to its roster", doubts: [] } : { chance: 0, why: "The UFC's own institute: only for fighters under UFC contract", doubts: [], closed: true };
+  if (g.rep < 66) return { chance: 0.95, why: "Open to new members", doubts: [] };
+  const doubts: string[] = [];
   const o = ovrOf(f.attrs);
-  const tier = f.promo ? TIER_RANK[PROMOTIONS[f.promo].tier] : 1;
+  const tier = f.promo ? PROMOTIONS[f.promo].tier : null;
+  const big = f.promo === "ufc" || f.promo === "pfl" || f.promo === "one";
+  const rank = big ? rankOf(w, f) : null;
+  let pull = (o - 55) * 1.1 + (tier === "major" ? 10 : tier === "league" ? 7 : tier === "tryout" ? 4 : tier === "regional" ? 3 : 0);
+  if (isChampion(w, f)) pull += big ? 14 : 6;
+  else if (rank) pull += rank <= 5 ? 9 : 5;
+  pull += Math.min(12, f.pop * 0.15);
+  if (f.streak >= 3) pull += 4;
+  else if (f.streak <= -2) {
+    pull -= 6;
+    doubts.push(`${-f.streak} losses in a row`);
+  }
+  // The young and gifted: the coaches see it in a session.
+  if (ageAt(f.birth, w.day) <= 23) pull += clamp((f.hid.pot - 70) * 0.6, 0, 12);
+  const hops = Object.values(fc?.gymLeft ?? {}).filter((d) => w.day - d < 1095).length;
+  if (hops >= 2) {
+    pull -= (hops - 1) * 8;
+    doubts.push(`${hops} gyms left in three years`);
+  }
+  if (f.pers.professionalism <= 6) {
+    pull -= 5;
+    doubts.push("a name for missing sessions");
+  }
+  if (f.pers.temperament <= 5 || f.pers.controversy >= 16) {
+    pull -= 4;
+    doubts.push("a name for trouble in the room");
+  }
+  const bar = (g.rep - 64) * 1.25;
+  if (pull < bar) doubts.unshift(isElite(g) ? "an elite room wants proven fighters" : "they want more of a record first");
+  // A good room below the elite still takes the odd paying member with no record to speak of.
+  const floor = isElite(g) ? 0.02 : clamp(0.5 - (g.rep - 66) * 0.025, 0.08, 0.5);
+  let chance = clamp(0.5 + (pull - bar) / 18, floor, 0.97);
+  // The room at the weight.
+  const mates = gymMembers(w, g.id).filter((x) => x.id !== f.id && x.status === "active" && x.sex === f.sex && x.div === f.div);
+  const champ = big ? mates.find((x) => x.promo === f.promo && isChampion(w, x)) : undefined;
+  if (champ && rank !== null && rank <= 10) {
+    chance *= 0.4;
+    doubts.push(`${champ.surname} holds the belt at the weight, and they won't build a challenger in the champion's own room`);
+  } else if (mates.length >= 4) {
+    chance *= 0.75;
+    doubts.push(`the room is full at ${DIVISIONS[f.div].name.toLowerCase()}`);
+  }
+  const left = fc?.gymLeft?.[g.id];
+  if (left !== undefined && w.day - left < LEFT_STANDS) {
+    chance *= isElite(g) ? 0.1 : 0.4;
+    doubts.push(`${w.career.mode === "manager" ? f.surname : "you"} walked out on them in ${ymd(left).y}`);
+  }
+  const from = w.gyms[f.gym];
+  if (isElite(from) && isElite(g) && from!.id !== g.id) {
+    chance = Math.min(chance * 0.1, 0.04);
+    doubts.unshift(`the elite camps don't take each other's fighters`);
+  }
+  chance = clamp(chance, 0.02, isElite(g) ? 0.9 : 0.95);
+  const why = doubts.length ? doubts[0][0].toUpperCase() + doubts[0].slice(1) : chance >= 0.7 ? "Interested: your level fits the room" : "Interested, but they want to see more";
+  return { chance, why, doubts };
+}
+
+export function gymOptions(w: World, f: Fighter): GymOption[] {
   return Object.values(w.gyms)
     .filter((g) => g.id !== f.gym && (!g.owner || ownFor(w, f, g)))
     .map((g) => {
@@ -85,12 +234,8 @@ export function gymOptions(w: World, f: Fighter): GymOption[] {
       const best = members.slice().sort((a, b) => ovrOf(b.attrs) - ovrOf(a.attrs))[0] ?? null;
       const champs = members.filter((x) => isChampion(w, x)).length;
       const ranked = members.filter((x) => (x.promo === "ufc" || x.promo === "pfl" || x.promo === "one") && (rankOf(w, x) ?? 0) > 0).length;
-      // Elite rooms are choosy; everyone else takes paying members.
-      const bar = (g.rep - 55) * 0.9;
-      const pull = (o - 50) + tier * 4 + f.pop * 0.3;
-      const chance = own ? 1 : g.rep < 60 ? 0.97 : clamp(0.5 + (pull - bar) / 25, 0.03, 0.97);
-      const why = own ? (g.owner === "agency" ? "Your agency's gym" : "Your own gym") : g.rep >= 75 ? (chance > 0.6 ? "Interested: your level fits the room" : "An elite room: they want proven fighters") : "Open to new members";
-      return { g, quality: gymQuality(g), members: members.length, best, champs, ranked, known: gymStrength(g), chance, cost: moveCost(f, g), why };
+      const a = own ? { chance: 1, why: g.owner === "agency" ? "Your agency's gym" : "Your own gym", doubts: [] as string[], wait: undefined, closed: undefined } : gymAnswer(w, f, g);
+      return { g, quality: gymQuality(g), members: members.length, best, champs, ranked, known: gymStrength(g), chance: a.chance, cost: moveCost(f, g, livesIn(w, f)), why: a.why, doubts: a.doubts, wait: a.wait, closed: a.closed, home: countrymen(w, f, g.id), settle: settleWeeks(w, f, g) };
     })
     .sort((a, b) => b.quality - a.quality);
 }
@@ -103,22 +248,55 @@ export function joinGym(w: World, f: Fighter, gymId: string): string {
   if (b && b.status === "booked" && !b.pending && b.day - w.day < 28) return "Not in the middle of a camp: wait until after the fight.";
   const opt = gymOptions(w, f).find((x) => x.g.id === gymId);
   if (!opt) return "";
+  if (opt.closed) return `${g.name} is only for fighters under UFC contract.`;
+  if (opt.wait !== undefined) return `${g.name} said no not long ago: they'll hear ${w.career.mode === "manager" ? f.surname : "you"} again from ${fmtDate(opt.wait)}.`;
   const ok = withRng(w, (rng) => rng.chance(opt.chance));
-  if (!ok) return `${g.name} passed for now. Win a couple more and ask again.`;
+  if (!ok) {
+    // A no stands: the same door can't be knocked on every week.
+    (fc.gymNo = fc.gymNo ?? {})[g.id] = w.day;
+    touch(w);
+    const doubts = opt.doubts.slice(0, 2).join(", and ");
+    return `${g.name} passed${doubts ? `: ${doubts}` : ""}. They'll hear ${w.career.mode === "manager" ? f.surname : "you"} again from ${fmtDate(w.day + NO_STANDS)}.`;
+  }
   const old = w.gyms[f.gym];
-  // Leaving a gym of two years or more is leaving people: the morale takes it.
-  const years = fc.gymSince === undefined ? 3 : (w.day - fc.gymSince) / 365;
-  const loyal = old && years >= 2;
-  if (loyal) fc.morale = Math.max(0, (fc.morale ?? 60) - 6);
+  // Leaving a gym of two years or more is leaving people, and an elite camp a family: the morale
+  // takes it. A gym from before the career is one the fighter has been at for years.
+  const years = fc.gymSince === undefined ? null : (w.day - fc.gymSince) / 365;
+  const elite = isElite(old);
+  const loyal = !!old && (years === null || years >= 2);
+  if (elite || loyal) fc.morale = Math.max(0, (fc.morale ?? 60) - (elite ? 10 : 6));
+  if (old && !old.owner) (fc.gymLeft = fc.gymLeft ?? {})[old.id] = w.day;
+  if (fc.gymNo) delete fc.gymNo[g.id];
+  const weeks = opt.settle;
   f.gym = g.id;
   touchRoster(w, f);
   g.fee = gymFee(g);
-  fc.adapt = 4;
+  fc.adapt = weeks;
   fc.gymSince = w.day;
   if (w.career.mode === "fighter") ledger(w, { amount: -opt.cost, what: `Moving to ${g.name}`, cat: "travel", fighter: f.id });
   else ledger(w, { amount: -Math.round(opt.cost * 0.3), what: `Share of ${fullName(f)}'s move to ${g.name}`, cat: "travel", fighter: f.id });
-  notify(w, { kind: "training", fighter: f.id, from: coachOf(g), subject: `Welcome to ${g.name}`, body: `${fullName(f)} joins ${g.name} in ${gymPlace(g)}${old ? `, leaving ${old.name}` : ""}. Expect a few weeks of settling in before training runs at full speed, and about a year before the room feels like home. The gym takes ${g.fee}% of purses.${loyal ? ` Saying goodbye at ${old!.name} after ${Math.floor(years)} years is hard on everyone.` : ""}` });
-  if (f.pop > 30) addNews(w, { kind: "signing", fighters: [f.id], text: `${fullName(f)} moves camps to ${g.name}.` });
+  const home = countryOf(f.country);
+  const there = countryOf(g.country);
+  const far = g.country !== f.country && there.region !== home.region;
+  const you = w.career.mode === "manager" ? f.surname : "you";
+  const settle = g.country === f.country
+    ? `Expect ${weeks} weeks of settling in before training runs at full speed, and about a year before the room feels like home.`
+    : `A long way from ${home.name}: ${weeks} weeks of settling in before training runs at full speed, ${opt.home ? `with ${opt.home} fighter${opt.home === 1 ? "" : "s"} from home in the room to help` : "with nobody from home in the room"}, and ${opt.home >= 2 ? "about a year" : far ? "about a year and a half" : "well over a year"} before it feels like home.`;
+  // The scene changes with the region: a move within it keeps the same shows calling.
+  const scene = far && (!old || countryOf(old.country).region !== there.region) ? ` Training in ${REGIONS[there.region].name} puts ${you} on its scene: when a deal runs out, the regional shows there call, not the ones at home.` : "";
+  const goodbye = elite ? ` Leaving ${old!.name} is leaving a family: the door there is closed for two years.` : loyal ? ` Saying goodbye at ${old!.name}${years !== null ? ` after ${Math.floor(years)} years` : ""} is hard on everyone.` : "";
+  notify(w, {
+    kind: "training",
+    fighter: f.id,
+    from: coachOf(g),
+    subject: `Welcome to ${g.name}`,
+    body: `${fullName(f)} joins ${g.name} in ${gymPlace(g)}${old ? `, leaving ${old.name}` : ""}. ${settle}${scene} The gym takes ${g.fee}% of purses.${goodbye}`,
+    facts: [
+      { k: "Settling in", v: `${weeks} weeks at three-quarter speed` },
+      ...(g.country !== f.country ? [{ k: "From home in the room", v: String(opt.home), tone: opt.home ? ("good" as const) : ("warn" as const) }] : []),
+    ],
+  });
+  if (f.pop > 30 || (elite && f.pop > 15)) addNews(w, { kind: "signing", fighters: [f.id], text: `${fullName(f)} moves camps to ${g.name}${elite ? `, leaving ${old!.name}` : ""}.` });
   touch(w);
   return `Joined ${g.name}.`;
 }

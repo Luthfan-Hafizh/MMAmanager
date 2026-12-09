@@ -9,10 +9,9 @@ import type { Rng } from "../core/rng";
 import { clamp, money, noticeText, plural } from "../core/util";
 import { fmtDate, ymd } from "../core/time";
 import { PROMOTIONS, TIER_RANK, promoFor, type PromoId } from "../data/promotions";
-import { countryOf } from "../data/countries";
 import { ovr, ovrOf } from "../model/attributes";
 import type { BidEnd, ContractOffer, Fact, FightOffer, Fighter, World } from "../model/types";
-import { addNews, fullName, nextId, rankOf, touch, isChampion, isInterim, withRng, touchRoster } from "../world/core";
+import { addNews, fullName, nextId, rankOf, sceneOf, touch, isChampion, isInterim, withRng, touchRoster } from "../world/core";
 import { billNo, rematchOf } from "../world/stories";
 import { dropInterim, vacate } from "../world/titles";
 import { promoteInterim, refreshDivision } from "../world/belts";
@@ -823,7 +822,8 @@ export function careerInterest(w: World, rng: Rng): void {
     // A deal signed for when this one is done: nothing else to talk about.
     if (fc?.next) continue;
     const o = ovr(f.attrs);
-    const region = countryOf(f.country).region;
+    // The scene where the fighter trains: a move abroad brings that region's shows.
+    const region = sceneOf(w, f);
     const tier = f.promo ? PROMOTIONS[f.promo].tier : null;
     const age = (w.day - f.birth) / 365.25;
     const deal = f.promo ? f.contract : null;

@@ -7,6 +7,7 @@ import { countryOf } from "../data/countries";
 import { ovrOf } from "../model/attributes";
 import type { Fighter, Gym, World } from "../model/types";
 import { gymMembers, touchRoster } from "./core";
+import { isElite, isUfcPI } from "../career/moves";
 
 /** The size of an elite room: a gym of reputation 75 has about six fighters, one of 85 about eleven. */
 export function roomTarget(g: Gym): number {
@@ -20,7 +21,8 @@ const want = (f: Fighter) => f.hid.pot + ovrOf(f.attrs) * 0.4 - (f.amateur ? 6 :
 /**
  * Brings the elite rooms up to size with the world's own fighters (never a real fighter, whose
  * team is on record, nor the player's). The best gyms choose first; a fighter only moves up, to a
- * room better than the one they are in, and never empties a gym it leaves.
+ * room better than the one they are in, never out of an elite camp (they don't take each other's
+ * fighters, career/moves.ts), and never empties a gym it leaves.
  */
 export function fillGyms(w: World): number {
   const gyms = Object.values(w.gyms).filter((g) => roomTarget(g) > 0).sort((a, b) => b.rep - a.rep);
@@ -41,8 +43,10 @@ export function fillGyms(w: World): number {
       for (const f of pool) {
         if (need <= 0) break;
         if (taken.has(f.id) || !near(f)) continue;
+        // The UFC's institutes take only the UFC's own roster.
+        if (isUfcPI(g) && f.promo !== "ufc") continue;
         const from = w.gyms[f.gym];
-        if (from && (from.rep >= g.rep - 4 || from.owner || count(from.id) <= 2)) continue;
+        if (from && (isElite(from) || from.rep >= g.rep - 4 || from.owner || count(from.id) <= 2)) continue;
         // An elite room takes a prospect near its level: no one a long way below it.
         if (want(f) < g.rep - 8) continue;
         if (from) size.set(from.id, count(from.id) - 1);

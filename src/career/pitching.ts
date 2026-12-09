@@ -20,7 +20,7 @@ import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/division
 import { PROMOTIONS, RTU_DIVS, TIER_RANK, promoFor, type PromoId } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Fighter, PitchAskKind, PitchEntry, PromoNeed, World } from "../model/types";
-import { addNews, fullName, isChampion, nextId, rankOf, rosterOf, touch } from "../world/core";
+import { addNews, fullName, isChampion, nextId, rankOf, rosterOf, sceneOf, touch } from "../world/core";
 import { needsFor } from "../world/needs";
 import { elitePedigree, pedigreeText, prospectValue, straightToRegional } from "../world/pedigree";
 import { amRankOf, bestMedal, medalTitle } from "../world/amateur";
@@ -38,7 +38,7 @@ const WANT: Record<string, number> = { major: 66, league: 63, regional: 55, loca
 
 /** Promotions worth calling for this fighter: the levels above, the region's shows, and the fighter's own. */
 export function pitchTargets(w: World, f: Fighter): PromoId[] {
-  const region = countryOf(f.country).region;
+  const region = sceneOf(w, f);
   const out = new Set<PromoId>();
   if (f.promo && PROMOTIONS[f.promo].tier !== "amateur") out.add(f.promo);
   const tier = f.promo ? PROMOTIONS[f.promo].tier : null;

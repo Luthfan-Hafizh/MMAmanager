@@ -3,7 +3,7 @@ import { money } from "../../core/util";
 import { countryOf, REGIONS, type RegionId } from "../../data/countries";
 import { DIVISIONS, neighbourDivisions } from "../../data/divisions";
 import type { Fighter, World } from "../../model/types";
-import { askFirst, askMove, canAsk, canMove, gymFee, gymOptions, gymQuality, joinGym, moveCase, moveDivision, moveOutlook, trainingPartners, walkRange, frameRange, sizeAt } from "../../career/moves";
+import { askFirst, askMove, canAsk, canMove, countrymen, gymFee, gymOptions, gymQuality, isElite, joinGym, moveCase, moveDivision, moveOutlook, settleDays, trainingPartners, walkRange, frameRange, sizeAt, type GymOption } from "../../career/moves";
 import { ageAt, fmtDate } from "../../core/time";
 import { compareGym, gymFit } from "../../career/gymfit";
 import { PROMOTIONS } from "../../data/promotions";
@@ -23,7 +23,7 @@ export function GymPanel({ w, f }: { w: World; f: Fighter }) {
       {g ? (
         <>
           <div className="dx" style={{ fontSize: 28 }}>{g.name}</div>
-          <div className="small dim row tight" style={{ marginTop: 4 }}><Flag code={g.country} /> {gymPlace(g)}{g.headCoach ? ` · head coach ${g.headCoach}` : ""}</div>
+          <div className="small dim row tight" style={{ marginTop: 4 }}><Flag code={g.country} /> {gymPlace(g)}{g.headCoach ? ` · head coach ${g.headCoach}` : ""}{isElite(g) ? " · an elite camp" : ""}</div>
           <div className="stat-tiles" style={{ marginTop: 14 }}>
             <div className="tile"><div className="k">Room</div><div className="v">{gymQuality(g)}</div></div>
             <div className="tile"><div className="k">Striking</div><div className="v">{g.coaches.striking}</div></div>
@@ -36,10 +36,11 @@ export function GymPanel({ w, f }: { w: World; f: Fighter }) {
             <div className="tile" title="The coaching you get here: the gym's coaches, or your own where better, with the one-on-one a private coach adds"><div className="k">Your coaching</div><div className="v">{fit.coaching}</div></div>
             <div className="tile" title="Partners at your weight or one class either side, at your level or better, and any champion, make every week count for more"><div className="k">Sparring room</div><div className={`v ${fit.speed >= 1.03 ? "good" : fit.speed < 0.98 ? "warn" : ""}`}>{fit.speed >= 1 ? "+" : ""}{Math.round((fit.speed - 1) * 100)}%</div></div>
             <div className="tile" title="Elite coaching and a strong room lift how far training can take you, above the talent you were born with (at most +4)"><div className="k">Ceiling</div><div className={`v ${fit.lift.total > 0 ? "good" : ""}`}>+{fit.lift.total}</div></div>
-            <div className="tile" title="The chemistry with a gym builds over a year; a move starts it again"><div className="k">Settled in</div><div className="v">{Math.round(fit.chem * 100)}%</div></div>
+            <div className="tile" title="The chemistry with a gym builds over a year, longer abroad without fighters from home in the room; a move starts it again"><div className="k">Settled in</div><div className="v">{Math.round(fit.chem * 100)}%</div></div>
           </div>
           <p className="tiny dim" style={{ marginTop: 6 }}>
             Ceiling +{fit.lift.coach} from the coaching{fit.coaching < 66 ? " (it starts above 66)" : ""}, +{fit.lift.room} from the room: {fit.partners.length ? `${fit.partners.length} partner${fit.partners.length === 1 ? "" : "s"} near your weight, ${fit.partners.filter((p) => p.gap >= -3).length} at your level or better${fit.partners.some((p) => p.champ) ? ", a champion among them" : ""}` : "nobody near your weight to spar with"}.
+            {g.country !== f.country ? <AbroadLine w={w} f={f} /> : null}
           </p>
           {fc?.adapt ? <p className="small warn" style={{ marginTop: 10 }}>Settling in: {fc.adapt} more week{fc.adapt === 1 ? "" : "s"} at reduced training speed.</p> : null}
           {partners.length > 0 && (
@@ -67,6 +68,16 @@ export function GymPanel({ w, f }: { w: World; f: Fighter }) {
   );
 }
 
+/** Training abroad, under the gym's numbers: who from home is in the room, and how long it takes to feel at home. */
+function AbroadLine({ w, f }: { w: World; f: Fighter }) {
+  const g = w.gyms[f.gym];
+  if (!g) return null;
+  const home = countrymen(w, f, g.id);
+  const days = settleDays(w, f, g);
+  const from = countryOf(f.country).name;
+  return <> Abroad, a long way from {from}: {home ? `${home} fighter${home === 1 ? "" : "s"} from home in the room` : "nobody from home in the room"}, and {days <= 400 ? "about a year" : days <= 455 ? "well over a year" : "about a year and a half"} to feel at home.</>;
+}
+
 function GymBrowser({ w, f, onClose }: { w: World; f: Fighter; onClose: () => void }) {
   const [region, setRegion] = useState<RegionId | "all">(countryOf(f.country).region);
   const [q, setQ] = useState("");
@@ -75,6 +86,27 @@ function GymBrowser({ w, f, onClose }: { w: World; f: Fighter; onClose: () => vo
     return gymOptions(w, f).map((o) => compareGym(w, f, o, now));
   }, [w, f, w.stamp]);
   const [sort, setSort] = useState<"room" | "growth">("growth");
+  // Asking another gym when the fighter is settled in an elite camp, or long in one: leaving is a decision.
+  const ask = async (o: GymOption) => {
+    const from = w.gyms[f.gym];
+    const fc = w.career.fc[f.id];
+    const years = fc?.gymSince === undefined ? null : (w.day - fc.gymSince) / 365;
+    const you = w.career.mode === "manager" ? f.surname : "you";
+    if (from && !from.owner && (isElite(from) || years === null || years >= 2)) {
+      const ok = await confirmBox({
+        title: `Leave ${from.name}?`,
+        body: `If ${o.g.name} says yes, ${you} leave${w.career.mode === "manager" ? "s" : ""} ${from.name}${years !== null && years >= 2 ? ` after ${Math.floor(years)} years` : ""}${isElite(from) ? ": an elite camp doesn't take back who walks out, not for two years" : ", and the coaches who built the game"}. A move means ${o.settle} weeks of settling in and a year or more before the new room feels like home.`,
+        ok: `Ask ${o.g.name}`,
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    const r = joinGym(w, f, o.g.id);
+    const joined = r.startsWith("Joined");
+    toast(r, joined ? "good" : "bad");
+    changed();
+    if (joined) onClose();
+  };
   const shown = list.slice().sort((a, b) => (sort === "growth" ? b.growth * 10 + b.ceiling - (a.growth * 10 + a.ceiling) : b.opt.quality - a.opt.quality)).map((c) => ({ ...c.opt, c })).filter((o) => (region === "all" || countryOf(o.g.country).region === region) && (!q || o.g.name.toLowerCase().includes(q.toLowerCase()))).slice(0, 60);
   return (
     <Modal title="Find a gym" onClose={onClose}>
@@ -99,6 +131,7 @@ function GymBrowser({ w, f, onClose }: { w: World; f: Fighter; onClose: () => vo
                     {o.champs ? <b className="gym-champs"> · {o.champs} champion{o.champs === 1 ? "" : "s"}</b> : null}
                     {o.ranked ? <> · {o.ranked} ranked</> : null}
                     {o.best ? <> · best: <Link to={`/fighter/${o.best.id}`}>{o.best.surname}</Link></> : null}
+                    {o.g.country !== f.country ? <span title="Abroad, settling in takes longer: fighters from home in the room, a shared language and youth make it quicker"> · abroad, {o.settle} weeks to settle{o.home ? `, ${o.home} from home` : ""}</span> : null}
                   </div>
                 </td>
                 <td className="c"><b className="num" style={{ fontSize: 18 }}>{o.quality}</b></td>
@@ -106,16 +139,16 @@ function GymBrowser({ w, f, onClose }: { w: World; f: Fighter; onClose: () => vo
                 <td className={`c num ${o.c.ceiling > 0 ? "good" : o.c.ceiling < 0 ? "bad" : ""}`}>{o.c.ceiling >= 0 ? "+" : ""}{o.c.ceiling}</td>
                 <td className="c">{gymFee(o.g)}%</td>
                 <td className="r">{money(o.cost)}</td>
-                <td className="r" title={o.why}>{Math.round(o.chance * 100)}%</td>
+                <td className={`r ${o.closed || o.wait !== undefined ? "dim" : o.chance < 0.15 ? "bad" : o.chance >= 0.7 ? "good" : ""}`} title={[o.why, ...o.doubts.slice(1)].join("; ")}>{o.closed ? "Closed" : o.wait !== undefined ? "No" : `${Math.round(o.chance * 100)}%`}</td>
                 <td className="r">
-                  <button className="btn sm" onClick={() => { toast(joinGym(w, f, o.g.id)); changed(); onClose(); }}>Ask</button>
+                  <button className="btn sm" disabled={o.closed || o.wait !== undefined} title={o.closed || o.wait !== undefined ? o.why : undefined} onClick={() => void ask(o)}>Ask</button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="tiny dim" style={{ marginTop: 10 }}>Training and Ceiling compare each gym with yours now, for you: the coaching (your own coaches count wherever you go), the facilities and the partners near your weight. Elite gyms are choosy and take a bigger cut. Moving costs money, a few weeks of settling in, and the chemistry with a gym takes a year to build again.</p>
+      <p className="tiny dim" style={{ marginTop: 10 }}>Training and Ceiling compare each gym with yours now, for you: the coaching (your own coaches count wherever you go), the facilities and the partners near your weight. Each gym decides for itself: the better the room, the harder it is to get in, a no stands for six months, and the elite camps don't take each other's fighters. Moving costs money and a few weeks of settling in, longer abroad, and the chemistry with a gym takes a year to build again, longer still with nobody from home in the room.</p>
     </Modal>
   );
 }

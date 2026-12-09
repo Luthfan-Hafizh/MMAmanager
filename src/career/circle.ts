@@ -13,6 +13,7 @@ import { PROMOTIONS } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Bout, Fighter, Gym, Message, World } from "../model/types";
 import { addNews, coachOf, fullName, gymMembers, nextId, rankOf, touch, touchRoster } from "../world/core";
+import { isUfcPI } from "./moves";
 import { notify } from "./inbox";
 import { ledger } from "./money";
 import { followers, compact } from "./rivals";
@@ -190,7 +191,7 @@ function partnersMonthly(w: World, rng: Rng, f: Fighter): void {
     // A good partner leaves for another camp.
     const x = mates.filter((m) => !seen.has(m.id)).sort((a, b) => ovrOf(b.attrs) - ovrOf(a.attrs))[0];
     if (!x) return;
-    const to = Object.values(w.gyms).filter((y) => y.id !== g.id && !y.owner && y.country === x.country && y.rep >= g.rep - 5);
+    const to = Object.values(w.gyms).filter((y) => y.id !== g.id && !y.owner && y.country === x.country && y.rep >= g.rep - 5 && (!isUfcPI(y) || x.promo === "ufc"));
     if (!to.length) return;
     const dest = rng.pick(to);
     x.gym = dest.id;
@@ -199,7 +200,7 @@ function partnersMonthly(w: World, rng: Rng, f: Fighter): void {
     notify(w, { kind: "training", fighter: f.id, from: coachLine(g), subject: `${x.surname} leaves the room`, body: `${fullName(x)} (${ovrOf(x.attrs)}), one of the best rounds in the room for ${who(w, f)}, has moved to ${dest.name}. The hard spars just got a bit easier, and that isn't good news.` });
   } else {
     // A strong fighter at about the weight walks in.
-    const pool = Object.values(w.fighters).filter((x) => !seen.has(x.id) && x.status === "active" && !x.ctrl && !x.real && x.gym !== g.id && x.sex === f.sex && x.country === g.country && Math.abs(DIVISIONS[x.div].limit - DIVISIONS[f.div].limit) <= 15 && ovrOf(x.attrs) >= me - 2 && (w.gyms[x.gym]?.rep ?? 0) <= g.rep);
+    const pool = Object.values(w.fighters).filter((x) => !seen.has(x.id) && x.status === "active" && !x.ctrl && !x.real && x.gym !== g.id && x.sex === f.sex && x.country === g.country && Math.abs(DIVISIONS[x.div].limit - DIVISIONS[f.div].limit) <= 15 && ovrOf(x.attrs) >= me - 2 && (w.gyms[x.gym]?.rep ?? 0) <= g.rep && (!isUfcPI(g) || x.promo === "ufc"));
     if (!pool.length) return;
     const x = rng.pick(pool.slice(0, 30));
     x.gym = g.id;

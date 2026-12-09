@@ -14,6 +14,7 @@ import { awardsMonthly } from "../world/awards";
 import { Rng, hashString, mix } from "../core/rng";
 import { isFirstOfMonth, isMonday, ymd } from "../core/time";
 import { fillGyms } from "../world/gymfill";
+import { leaveInstitutes } from "../world/create";
 import { chaptersWeekly, yearInReview } from "../career/chapters";
 import { PROMOTIONS, PROMO_IDS } from "../data/promotions";
 import { ovr } from "../model/attributes";
@@ -179,6 +180,8 @@ function* monthlySteps(w: World, rng: Rng): Steps<void> {
   yield;
   monthlyMarket(w, rng);
   comebacks(w, rng);
+  // Out of the UFC, out of its institutes.
+  leaveInstitutes(w);
   // January: the elite rooms take in the year's best prospects.
   if (ymd(w.day).m === 0) fillGyms(w);
   yield;

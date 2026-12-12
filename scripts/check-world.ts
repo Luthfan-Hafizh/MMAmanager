@@ -1,21 +1,26 @@
 // Play the world headlessly with a player career and check it stays healthy.
 //   npm run check:world            (three years)
 //   npm run check:world -- --quick (one year)
+import { readFileSync } from "node:fs";
 import rosterJson from "../public/data/roster.json";
-import { createWorld } from "../src/world/create";
-import type { RosterFile } from "../src/world/real";
+import { createWorld, repair } from "../src/world/create";
+import cardsJson from "../src/data/real-cards.json";
+import { REAL_REGIONAL, type RosterFile } from "../src/world/real";
 import { advance, fightNight, openFightNight, quickSim, resolvePlayerBout } from "../src/sim/advance";
 import { autoAnswer } from "../src/career/actions";
+import { fullName, recordText } from "../src/world/core";
 import { PROMOTIONS, PROMO_IDS } from "../src/data/promotions";
 import { DIVISIONS } from "../src/data/divisions";
 import { ovrOf } from "../src/model/attributes";
-import { ageAt, fmtDate } from "../src/core/time";
+import { ageAt, dayOf, fmtDate, nextDow, ymd } from "../src/core/time";
 import type { World } from "../src/model/types";
 import { isBeltFight } from "../src/world/belts";
 import { simulate } from "../src/engine/sim";
 import { Rng } from "../src/core/rng";
 import { packNow, unpack } from "../src/state/codec";
 import { heldByRtu } from "../src/world/roadtoufc";
+import { HOF_LEGACY, HOF_WAIT, legacyParts } from "../src/world/legacy";
+import { isFinish } from "../src/engine/sim";
 
 const quick = process.argv.includes("--quick");
 const years = quick ? 1 : Number(process.argv.find((a: string) => /^\d+$/.test(a)) ?? 3);
@@ -41,6 +46,97 @@ console.log(`World created in ${Date.now() - t0} ms: ${Object.keys(w.fighters).l
 
 const errors: string[] = [];
 const ufcStart = Object.values(w.fighters).filter((f) => f.promo === "ufc" && f.status === "active").length;
+
+// The regional promotions with real names start as they really are: the real champions and
+// interim champions hold the belts, the belts nobody holds are empty, the rankings open in the
+// real order, the real cards ahead are booked, and nobody is on two promotions' lists.
+{
+  const who = (id: string | null | undefined) => (id ? (w.fighters[id] ? `${w.fighters[id].first} ${w.fighters[id].surname}` : id) : "nobody");
+  const seat = new Map<string, string>();
+  let belts = 0;
+  let placed = 0;
+  for (const p of REAL_REGIONAL) {
+    const src = roster.regional?.[p];
+    if (!src) continue;
+    const ps = w.promos[p];
+    const take = (id: string, at: string) => {
+      if (seat.has(id)) errors.push(`${who(id)} is ${at} and ${seat.get(id)}`);
+      seat.set(id, at);
+      if (w.fighters[id]?.promo !== p) errors.push(`${who(id)}, ${at}, starts in ${w.fighters[id]?.promo ?? "no promotion"}`);
+    };
+    for (const [d, id] of Object.entries(src.champs)) {
+      const div = d as keyof typeof ps.champs;
+      take(id!, `${p} ${d} champion`);
+      belts++;
+      if (ps.champs[div] !== id) errors.push(`${p} ${d}: ${who(ps.champs[div])} starts as champion, really ${who(id)}`);
+    }
+    for (const [d, id] of Object.entries(src.interim)) {
+      const div = d as keyof typeof ps.champs;
+      take(id!, `${p} ${d} interim champion`);
+      belts++;
+      if (ps.interim[div] !== id) errors.push(`${p} ${d}: ${who(ps.interim[div])} starts as interim champion, really ${who(id)}`);
+    }
+    for (const d of src.vacant) if (ps.champs[d]) errors.push(`${p} ${d}: ${who(ps.champs[d])} starts as champion, and nobody really holds the belt`);
+    for (const [d, list] of Object.entries(src.ranks)) {
+      const div = d as keyof typeof ps.champs;
+      const now = ps.ranks[div] ?? [];
+      for (const id of list ?? []) take(id, `${p} ${d} ranked`);
+      const real = now.filter((id) => w.fighters[id].real);
+      const want = list!.filter((id) => now.includes(id));
+      placed += want.length;
+      if (want.length < Math.min(list!.length, now.length)) errors.push(`${p} ${d}: ${list!.filter((id) => !now.includes(id)).map(who).join(", ")} really ranked, and not here`);
+      if (want.join() !== real.filter((id) => list!.includes(id)).join()) errors.push(`${p} ${d} starts ranked ${real.map(who).join(", ")}; really ${list!.map(who).join(", ")}`);
+    }
+  }
+  let fights = 0;
+  for (const e of cardsJson.events) {
+    if (!(REAL_REGIONAL as readonly string[]).includes(e.promo)) continue;
+    const ev = Object.values(w.events).find((x) => x.promo === e.promo && x.name === e.name);
+    if (!ev) {
+      errors.push(`the real card ${e.name} isn't on the calendar`);
+      continue;
+    }
+    for (const b of e.bouts) {
+      const there = ev.bouts.map((id) => w.bouts[id]).find((x) => (x.a === b.a && x.b === b.b) || (x.a === b.b && x.b === b.a));
+      if (!there) errors.push(`${e.name}: ${who(b.a)} against ${who(b.b)} isn't booked`);
+      else {
+        fights++;
+        if ((b as { title?: boolean }).title && !isBeltFight(there)) errors.push(`${e.name}: ${who(b.a)} against ${who(b.b)} isn't for the belt`);
+      }
+    }
+  }
+  console.log(`Real regional fighters: ${Object.values(w.fighters).filter((f) => f.real && (REAL_REGIONAL as readonly (string | null)[]).includes(f.promo)).length}, ${belts} belts and interim belts, ${placed} ranked, ${fights} real fights booked`);
+}
+
+// Every real fighter's record is their own (scripts/records.mjs): where an article lists the
+// whole of it, the same wins, losses and draws, and the streak its last fights show. UFC.com,
+// where the source's records come from, has a fight more or less than the article for a few.
+{
+  const past = (JSON.parse(readFileSync("public/data/history.json", "utf8")) as { f: Record<string, { ev?: string; h: string[][] }> }).f;
+  let same = 0;
+  let n = 0;
+  for (const f of Object.values(w.fighters)) {
+    if (!f.real) continue;
+    const total = f.rec.w + f.rec.l + f.rec.d;
+    if (f.promo === "ufc" && total < 3) errors.push(`${fullName(f)} is in the UFC with a record of ${recordText(f)}`);
+    if (f.rec.koW + f.rec.subW + f.rec.decW !== f.rec.w || f.rec.koL + f.rec.subL + f.rec.decL !== f.rec.l) errors.push(`${fullName(f)}'s wins or losses by method don't add up to ${recordText(f)}`);
+    const h = past[f.id];
+    if (!h || h.ev) continue;
+    n++;
+    const real = h.h.map((r) => r[0]).filter((r) => r !== "NC");
+    const count = (r: string) => real.filter((x) => x === r).length;
+    if (count("W") !== f.rec.w || count("L") !== f.rec.l || count("D") !== f.rec.d) {
+      if (Math.abs(real.length - total) > 2) errors.push(`${fullName(f)} is ${recordText(f)}, and ${real.length} fights are on record`);
+      continue;
+    }
+    same++;
+    const until = real.findIndex((r) => r !== real[0]);
+    const run = (until < 0 ? real.length : until) * (real[0] === "W" ? 1 : real[0] === "L" ? -1 : 0);
+    if (f.streak !== run) errors.push(`${fullName(f)} starts on a streak of ${f.streak}, and the real one is ${run}`);
+  }
+  console.log(`Real records: ${same} of ${n} with a whole article are the same, fight for fight`);
+  if (same < 0.97 * n) errors.push(`${n - same} real fighters' records aren't their articles'`);
+}
 
 // The PFL's real fighters, matched as the matchmaker matches them, end fights the way
 // real PFL seasons do (26-36% by knockout): built from the source as it stands they
@@ -71,8 +167,15 @@ const ufcStart = Object.values(w.fighters).filter((f) => f.promo === "ufc" && f.
 const t1 = Date.now();
 const startDay = w.day;
 let guard = 0;
+// Where each fighter first fought in the world, for the weight-class check below.
+const firstDiv = new Map<string, string>();
+const seeDivs = () => {
+  for (const f of Object.values(w.fighters)) if (!firstDiv.has(f.id)) firstDiv.set(f.id, f.div);
+};
+seeDivs();
 while (w.day < startDay + years * 365 && guard++ < 5000) {
   const r = advance(w, 7);
+  seeDivs();
   if (r.stop?.kind === "decision") autoAnswer(w);
   const ev = fightNight(w);
   if (ev) {
@@ -139,6 +242,64 @@ for (const id of PROMO_IDS) {
   for (const r of ps.reigns) {
     if (r.lost === undefined && (r.interim ? ps.interim[r.div] : ps.champs[r.div]) !== r.fighter) errors.push(`${id} ${r.div}: an open ${r.interim ? "interim " : ""}reign for ${r.fighter}, who doesn't hold the belt`);
   }
+}
+
+// Nobody climbs two weight classes: a second move up for missing weight needs a cut that still
+// drains, and a returning legend comes back at most one up from where they started (it was about
+// three fighters a world in five years, nearly all lighter men moved up twice at ONE for misses).
+{
+  const order = (d: string) => DIVISIONS[d as keyof typeof DIVISIONS].order;
+  const two = Object.values(w.fighters).filter((f) => firstDiv.has(f.id) && order(f.div) - order(firstDiv.get(f.id)!) >= 2);
+  console.log(`Fighters two or more weight classes above where they started: ${two.length}${two.length ? ` (${two.slice(0, 4).map((f) => `${f.first} ${f.surname} ${firstDiv.get(f.id)} to ${f.div}`).join(", ")})` : ""}`);
+  if (two.length > 3) errors.push(`${two.length} fighters climbed two or more weight classes: ${two.slice(0, 6).map((f) => `${f.first} ${f.surname} ${firstDiv.get(f.id)} to ${f.div}`).join(", ")}`);
+}
+
+// A fighter just stopped doesn't fight for a belt next at the big promotions: the next fight is the
+// way back (one fight in six used to be for a belt straight after a stoppage loss). Belt holders
+// defending, and a champion owed the rematch after losing the belt, don't count.
+{
+  let n = 0;
+  const odd: string[] = [];
+  for (const id of ["ufc", "pfl", "one"] as const) {
+    const ps = w.promos[id];
+    const holds = (f: string, day: number) => ps.reigns.some((r) => r.fighter === f && r.won < day && (r.lost === undefined || r.lost >= day));
+    for (const b of Object.values(w.bouts)) {
+      if (b.promo !== id || b.status !== "done" || b.day < startDay + 30 || !isBeltFight(b) || b.kind === "bmf") continue;
+      n++;
+      for (const fid of [b.a, b.b]) {
+        const f = w.fighters[fid];
+        if (!f || holds(fid, b.day)) continue;
+        let prev: (typeof w.bouts)[string] | undefined;
+        for (const x of f.bouts) {
+          const y = w.bouts[x];
+          if (y && y.status === "done" && y.res && y.day < b.day && (!prev || y.day > prev.day)) prev = y;
+        }
+        if (!prev?.res?.winner || prev.res.winner === (prev.a === fid ? "a" : "b") || !isFinish(prev.res.method)) continue;
+        const opp = fid === b.a ? b.b : b.a;
+        if (isBeltFight(prev) && (prev.a === opp || prev.b === opp)) continue; // the rematch for the belt just lost
+        odd.push(`${f.first} ${f.surname} (${id} ${b.kind}, day ${b.day})`);
+      }
+    }
+  }
+  console.log(`Big-promotion belt fights straight after a stoppage loss: ${odd.length} of ${n}${odd.length ? ` (${odd.slice(0, 3).join(", ")})` : ""}`);
+  if (n >= 20 && odd.length > Math.max(2, n * 0.03)) errors.push(`${odd.length} of ${n} big-promotion belt fights went to a fighter just stopped: ${odd.slice(0, 5).join(", ")}`);
+}
+
+// Every legacy shows where its points come from, the parts adding up to the total shown.
+{
+  let off = 0;
+  let worst = "";
+  for (const f of Object.values(w.fighters)) {
+    if ((f.legacy ?? 0) < 0.5) continue;
+    const parts = legacyParts(w, f);
+    const sum = parts.reduce((a, p) => a + p.pts, 0);
+    const kept = Object.values(f.legacyBy ?? {}).reduce((a, x) => a + (x ?? 0), 0);
+    if (sum !== Math.round(f.legacy ?? 0) || (f.legacyBy && Math.abs(kept - f.legacy!) > 0.5)) {
+      off++;
+      worst ||= `${f.first} ${f.surname}: ${f.legacy!.toFixed(1)} points, the parts ${sum} (kept ${kept.toFixed(2)})`;
+    }
+  }
+  if (off) errors.push(`${off} legacies whose parts don't add up, e.g. ${worst}`);
 }
 
 // Fight frequency by tier over the run.
@@ -211,6 +372,54 @@ console.log(news.join("\n"));
   console.log(`Road to UFC: ${seasons.length} season(s), ${brackets.length} brackets, ${rounds} rounds fought, ${done} won${done ? ` (${brackets.filter((t) => t.done && t.winner).map((t) => `${w.fighters[t.winner!].surname} ${t.div}`).join(", ")})` : ""}`);
 }
 
+// The Hall of Fame: a class every July while anyone is due, three at most, nobody before ten months
+// out of the cage. (It once ran only in the years when the 1st of July was a Saturday.)
+{
+  const classes: string[] = [];
+  for (let y = ymd(startDay).y; y <= ymd(w.day).y; y++) {
+    const day = nextDow(dayOf(y, 6, 1), 5);
+    if (day <= startDay || day > w.day) continue;
+    const into = w.hof.filter((h) => h.year === y).map((h) => w.fighters[h.fighter]);
+    classes.push(`${y}: ${into.map((f) => f.surname).join(", ") || "nobody"}`);
+    if (into.length > 3) errors.push(`${into.length} inducted into the Hall of Fame in ${y}`);
+    for (const f of into) if (f.status !== "retired" || (f.retired ?? day) > day - HOF_WAIT) errors.push(`${fullName(f)} went into the Hall of Fame in ${y}, not ten months out`);
+    const due = Object.values(w.fighters).filter((f) => f.status === "retired" && (f.retired ?? day) <= day - HOF_WAIT && (f.legacy ?? 0) >= HOF_LEGACY && !w.hof.some((h) => h.fighter === f.id && h.year <= y));
+    if (due.length && into.length < 3) errors.push(`${fullName(due[0])} was due in the Hall of Fame in ${y} and wasn't inducted`);
+  }
+  console.log(`Hall of Fame: ${classes.join("; ") || "no July in the run"}`);
+}
+
+// A belt seldom stands empty for long, and the real champions of the smaller shows mostly stay to
+// defend theirs: the share of the run's days a division had no champion. (It was four in ten on the
+// regional shows when the bigger promotions signed champions the week after they won.)
+{
+  const shown: string[] = [];
+  for (const [tier, most] of [["major", 0.12], ["league", 0.15], ["regional", 0.28], ["local", 0.24]] as const) {
+    let empty = 0;
+    let all = 0;
+    for (const p of PROMO_IDS) {
+      if (PROMOTIONS[p].tier !== tier) continue;
+      for (const d of PROMOTIONS[p].divisions) {
+        const held = w.promos[p].reigns.filter((r) => r.div === d && !r.interim).reduce((a, r) => a + Math.max(0, (r.lost ?? w.day) - Math.max(r.won, startDay)), 0);
+        all += w.day - startDay;
+        empty += Math.max(0, w.day - startDay - held);
+      }
+    }
+    const share = empty / Math.max(1, all);
+    shown.push(`${tier} ${Math.round(share * 100)}%`);
+    if (share > most) errors.push(`${tier} belts stood empty ${Math.round(share * 100)}% of the time (${Math.round(most * 100)}% at most)`);
+  }
+  console.log(`Belts standing empty: ${shown.join(", ")} of the days`);
+}
+
+// Amateur rules allow no elbows to the head, so no amateur fight may end with them: not in the full
+// engine, and not in the quick model that plays the fights far from the player.
+{
+  const am = Object.values(w.bouts).filter((b) => b.status === "done" && b.res && PROMOTIONS[b.promo].tier === "amateur");
+  const elbows = am.filter((b) => /elbow/i.test(b.res!.detail ?? ""));
+  if (elbows.length) errors.push(`${elbows.length} of ${am.length} amateur fights ended with elbows`);
+}
+
 // The world mustn't drift: chins wearing faster than power, styles mastered ever deeper, or
 // knockouts creeping up year on year (34% to 40% over ten years before the aging and the
 // style learning were rebalanced).
@@ -227,14 +436,19 @@ console.log(news.join("\n"));
   if (ko > 0.39 || ko < 0.27) errors.push(`UFC knockouts at ${(ko * 100).toFixed(1)}% over the run`);
 }
 
-// Saves are written as tables (src/state/codec.ts): read back, it is the same world.
+// Saves are written as tables (src/state/codec.ts): read back, it is the same world, and what is
+// put right in older saves when they're opened (world/create.ts, repair) changes nothing in it.
 {
-  const canon = (v: unknown): unknown =>
-    Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon((v as Record<string, unknown>)[k])])) : v;
   const plain = JSON.stringify(w);
   const packed = packNow(w);
   const back = unpack(JSON.parse(packed));
-  if (JSON.stringify(canon(back)) !== JSON.stringify(canon(JSON.parse(plain)))) errors.push("a save written as tables doesn't read back as the same world");
+  if (JSON.stringify(back) !== plain) errors.push("a save written as tables doesn't read back as the same world");
+  const open = JSON.stringify(repair(back));
+  if (open !== plain) {
+    let i = 0;
+    while (open[i] === plain[i]) i++;
+    errors.push(`opening a save changes the world in it: ...${plain.slice(Math.max(0, i - 60), i + 40)}... becomes ...${open.slice(Math.max(0, i - 60), i + 40)}...`);
+  }
   console.log(`Save as tables: ${(packed.length / 1e6).toFixed(2)} MB against ${(plain.length / 1e6).toFixed(2)} MB plain (${Math.round((1 - packed.length / plain.length) * 100)}% smaller)`);
 }
 

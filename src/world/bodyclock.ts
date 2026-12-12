@@ -14,6 +14,7 @@ import { DIVISIONS } from "../data/divisions";
 import type { StyleId } from "../data/fightstyles";
 import type { AgingType, Fighter, World } from "../model/types";
 import { fightStyle } from "./fightstyle";
+import { chinKOs } from "./traits";
 
 export interface ClockDef {
   id: AgingType;
@@ -87,8 +88,9 @@ export function realClock(age: number, rank: number | null, decline: number): Ag
   return c;
 }
 
-/** The player's own created fighter: never an early burner, a late bloomer when the style is built to last. */
+/** The player's own created fighter: never an early burner, a late bloomer when the style lasts, built to last when picked. */
 export function createdClock(f: Fighter): AgingType {
+  if (f.hid.lasting) return "durable";
   return styleLean(f) >= 0.35 ? "late" : "normal";
 }
 
@@ -109,7 +111,7 @@ export interface LongevityFactor {
 export function longevityFactors(w: World, f: Fighter): LongevityFactor[] {
   const out: LongevityFactor[] = [];
   const fc = w.career.fc[f.id];
-  const kos = f.rec.koL;
+  const kos = chinKOs(f);
   if (kos > 0) out.push({ label: `${kos} knockout loss${kos === 1 ? "" : "es"}`, years: -Math.min(1.5, kos * 0.25) });
   const limit = DIVISIONS[f.div].limit;
   const cut = f.walk / limit - 1;

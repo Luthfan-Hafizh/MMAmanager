@@ -28,6 +28,10 @@ export interface Hidden {
   lon?: number;
   /** A created fighter picked as an early developer: most of the growth comes by about 25 (world/development.ts). */
   early?: boolean;
+  /** A created prodigy: an early developer sooner, most of the growth by about 23 (Jon Jones). */
+  prodigy?: boolean;
+  /** A created fighter built to last: the body clock that keeps a fighter good near 40 (world/bodyclock.ts). */
+  lasting?: boolean;
 }
 
 export interface Personality {
@@ -113,15 +117,21 @@ export interface Contract {
   end: number;
   champClause: boolean;
   signBonus: number;
-  /** Clauses won at the table: an immediate rematch if the belt is lost, points of the pay-per-view. */
+  /** Clauses won at the table: an immediate rematch if the belt is lost, a headliner bonus. */
   rematch?: boolean;
-  ppv?: number;
+  /** A fixed sum for every card the fighter headlines (old saves: points of the pay-per-view, converted on load). */
+  headline?: number;
   /** A UFC out clause in a PFL deal: the UFC can sign the fighter at any time. */
   outClause?: boolean;
   /** The promotion may match another's offer and keep the fighter (career/offers.ts). */
   matchRight?: boolean;
   /** A one-fight deal from a pitch: win and the full deal follows. */
   trial?: boolean;
+  /**
+   * The one-fight deal of a short-notice call from a bigger promotion: the contract is talked
+   * over after the fight, and a loss that made a fight of it still gets a deal (career/offers.ts endTrial).
+   */
+  stepIn?: boolean;
 }
 
 export interface Injury {
@@ -136,6 +146,8 @@ export interface Injury {
   surgery?: boolean;
   /** Made worse by fighting on it. */
   aggravated?: boolean;
+  /** Rehabbing at the UFC Performance Institute (career/rehab.ts): the institute's gym id. */
+  pi?: string;
 }
 
 export interface Reign {
@@ -216,11 +228,15 @@ export interface Fighter {
   build?: Build;
   attrs: Attrs;
   hid: Hidden;
+  /** The difficulty's ageing lever, on the player's fighters: years the decline starts later (career/difficulty.ts). */
+  ageShift?: number;
   pers: Personality;
   base: BaseArt;
   tech: Partial<Record<TechId, number>>;
   rec: FightRecord;
   am: FightRecord;
+  /** How many of the (T)KO losses never touched the chin: an injury, a cut, the corner, the body, the legs (world/traits.ts chinKOs). */
+  softKo?: number;
   amateur: boolean;
   promo: PromoId | null;
   contract: Contract | null;
@@ -243,11 +259,18 @@ export interface Fighter {
   dmg: number; // career wear
   /** Days a pro weigh-in was missed: the promotion's patience (career/moves.ts weightMisses). */
   misses?: number[];
+  /**
+   * The weight before the first move up in the world (career/moves.ts shiftWeight): moved up once,
+   * a second move up for missing weight needs a cut that still drains.
+   */
+  home?: DivisionId;
   /** Told to move up after a miss, with a fight already booked: the move comes after that fight. */
   upNext?: { to: DivisionId; why: string };
   stats: CareerTotals;
   official?: OfficialStats;
   real?: boolean;
+  /** No published reach for this real fighter: the usual one for the height at the weight stands in. */
+  reachGuess?: boolean;
   fatigue: number;
   sharp: number;
   morale: number;
@@ -263,6 +286,8 @@ export interface Fighter {
   best: number;
   peakRank?: number;
   legacy?: number;
+  /** The legacy by reason, as the points came (world/core.ts addLegacy): the all-time list says why. */
+  legacyBy?: Partial<Record<LegacyWhy, number>>;
   bestStreak?: number;
   /** The career's arc, monthly, as numbers in threes: day, overall times ten, place (world/arc.ts). */
   hx?: number[];
@@ -361,6 +386,9 @@ export interface Pedigree {
 }
 
 export type BoutKind = "title" | "interim" | "vacant" | "eliminator" | "regular" | "tryout" | "amateur" | "bmf";
+
+/** Where legacy points come from (world/legacy.ts names them; world/core.ts addLegacy keeps them). */
+export type LegacyWhy = "past" | "belts" | "defences" | "best" | "wins" | "finishes" | "bonus" | "p4p" | "double" | "bmf" | "gp" | "records" | "goals" | "nemesis" | "xsport" | "earlier";
 
 export interface RoundStat {
   sigL: number;
@@ -506,6 +534,10 @@ export interface Bout {
   /** Short-notice deals (career/snasks.ts): a main-card spot, a bonus guaranteed to one fighter, the team's travel paid. */
   feature?: boolean;
   sure?: { f: string; amount: number };
+  /** A Central Withholding Agreement for a fighter from abroad on a US card: 1 applied, 0 not (career/tax.ts). */
+  cwa?: 0 | 1;
+  /** A local promotion's ticket quota for the player's fighter (career/grind.ts): selling them or not. */
+  tix?: { f: string; quota: number; from: number; sell?: 0 | 1 };
   travelPaid?: string;
   /** The new opponent's camp asked for the catchweight to take the fight on short notice. */
   campCatch?: boolean;
@@ -764,7 +796,7 @@ export interface SignedNext {
   termDays: number;
   signed: number;
   rematch?: boolean;
-  ppv?: number;
+  headline?: number;
   outClause?: boolean;
 }
 
@@ -787,7 +819,7 @@ export interface ContractOffer {
   limit: number;
   /** Clauses agreed at the table. */
   rematch?: boolean;
-  ppv?: number;
+  headline?: number;
   outClause?: boolean;
   patience: number;
   note?: string;
@@ -822,6 +854,10 @@ export interface LedgerEntry {
   what: string;
   cat: "purse" | "bonus" | "sponsor" | "commission" | "camp" | "gym" | "living" | "tax" | "manager" | "fees" | "fine" | "other" | "salary" | "travel" | "invest";
   fighter?: string;
+  /** US tax held back by the promotion: the purse it was held from (career/tax.ts). */
+  on?: number;
+  /** A tax return: the year it settles. */
+  for?: number;
 }
 
 export type SessionId =
@@ -867,6 +903,8 @@ export interface Camp {
   study: number; // 0-1 how well the opponent has been studied
   cost: number;
   paid: boolean;
+  /** The camp's settings have been looked over: Home stops asking (career/waiting.ts). */
+  looked?: boolean;
   /** Where the camp is: at home, at altitude, or at a top gym (guest) for its coaches. */
   site?: CampSite;
   guest?: string;
@@ -876,13 +914,21 @@ export interface Camp {
   sharp?: number;
   /** A style the fighter knew before, picked for this one fight to counter the opponent, at the mastery they kept in it. */
   pick?: StyleId;
+  /** The scout's report last sent to the inbox: 0 the first read, 1 the mid-camp update, 2 the final (career/scout.ts). */
+  told?: 0 | 1 | 2;
+  /** The scout whose fee this camp has paid. */
+  scoutPaid?: string;
+  /** Each camp week as it went: fatigue and sharpness after it, the sparring and the intensity (career/campline.ts). */
+  log?: { f: number; s: number; sp?: number; i?: 0 | 1 | 2 }[];
+  /** How many times the head coach argued a change to his plan this camp (career/coachread.ts: ego). */
+  argued?: number;
 }
 
 export type CampSite = "home" | "altitude" | "topgym";
 /** The part of an opponent's game a camp's partners copy (career/camp.ts drillFor). */
 export type Drill = "strike" | "grapple";
 /** A fighter's own staff (career/staff.ts): the coach's quality by role. */
-export type TeamRole = "striking" | "wrestling" | "grappling" | "sc" | "nutrition";
+export type TeamRole = "head" | "striking" | "wrestling" | "grappling" | "sc" | "nutrition" | "scout";
 
 /** One of the people on a fighter's own team, or in the market for one (career/people.ts). */
 export interface StaffMember {
@@ -906,13 +952,37 @@ export interface StaffMember {
   ego: number;
   /** How hard they are to hire away, 1-20. */
   loyalty: number;
-  /** Pay by the week, in dollars. */
+  /** Pay by the week, in dollars (none for a head coach, who takes a share). */
   wage: number;
+  /** A private head coach's share of each purse, in percent (career/staff.ts headCutOf). */
+  cut?: number;
+  /** A scout's fee for each camp's report, in dollars (career/scout.ts). */
+  fee?: number;
   /** Who they work with: 0 anyone, 1 a pro on a regional stage or a following, 2 the top level only. */
   level: 0 | 1 | 2;
   /** The day they joined the team, and the weeks worked with this fighter. */
   since?: number;
   weeks?: number;
+  /** For the words about them; missing in old saves (taken as "M"). */
+  sex?: "M" | "F";
+  /** Trust between the fighter and this person, 0-100 (career/trust.ts), and the last reasons it moved, newest last. */
+  trust?: number;
+  trustLog?: TrustNote[];
+  /** Weeks in a row the wages weren't paid: past what their loyalty stands, they leave. */
+  unpaid?: number;
+  /** A head coach's reads of the fights (career/coachread.ts): how many were right, how many wrong. */
+  reads?: { right: number; wrong: number };
+  /** In the market: working with another camp, so a quarter dearer to lure away. */
+  lure?: boolean;
+  /** The day they last asked for a raise (career/raises.ts). */
+  raised?: number;
+}
+
+/** One reason trust or morale moved: the day, by how much, and why. */
+export interface TrustNote {
+  day: number;
+  d: number;
+  why: string;
 }
 
 /** What a real fighter's record says before the world began, at one promotion (from the record table and the title lineage). */
@@ -944,6 +1014,11 @@ export interface Farewell {
   past?: FarewellPast;
 }
 
+/** A champion's plan for the reign (career/reign.ts). */
+export type ReignPlan = "usual" | "active" | "big";
+/** How ordinary fight offers are answered: asked each time, every one taken, only ranked opponents, or as the adviser would. */
+export type OfferOrder = "ask" | "all" | "ranked" | "adviser";
+
 export interface FighterCareer {
   id: string;
   /** A farewell fight asked for, and the answer. */
@@ -962,11 +1037,17 @@ export interface FighterCareer {
   /** The plans of the last fights, as opponents read them from the tape (career/intel.ts). */
   planLog?: import("../career/intel").PlanHabit[];
   goals: string[];
-  week?: { growth: Partial<Record<AttrKey, number>>; fatigue: number; injury?: string };
+  /** The last week trained: what it grew, the fatigue before and after, the ten sessions that ran and the coach's reason for them (career/teamweek.ts). */
+  week?: { growth: Partial<Record<AttrKey, number>>; fatigue: number; injury?: string; day?: number; ran?: SessionId[]; i?: 0 | 1 | 2; from?: number; name?: string; why?: string };
   progress: { day: number; ovr: number }[];
   /** The attributes at the last fight (or the start of the career): the fighter page shows what has moved since. */
   since?: { day: number; attrs: Record<AttrKey, number>; fight?: boolean };
   dayJob: boolean;
+  /** The job beside training, and the sessions it costs (career/grind.ts); old saves: the day job. */
+  work?: import("../career/grind").JobId;
+  /** A gym's scholarship: no dues, camps at home at half price, a bigger cut of purses (career/grind.ts). */
+  scholar?: { gym: string; until: number };
+  scholarAsk?: number;
   manager: { cut: number; quality: number; name: string; person?: string; style?: "bold" | "careful" | "steady" } | null;
   mediaStyle: "humble" | "confident" | "trash";
   shortNotice: boolean;
@@ -1002,6 +1083,10 @@ export interface FighterCareer {
   promise?: { promo: PromoId; div: DivisionId; until: number };
   /** Day a champion out injured was warned the belt may be taken. */
   stripWarned?: number;
+  /** The last reasons the fighter's morale moved, newest last (career/trust.ts moraleShift). */
+  moraleLog?: TrustNote[];
+  /** The gym's head coach's reads of this fighter's fights, right and wrong (career/coachread.ts). */
+  gymReads?: { gym?: string; right: number; wrong: number };
   /** Advice taken and ignored, for the manager's mood. */
   trust?: number;
   /** Bad blood with other fighters, 0..100, and the moments that made it. */
@@ -1048,8 +1133,12 @@ export interface FighterCareer {
   amMisses?: number;
   /** The promotion asked for a move up after a miss and the fighter stayed: the next miss settles it (career/moves.ts). */
   missWarn?: number;
-  /** As a champion: title defences a year asked for (1-4); unset, the promotion's usual pace. */
+  /** As a champion, before the plans: title defences a year asked for (1-4); unset, the promotion's usual pace. */
   defPace?: number;
+  /** As a champion: the plan for the reign (career/reign.ts), asked the day the belt is won. */
+  reign?: ReignPlan;
+  /** Standing orders for ordinary fight offers (career/orders.ts); unset, each one is asked. */
+  offers?: OfferOrder;
   favour?: { promo: PromoId; day: number; opp: string; ev: string; paid?: boolean; used?: boolean };
   /** What each promotion last offered and how it ended: a promotion coming back starts from there. */
   bids?: Partial<Record<PromoId, Bid>>;
@@ -1111,6 +1200,8 @@ export interface FighterCareer {
   staff?: Partial<Record<TeamRole, StaffMember>>;
   /** On a promotion's list for late replacements, after a pitch, until the day given. */
   lateList?: { promo: PromoId; until: number };
+  /** Apply for a withholding agreement before every US fight, without asking. */
+  cwaAlways?: boolean;
   /** A card at home asked for in a pitch: the next one in the country, until the day given. */
   homeAsk?: { promo: PromoId; until: number };
   /** On next summer's Contender Series list after a pitch, or Dana White's word after a win without a contract. */
@@ -1261,6 +1352,8 @@ export interface Career {
   film?: { week: number; used: number };
   /** The game plan's grade after each of your fights, by bout id. */
   grades?: Record<string, import("../career/intel").PlanGrade>;
+  /** Why each of your last fights went the way it did, by bout id (career/why.ts). */
+  whys?: Record<string, import("../career/why").WhyLine[]>;
   name: string;
   fighters: string[];
   money: number;
@@ -1272,10 +1365,18 @@ export interface Career {
   contractOffers: ContractOffer[];
   sponsors: SponsorDeal[];
   living: number;
+  /** How the fighter lives: the monthly budget's choice (career/grind.ts). */
+  lifestyle?: import("../career/grind").Lifestyle;
+  /** Money borrowed, paid back monthly (career/grind.ts). */
+  debt?: { left: number; pay: number };
+  /** Advances on purses, repaid from them (career/grind.ts). */
+  advances?: { bout: string; fighter: string; due: number }[];
   pitches: { fighter: string; day: number; ok: boolean }[];
   retiredAt?: number;
   /** The game day the career was last exported to a file. */
   lastExport?: number;
+  /** The guided first camp (career/guide.ts): the fighter, the fight it follows, the steps done. */
+  guide?: import("../career/guide").Guide;
   /** Money in the markets (career/business.ts): the balance, what went in, last month's move. */
   invest?: { balance: number; paidIn: number; last: number };
   achievements: { id: string; day: number; fighter: string }[];
@@ -1385,6 +1486,8 @@ export interface World {
   iqv?: number;
   /** The archiving rules the old bouts were trimmed by (1: lines, ranks and leanings off ordinary fights after two years). */
   arch?: number;
+  /** The passes an older save goes through once when it's opened (world/create.ts, repair): 1 the venues, the rankings' open places, a gym set right. */
+  fixv?: number;
   /** The data editor's changes in this career, for saving as a data pack (world/editor.ts). */
   edits?: Edit[];
   /** What the promotions are looking for (world/needs.ts). */

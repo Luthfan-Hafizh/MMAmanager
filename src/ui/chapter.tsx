@@ -7,17 +7,18 @@ import { chapterLabel, chapterProgress } from "../career/chapters";
 import { Link } from "./router";
 import { Panel } from "./components";
 
-export function ChapterPanel({ w, f }: { w: World; f: Fighter }) {
+/** `home`: the goals waiting to be picked are in the band above, so only a chapter under way or closed shows. */
+export function ChapterPanel({ w, f, home }: { w: World; f: Fighter; home?: boolean }) {
   const fc = w.career.fc[f.id];
   if (!fc) return null;
   const c = fc.chapter;
   const past = fc.chapters ?? [];
   const open = w.inbox.find((m) => m.fighter === f.id && m.ref?.startsWith("chapter:") && !m.done);
-  if (!c && !past.length && !open) return null;
+  if (!c && !past.length && (!open || home)) return null;
   const p = c ? chapterProgress(w, f, c) : null;
   const left = c ? Math.max(0, Math.round((c.until - w.day) / 30.4)) : 0;
   return (
-    <Panel title="Chapter" acts={open ? <Link to={`/inbox/${open.id}`} className="textlink">Pick the next goal</Link> : undefined}>
+    <Panel title="Chapter" acts={open && !home ? <Link to={`/inbox/${open.id}`} className="textlink">Pick the next goal</Link> : undefined}>
       {c && p ? (
         <>
           <div className="dx" style={{ fontSize: 22 }}>{chapterLabel(c)}</div>
@@ -25,7 +26,7 @@ export function ChapterPanel({ w, f }: { w: World; f: Fighter }) {
           <div className="tiny dim" style={{ marginTop: 4 }}>By {fmtDate(c.until)} · {left} month{left === 1 ? "" : "s"} left · {money(c.pay)} bonus</div>
         </>
       ) : (
-        <p className="small muted">{open ? "Three goals are waiting in the inbox." : "No goal right now."}</p>
+        <p className="small muted">{open ? "The next goal is yours to pick." : "No goal right now."}</p>
       )}
       {past.length > 0 && (
         <div className="tiny dim" style={{ marginTop: 10 }}>

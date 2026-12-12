@@ -1,12 +1,16 @@
-// Saves: compressed JSON in IndexedDB, one record per career, plus export and import.
-// The JSON is the world as tables (state/codec.ts); older plain saves still load.
+// Saves: each career in parts (state/codec.ts), compressed, in the browser's storage
+// (state/disk.ts), plus export and import. A save writes the parts that changed since the last
+// one, and the monthly backups and the player's copies list the same parts, so the fights of
+// years ago are on the disk once however many saves hold them. A save from before that was one
+// record: it still loads, and the next save of the career splits it.
 
 import type { World } from "../model/types";
-import { packNow, packSliced, unpack } from "./codec";
+import { BrokenSave, basesOf, packNow, packSave, packSliced, partsOf, unpack, type Bases, type PackedHead, type PackedSave } from "./codec";
+import { browserDisk, partKey, type Bytes, type Change, type Disk } from "./disk";
 import { OLDEST_SAVE, SAVE_VERSION } from "../world/saveversion";
 import { loadRoster } from "./roster";
 import { SaveError, checkSave, parseSave, readSaveText } from "./savecheck";
-import { ymd } from "../core/time";
+import { fmtDate, ymd } from "../core/time";
 import { fullName, rankOf, recordText } from "../world/core";
 
 export interface SaveMeta {
@@ -33,49 +37,53 @@ export interface SaveMeta {
   copyOf?: string;
   label?: string;
   key?: string;
+  /** The parts the save is made of, with the size of each (saves from before them have none). */
+  parts?: Record<string, number>;
 }
 
 /** The most copies a career keeps (the monthly backups don't count). */
 export const MAX_COPIES = 10;
 const copyKey = (id: string, stamp: number) => `${id}#copy#${stamp}`;
 
-const DB = "mma-manager";
-const STORE = "saves";
-const META = "meta";
+// Backups: the first save of every month of game time also goes in one of three
+// rotating slots, so the last three months can be restored from the title screen.
+const BACKUPS = 3;
+const bakKey = (id: string, slot: number) => `${id}#bak#${slot}`;
+const monthOf = (day: number) => {
+  const t = ymd(day);
+  return t.y * 12 + t.m;
+};
+/** The month of each career's last save since the game was opened. */
+const lastMonth = new Map<string, number>();
 
-function open(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
-      if (!db.objectStoreNames.contains(META)) db.createObjectStore(META);
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
+/** The open career's parts as last written whole: its next save is told against them. */
+let told: { id: string; bases: Bases } | null = null;
+const basesFor = (id: string) => (told?.id === id ? told.bases : undefined);
+
+/** Where a save's line in the list is kept, and the save itself. */
+const keyOf = (m: SaveMeta) => (m.backupOf !== undefined && m.slot !== undefined ? bakKey(m.backupOf, m.slot) : m.key ?? m.id);
+
+let disk: Disk = browserDisk;
+/** Keep the saves somewhere else (scripts/check-saves.ts keeps them in memory). */
+export function useDisk(d: Disk): void {
+  disk = d;
+  lastMonth.clear();
+  told = null;
 }
 
-function tx<T>(db: IDBDatabase, store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const t = db.transaction(store, mode);
-    const r = fn(t.objectStore(store));
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-  });
-}
-
-async function gzip(text: string): Promise<Uint8Array | string> {
+async function gzip(text: string): Promise<Bytes> {
   if (typeof CompressionStream === "undefined") return text;
   const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-async function gunzip(data: Uint8Array | string): Promise<string> {
+async function gunzip(data: Bytes): Promise<string> {
   if (typeof data === "string") return data;
   const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"));
   return await new Response(stream).text();
 }
+
+const sizeOf = (d: Bytes) => (typeof d === "string" ? d.length : d.byteLength);
 
 export function metaOf(w: World, size = 0): SaveMeta {
   const first = w.career.fighters[0] ? w.fighters[w.career.fighters[0]] : undefined;
@@ -97,124 +105,189 @@ export function metaOf(w: World, size = 0): SaveMeta {
   };
 }
 
-// Backups: the first save of every month of game time also goes in one of three
-// rotating slots, so the last three months can be restored from the title screen.
-const BACKUPS = 3;
-const bakKey = (id: string, slot: number) => `${id}#bak#${slot}`;
-const backedUp = new Map<string, number>();
+// ---------- writing ----------
+
+/** The parts a career's saves list, and the size of each. */
+function listed(metas: SaveMeta[], id: string): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const m of metas) if (m.id === id) for (const [name, size] of Object.entries(m.parts ?? {})) out.set(name, size);
+  return out;
+}
+
+/** The parts of a career that none of these saves needs. */
+const unlisted = (metas: SaveMeta[], id: string, have: Set<string>) => {
+  const needed = listed(metas, id);
+  return [...have].filter((name) => !needed.has(name)).map((name) => partKey(id, name));
+};
+
+/**
+ * Write a save under the keys `under` gives, all in one go. Only the parts the disk doesn't have
+ * are compressed and written, and the ones no save of the career needs any more are dropped.
+ */
+async function write(packed: PackedSave, meta: SaveMeta, under: (metas: SaveMeta[]) => [key: string, more: Partial<SaveMeta>][]): Promise<SaveMeta> {
+  const id = meta.id;
+  const head = await gzip(packed.head);
+  const made = new Map<string, Bytes>();
+  // Another tab on the same career may drop a part between the look and the write: then the
+  // second time round every part is made ready.
+  for (const all of [false, true]) {
+    const [metas, have] = await Promise.all([disk.metas(), disk.parts(id)]);
+    const known = listed(metas, id);
+    await Promise.all(
+      [...packed.parts].map(async ([name, json]) => {
+        if (!made.has(name) && (all || !have.has(name) || !known.has(name))) made.set(name, await gzip(json));
+      }),
+    );
+    let out: SaveMeta | null = null;
+    await disk.write(id, (now, there) => {
+      const sizes = listed(now, id);
+      const parts: Record<string, number> = {};
+      let size = sizeOf(head);
+      for (const name of packed.parts.keys()) {
+        const data = made.get(name);
+        const n = data !== undefined ? sizeOf(data) : there.has(name) ? sizes.get(name) : undefined;
+        if (n === undefined) return null;
+        parts[name] = n;
+        size += n;
+      }
+      const lines = under(now).map(([key, more]): [string, SaveMeta] => [key, { ...meta, ...more, size, parts }]);
+      const after = new Map(now.map((m) => [keyOf(m), m]));
+      for (const [key, m] of lines) after.set(key, m);
+      out = lines[0][1];
+      return {
+        put: [...[...made].filter(([name]) => !there.has(name)).map(([name, data]): [string, Bytes] => [partKey(id, name), data]), ...lines.map(([key]): [string, Bytes] => [key, head])],
+        meta: lines,
+        drop: unlisted([...after.values()], id, there),
+        dropMeta: [],
+      };
+    });
+    if (out) {
+      told = { id, bases: packed.bases };
+      return out;
+    }
+  }
+  throw new Error("The save couldn't be written.");
+}
+
+/** What deleting these saves of a career takes with it: the saves, and the parts only they needed. */
+function without(metas: SaveMeta[], have: Set<string>, id: string, keys: string[]): Change {
+  const gone = new Set(keys);
+  return { put: [], meta: [], drop: [...keys, ...unlisted(metas.filter((m) => !gone.has(keyOf(m))), id, have)], dropMeta: keys };
+}
 
 /**
  * Write the career. With `still`, the writing is done in the browser's quiet moments and
  * gives way (null, nothing written) when `still` says the world has changed meanwhile.
  */
 export async function saveWorld(w: World, still?: () => boolean): Promise<SaveMeta | null> {
-  const json = still ? await packSliced(w, still) : packNow(w);
-  if (json === null) return null;
-  const data = await gzip(json);
-  const db = await open();
-  const meta = metaOf(w, typeof data === "string" ? data.length : data.byteLength);
-  await tx(db, STORE, "readwrite", (s) => s.put(data, w.id));
-  await tx(db, META, "readwrite", (s) => s.put(meta, w.id));
-  const t = ymd(w.day);
-  const month = t.y * 12 + t.m;
-  if (backedUp.get(w.id) !== month) {
-    const slot = month % BACKUPS;
-    await tx(db, STORE, "readwrite", (s) => s.put(data, bakKey(w.id, slot)));
-    await tx(db, META, "readwrite", (s) => s.put({ ...meta, backupOf: w.id, slot }, bakKey(w.id, slot)));
-    backedUp.set(w.id, month);
-  }
-  db.close();
-  return meta;
-}
-
-/** A career's backups, newest game date first. */
-export async function listBackups(id: string): Promise<SaveMeta[]> {
-  try {
-    const db = await open();
-    const out: SaveMeta[] = [];
-    for (let k = 0; k < BACKUPS; k++) {
-      const m = await tx<SaveMeta | undefined>(db, META, "readonly", (s) => s.get(bakKey(id, k)) as IDBRequest<SaveMeta | undefined>);
-      if (m) out.push(m);
-    }
-    db.close();
-    return out.sort((a, b) => b.day - a.day);
-  } catch {
-    return [];
-  }
-}
-
-/** The copies the player saved of a career, newest first. */
-export async function listCopies(id: string): Promise<SaveMeta[]> {
-  try {
-    const db = await open();
-    const all = await tx<SaveMeta[]>(db, META, "readonly", (s) => s.getAll() as IDBRequest<SaveMeta[]>);
-    db.close();
-    return all.filter((m) => m.copyOf === id).sort((a, b) => b.savedAt - a.savedAt);
-  } catch {
-    return [];
-  }
+  const packed = still ? await packSliced(w, still, basesFor(w.id)) : packSave(w, basesFor(w.id));
+  if (!packed) return null;
+  const meta = metaOf(w);
+  const month = monthOf(w.day);
+  const slot = month % BACKUPS;
+  const before = lastMonth.get(w.id);
+  const saved = await write(packed, meta, (metas) => {
+    // The first save of a month. After the game is opened again, the slot itself says whether this month has its backup.
+    const there = metas.find((m) => m.backupOf === w.id && m.slot === slot);
+    const due = before === undefined ? !there || monthOf(there.day) !== month : before !== month;
+    return due ? [[meta.id, {}], [bakKey(meta.id, slot), { backupOf: meta.id, slot }]] : [[meta.id, {}]];
+  });
+  lastMonth.set(meta.id, month);
+  return saved;
 }
 
 /** Save a copy of the career as it is now, under a name ("Before the title fight"). */
 export async function saveCopy(w: World, label: string): Promise<SaveMeta> {
   const have = await listCopies(w.id);
   if (have.length >= MAX_COPIES) throw new Error(`A career keeps ${MAX_COPIES} copies: delete one first.`);
-  const data = await gzip(packNow(w));
-  const stamp = Date.now();
-  const key = copyKey(w.id, stamp);
-  const meta: SaveMeta = { ...metaOf(w, typeof data === "string" ? data.length : data.byteLength), copyOf: w.id, label: label.trim().slice(0, 60) || "A copy", key };
-  const db = await open();
-  await tx(db, STORE, "readwrite", (s) => s.put(data, key));
-  await tx(db, META, "readwrite", (s) => s.put(meta, key));
-  db.close();
-  return meta;
+  const key = copyKey(w.id, Date.now());
+  return write(packSave(w, basesFor(w.id)), metaOf(w), () => [[key, { copyOf: w.id, label: label.trim().slice(0, 60) || "A copy", key }]]);
+}
+
+export async function deleteCopy(m: SaveMeta): Promise<void> {
+  const key = m.key;
+  if (key) await disk.write(m.id, (metas, have) => without(metas, have, m.id, [key]));
+}
+
+/** A career gone for good, with its backups, its copies and every part of them. */
+export async function deleteSave(id: string): Promise<void> {
+  (await import("./live")).dropWorldTapes(id);
+  await disk.write(id, (metas, have) => without(metas, have, id, [...new Set([id, ...Array.from({ length: BACKUPS }, (_, k) => bakKey(id, k)), ...metas.filter((m) => m.id === id).map(keyOf)])]));
+  lastMonth.delete(id);
+  if (told?.id === id) told = null;
+}
+
+// ---------- the lists ----------
+
+const metas = () => disk.metas().catch((): SaveMeta[] => []);
+
+export async function listSaves(): Promise<SaveMeta[]> {
+  return (await metas()).filter((m) => !m.backupOf && !m.copyOf).sort((a, b) => b.savedAt - a.savedAt);
+}
+
+/** A career's backups, newest game date first. */
+export async function listBackups(id: string): Promise<SaveMeta[]> {
+  return (await metas()).filter((m) => m.backupOf === id).sort((a, b) => b.day - a.day);
+}
+
+/** The copies the player saved of a career, newest first. */
+export async function listCopies(id: string): Promise<SaveMeta[]> {
+  return (await metas()).filter((m) => m.copyOf === id).sort((a, b) => b.savedAt - a.savedAt);
+}
+
+// ---------- reading ----------
+
+/** A save as it was written, whatever wrote it. Null when there is none; throws when it's damaged. */
+async function read(key: string, id: string): Promise<World | null> {
+  const { head, parts } = await disk.read(key, id);
+  if (head === undefined) return null;
+  const data = JSON.parse(await gunzip(head)) as PackedHead;
+  if (data?.packed !== 2) return unpack(data);
+  const names = partsOf(data);
+  const missing = names.filter((name) => !parts.has(name));
+  if (missing.length) for (const [name, part] of await disk.some(id, missing)) parts.set(name, part);
+  const texts = new Map(
+    await Promise.all(
+      names.map(async (name): Promise<[string, string]> => {
+        const part = parts.get(name);
+        if (part === undefined) throw new BrokenSave("A part of the save is missing.");
+        return [name, await gunzip(part)];
+      }),
+    ),
+  );
+  const w = unpack(data, new Map([...texts].map(([name, text]) => [name, JSON.parse(text) as unknown])));
+  told = { id, bases: basesOf(data, (name) => texts.get(name)) };
+  return w;
+}
+
+/**
+ * The career, as last saved. When that save is damaged, the newest backup that can be read
+ * opens instead, and `say` is told so.
+ */
+export async function loadWorld(id: string, say?: (what: string) => void): Promise<World | null> {
+  const w = await read(id, id).catch((e: unknown) => {
+    console.error(e);
+    return undefined;
+  });
+  if (w) return upToDate(w);
+  const baks = await listBackups(id);
+  for (const b of baks) {
+    const back = await read(keyOf(b), id).catch(() => null);
+    if (!back) continue;
+    say?.(`The last save was damaged, so this is the backup from ${fmtDate(back.day)}.`);
+    return upToDate(back);
+  }
+  if (w === null && !baks.length) return null;
+  throw new Error("This career's save is damaged, and it has no backup that can be read. A copy you saved, or a file you exported, still opens.");
 }
 
 /** A copy or a backup, read back like a save. */
 export async function loadPoint(m: SaveMeta): Promise<World | null> {
-  if (m.backupOf !== undefined && m.slot !== undefined) return loadBackup(m.backupOf, m.slot);
-  if (!m.key) return null;
-  const db = await open();
-  const data = await tx<Uint8Array | string | undefined>(db, STORE, "readonly", (s) => s.get(m.key!) as IDBRequest<Uint8Array | string | undefined>);
-  db.close();
-  if (!data) return null;
-  return upToDate(unpack(JSON.parse(await gunzip(data))));
-}
-
-export async function deleteCopy(m: SaveMeta): Promise<void> {
-  if (!m.key) return;
-  const db = await open();
-  await tx(db, STORE, "readwrite", (s) => s.delete(m.key!));
-  await tx(db, META, "readwrite", (s) => s.delete(m.key!));
-  db.close();
-}
-
-/** A backup, read back like a save. */
-export async function loadBackup(id: string, slot: number): Promise<World | null> {
-  const db = await open();
-  const data = await tx<Uint8Array | string | undefined>(db, STORE, "readonly", (s) => s.get(bakKey(id, slot)) as IDBRequest<Uint8Array | string | undefined>);
-  db.close();
-  if (!data) return null;
-  return upToDate(unpack(JSON.parse(await gunzip(data))));
-}
-
-export async function listSaves(): Promise<SaveMeta[]> {
-  try {
-    const db = await open();
-    const all = await tx<SaveMeta[]>(db, META, "readonly", (s) => s.getAll() as IDBRequest<SaveMeta[]>);
-    db.close();
-    return all.filter((m) => !m.backupOf && !m.copyOf).sort((a, b) => b.savedAt - a.savedAt);
-  } catch {
-    return [];
-  }
-}
-
-export async function loadWorld(id: string): Promise<World | null> {
-  const db = await open();
-  const data = await tx<Uint8Array | string | undefined>(db, STORE, "readonly", (s) => s.get(id) as IDBRequest<Uint8Array | string | undefined>);
-  db.close();
-  if (!data) return null;
-  return upToDate(unpack(JSON.parse(await gunzip(data))));
+  const w = await read(keyOf(m), m.id).catch((e: unknown) => {
+    console.error(e);
+    throw new Error("That save is damaged: it can't be opened.");
+  });
+  return w && upToDate(w);
 }
 
 /** Bring an older save up to date; the roster file fills in what old saves did not keep. */
@@ -224,25 +297,6 @@ async function upToDate(w: World): Promise<World> {
   repair(w);
   if (w.v >= SAVE_VERSION) return w;
   return migrate(w, await loadRoster().catch(() => null));
-}
-
-export async function deleteSave(id: string): Promise<void> {
-  (await import("./live")).dropWorldTapes(id);
-  const db = await open();
-  await tx(db, STORE, "readwrite", (s) => s.delete(id));
-  await tx(db, META, "readwrite", (s) => s.delete(id));
-  for (let k = 0; k < BACKUPS; k++) {
-    await tx(db, STORE, "readwrite", (s) => s.delete(bakKey(id, k)));
-    await tx(db, META, "readwrite", (s) => s.delete(bakKey(id, k)));
-  }
-  // And the copies saved of it.
-  const all = await tx<SaveMeta[]>(db, META, "readonly", (s) => s.getAll() as IDBRequest<SaveMeta[]>);
-  for (const m of all) {
-    if (m.copyOf !== id || !m.key) continue;
-    await tx(db, STORE, "readwrite", (s) => s.delete(m.key!));
-    await tx(db, META, "readwrite", (s) => s.delete(m.key!));
-  }
-  db.close();
 }
 
 export function compatible(m: SaveMeta | World): boolean {
@@ -274,7 +328,7 @@ export async function importFile(file: File): Promise<{ world: World; fixes: str
     w = unpack(parseSave(text));
   } catch (e) {
     if (e instanceof SaveError) throw e;
-    throw new SaveError("That file is not an MMA Manager save.");
+    throw new SaveError(e instanceof BrokenSave ? "This save file is damaged: part of it is missing." : "That file is not an MMA Manager save.");
   }
   if (!w || typeof w !== "object" || !w.fighters || !w.career) throw new SaveError("That file is not an MMA Manager save.");
   if (!compatible(w)) throw new SaveError(`This save is from another version of the game (format ${w.v}).`);

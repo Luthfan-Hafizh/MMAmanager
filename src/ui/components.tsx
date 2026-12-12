@@ -9,6 +9,7 @@ import { attrBand, ovr, stars as starsOf } from "../model/attributes";
 import type { Fact, Fighter, NewsKind, World } from "../model/types";
 import { formOf, isInterim, rankOf, recordText, fullName } from "../world/core";
 import { Link } from "./router";
+import { useFold } from "./jump";
 import { money } from "../core/util";
 import { signaturesOf, topSignatures } from "../world/traits";
 
@@ -70,9 +71,13 @@ export function FighterLink({ w, id, rank, flag = true, short, record }: { w: Wo
   );
 }
 
-export function Form({ w, f, n = 5 }: { w: World; f: Fighter; n?: number }) {
+/** The last fights as badges. `brief`: a dash for none, for a table's cell. */
+export function Form({ w, f, n = 5, brief }: { w: World; f: Fighter; n?: number; brief?: boolean }) {
   const form = formOf(w, f, n).reverse();
-  if (!form.length) return <span className="dim small">{f.rec.w + f.rec.l + f.rec.d + f.am.w + f.am.l + f.am.d > 0 ? "None in this world yet" : "No fights yet"}</span>;
+  if (!form.length) {
+    const none = f.rec.w + f.rec.l + f.rec.d + f.am.w + f.am.l + f.am.d > 0 ? "None in this world yet" : "No fights yet";
+    return brief ? <span className="dim" title={none}>–</span> : <span className="dim small">{none}</span>;
+  }
   return (
     <span className="form">
       {form.map((r, i) => (
@@ -95,7 +100,7 @@ export function Stars({ v }: { v: number }) {
     <span className="stars" title={`${s} stars`}>
       {"★".repeat(full)}
       {half ? "½" : ""}
-      <span className="off">{"★".repeat(5 - full - (half ? 1 : 0))}</span>
+      <span className="off" aria-hidden>{"★".repeat(5 - full - (half ? 1 : 0))}</span>
     </span>
   );
 }
@@ -105,17 +110,29 @@ export function AttrValue({ v }: { v: number }) {
   return <b className={`a-${attrBand(Math.round(v))}`}>{Math.round(v)}</b>;
 }
 
-export function Panel({ title, hint, acts, children, flush, className }: { title?: ReactNode; hint?: ReactNode; acts?: ReactNode; children: ReactNode; flush?: boolean; className?: string }) {
+/**
+ * A panel. Inside a JumpPage (jump.tsx) it folds, remembered in this browser, and has a link in
+ * the row under the tabs: `jump` names it there when the title isn't plain text, and `keep`
+ * keeps it open on a phone, where all but the first two start folded.
+ */
+export function Panel({ title, hint, acts, children, flush, className, jump, keep }: { title?: ReactNode; hint?: ReactNode; acts?: ReactNode; children: ReactNode; flush?: boolean; className?: string; jump?: string; keep?: boolean }) {
+  const label = jump ?? (typeof title === "string" ? title : undefined);
+  const fold = useFold(title !== undefined ? label : undefined, keep);
   return (
-    <section className={`panel ${className ?? ""}`}>
+    <section {...fold.props} className={`panel${fold.folded ? " folded" : ""} ${className ?? ""}`}>
       {title !== undefined && (
         <div className="panel-h">
-          <h3>{title}</h3>
+          <h3 onClick={fold.foldable ? fold.toggle : undefined}>{title}</h3>
           {hint && <span className="hint">{hint}</span>}
-          {acts && <div className="acts">{acts}</div>}
+          {acts && !fold.folded && <div className="acts">{acts}</div>}
+          {fold.foldable && (
+            <button className="fold-btn" aria-expanded={!fold.folded} aria-label={`${fold.folded ? "Open" : "Fold"} ${label}`} title={fold.folded ? "Open" : "Fold"} onClick={fold.toggle}>
+              <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </button>
+          )}
         </div>
       )}
-      <div className={`panel-b${flush ? " flush" : ""}`}>{children}</div>
+      {!fold.folded && <div className={`panel-b${flush ? " flush" : ""}`}>{children}</div>}
     </section>
   );
 }
@@ -296,6 +313,9 @@ export function StickyTools({ children }: { children: ReactNode }) {
  * A sortable table. `page`: that many rows at a time, with Previous and Next under it.
  * `stick`: the column names stay on screen while the page scrolls (under StickyTools, if any).
  */
+/** Text sorts as localeCompare does, without making a collator for every comparison. */
+const COLLATE = new Intl.Collator();
+
 export function Table<R>({ cols, rows, rowKey, onRow, highlight, initial, compact, limit, page, stick }: { cols: Col<R>[]; rows: R[]; rowKey: (r: R) => string; onRow?: (r: R) => void; highlight?: (r: R) => boolean; initial?: { key: string; desc?: boolean }; compact?: boolean; limit?: number; page?: number; stick?: boolean }) {
   const [sort, setSort] = useState<{ key: string; desc: boolean } | null>(initial ? { key: initial.key, desc: initial.desc ?? true } : null);
   const [at, setAt] = useState(0);
@@ -307,12 +327,16 @@ export function Table<R>({ cols, rows, rowKey, onRow, highlight, initial, compac
     const c = cols.find((x) => x.key === sort.key);
     if (!c?.sort) return rows;
     const s = c.sort;
-    return [...rows].sort((a, b) => {
-      const x = s(a);
-      const y = s(b);
-      const d = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+    // Each row's key worked out once, not again at every comparison: a key such as the overall
+    // is costly, and a sort of thousands of fighters asked for it tens of thousands of times.
+    const keyed = rows.map((r) => ({ r, k: s(r) }));
+    keyed.sort((a, b) => {
+      const x = a.k;
+      const y = b.k;
+      const d = typeof x === "number" && typeof y === "number" ? x - y : COLLATE.compare(String(x), String(y));
       return sort.desc ? -d : d;
     });
+    return keyed.map((x) => x.r);
   }, [rows, sort, cols]);
   const pages = page ? Math.max(1, Math.ceil(sorted.length / page)) : 1;
   const cur = Math.min(at, pages - 1);
@@ -477,6 +501,12 @@ export function Versus({ label, a, b, fmt, fmtB, higher = "good" }: { label: str
       <div className={`r${on < 0 ? " on" : ""}`}>{(fmtB ?? f)(b)}{on < 0 && gap && <span className="gap-note">{gap}</span>}</div>
     </div>
   );
+}
+
+/** The reach row: "~" goes before one nobody has published, and no gap is worked out from it. */
+export function ReachVersus({ a, b }: { a: { reach: number; reachGuess?: boolean }; b: { reach: number; reachGuess?: boolean } }) {
+  const say = (f: { reachGuess?: boolean }) => (v: number) => `${f.reachGuess ? "~" : ""}${v}`;
+  return <Versus label="Reach (in)" a={a.reach} b={b.reach} {...(a.reachGuess || b.reachGuess ? { fmt: say(a), fmtB: say(b) } : {})} />;
 }
 
 /**

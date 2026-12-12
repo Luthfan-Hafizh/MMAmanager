@@ -1,0 +1,19 @@
+// What Continue does, the same from the bar and from Home: to the fight night waiting, else to the
+// decision that runs out soonest, else the days go on until something stops them.
+
+import { decisions } from "../career/waiting";
+import { fightNight } from "../sim/advance";
+import { continueGame, getState } from "../state/store";
+import { go } from "./router";
+
+export async function continueOn(): Promise<void> {
+  const w = getState().world;
+  if (!w) return;
+  if (fightNight(w)) return go("/fightnight");
+  const d = decisions(w)[0];
+  if (d) return go(`/inbox/${d.id}`);
+  const stop = (await continueGame(7))?.stop;
+  if (!stop) return;
+  if (stop.kind === "fight") go("/fightnight");
+  else if ((stop.kind === "decision" || stop.kind === "message") && stop.ref) go(`/inbox/${stop.ref}`);
+}

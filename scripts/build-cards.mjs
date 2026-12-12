@@ -1,4 +1,4 @@
-// The real UFC and PFL cards from the world's first day (scripts/snapshot.mjs) on, from English
+// The real UFC, PFL and KSW cards from the world's first day (scripts/snapshot.mjs) on, from English
 // Wikipedia's event lists and event pages (CC BY-SA 4.0): each event's name, date, venue
 // and place, and its bouts between real fighters of the roster, main event first. The
 // world books them in place of its own first events (world/realcards.ts); who wins is
@@ -7,11 +7,13 @@
 // Requests go through scripts/build-history.mjs (cached on disk, one every 1.2 seconds).
 import { readFileSync, writeFileSync } from "node:fs";
 import { clean, contents, linkOf, parseDate, splitTop } from "./build-history.mjs";
-import { loadSource, START } from "./snapshot.mjs";
+import { loadSource, regionalOf, START } from "./snapshot.mjs";
 const LISTS = [
   { promo: "ufc", title: "List of UFC events" },
   { promo: "pfl", title: "List of Professional Fighters League events" },
 ];
+/** KSW keeps a year's cards on one page, each with a section and a box of its own. */
+const YEARS = [{ promo: "ksw", titles: ["2026 in Konfrontacja Sztuk Walki", "2027 in Konfrontacja Sztuk Walki"] }];
 const DIV = {
   flyweight: "FLY", bantamweight: "BW", featherweight: "FW", lightweight: "LW", welterweight: "WW", middleweight: "MW",
   "light heavyweight": "LHW", heavyweight: "HW", "women's strawweight": "WSW", "women's flyweight": "WFLY", "women's bantamweight": "WBW",
@@ -52,6 +54,19 @@ async function eventsOf(title) {
   return out;
 }
 
+/** The events from the first day on, on a page that holds a year of them. */
+function eventsIn(text) {
+  const out = [];
+  for (const sec of text.split(/\n(?===[^=])/)) {
+    const box = /\{\{\s*Infobox MMA event([\s\S]*?)\n\}\}/i.exec(sec)?.[1];
+    if (!box) continue;
+    const f = (k) => new RegExp(`\\n\\s*\\|\\s*${k}\\s*=([^\\n]*)`, "i").exec(box)?.[1].trim() ?? "";
+    const date = parseDate(f("date"));
+    if (date && date >= START) out.push({ label: clean(f("name")), date, venue: clean(f("venue")), place: clean(f("city")), text: sec });
+  }
+  return out.sort((x, y) => x.date.localeCompare(y.date));
+}
+
 /** The bouts on an event page, main event first: from its results, or its announced bouts. */
 function boutsOn(text) {
   const out = [];
@@ -89,6 +104,12 @@ for (const f of roster) {
   byName.set(k, byName.has(k) ? null : f.id);
 }
 for (const [name, id] of Object.entries(src.aliases ?? {})) byName.set(norm(name), id);
+const regional = new Map(); // a promotion of the regional scene → its real fighters by name (the list's, and the article's)
+for (const f of regionalOf(src)) for (const n of [f.name, f.title]) (regional.get(f.promo) ?? regional.set(f.promo, new Map()).get(f.promo)).set(norm(n), f.id);
+const regionalId = (promo, cell) => {
+  const name = clean(cell).replace(/\s*\((c|ic|uc)\)\s*$/i, "");
+  return regional.get(promo)?.get(norm(linkOf(cell) ?? name)) ?? regional.get(promo)?.get(norm(name)) ?? null;
+};
 const idOf = (cell) => {
   const link = linkOf(cell);
   if (link && byTitle.has(link.toLowerCase())) return byTitle.get(link.toLowerCase());
@@ -127,6 +148,23 @@ for (const list of LISTS) {
     const name = e.label.replace(/\s*:.*$/, "").trim();
     const venue = /^meta apex$/i.test(e.venue) ? "Meta APEX" : e.venue;
     events.push({ promo: list.promo, name, date: e.date, venue, city: parts[0] ?? "", country, number, bouts: real });
+  }
+}
+for (const list of YEARS) {
+  const pages = await contents(list.titles);
+  for (const e of list.titles.flatMap((t) => eventsIn(pages.get(t)?.text ?? ""))) {
+    const parts = e.place.split(",").map((s) => s.trim()).filter(Boolean);
+    const real = [];
+    for (const x of boutsOn(e.text)) {
+      bouts++;
+      const a = regionalId(list.promo, x.a);
+      const b = regionalId(list.promo, x.b);
+      if (a && b && a !== b) real.push({ a, b, div: divOf(x.weight) ?? undefined, title: x.title || undefined });
+    }
+    kept += real.length;
+    // "XTB KSW 124: Pawlak vs. Kuberski" is KSW 124: no sponsor, and the game names the main event.
+    const name = e.label.replace(/^XTB\s+/i, "").replace(/\s*:.*$/, "").trim();
+    events.push({ promo: list.promo, name, date: e.date, venue: e.venue, city: parts[0] ?? "", country: countries.get((parts[parts.length - 1] ?? "").toLowerCase()) ?? null, number: Number(/ (\d+)$/.exec(name)?.[1] ?? 0) || undefined, bouts: real });
   }
 }
 writeFileSync("src/data/real-cards.json", JSON.stringify({ _: `Written by scripts/build-cards.mjs from English Wikipedia's event lists and pages (CC BY-SA 4.0): the real cards from ${START}, bouts between the roster's fighters only.`, events }, null, 1) + "\n");

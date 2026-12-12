@@ -4,7 +4,7 @@
 // opens with it. On Very hard, the other fighter's numbers are ranges until they're studied.
 
 import { ageAt } from "../core/time";
-import { heightText, pct } from "../core/util";
+import { heightText, pct, reachText } from "../core/util";
 import { ATTR_INFO, GROUP_NAMES, PILLARS, ovr, pillarRating, type AttrKey } from "../model/attributes";
 import type { Fighter, World } from "../model/types";
 import type { PromoId } from "../data/promotions";
@@ -50,7 +50,7 @@ export function QuickTape({ w, me, opp, promo, day, title = true }: { w: World; 
   const rows: Row[] = [
     { g: "Body", k: "Age", a: ageAt(me.birth, at), b: ageAt(opp.birth, at), better: "none" },
     { g: "Body", k: "Height", a: me.height, b: opp.height, fa: heightText(me.height), fb: heightText(opp.height), better: "none" },
-    { g: "Body", k: "Reach", a: me.reach, b: opp.reach, fa: `${me.reach}"`, fb: `${opp.reach}"`, min: 2, gap: inch },
+    { g: "Body", k: "Reach", a: me.reach, b: opp.reach, fa: reachText(me), fb: reachText(opp), min: 2, gap: inch },
     { g: "Game", k: "Overall", a: ovr(me.attrs), b: ovr(opp.attrs), fb: fog ? `~${ovr(opp.attrs)}` : undefined, min: 2, gap: num },
     ...PILLARS.map((p) => ({ g: "Game" as const, k: GROUP_NAMES[p], a: pillarRating(me.attrs, p), b: pillarRating(opp.attrs, p), fb: fog ? `~${pillarRating(opp.attrs, p)}` : undefined, min: 3, gap: num })),
     { g: "Game", k: "Finish rate", a: fin(me), b: fin(opp), fa: me.rec.w ? pct(fin(me)) : "–", fb: opp.rec.w ? pct(fin(opp)) : "–", better: me.rec.w && opp.rec.w ? "more" : "none", min: 0.15, gap: (n) => `${Math.round(n * 100)}%` },

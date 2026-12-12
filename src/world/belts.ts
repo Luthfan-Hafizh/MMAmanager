@@ -26,7 +26,7 @@ import { ageAt, dayOf, fmtDate } from "../core/time";
 import { DIVISIONS, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, PROMO_IDS, roundsFor, type PromoId } from "../data/promotions";
 import type { Bout, BoutKind, BmfState, Fighter, MMAEvent, Reign, World } from "../model/types";
-import { addNews, fullName, rankOf, rosterOf } from "./core";
+import { addLegacy, addNews, fullName, rankOf, rosterOf } from "./core";
 import { methodPhrase } from "../engine/sim";
 import { notify } from "../career/inbox";
 import { rtuLabel } from "./roadtoufc";
@@ -134,6 +134,13 @@ export function beltKindFor(w: World, promo: PromoId, div: DivisionId, a: string
   return "eliminator";
 }
 
+/** The rounds a fight is made for: five for a belt and for a Grand Prix final, and for the main event on the biggest stages. */
+export function boutRounds(b: Bout, top: boolean): number {
+  if (b.tw?.three) return 3;
+  if (b.gp?.round === 2) return 5;
+  return roundsFor(PROMOTIONS[b.promo], isBeltFight(b), top && b.status !== "cancelled" && !(b.rtu && b.promo === "ufc"));
+}
+
 /** Bring a booked fight's stakes up to date with who holds the belts now. True if anything changed. */
 export function refreshBelt(w: World, b: Bout): boolean {
   if (b.status !== "booked" || !b.a || !b.b) return false;
@@ -144,7 +151,7 @@ export function refreshBelt(w: World, b: Bout): boolean {
   const before = `${b.kind}/${b.stake ?? ""}/${b.rounds}`;
   b.kind = k;
   b.stake = stakeOf(w, b);
-  b.rounds = roundsFor(p, isBeltFight(b), b.order === 0);
+  b.rounds = boutRounds(b, b.order === 0);
   return before !== `${b.kind}/${b.stake ?? ""}/${b.rounds}`;
 }
 
@@ -239,7 +246,7 @@ export function handleBmf(w: World, b: Bout, winner: Fighter | null, loser: Figh
   if (bmf.holder === winner.id) {
     if (cur) cur.defenses++;
     note(winner, "Defended the BMF title");
-    winner.legacy = Math.round(((winner.legacy ?? 0) + 1.5) * 10) / 10;
+    addLegacy(winner, { bmf: 1.5 });
     addNews(w, { kind: "title", promo: "ufc", ev: b.ev, fighters: [winner.id, loser.id], big: true, text: `${fullName(winner)} is still the BMF, beating ${fullName(loser)} ${by}${ev ? ` at ${ev.name}` : ""}.` });
   } else {
     if (bmf.holder && cur && cur.lost === undefined) {
@@ -250,7 +257,7 @@ export function handleBmf(w: World, b: Bout, winner: Fighter | null, loser: Figh
     bmf.holder = winner.id;
     bmf.reigns.push({ fighter: winner.id, name: fullName(winner), won: b.day, defenses: 0, at: ev?.name });
     note(winner, "Won the BMF title");
-    winner.legacy = Math.round(((winner.legacy ?? 0) + 3) * 10) / 10;
+    addLegacy(winner, { bmf: 3 });
     addNews(w, { kind: "title", promo: "ufc", ev: b.ev, fighters: [winner.id, loser.id], big: true, text: `NEW BMF: ${fullName(winner)} beats ${fullName(loser)} ${by} for the BMF title${ev ? ` at ${ev.name}` : ""}.` });
   }
   winner.pop = clamp(winner.pop + 6, 0, 100);

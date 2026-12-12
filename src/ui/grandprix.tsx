@@ -17,10 +17,11 @@ function Round({ w, t, r }: { w: World; t: GpBracket; r: number }) {
     const who = (id: string | null) =>
       id ? (
         <span className={won ? (won === id ? "br-w" : "br-l") : undefined}>
-          <FighterLink w={w} id={id} short />
+          <FighterLink w={w} id={id} short flag={false} />
         </span>
       ) : (
-        <span className="dim">TBA</span>
+        // Once the round is booked, a place nobody could fill is a bye.
+        <span className="dim">{t.made[r] ? "Bye" : "TBA"}</span>
       );
     out.push(
       <div key={p} className="br-pair">

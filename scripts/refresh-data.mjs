@@ -7,7 +7,10 @@
 //   ufc      scripts/build-ufc.mjs      -> data-src/update-<date>.json (UFC.com rankings and profiles, one page
 //                                          every 15 seconds; Wikipedia's results and roster; requests)
 //   history  scripts/build-history.mjs --search -> public/data/history.json (Wikipedia record tables; requests)
-//   events   scripts/build-events.mjs   -> public/data/history.json   (adds records from event pages; requests)
+//   regional scripts/build-regional.mjs -> data-src/regional-<date>.json (KSW, Cage Warriors and LFA: their lists
+//                                          and each fighter's own article; requests)
+//   events   scripts/build-events.mjs   -> public/data/history.json   (adds records from event pages, and the
+//                                          regional scene's; requests)
 //   cards    scripts/build-cards.mjs    -> src/data/real-cards.json   (the real cards from the world's first day; requests)
 //   teams    scripts/build-teams.mjs    -> src/data/teams.json        (from the cache)
 //   amateur  scripts/build-amateur.mjs  -> src/data/amateur-real.json (from the cache)
@@ -20,11 +23,12 @@
 // node_modules/.cache/refresh-report.txt.
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { UPDATE } from "./snapshot.mjs";
+import { REGIONAL, UPDATE } from "./snapshot.mjs";
 
 const STEPS = [
   { id: "ufc", script: "scripts/build-ufc.mjs", out: UPDATE, net: true },
   { id: "history", script: "scripts/build-history.mjs", args: ["--search"], out: "public/data/history.json", net: true },
+  { id: "regional", script: "scripts/build-regional.mjs", out: REGIONAL, net: true },
   { id: "events", script: "scripts/build-events.mjs", out: "public/data/history.json", net: true },
   { id: "cards", script: "scripts/build-cards.mjs", out: "src/data/real-cards.json", net: true },
   { id: "teams", script: "scripts/build-teams.mjs", out: "src/data/teams.json" },
@@ -48,6 +52,10 @@ const say = (s) => {
 const views = {
   ufc: (j) => ({ n: Object.keys(j?.fighters ?? {}).length + (j?.added?.length ?? 0), keys: new Set([...Object.keys(j?.fighters ?? {}).map((k) => `changed ${k}`), ...(j?.added ?? []).map((f) => `added ${f.id}`), ...Object.entries(j?.left ?? {}).map(([k, v]) => `left ${k}:${v}`)]) }),
   events: (j) => ({ n: Object.values(j?.f ?? {}).filter((x) => x.ev).length, rows: Object.values(j?.f ?? {}).filter((x) => x.ev).reduce((a, x) => a + (x.h?.length ?? 0), 0), keys: new Set(Object.entries(j?.f ?? {}).filter(([, x]) => x.ev).map(([k, x]) => `${k}:${x.h.length}`)) }),
+  regional: (j) => {
+    const all = ["ksw", "cw", "lfa"].flatMap((p) => j?.[p]?.fighters ?? []);
+    return { n: all.length, rows: all.reduce((a, f) => a + f.h.length, 0), keys: new Set(all.map((f) => `${f.id}:${f.record.w}-${f.record.l}`)) };
+  },
   cards: (j) => ({ n: j?.events?.length ?? 0, rows: (j?.events ?? []).reduce((a, e) => a + e.bouts.length, 0), keys: new Set((j?.events ?? []).map((e) => `${e.promo} ${e.date} ${e.name}:${e.bouts.map((b) => `${b.a}/${b.b}`).join(",")}`)) }),
   history: (j) => ({ n: Object.keys(j?.f ?? {}).length, rows: Object.values(j?.f ?? {}).reduce((a, x) => a + (x.h?.length ?? 0), 0), keys: new Set(Object.keys(j?.f ?? {})) }),
   lineage: (j) => {
@@ -88,7 +96,7 @@ for (const s of STEPS) {
   const after = views[s.id](read(s.out));
   const added = [...after.keys].filter((k) => !before.keys.has(k));
   const gone = [...before.keys].filter((k) => !after.keys.has(k));
-  const extra = s.id === "roster" ? `; ${before.gyms} -> ${after.gyms} gyms; snapshot ${after.date}` : s.id === "history" || s.id === "events" || s.id === "cards" ? `; ${before.rows} -> ${after.rows} fights` : "";
+  const extra = s.id === "roster" ? `; ${before.gyms} -> ${after.gyms} gyms; snapshot ${after.date}` : s.id === "history" || s.id === "regional" || s.id === "events" || s.id === "cards" ? `; ${before.rows} -> ${after.rows} fights` : "";
   say(`- ${s.id}: ${before.n} -> ${after.n}${extra}; ${added.length} new or changed, ${gone.length} gone or changed (${((Date.now() - t) / 1000).toFixed(1)} s)${last ? `\n    ${last.slice(0, 200)}` : ""}`);
   if (added.length && added.length <= 12) say(`    new: ${added.map((k) => k.split(":")[0]).join(", ")}`);
   if (gone.length && gone.length <= 12) say(`    gone: ${gone.map((k) => k.split(":")[0]).join(", ")}`);

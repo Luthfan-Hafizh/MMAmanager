@@ -6,7 +6,7 @@
 // sessions include neck work, the one thing that builds a chin.
 
 import { reinventFactor, tripFactor } from "./arc";
-import { coachFor } from "./staff";
+import { coachFor, staffNum } from "./staff";
 import { SPEC_FIT, specFits } from "./people";
 import { ceilingOf, gymFit } from "./gymfit";
 import { Rng } from "../core/rng";
@@ -15,10 +15,12 @@ import { ageAt } from "../core/time";
 import { ATTRS, ovrOf, type AttrKey } from "../model/attributes";
 import type { Fighter, Gym, SessionId, TrainingPlan, World } from "../model/types";
 import { TECH_IDS, TECHNIQUES, type TechGroup, type TechId } from "../data/techniques";
-import { EARLY_BY, earlyDeveloper, growthMonths, growthRate } from "../world/development";
+import { earlyBy, earlyDeveloper, growthMonths, growthRate } from "../world/development";
 import { defOf, trainingInjury } from "../data/injuries";
 import { FIGHT_STYLES, STYLE_KINDS, setSlot, slotOf, styleFit, thinkingStyle, type StyleId, type StyleKind } from "../data/fightstyles";
 import { fightStyle } from "../world/fightstyle";
+import { chinKOs } from "../world/traits";
+import { levers } from "./difficulty";
 
 export interface SessionDef {
   id: SessionId;
@@ -114,7 +116,7 @@ export function ageGrowth(age: number): number {
  * loss, and the wear of a long, hard career, leave less for it to build on.
  */
 export function neckWork(f: Fighter): number {
-  const kos = f.rec.koL + f.am.koL;
+  const kos = chinKOs(f) + f.am.koL;
   return clamp(1 - kos * 0.12 - Math.max(0, f.dmg - 80) / 400, 0.25, 1);
 }
 
@@ -122,7 +124,7 @@ export function neckWork(f: Fighter): number {
 export function neckNote(f: Fighter): string | null {
   const n = neckWork(f);
   if (n >= 0.995) return null;
-  const kos = f.rec.koL + f.am.koL;
+  const kos = chinKOs(f) + f.am.koL;
   const losses = `${kos} knockout loss${kos === 1 ? "" : "es"}`;
   const why = kos && f.dmg > 80 ? `${losses} and years of wear` : kos ? losses : "years of wear";
   return `After ${why}, neck work does ${Math.round(n * 100)}% of what it would for a fresh chin.`;
@@ -312,6 +314,11 @@ export function fatigueGrowth(fatigue: number): number {
   return fatigue > 70 ? 0.65 : fatigue > 55 ? 0.85 : 1;
 }
 
+/** The chance of getting hurt in a week, in a word. */
+export function riskLabel(risk: number): { text: string; tone: "good" | "warn" | "bad" } {
+  return risk > 0.03 ? { text: "high", tone: "bad" } : risk > 0.018 ? { text: "raised", tone: "warn" } : { text: "low", tone: "good" };
+}
+
 export function fatigueLabel(fatigue: number): { text: string; tone: "good" | "warn" | "bad" | undefined } {
   if (fatigue >= 80) return { text: "Overtrained", tone: "bad" };
   if (fatigue > 70) return { text: "Overreaching", tone: "bad" };
@@ -342,10 +349,13 @@ export function trainingWeek(w: World, f: Fighter, plan: TrainingPlan, rng: Rng,
   // the work can reach the ceiling. Good weeks, coaches and habits beat the pace.
   // The ceiling is the talent plus what the coaching and the room add (career/gymfit.ts).
   const fit = gymFit(w, f);
-  // An early developer's young years can carry more: the cap on a week's pace is higher until about 25.
-  const capPace = earlyDeveloper(f) && age < EARLY_BY ? 4.6 : 2.8;
+  // An early developer's young years can carry more: the cap on a week's pace is higher until about 25
+  // (a prodigy's higher still, until about 23).
+  const capPace = earlyDeveloper(f) && age < earlyBy(f) ? (f.hid.prodigy ? 5.6 : 4.6) : 2.8;
   const room = clamp((ceilingOf(w, f, fit) - cur) * growthRate(growthMonths(f, age) + 12, age, false) * PACE_SCALE, 0.05, capPace);
   const pro = 0.75 + f.pers.professionalism / 40;
+  // Morale: a happy fighter puts in a little more, an unhappy one a little less (career/trust.ts).
+  const mood = 1 + (clamp(f.morale, 0, 100) - 60) * 0.001;
   const fatPenalty = fatigueGrowth(f.fatigue);
   const injured = f.injury && f.injury.until > w.day;
   // While it heals, only what the injury allows still counts.
@@ -370,21 +380,27 @@ export function trainingWeek(w: World, f: Fighter, plan: TrainingPlan, rng: Rng,
   for (const s of plan.week) {
     const sd = SESSIONS[s];
     const q = 0.55 + coachFor(w, f, sd.area, coachQuality) / 110;
+    // The coach's Motivation: a fighter works harder for a coach who gets the best out of them.
+    const mot = sd.area === "striking" || sd.area === "wrestling" || sd.area === "grappling" ? 1 + (staffNum(w, f, sd.area, 2) - 10) * 0.006 : 1;
     for (const [k, v] of Object.entries(sd.attrs) as [AttrKey, number][]) {
       const top = topOf(k) / meanTop;
       // 0.0068: the pace a sensible week now gives. (Until the fatigue fix the built-in weeks all ran
       // overtrained, at two thirds of 0.0105; the careers measured then are the ones kept.)
       const g = 0.0068 * mul * v * q * fac * INT_GROWTH[plan.intensity] * ageGrowth(age) * room * pro * fatPenalty * top * hurtTrain * (k === "chin" ? neck : 1)
         * (k === "fightIQ" || k === "composure" ? mindAge / ageGrowth(age) : 1) * (k === "fightIQ" && s === "film" && thinker ? 1.3 : 1);
-      growth[k] = (growth[k] ?? 0) + g * reinventFactor(w, f, k) * tripFactor(w, f, k);
+      growth[k] = (growth[k] ?? 0) + g * mot * mood * reinventFactor(w, f, k) * tripFactor(w, f, k);
     }
   }
   const load = weekLoad(plan);
-  const fatigue = clamp(f.fatigue * 0.45 + Math.max(0, load) * LOAD_TO_FATIGUE + Math.min(0, load) * 0.5, 0, 100);
+  // The S&C coach's Recovery: the week's work settles as less fatigue.
+  const recover = 1 - (staffNum(w, f, "sc", 1) - 10) * 0.012;
+  const fatigue = clamp(f.fatigue * 0.45 + Math.max(0, load) * LOAD_TO_FATIGUE * recover + Math.min(0, load) * 0.5, 0, 100);
   const sharpGain = plan.week.reduce((a, s) => a + SESSIONS[s].sharp, 0) * (plan.intensity === 2 ? 1.2 : plan.intensity === 0 ? 0.7 : 1);
   const sharp = clamp(f.sharp * 0.93 + sharpGain * 0.9, 0, 100);
   let injury: WeekResult["injury"];
-  if (!injured && rng.chance(weekRisk(f, plan, age))) {
+  // The difficulty moves the injuries of a camp (career/difficulty.ts).
+  const campMul = f.ctrl && w.career.fc[f.id]?.camp ? levers(w).campInjury : 1;
+  if (!injured && rng.chance(weekRisk(f, plan, age) * campMul)) {
     const pick = trainingInjury(rng, new Set(plan.week));
     injury = { id: pick.id, name: pick.name, days: Math.round(((pick.weeks[0] + pick.weeks[1]) / 2) * 7), severity: pick.sev, area: pick.area };
   }

@@ -18,6 +18,7 @@ import { Band } from "../art";
 import { Icons } from "../icons";
 import { History } from "../history";
 import { fmtLong } from "../../core/time";
+import { WhyLine, WhyList } from "../legacywhy";
 
 type Tab = "goat" | "hof" | "awards" | "records" | "stats" | "amateur" | "history";
 const TABS: Tab[] = ["goat", "hof", "awards", "records", "stats", "amateur", "history"];
@@ -61,7 +62,10 @@ function Goat({ w }: { w: World }) {
               {list.map((f, i) => (
                 <tr key={f.id} className={f.ctrl || f.id === w.career.retiredFighter ? "me" : ""}>
                   <td className="c"><span className={`rank${i === 0 ? " c" : ""}`}>{i + 1}</span></td>
-                  <td><Link to={`/fighter/${f.id}`} className="flink"><Flag code={f.country} /><span className="nm">{fullName(f)}</span></Link></td>
+                  <td>
+                    <Link to={`/fighter/${f.id}`} className="flink"><Flag code={f.country} /><span className="nm">{fullName(f)}</span></Link>
+                    <WhyLine w={w} f={f} />
+                  </td>
                   <td className="sm-hide">{DIVISIONS[f.div].name}</td>
                   <td className="r sm-hide">{recordText(f)}</td>
                   <td className="small sm-hide">{f.status === "retired" ? "Retired" : f.promo ? PROMOTIONS[f.promo].short : "Free agent"}{w.hof.some((h) => h.fighter === f.id) ? " · Hall of Fame" : ""}</td>
@@ -96,7 +100,8 @@ function GoatCard({ w }: { w: World }) {
   const hof = w.hof.find((h) => h.fighter === f.id);
   return (
     <article className={`panel plaque goat-card${mine ? " mine" : ""}`}>
-      <div className="panel-b">
+      <div className="panel-b goat-body">
+        <div>
         <div className="plaque-top">
           <span className="label">The greatest of all time</span>
           {mine && <span className="plaque-you">Yours</span>}
@@ -117,6 +122,11 @@ function GoatCard({ w }: { w: World }) {
         {c.wins.length > 0 && (
           <div className="small dim">Best wins: {c.wins.map((x, i) => <span key={x.f.id}>{i ? ", " : ""}<Link to={`/fighter/${x.f.id}`}>{fullName(x.f)}</Link> ({x.how}, {x.year})</span>)}</div>
         )}
+        </div>
+        <div className="goat-why">
+          <div className="label">Where the {Math.round(f.legacy ?? 0)} points come from</div>
+          <WhyList w={w} f={f} />
+        </div>
       </div>
     </article>
   );
@@ -178,7 +188,7 @@ function HofWatch({ w }: { w: World }) {
                   <div key={f.id} style={{ marginTop: 8 }}>
                     <div className="spread small"><Link to={`/fighter/${f.id}`}>{fullName(f)}</Link><b>{Math.round(l)} / {HOF_LEGACY}</b></div>
                     <div className="heat"><i style={{ width: `${Math.min(100, (l / HOF_LEGACY) * 100)}%` }} /></div>
-                    <div className="tiny dim">{l >= HOF_LEGACY ? (f.status === "retired" ? `In line for July ${hofEligibleYear(f)}` : "A Hall of Fame career already: retire, and wait for the call") : "Belts, defences and wins over the best build it"}</div>
+                    <div className="tiny dim">{l >= HOF_LEGACY ? (f.status === "retired" ? `In line for July ${hofEligibleYear(w, f)}` : "A Hall of Fame career already: retire, and wait for the call") : "Belts, defences and wins over the best build it"}</div>
                   </div>
                 );
               })}
@@ -189,7 +199,7 @@ function HofWatch({ w }: { w: World }) {
           <div className="c4 panel">
             <div className="panel-b">
               <div className="label">Retired, waiting for the call</div>
-              <ul className="hofw">{waiting.map((f) => line(f, `eligible July ${hofEligibleYear(f)}`))}</ul>
+              <ul className="hofw">{waiting.map((f) => line(f, `eligible July ${hofEligibleYear(w, f)}`))}</ul>
             </div>
           </div>
         )}
@@ -376,8 +386,10 @@ function StatLeaders({ w, promo }: { w: World; promo?: string }) {
   const row = (x: { f: Fighter; text: string; sub: string }, i: number) => (
     <tr key={x.f.id} className={x.f.ctrl ? "me" : ""}>
       <td className="c" style={{ width: 40 }}><span className={`rank${i === 0 ? " c" : ""}`}>{i + 1}</span></td>
-      <td><Link to={`/fighter/${x.f.id}`} className="flink"><Flag code={x.f.country} /><span className="nm">{fullName(x.f)}</span></Link></td>
-      <td className="r small dim wide-only">{x.sub}</td>
+      <td>
+        <Link to={`/fighter/${x.f.id}`} className="flink"><Flag code={x.f.country} /><span className="nm">{fullName(x.f)}</span></Link>
+        <div className="small dim wide-only">{x.sub}</div>
+      </td>
       <td className="r num-cell"><b>{x.text}</b></td>
     </tr>
   );
@@ -417,7 +429,7 @@ function StatLeaders({ w, promo }: { w: World; promo?: string }) {
                     {l.rows.slice(0, shown).map((x, i) => row(x, i))}
                     {mine >= shown && (
                       <>
-                        <tr className="ldr-gap" aria-hidden="true"><td colSpan={4} /></tr>
+                        <tr className="ldr-gap" aria-hidden="true"><td colSpan={3} /></tr>
                         {row(l.rows[mine], mine)}
                       </>
                     )}

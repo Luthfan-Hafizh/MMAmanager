@@ -104,7 +104,7 @@ function Schedule({ w, f, b, opp }: { w: World; f: Fighter; b: Bout; opp: Fighte
         <div className="hype-body">
           <div className="hype-bar"><i style={{ width: `${hype}%` }} /></div>
           <div className="spread small"><span><b>{hypeLabel(hype)}</b></span><span className="dim">{heat ? `Heat with ${opp.surname}: ${heat}` : `No bad blood with ${opp.surname} yet`}</span></div>
-          <p className="tiny dim" style={{ marginTop: 4 }}>The names, the stakes, the bad blood and the talk. A UFC main event with big hype pays its stars a share of the pay-per-view.</p>
+          <p className="tiny dim" style={{ marginTop: 4 }}>The names, the stakes, the bad blood and the talk. Real heat between the two adds to the purse.</p>
         </div>
       </div>
       <ol className="road">
@@ -315,13 +315,13 @@ export function CallOutPanel({ w, f, target }: { w: World; f: Fighter; target?: 
   );
 }
 
+/** The BMF race, for the fighters it's open to: UFC lightweights. Everyone else finds the belt's story in Title history. */
 function BmfPanel({ w, f }: { w: World; f: Fighter }) {
   const bmf = w.promos.ufc?.bmf;
-  if (!bmf) return null;
+  if (!bmf || f.promo !== "ufc" || f.div !== "LW") return null;
   const holder = bmf.holder ? w.fighters[bmf.holder] : null;
   const cur = bmf.reigns[bmf.reigns.length - 1];
   const race = bmfRace(w, 6);
-  const mine = f.promo === "ufc" && f.div === "LW";
   const eligible = bmfEligible(w, f);
   const called = (w.career.fc[f.id]?.bmfCall ?? -1) >= w.day;
   const nextAfter = bmf.last !== undefined ? bmf.last + 240 : w.day;
@@ -354,39 +354,13 @@ function BmfPanel({ w, f }: { w: World; f: Fighter }) {
         ))}
       </ol>
       <p className="tiny dim" style={{ marginTop: 8 }}>Popular, exciting names: finishes, aggression, a following. The next BMF fight is likely after {fmtDate(nextAfter, { year: true })}.</p>
-      {!mine ? (
-        <p className="small dim" style={{ marginTop: 8 }}>The BMF title is fought for by UFC lightweights.</p>
-      ) : !eligible ? (
+      {!eligible ? (
         <p className="small" style={{ marginTop: 8 }}>You need a bigger following first (popularity 35 or more; you're at {Math.round(f.pop)}).</p>
       ) : called ? (
         <p className="small good" style={{ marginTop: 8 }}>You've called for it: you're first in line when it's next on the line.</p>
       ) : (
         <button className="btn gold" style={{ marginTop: 10 }} onClick={call}>Call for the BMF title</button>
       )}
-    </Panel>
-  );
-}
-
-/** A small panel for Home: followers, the next fight's hype, the hottest rivalry. */
-export function SpotlightPanel({ w, f }: { w: World; f: Fighter }) {
-  const nb = f.booked ? w.bouts[f.booked] : null;
-  const next = nb && nb.status === "booked" && !nb.pending ? nb : null;
-  const hype = next ? fightHype(w, next) : null;
-  const top = rivalsOf(w, f)[0];
-  const talk = talkableFights(w, f, 3).length;
-  return (
-    <Panel title="Spotlight" acts={<Link to="/media" className="textlink">Media</Link>}>
-      <div className="spot">
-        <div><b>{compact(followers(f.pop))}</b><span>Followers</span></div>
-        <div><b>{hype ?? "–"}</b><span>{hype !== null ? `Hype · ${hypeLabel(hype)}` : "Fight hype"}</span></div>
-      </div>
-      {top && (
-        <div className="spot-rival">
-          <div className="spread small"><span>Hottest rivalry: <b>{top.f.surname}</b></span><b>{Math.round(top.r.heat)}</b></div>
-          <div className={`heat${top.r.heat >= 60 ? " hot" : ""}`}><i style={{ width: `${Math.round(top.r.heat)}%` }} /></div>
-        </div>
-      )}
-      {talk > 0 && <p className="small" style={{ marginTop: 10 }}><Link to="/media" className="textlink">{talk} fight{talk > 1 ? "s" : ""} to talk about</Link></p>}
     </Panel>
   );
 }

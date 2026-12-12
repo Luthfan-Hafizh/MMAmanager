@@ -7,7 +7,7 @@
 // earns something real: popularity, morale, money, sharpness, heat, or the
 // next fight. About one every five or six weeks, none in fight week.
 
-import { isFinish } from "../engine/sim";
+import { cleanFinish } from "../engine/sim";
 import type { Rng } from "../core/rng";
 import { clamp, money } from "../core/util";
 import { ageAt, fmtDate, ymd } from "../core/time";
@@ -37,6 +37,7 @@ import { boutLimit } from "./shortnotice";
 import { scheduleBoxing } from "./brand";
 import { surpriseOk, surpriseSent } from "./surprise";
 import { farewellSet } from "./farewell";
+import { moraleBump } from "./trust";
 
 /** Life events that look to a next fight: none once the farewell is set. */
 const FAREWELL_SKIP = new Set(["aicallout", "cageside", "champface"]);
@@ -114,8 +115,7 @@ function pay(w: World, f: Fighter, amount: number, what: string, cat: "other" | 
 }
 
 function morale(c: Ctx, d: number): void {
-  c.f.morale = clamp(c.f.morale + d, 0, 100);
-  c.fc.morale = clamp((c.fc.morale ?? 60) + d, 0, 100);
+  moraleBump(c.f, c.fc, d);
 }
 
 function sharp(f: Fighter, d: number): void {
@@ -558,12 +558,12 @@ const LIFE: LifeDef[] = [
     pub: true,
     weight: (w, c) => {
       const b = c.last;
-      const recent = b && w.day - b.day <= 14 && wonLast(c) && isFinish(b.res!.method);
+      const recent = b && w.day - b.day <= 14 && wonLast(c) && cleanFinish(b.res!.method, b.res!.detail);
       return recent ? 3 : c.f.pop >= 30 ? 0.4 : 0;
     },
     make: (w, rng, c) => {
       const b = c.last;
-      const how = b?.res && wonLast(c) && isFinish(b.res.method) ? (b.res.method === "SUB" ? "submission" : "knockout") : "training clip";
+      const how = b?.res && wonLast(c) && cleanFinish(b.res.method, b.res.detail) ? (b.res.method === "SUB" ? "submission" : "knockout") : "training clip";
       const views = compact(Math.round(followers(c.f.pop) * (6 + rng.next() * 20)));
       return {
         subject: `Your ${how} is everywhere`,

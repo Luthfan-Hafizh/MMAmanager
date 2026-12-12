@@ -2,7 +2,7 @@
 // the money that follows, and how both fighters arrive on the night. After a
 // win, the microphone: call someone out, or ask for the title shot.
 
-import { isFinish } from "../engine/sim";
+import { cleanFinish } from "../engine/sim";
 import type { Rng } from "../core/rng";
 import { clamp, money } from "../core/util";
 import { DIVISIONS } from "../data/divisions";
@@ -198,7 +198,7 @@ export function offerMicrophone(w: World, f: Fighter, b: Bout): void {
   if (canAskTitle) actions.unshift({ id: "titleshot", label: "Ask for the title shot", primary: true });
   if (sf) actions.push({ id: "superfight", label: `Champion vs champion: ${sf.t.surname} at ${DIVISIONS[sf.div].name.toLowerCase()}` });
   const holder = w.promos.ufc?.bmf?.holder;
-  const finish = b.res && isFinish(b.res.method);
+  const finish = b.res && cleanFinish(b.res.method, b.res.detail);
   if (bmfEligible(w, f) && holder !== f.id && (finish || f.pop >= 55)) actions.push({ id: "bmfcall", label: holder ? `Call for the BMF title (${w.fighters[holder]?.surname ?? "the holder"})` : "Call for the vacant BMF title" });
   actions.push({ id: "callout:none", label: "Thank the fans" });
   const ask = canAskTitle

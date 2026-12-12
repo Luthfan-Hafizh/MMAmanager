@@ -3,39 +3,43 @@
 // snapshot date are kept: everything after it is the game's own world.
 //   node scripts/build-history.mjs --search   -> public/data/history.json (as built; --search finds the pages not under the fighter's name)
 //   node scripts/build-history.mjs --only=ufc-valentina-shevchenko,pfl-linton-vassell
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
 import { loadSource, SNAP } from "./snapshot.mjs";
 const UA = "game-data-builder/1.0 (hobby use)";
-const API = "https://en.wikipedia.org/w/api.php";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const only = (process.argv.find((a) => a.startsWith("--only=")) ?? "").slice(7).split(",").filter(Boolean);
 // Every answer is cached on disk, so a run that gets rate-limited picks up where it stopped.
-const CACHE = "node_modules/.cache/wiki";
-mkdirSync(CACHE, { recursive: true });
-const keyOf = (s) => `${CACHE}/${createHash("sha1").update(s).digest("hex")}.json`;
+// Each other language has a folder of its own: the builders that read every cached page go by
+// its title, and the same title can be an article in both.
+const cacheOf = (lang) => `node_modules/.cache/wiki${lang === "en" ? "" : `-${lang}`}`;
+const keyOf = (s, lang) => `${cacheOf(lang)}/${createHash("sha1").update(s).digest("hex")}.json`;
 
 const src = loadSource();
 let people = [...src.fighters, ...src.pfl.fighters].map((f) => ({ id: f.id, name: f.name, rec: f.record, nick: f.nickname }));
 if (only.length) people = people.filter((p) => only.includes(p.id));
 
 let lastCall = 0;
+// Polite spacing: a request every 1.2 seconds, and every 4 once Wikipedia has asked for fewer.
+let spacing = 1200;
 // WIKI_FRESH=2026-12-02 (an ISO date): answers cached before that day are asked for again,
 // for the pages that change (event lists, cards, the current roster).
 const FRESH = process.env.WIKI_FRESH ? Date.parse(process.env.WIKI_FRESH) : 0;
-export async function api(params) {
-  const url = `${API}?${new URLSearchParams({ format: "json", formatversion: "2", maxlag: "5", ...params })}`;
-  const file = keyOf(url);
+const urlOf = (params, lang) => `https://${lang}.wikipedia.org/w/api.php?${new URLSearchParams({ format: "json", formatversion: "2", maxlag: "5", ...params })}`;
+export async function api(params, lang = "en") {
+  const url = urlOf(params, lang);
+  mkdirSync(cacheOf(lang), { recursive: true });
+  const file = keyOf(url, lang);
   if (existsSync(file) && (!FRESH || statSync(file).mtimeMs >= FRESH)) return JSON.parse(readFileSync(file, "utf8"));
   for (let attempt = 0; attempt < 10; attempt++) {
-    // Polite spacing: at most one request every 1.2 seconds.
-    const wait = lastCall + 1200 - Date.now();
+    const wait = lastCall + spacing - Date.now();
     if (wait > 0) await sleep(wait);
     lastCall = Date.now();
     try {
       const r = await fetch(url, { headers: { "User-Agent": UA } });
       if (r.status === 429 || r.status >= 500) {
+        spacing = 4000;
         const after = Number(r.headers.get("retry-after")) || 30 * (attempt + 1);
         process.stdout.write(`\n  HTTP ${r.status}: waiting ${after}s\n`);
         await sleep(after * 1000);
@@ -56,26 +60,62 @@ export async function api(params) {
   throw new Error("Wikipedia did not answer");
 }
 
+const textOf = (p) => p.revisions[0].slots?.main?.content ?? p.revisions[0].content ?? "";
+// Every page the cached answers hold, by title, whatever batch it was asked for in: who is
+// looked up changes from one build to the next, and a page already here isn't asked for again.
+const shelves = new Map(); // language -> { at: title -> the answer that has it (null: no such page), as: title -> what it became }
+function shelve(s, j, file) {
+  for (const n of [...(j.query?.normalized ?? []), ...(j.query?.redirects ?? [])]) s.as.set(n.from, n.to);
+  for (const p of j.query?.pages ?? []) {
+    if (p.revisions?.[0]) s.at.set(p.title, file);
+    else if ((p.missing || p.invalid) && !s.at.has(p.title)) s.at.set(p.title, null);
+  }
+}
+function shelfOf(lang) {
+  if (shelves.has(lang)) return shelves.get(lang);
+  const s = { at: new Map(), as: new Map() };
+  shelves.set(lang, s);
+  const dir = cacheOf(lang);
+  if (!existsSync(dir)) return s;
+  const files = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => ({ file: `${dir}/${f}`, at: statSync(`${dir}/${f}`).mtimeMs }));
+  for (const x of files.filter((y) => !FRESH || y.at >= FRESH).sort((a, b) => a.at - b.at)) shelve(s, JSON.parse(readFileSync(x.file, "utf8")), x.file);
+  return s;
+}
+
 /** Page text for several titles at once, following redirects. */
-export async function contents(titles) {
+export async function contents(titles, lang = "en") {
   const out = new Map();
   if (!titles.length) return out;
-  const j = await api({ action: "query", prop: "revisions", rvprop: "content", rvslots: "main", redirects: "1", titles: titles.join("|") });
-  const norm = new Map((j.query?.normalized ?? []).map((n) => [n.from, n.to]));
-  const redir = new Map((j.query?.redirects ?? []).map((n) => [n.from, n.to]));
-  const pages = new Map();
-  for (const p of j.query?.pages ?? []) if (!p.missing && p.revisions?.[0]) pages.set(p.title, p.revisions[0].slots?.main?.content ?? p.revisions[0].content ?? "");
+  const s = shelfOf(lang);
+  const became = (t) => {
+    const x = s.as.get(t) ?? t;
+    return s.as.get(x) ?? x;
+  };
+  // A big answer is cut short, with some of its pages left without their text: those are asked
+  // for again, half as many at a time.
+  let ask = [...new Set(titles)].filter((t) => !s.at.has(became(t)));
+  for (let size = ask.length; ask.length; size = Math.ceil(size / 2)) {
+    for (let i = 0; i < ask.length; i += size) {
+      const params = { action: "query", prop: "revisions", rvprop: "content", rvslots: "main", redirects: "1", titles: ask.slice(i, i + size).join("|") };
+      shelve(s, await api(params, lang), keyOf(urlOf(params, lang), lang));
+    }
+    const still = ask.filter((t) => !s.at.has(became(t)));
+    if (size === 1) for (const t of still) s.at.set(became(t), null);
+    ask = size === 1 ? [] : still;
+  }
+  const open = new Map();
   for (const t of titles) {
-    let x = norm.get(t) ?? t;
-    x = redir.get(x) ?? x;
-    out.set(t, { title: x, text: pages.get(x) ?? null });
+    const x = became(t);
+    const file = s.at.get(x);
+    if (file && !open.has(file)) open.set(file, new Map(JSON.parse(readFileSync(file, "utf8")).query.pages.filter((p) => p.revisions?.[0]).map((p) => [p.title, textOf(p)])));
+    out.set(t, { title: x, text: file ? open.get(file).get(x) ?? null : null });
   }
   return out;
 }
 
 async function searchPages(q) {
   const j = await api({ action: "query", generator: "search", gsrsearch: q, gsrnamespace: "0", gsrlimit: "3", prop: "revisions", rvprop: "content", rvslots: "main" });
-  return (j.query?.pages ?? []).filter((p) => p.revisions?.[0]).map((p) => ({ title: p.title, text: p.revisions[0].slots?.main?.content ?? p.revisions[0].content ?? "" }));
+  return (j.query?.pages ?? []).filter((p) => p.revisions?.[0]).map((p) => ({ title: p.title, text: textOf(p) }));
 }
 
 async function search(q) {
@@ -118,7 +158,7 @@ function monthOf(m) {
 const pad = (n) => String(n).padStart(2, "0");
 
 export function parseDate(raw) {
-  const s = raw.replace(/\{\{\s*(dts|start date|date|dtsort)\s*\|/i, "{{dts|");
+  const s = raw.replace(/\{\{\s*(dts|start date|date table sorting|date|dtsort)\s*\|/i, "{{dts|");
   let m = /\{\{dts\|([^}]*)\}\}/i.exec(s);
   if (m) {
     const args = m[1].split("|").map((a) => a.trim()).filter((a) => a && !a.includes("="));
@@ -126,7 +166,8 @@ export function parseDate(raw) {
     if (args.length === 1) return parseDate(args[0]);
   }
   const t = clean(raw);
-  m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+  // "2018-04-28", and "2018.04.28" as some articles write it.
+  m = /^(\d{4})[-.](\d{1,2})[-.](\d{1,2})$/.exec(t);
   if (m) return `${m[1]}-${pad(+m[2])}-${pad(+m[3])}`;
   m = /([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})/.exec(t);
   if (m && monthOf(m[1])) return `${m[3]}-${pad(monthOf(m[1]))}-${pad(+m[2])}`;
@@ -146,7 +187,9 @@ export function clean(s) {
     t = t.replace(/\{\{([^{}]*)\}\}/g, (_, inner) => {
       const parts = splitTop(inner, "|").map((x) => x.trim());
       const name = parts[0].toLowerCase();
-      const args = parts.slice(1).filter((a) => !/^[a-z]+\s*=/.test(a));
+      const args = parts.slice(1).filter((a) => !/^[a-z]+\s*=/i.test(a));
+      // A name with no article here, linked to another language's: {{Link-interwiki|Jack Hermansson|Q=Q26844722|tekst=Jack Hermansson}}.
+      if (name === "link-interwiki") return (parts.find((a) => /^tekst\s*=/i.test(a))?.replace(/^tekst\s*=\s*/i, "") || args[0] || "").replace(/\s*\([^)]*\)$/, "");
       // Result templates are written both ways: {{yes2}}Win and {{yes2|Win}}.
       if (["yes2", "no2", "draw", "n/a", "nc", "yes", "no", "draw2", "nc2"].includes(name)) return args.join(" ");
       if (["flagicon", "flag", "efn", "ref", "refn", "citation needed", "cn", "sfn"].includes(name)) return "";
@@ -160,7 +203,8 @@ export function clean(s) {
   t = t.replace(/\[\[[^\]|]*\|/g, "").replace(/\]\]|\[\[/g, "");
   t = t.replace(/\[https?:\/\/\S+\s+([^\]]*)\]/g, "$1");
   t = t.replace(/'''?/g, "").replace(/&nbsp;/g, " ").replace(/&ndash;/g, "–").replace(/&amp;/g, "&");
-  return t.replace(/\s+/g, " ").trim();
+  // A stray mark at either end ("|| |Raphael Pessoa", "Performance of the Night.|-") is the table's, not the words'.
+  return t.replace(/\s+/g, " ").trim().replace(/^\|\s*/, "").replace(/\s*\|-?$/, "");
 }
 
 export function linkOf(s) {
@@ -249,7 +293,7 @@ export function parseTable(text) {
 }
 
 /** A name or a page title for comparing: Latin letters only, no accents, no brackets, "Jr." for "Júnior". */
-function flat(s) {
+export function flat(s) {
   return s
     .replace(/[łŁ]/g, "l")
     .replace(/[øØ]/g, "o")

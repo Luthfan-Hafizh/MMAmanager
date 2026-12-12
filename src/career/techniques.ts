@@ -2,10 +2,11 @@
 // fighter, the coach's pick for a camp, the moves worth drilling, and what a fight teaches.
 
 import { TECH_IDS, TECHNIQUES, type TechGroup, type TechId } from "../data/techniques";
-import { ATTR_INFO } from "../model/attributes";
+import { ATTR_INFO, type AttrKey } from "../model/attributes";
 import type { Bout, Fighter, TrainingPlan, World } from "../model/types";
 import { fullName } from "../world/core";
 import { notify } from "./inbox";
+import { attrRange, fogWidth } from "./intel";
 import { techWeek } from "./training";
 
 /** What each level gives in a fight. */
@@ -78,22 +79,24 @@ export function campAdvice(w: World, f: Fighter): { tech: TechId; why: string; o
   const opp = w.fighters[b.a === f.id ? b.b : b.a];
   if (!opp) return null;
   const me = f.attrs;
-  const o = opp.attrs;
+  // Read from what you can see: on Very hard, the middle of his ranges until he's studied.
+  const fog = fogWidth(w, opp);
+  const o = fog ? (Object.fromEntries(Object.keys(opp.attrs).map((k) => [k, attrRange(w, opp, k as AttrKey, fog).reduce((a, v) => a + v / 2, 0)])) as typeof opp.attrs) : opp.attrs;
   const n = opp.surname;
   const open = (t: TechId) => (f.tech[t] ?? 0) < 3;
   // A real weapon: high, and the best thing in that side of the game (not a striker's stray number).
   const shooter = o.takedowns >= 14 && o.takedowns >= Math.max(o.boxing, o.kicks);
   const kicker = o.kicks >= 14 && o.kicks >= Math.max(o.boxing, o.takedowns);
   const rules: [boolean, TechId, string, number][] = [
-    [shooter && me.subs >= 11, "guillotine", `Takedowns are ${n}'s main weapon on the scouting sheet: a guillotine makes every lazy shot cost something.`, o.takedowns + 1],
-    [shooter, "sprawl", `Takedowns are ${n}'s main weapon on the scouting sheet: hips back, heavy, and make every shot cost.`, o.takedowns],
-    [o.tdd <= 9 && me.takedowns >= 11, me.scrambles > me.strength ? "singleLeg" : "doubleLeg", `The scouting sheet has ${n}'s takedown defence as a weak spot: chain the takedowns and the fight goes where you want it.`, 22 - o.tdd],
-    [o.bottomGame <= 9 && me.topControl >= 11, "gnp", `The scouting sheet has ${n} poor off the back: get on top and punish.`, 21 - o.bottomGame],
-    [o.subDef <= 9 && me.subs >= 11, o.bottomGame <= 10 ? "rnc" : "armTriangle", `The scouting sheet has ${n}'s submission defence as a weak spot: the chances will come.`, 21 - o.subDef],
-    [(opp.tech.checkKicks ?? 0) === 0 && o.footwork <= 11 && me.kicks >= 10, "calfKick", `The scouting sheet says ${n} doesn't check kicks: the calf kick takes the stance away.`, 18 - o.footwork],
-    [kicker, "checkKicks", `Kicks are ${n}'s main weapon on the scouting sheet: lift the shin and they hurt the kicker.`, o.kicks],
-    [o.strikeDef <= 9 && me.boxing >= 11, "jab", `The scouting sheet has ${n}'s striking defence as a weak spot: a sharp jab finds the range for everything behind it.`, 20 - o.strikeDef],
-    [o.cardio <= 9 && me.kicks >= 10, "bodyKick", `The scouting sheet has ${n}'s gas tank as a weak spot: body kicks bring the fade forward.`, 20 - o.cardio],
+    [shooter && me.subs >= 11, "guillotine", `Takedowns are ${n}'s main weapon: a guillotine makes every lazy shot cost something.`, o.takedowns + 1],
+    [shooter, "sprawl", `Takedowns are ${n}'s main weapon: hips back, heavy, and make every shot cost.`, o.takedowns],
+    [o.tdd <= 9 && me.takedowns >= 11, me.scrambles > me.strength ? "singleLeg" : "doubleLeg", `${n}'s takedown defence is a weak spot: chain the takedowns and the fight goes where you want it.`, 22 - o.tdd],
+    [o.bottomGame <= 9 && me.topControl >= 11, "gnp", `${n} is poor off the back: get on top and punish.`, 21 - o.bottomGame],
+    [o.subDef <= 9 && me.subs >= 11, o.bottomGame <= 10 ? "rnc" : "armTriangle", `${n}'s submission defence is a weak spot: the chances will come.`, 21 - o.subDef],
+    [(opp.tech.checkKicks ?? 0) === 0 && o.footwork <= 11 && me.kicks >= 10, "calfKick", `${n} doesn't check kicks: the calf kick takes the stance away.`, 18 - o.footwork],
+    [kicker, "checkKicks", `Kicks are ${n}'s main weapon: lift the shin and they hurt the kicker.`, o.kicks],
+    [o.strikeDef <= 9 && me.boxing >= 11, "jab", `${n}'s striking defence is a weak spot: a sharp jab finds the range for everything behind it.`, 20 - o.strikeDef],
+    [o.cardio <= 9 && me.kicks >= 10, "bodyKick", `${n}'s gas tank is a weak spot: body kicks bring the fade forward.`, 20 - o.cardio],
   ];
   const pick = rules.filter(([ok, t]) => ok && open(t)).sort((a, b) => b[3] - a[3])[0];
   return pick ? { tech: pick[1], why: pick[2], opp } : null;
@@ -139,11 +142,13 @@ export function drillOptions(w: World, f: Fighter, plan: TrainingPlan, mul: numb
 /** The technique a finish was made with, by its detail ("Head kick", "Rear-naked choke", "Leg kicks"). */
 function finishTech(f: Fighter, detail: string, ground: boolean): TechId | null {
   const d = detail.toLowerCase();
+  if (/injury|stoppage/.test(d)) return null;
   const pairs: [RegExp, TechId][] = [
-    [/rear-naked|neck crank/, "rnc"], [/guillotine/, "guillotine"], [/d'arce|anaconda/, "darce"], [/arm-triangle/, "armTriangle"], [/triangle/, "triangle"],
-    [/armbar/, "armbar"], [/kimura|americana/, "kimura"], [/heel hook|kneebar/, "heelHook"],
+    [/rear-naked|neck crank/, "rnc"], [/guillotine/, "guillotine"], [/d'arce|anaconda|necktie/, "darce"], [/arm-triangle|north-south|ezekiel|von flue/, "armTriangle"], [/triangle/, "triangle"],
+    [/armbar/, "armbar"], [/kimura|americana/, "kimura"], [/heel hook|kneebar|ankle lock|slicer/, "heelHook"], [/twister/, "backTake"],
+    [/wheel kick|spinning back kick/, "spinningBackKick"], [/slam/, (f.tech.bodyLock ?? 0) > (f.tech.doubleLeg ?? 0) ? "bodyLock" : "doubleLeg"],
     [/head kick/, (f.tech.questionMark ?? 0) > (f.tech.headKick ?? 0) ? "questionMark" : "headKick"], [/flying knee/, "flyingKnee"], [/knee/, "plumKnees"],
-    [/backfist/, "spinningBackfist"], [/superman/, "superman"], [/body kick/, "bodyKick"], [/to the body/, "liverShot"],
+    [/backfist|back elbow/, "spinningBackfist"], [/superman/, "superman"], [/body kick/, "bodyKick"], [/to the body/, "liverShot"],
     [/leg kicks/, (f.tech.calfKick ?? 0) >= (f.tech.legKick ?? 0) ? "calfKick" : "legKick"],
   ];
   for (const [re, t] of pairs) if (re.test(d)) return t;

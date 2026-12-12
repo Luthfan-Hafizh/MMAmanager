@@ -1,6 +1,7 @@
 // After the fight: the report, the money, the doctors, and the next step.
 
 import { gradeLine, gradePlan, habitOf } from "./intel";
+import { campReport, reportScore } from "./scout";
 import { techAfterFight } from "./techniques";
 import { fitWord } from "../engine/planfit";
 import { nemesisAfterFight } from "./circle";
@@ -12,23 +13,29 @@ import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import { ovr } from "../model/attributes";
 import type { Bout, Fact, Fighter, Reign, World } from "../model/types";
-import { methodPhrase, roundWords, type FightOutcome } from "../engine/sim";
+import { hitsTheChin, methodPhrase, roundWords, type FightOutcome } from "../engine/sim";
 import { beltsOf, beltsText, fullName, rankOf, titleWeights, weightsText } from "../world/core";
 import { notify } from "./inbox";
-import { payPurse } from "./money";
+import { headlinerBonus, payPurse } from "./money";
 import { ACHIEVEMENTS, achievementText, checkAchievements, grantQuiet } from "./achievements";
 import { clearCallout, offerMicrophone } from "./fightweek";
 import { offerFarewellPress, offerPostFight } from "./media";
-import { addHeat, addMoment, addPop, heatOf, ppvShare, REAL_RIVALRY, rivalry, seriesOf, stageMul } from "./rivals";
+import { addHeat, addMoment, addPop, heatOf, REAL_RIVALRY, rivalry, seriesOf, stageMul } from "./rivals";
 import { boutLimit } from "./shortnotice";
 import { neckWork } from "./training";
 import { beltNote, currentReign } from "../world/belts";
 import { DEFENCE_GAP } from "../world/matchmaking";
 import { adjustRapport } from "./promoter";
 import { offerTwoBelts } from "./superfight";
-import { earnSignature, SIGNATURES } from "../world/traits";
+import { askReign } from "./reign";
+import { chinKOs, earnSignature, SIGNATURES } from "../world/traits";
 import { isBeltFight } from "../world/belts";
 import { jobAfterFight } from "./job";
+import { headCoachOf } from "./staff";
+import { moraleShift, teamTrust } from "./trust";
+import { askRaises } from "./raises";
+import { keepWhy, whyFor } from "./why";
+import { settleRead } from "./coachread";
 
 /** What a fight did to the player's belt, told in the result message, and the promotion's own word for a belt newly won. */
 interface BeltOutcome {
@@ -59,7 +66,7 @@ function newChampion(w: World, b: Bout, f: Fighter, opp: Fighter): NonNullable<B
   const months = Math.round((DEFENCE_GAP[p.tier] ?? 120) / 30.4);
   return {
     subject: `${p.short} ${div} champion`,
-    body: `${fullName(f)} is the new ${p.short} ${div} champion${ev ? `, crowned at ${ev.name}` : ""}. From here every fight at ${div} is for the belt: the matchmaker books a defence against the top contender about every ${months} months (ask for more or fewer defences on the fighter page), and turning down two in a row costs the title.`,
+    body: `${fullName(f)} is the new ${p.short} ${div} champion${ev ? `, crowned at ${ev.name}` : ""}. From here every fight at ${div} is for the belt: the matchmaker books a defence against the top contender about every ${months} months, unless the champion's plan asks for more or fewer, and turning down two in a row costs the title.`,
     facts: [
       { k: "Belt", v: `${p.short} ${DIVISIONS[b.div].name}`, tone: "good" },
       { k: "Won", v: `${fmtDate(b.day)}${ev ? `, ${ev.name}` : ""}` },
@@ -217,7 +224,8 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
     ];
     // The game plan, graded: what it did, what it missed on the tape (career/intel.ts).
     const camp = fc?.camp && fc.camp.bout === b.id ? fc.camp : null;
-    const grade = camp ? gradePlan(w, f, opp, b, camp.plan, won) : null;
+    const rep = camp ? campReport(w, f, opp, b, 2) : null;
+    const grade = camp && rep ? gradePlan(w, f, opp, b, camp.plan, won, reportScore(rep), rep.habits.filter((h) => h.real).map((h) => h.tell)) : null;
     if (grade && fc) {
       const all = (w.career.grades ??= {});
       all[b.id] = grade;
@@ -225,6 +233,12 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
       if (keys.length > 40) for (const k of keys.slice(0, keys.length - 40)) delete all[k];
       fc.planLog = [...(fc.planLog ?? []), habitOf(camp!.plan)].slice(-6);
       lines.push(gradeLine(grade, opp.sex));
+    }
+    // Why it went that way (career/why.ts): the causes with their numbers, for the result screen and the fight's page.
+    if (fc) {
+      keepWhy(w, b.id, whyFor(w, b, o, f, camp, rep));
+      // The head coach's read, settled: his record, trust if you overruled him, and its line (career/coachread.ts).
+      settleRead(w, f, b, camp);
     }
     if (f.susp > w.day + 8) lines.push(`Medical suspension until ${fmtDate(f.susp)}.`);
     if (f.injury && f.injury.until > w.day) lines.push(`Injury: ${f.injury.name.toLowerCase()}, out until about ${fmtDate(f.injury.until)}.`);
@@ -245,7 +259,14 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
     // The farewell: the fighter retires after the card (career/farewell.ts).
     const farewell = b.farewell === f.id;
     if (farewell) lines.push(`That was the farewell: ${f.surname} leaves the gloves in the middle of the cage.`);
-    else if (f.contract && f.contract.left === 0 && PROMOTIONS[b.promo].tier !== "amateur") lines.push("That was the last fight on the contract. Talks on the next deal start now.");
+    else if (f.contract && f.contract.left === 0 && PROMOTIONS[b.promo].tier !== "amateur")
+      lines.push(
+        f.contract.trial
+          ? won
+            ? "That was the one-fight deal, and it's won: the talk on the full contract comes in the next few days."
+            : "That was the one-fight deal. Whether there's more is the promotion's call: the answer comes in the next few days."
+          : "That was the last fight on the contract. Talks on the next deal start now.",
+      );
     // Milestones the fight earned, told here rather than as a message each.
     const got = checkAchievements(w, f, b);
     if (got.length) lines.push(`Milestone${got.length > 1 ? "s" : ""}: ${got.map(achievementText).join("; ")}.`);
@@ -269,7 +290,7 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
       kind: "result",
       fighter: f.id,
       ref: b.id,
-      from: w.gyms[f.gym]?.headCoach || "Corner",
+      from: headCoachOf(w, f).name,
       subject: belt?.subject ?? (won ? `Victory over ${fullName(opp)}` : lost ? `Defeat to ${fullName(opp)}` : `Draw with ${fullName(opp)}`),
       body: lines.join(" "),
       facts,
@@ -280,17 +301,28 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
     if (belt?.promo) notify(w, { kind: "title", fighter: f.id, ref: b.id, from: PROMOTIONS[b.promo].short, ...belt.promo });
     // A second belt (a champion-versus-champion fight won): one of them has to go.
     if (won && !farewell) offerTwoBelts(w, f, b);
+    // The only belt held: how the reign is run (career/reign.ts). A second belt asks which to keep first.
+    if (belt?.promo && w.promos[b.promo].champs[b.div] === f.id && beltsOf(w, f).length === 1) askReign(w, f);
     if (fc) {
       fc.camp = null;
       fc.campBout = undefined;
       fc.progress.push({ day: w.day, ovr: ovr(f.attrs) });
       // What the fighter page measures the next camp's work against.
       fc.since = { day: w.day, attrs: { ...f.attrs }, fight: true };
-      fc.morale = Math.max(0, Math.min(100, (fc.morale ?? 60) + (won ? 12 : lost ? -14 : 0)));
+
       // Back to a normal week: the coach makes the first one light (career/coachweek.ts); a week written by hand is set light here.
       if (fc.plan.custom && (fc.plan.template === "camp" || fc.plan.template === "taper")) fc.plan = { ...fc.plan, intensity: 0, template: "light", week: ["boxing", "recovery", "bjj", "rest", "film", "recovery", "drilling", "rest", "conditioning", "rest"] };
     }
-    f.morale = Math.max(0, Math.min(100, f.morale + (won ? 10 : lost ? -12 : 0)));
+    // Morale, one number with its reason (career/trust.ts). A head coach of your own with the gift of
+    // lifting a fighter takes some of the sting out of a loss (their Motivation).
+    const sting = fc?.team?.head && fc.staff?.head ? 1 - (fc.staff.head.n[2] - 10) * 0.03 : 1;
+    if (won) moraleShift(w, f, 10, `Beat ${fullName(opp)}`);
+    else if (lost) moraleShift(w, f, -12 * sting, `Lost to ${fullName(opp)}`);
+    if (won) teamTrust(w, f, 2, `A win together: ${fullName(opp)}`);
+    // A big night (a belt won, or a top-five name beaten in the big leagues), and the people who built it ask for their share.
+    const oppRank = side === "a" ? b.rankB : b.rankA;
+    const big = won && (belt?.promo || (oppRank && oppRank <= 5 && ["major", "league"].includes(PROMOTIONS[b.promo].tier)));
+    if (big && !farewell) askRaises(w, f, b, belt?.promo ? "a belt won" : `beating the #${oppRank}`);
     // The main-card spot from a short-notice deal: the bigger audience remembers the name, win or lose.
     if (b.feature && (b.a === f.id || b.b === f.id)) addPop(f, won ? 0.8 : 0.4);
     clearCallout(w, f, opp.id);
@@ -328,7 +360,7 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
 
 /** Comeback heart for winning twice after being dropped, big-fight fighter for three title wins, and a granite chin that cracks. */
 function traitsAfterFight(w: World, f: Fighter, b: Bout, fc: NonNullable<World["career"]["fc"][string]>, won: boolean, lost: boolean, droppedTimes: number, chinWas: number | undefined): void {
-  const tell = (subject: string, body: string) => notify(w, { kind: "training", fighter: f.id, ref: b.id, from: w.gyms[f.gym]?.headCoach || "Head coach", subject, body });
+  const tell = (subject: string, body: string) => notify(w, { kind: "training", fighter: f.id, ref: b.id, from: headCoachOf(w, f).name, subject, body });
   if (won && droppedTimes > 0) {
     fc.dropWins = (fc.dropWins ?? 0) + 1;
     if (fc.dropWins >= 2 && earnSignature(f, "comeback")) tell("New trait: Comeback heart", `${fullName(f)} has been dropped and come back to win twice now. That's a reputation: ${SIGNATURES.comeback.desc.toLowerCase()} ${SIGNATURES.comeback.effect}`);
@@ -343,9 +375,9 @@ function traitsAfterFight(w: World, f: Fighter, b: Bout, fc: NonNullable<World["
   // Two knockout losses (three over a long career) crack a granite chin.
   const fights = f.rec.w + f.rec.l + f.rec.d;
   const limit = fights >= 30 ? 2 : 1;
-  if (lost && (b.res?.method === "KO" || b.res?.method === "TKO") && f.rec.koL === limit + 1 && (chinWas ?? f.attrs.chin) >= 16.5) {
+  if (lost && b.res && hitsTheChin(b.res.method, b.res.detail) && chinKOs(f) === limit + 1 && (chinWas ?? f.attrs.chin) >= 16.5) {
     if (f.traits?.includes("granite")) f.traits = f.traits.filter((t) => t !== "granite");
-    tell("Trait lost: Granite chin", `${f.rec.koL} knockout losses now: ${fullName(f)}'s granite chin has cracked, and the opponents know it.`);
+    tell("Trait lost: Granite chin", `${chinKOs(f)} knockout losses now: ${fullName(f)}'s granite chin has cracked, and the opponents know it.`);
   }
 }
 
@@ -370,19 +402,37 @@ export function payControlled(w: World, b: Bout): void {
       const oppShow = opp.contract?.show ?? PROMOTIONS[b.promo].showLow;
       fineIn = oppShow * 2 * (b.fineCut?.[other] ?? (oppW - limit > 2.5 ? 0.3 : 0.2));
     }
-    const p = payPurse(w, f, b, won, bonusCount, finish, fine, fineIn, ppvShare(w, f, b));
+    const p = payPurse(w, f, b, won, bonusCount, finish, fine, fineIn, headlinerBonus(f, b));
     const parts = [`Show ${money(p.show)}`];
     if (p.win) parts.push(`win ${money(p.win)}`);
     if (p.compliance) parts.push(`compliance pay ${money(p.compliance)}`);
     if (p.bonus) parts.push(`bonus ${money(p.bonus)}`);
     if (p.finish) parts.push(`finish bonus ${money(p.finish)}`);
-    if (p.ppv) parts.push(`pay-per-view share ${money(p.ppv)}`);
+    if (p.headline) parts.push(`headliner bonus ${money(p.headline)}`);
     if (p.fine) parts.push(`weight fine -${money(p.fine)}`);
-    const body =
-      w.career.mode === "fighter"
-        ? `${parts.join(", ")}: ${money(p.total)} gross. After the gym (${money(p.gym)})${p.manager ? `, the manager (${money(p.manager)})` : ""}, fees (${money(p.fees)})${p.travel ? `, travel (${money(p.travel)})` : ""} and tax (${money(p.tax)}): ${money(p.net)} in the bank.`
-        : `${fullName(f)}: ${parts.join(", ")}. ${money(p.total)} gross; your commission is ${money(Math.round((p.show + p.win + p.bonus + p.finish) * ((w.career.agency?.cut ?? 15) / 100)))}.`;
-    notify(w, { kind: "money", fighter: f.id, ref: b.id, from: "Accountant", subject: `Purse: ${money(w.career.mode === "fighter" ? p.net : p.total)}`, body, read: false });
+    const mine = w.career.mode === "fighter";
+    const heldNote = p.held ? ` ${PROMOTIONS[b.promo].short} held back ${money(p.held)} of US tax (${Math.round(p.heldRate * 100)}% of the purse, for a fighter from abroad): it's settled at the year's end against the tax at home, and what's over comes back.` : "";
+    // Nobody pays an amateur: the night is what it cost.
+    const amateur = PROMOTIONS[b.promo].tier === "amateur" && !p.total;
+    const body = mine && amateur
+      ? `Amateurs fight for the record, not a purse. The night cost ${money(p.fees + p.travel)}: the licence and the medicals${p.travel ? ", the trip and the hotel" : ""}.`
+      : mine
+      ? `${parts.join(", ")}: ${money(p.total)} gross.${heldNote} ${p.tax ? `${money(p.tax)} is set aside for the tax due at the year's end.` : "Nothing to set aside for tax yet: the year's costs still cover it."}`
+      : `${fullName(f)}: ${parts.join(", ")}. ${money(p.total)} gross; your commission is ${money(Math.round((p.show + p.win + p.bonus + p.finish + p.headline) * ((w.career.agency?.cut ?? 15) / 100)))}.`;
+    // The purse as a fighter reads it: gross, held back, the team, costs, tax, and what's left.
+    const facts: Fact[] = mine
+      ? [
+          { k: "Gross", v: amateur ? "None (amateur)" : money(p.total) },
+          ...(p.held ? [{ k: "Held back (US tax)", v: `-${money(p.held)}`, tone: "warn" as const }] : []),
+          ...(amateur ? [] : [{ k: "The team", v: `-${money(p.gym + p.head + p.manager)} (${[p.head ? `gym ${money(p.gym)}, head coach ${money(p.head)}` : `the gym and head coach ${money(p.gym)}`, p.manager ? `manager ${money(p.manager)}` : ""].filter(Boolean).join(", ")})` }]),
+          { k: "Costs", v: p.travel ? `-${money(p.fees + p.travel)} (fees ${money(p.fees)}, travel ${money(p.travel)})` : `-${money(p.fees)} (licence, medicals, fees)` },
+          ...(amateur ? [] : [{ k: "Tax set aside", v: p.tax ? `-${money(p.tax)} (due at the year's end)` : "None yet" }]),
+          ...(p.tickets ? [{ k: "Tickets", v: `${p.tickets.amount >= 0 ? "+" : "-"}${money(Math.abs(p.tickets.amount))} (${p.tickets.sold} sold of the quota)`, tone: p.tickets.amount < 0 ? ("warn" as const) : undefined }] : []),
+          ...(p.advance ? [{ k: "Advance repaid", v: `-${money(p.advance)}` }] : []),
+          { k: "In the bank", v: money(p.net), tone: p.net >= 0 ? ("good" as const) : ("bad" as const) },
+        ]
+      : [];
+    notify(w, { kind: "money", fighter: f.id, ref: b.id, from: "Accountant", subject: mine && amateur ? `The night's costs: ${money(p.fees + p.travel)}` : `Purse: ${money(mine ? p.net : p.total)}`, body, facts: facts.length ? facts : undefined, read: false });
     if (bonusCount) {
       // The bonuses are known only once the card is over, so the milestone is earned here.
       const first = grantQuiet(w, f, "bonus");

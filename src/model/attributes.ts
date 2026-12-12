@@ -88,11 +88,13 @@ export function groupScore(a: Record<AttrKey, number>, g: AttrGroup): number {
   return s / w;
 }
 
+const GROUND: AttrKey[] = [...ATTR_GROUPS.wrestling, ...ATTR_GROUPS.grappling];
+
 /** The whole fight on the floor, wrestling and grappling together. */
 export function groundScore(a: Record<AttrKey, number>): number {
   let s = 0;
   let w = 0;
-  for (const k of [...ATTR_GROUPS.wrestling, ...ATTR_GROUPS.grappling]) {
+  for (const k of GROUND) {
     s += a[k] * W[k];
     w += W[k];
   }

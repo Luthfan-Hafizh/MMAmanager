@@ -4,11 +4,11 @@
 // International Fight Week.
 
 import { isFinish } from "../engine/sim";
-import { ymd, dayOf, nextDow } from "../core/time";
+import { ymd, dayOf, nextDow, yearOf } from "../core/time";
 import { clamp } from "../core/util";
 import { PROMOTIONS, type PromoId } from "../data/promotions";
-import type { Bout, Fighter, World } from "../model/types";
-import { addNews, fullName, rankOf } from "./core";
+import type { Bout, Fighter, LegacyWhy, Reign, World } from "../model/types";
+import { addLegacy, addNews, fullName, rankOf } from "./core";
 import { notify } from "../career/inbox";
 import { xtitles } from "../career/xsport";
 import { DIVISIONS } from "../data/divisions";
@@ -34,10 +34,156 @@ export const KNOWN_TITLES: Record<string, [number, number]> = {
   "ufc-kayla-harrison": [1, 0], "ufc-ciryl-gane": [1, 0], "ufc-carlos-ulberg": [1, 0],
 };
 
-/** Points a fighter brings into the world (real careers before October 2026). */
-export function startingLegacy(f: Fighter, titleDefences: number): number {
+/**
+ * Points a fighter brings into the world (real careers before October 2026). With `regional`, the
+ * count of belts won on the regional scene: a career there is worth what the same belts, defences
+ * and wins earn in this world (legacyAfterFight), so fourteen KSW defences make a fine career and
+ * not a UFC champion's.
+ */
+export function startingLegacy(f: Fighter, titleDefences: number, regional?: number): number {
+  if (regional !== undefined) {
+    const [belt, defence] = TITLE_PTS.regional;
+    return Math.round((regional * belt + titleDefences * defence + (f.rec.w * 0.6 + (f.rec.koW + f.rec.subW) * 0.4) * TIER_W.regional) * 10) / 10;
+  }
   const big = f.promo === "ufc" || f.tags?.includes("ufc-alum");
   return Math.round((f.reigns * (big ? 22 : 9) + titleDefences * (big ? 7 : 3) + f.rec.w * (big ? 0.6 : 0.3) + (f.rec.koW + f.rec.subW) * 0.2) * 10) / 10;
+}
+
+/** What each reason is called on the page, and what it counts. */
+const WHY: Record<LegacyWhy, [string, string]> = {
+  past: ["", "The real career before the world began: belts, defences and wins."],
+  belts: ["Belts won", "Every belt won in a fight: a UFC belt counts most, then the PFL's and ONE's, then the regional ones."],
+  defences: ["Title defences", "Every title defence won."],
+  best: ["Wins over the best", "Wins over ranked fighters (most over a champion) and over former champions."],
+  wins: ["Wins", "Every win, by the stage it came on."],
+  finishes: ["Finishes", "A win by knockout or submission counts extra."],
+  bonus: ["Fight-night bonuses", "A win that earned a performance or fight-of-the-night bonus."],
+  p4p: ["Pound for pound", "Every month on the pound-for-pound list, most at number one."],
+  double: ["Champion at two weights", "A belt won at a second weight."],
+  bmf: ["The BMF title", "The BMF title won and defended."],
+  gp: ["Grand Prix won", "A Grand Prix bracket won."],
+  records: ["Records broken", "An all-time record broken."],
+  goals: ["Career goals met", "Goals set for a chapter of the career, met."],
+  nemesis: ["A nemesis beaten", "The one name that always had the answer, beaten at last."],
+  xsport: ["Other sports", "Medals and wins in grappling, boxing and kickboxing."],
+  earlier: ["Earlier, not itemised", "From before this save kept the reasons: time on the pound-for-pound list, records broken and the rest."],
+};
+
+export interface LegacyPart {
+  why: LegacyWhy;
+  label: string;
+  hint: string;
+  pts: number;
+}
+
+/**
+ * Where a legacy comes from, the largest part first, in whole points that add up to the total
+ * shown (the parts in a save are kept to the hundredth).
+ */
+export function legacyParts(w: World, f: Fighter): LegacyPart[] {
+  const total = Math.round(f.legacy ?? 0);
+  if (total <= 0) return [];
+  const by = f.legacyBy ?? {};
+  const have = (Object.keys(by) as LegacyWhy[]).filter((k) => (by[k] ?? 0) > 0);
+  const sum = have.reduce((s, k) => s + by[k]!, 0);
+  const label = (k: LegacyWhy) => (k === "past" ? `Career before ${yearOf(w.start)}` : WHY[k][0]);
+  if (sum <= 0) return [{ why: "earlier", label: label("earlier"), hint: WHY.earlier[1], pts: total }];
+  const rows = have.map((k) => {
+    const x = (by[k]! / sum) * total;
+    return { k, x, n: Math.floor(x) };
+  });
+  let left = total - rows.reduce((s, r) => s + r.n, 0);
+  for (const r of [...rows].sort((a, b) => b.x - b.n - (a.x - a.n))) {
+    if (left <= 0) break;
+    r.n++;
+    left--;
+  }
+  return rows
+    .filter((r) => r.n > 0)
+    .sort((a, b) => b.n - a.n)
+    .map((r) => ({ why: r.k, label: label(r.k), hint: WHY[r.k][1], pts: r.n }));
+}
+
+/**
+ * An older save's legacy, by reason (format 15): worked out once from the record, by the rules the
+ * points were earned by. `pastOf` is the real career before the world. What the record can't show
+ * (time on the pound-for-pound list, records broken, other sports) is "earlier"; an estimate past
+ * the total is scaled to it.
+ */
+export function estimateLegacy(w: World, pastOf: (f: Fighter) => number): void {
+  const reignsOf = new Map<string, Reign[]>();
+  for (const ps of Object.values(w.promos)) {
+    for (const r of ps.reigns ?? []) {
+      const list = reignsOf.get(r.fighter);
+      if (list) list.push(r);
+      else reignsOf.set(r.fighter, [r]);
+    }
+  }
+  const bigTier = (p: PromoId) => PROMOTIONS[p]?.tier === "major" || PROMOTIONS[p]?.tier === "league";
+  // A former champion on the day: a belt in the lists before it, or a real one before the world.
+  const champBefore = (id: string, day: number) => {
+    const o = w.fighters[id];
+    if (!o) return false;
+    const listed = (reignsOf.get(id) ?? []).filter((r) => !r.interim && bigTier(r.promo));
+    return listed.some((r) => r.won < day) || o.reigns > listed.length;
+  };
+  const bmf = w.promos.ufc?.bmf;
+  for (const f of Object.values(w.fighters)) {
+    if (!f.legacy || f.legacyBy) continue;
+    const by: Partial<Record<LegacyWhy, number>> = {};
+    const add = (k: LegacyWhy, v: number) => {
+      if (v > 0) by[k] = (by[k] ?? 0) + v;
+    };
+    const mine = (reignsOf.get(f.id) ?? []).filter((r) => !r.interim);
+    const won: { promo: PromoId; div: Bout["div"]; day: number }[] = [];
+    for (const id of f.bouts) {
+      const b = w.bouts[id];
+      if (!b || b.status !== "done" || !b.res) continue;
+      const side = b.a === f.id ? "a" : "b";
+      if (b.res.winner !== side) continue;
+      const tier = PROMOTIONS[b.promo]?.tier;
+      if (!tier) continue;
+      const tw = TIER_W[tier];
+      const big = tier === "major" || tier === "league";
+      add("wins", 0.6 * tw);
+      if (isFinish(b.res.method)) add("finishes", 0.4 * tw);
+      const rankLoser = side === "a" ? b.rankB : b.rankA;
+      if (big && rankLoser !== null && rankLoser !== undefined) add("best", rankLoser === 0 ? 5 : rankLoser <= 5 ? 3 : 2);
+      if (big && champBefore(side === "a" ? b.b : b.a, b.day)) add("best", 3);
+      const here = mine.filter((r) => r.promo === b.promo && r.div === b.div);
+      if (here.some((r) => r.won === b.day)) {
+        add("belts", TITLE_PTS[tier][0]);
+        won.push({ promo: b.promo, div: b.div, day: b.day });
+      } else if (b.kind === "title" && here.some((r) => r.won < b.day && (r.lost === undefined || r.lost >= b.day))) add("defences", TITLE_PTS[tier][1]);
+      // The BMF title: won, or defended (held before the night). A bonus never counted before format 15.
+      if (b.kind === "bmf") add("bmf", (bmf?.reigns ?? []).some((r) => r.fighter === f.id && r.won < b.day && (r.lost === undefined || r.lost >= b.day)) ? 1.5 : 3);
+    }
+    // A first belt at a weight, with one won at another before: a champion at two weights.
+    for (const x of won) {
+      const there = mine.filter((r) => r.promo === x.promo && r.won <= x.day);
+      const first = !there.some((r) => r.div === x.div && r.won < x.day);
+      if (first && new Set(there.map((r) => r.div)).size >= 2) {
+        const t = PROMOTIONS[x.promo].tier;
+        add("double", t === "major" ? 12 : t === "league" ? 6 : 2);
+      }
+    }
+    add("gp", (w.gp ?? []).filter((t) => t.winner === f.id).length * 8);
+    const fc = w.career.fc[f.id];
+    add("goals", (fc?.chapters ?? []).filter((c) => c.ok).length * 2);
+    if (fc?.nemesis?.beaten) add("nemesis", 3);
+    add("past", pastOf(f));
+    const keys = Object.keys(by) as LegacyWhy[];
+    const est = keys.reduce((s, k) => s + by[k]!, 0);
+    const total = f.legacy;
+    const scale = est > total ? total / est : 1;
+    const out: Partial<Record<LegacyWhy, number>> = {};
+    for (const k of keys) {
+      const v = Math.round(by[k]! * scale * 100) / 100;
+      if (v > 0) out[k] = v;
+    }
+    if (total - est >= 0.05) out.earlier = Math.round((total - est) * 100) / 100;
+    f.legacyBy = out;
+  }
 }
 
 /** Called once a result is in. */
@@ -45,14 +191,24 @@ export function legacyAfterFight(w: World, b: Bout, winner: Fighter | null, lose
   if (!winner || !loser) return;
   const tier = PROMOTIONS[b.promo].tier;
   const tw = TIER_W[tier];
+  const big = tier === "major" || tier === "league";
+  const fin = !!b.res && isFinish(b.res.method);
+  const rankPts = big && rankLoser !== null ? (rankLoser === 0 ? 5 : rankLoser <= 5 ? 3 : 2) : 0;
+  const champPts = loser.reigns > 0 && big ? 3 : 0;
+  // Summed in the order it always was, so the total rounds as it did.
   let pts = 0.6 * tw;
-  if (b.res && isFinish(b.res.method)) pts += 0.4 * tw;
-  if ((tier === "major" || tier === "league") && rankLoser !== null) pts += rankLoser === 0 ? 5 : rankLoser <= 5 ? 3 : 2;
-  if (loser.reigns > 0 && (tier === "major" || tier === "league")) pts += 3;
+  if (fin) pts += 0.4 * tw;
+  if (rankPts) pts += rankPts;
+  if (champPts) pts += champPts;
   if (titleWon) pts += TITLE_PTS[tier][0];
   if (defended) pts += TITLE_PTS[tier][1];
-  if (b.res?.bonus?.length) pts += 0.5;
-  winner.legacy = Math.round(((winner.legacy ?? 0) + pts) * 10) / 10;
+  addLegacy(winner, {
+    wins: 0.6 * tw,
+    finishes: fin ? 0.4 * tw : 0,
+    best: rankPts + champPts,
+    belts: titleWon ? TITLE_PTS[tier][0] : 0,
+    defences: defended ? TITLE_PTS[tier][1] : 0,
+  }, pts);
   winner.bestStreak = Math.max(winner.bestStreak ?? 0, winner.streak);
 }
 
@@ -61,12 +217,8 @@ export function legacyMonthly(w: World): void {
   w.p4p.forEach((id, i) => {
     const f = w.fighters[id];
     if (!f) return;
-    f.legacy = Math.round(((f.legacy ?? 0) + (i === 0 ? 1.2 : i < 5 ? 0.5 : 0.2)) * 10) / 10;
+    addLegacy(f, { p4p: i === 0 ? 1.2 : i < 5 ? 0.5 : 0.2 });
   });
-  // International Fight Week: the first Saturday of July.
-  const t = ymd(w.day);
-  const ifw = nextDow(dayOf(t.y, 6, 1), 5);
-  if (w.day === ifw) induct(w);
   goatWatch(w);
 }
 
@@ -114,6 +266,17 @@ export function goatRank(w: World, f: Fighter): number | null {
   return i >= 0 ? i + 1 : null;
 }
 
+/** The day the year's class goes in: the first Saturday of July, International Fight Week. */
+function hallDay(year: number): number {
+  return nextDow(dayOf(year, 6, 1), 5);
+}
+
+/** Daily: the Hall of Fame's class of the year, on its day in July. */
+export function hofDaily(w: World): void {
+  const t = ymd(w.day);
+  if (t.m === 6 && w.day === hallDay(t.y)) induct(w);
+}
+
 function induct(w: World): void {
   const year = ymd(w.day).y;
   const done = new Set(w.hof.map((h) => h.fighter));
@@ -153,6 +316,7 @@ export interface HofCase {
   /** The best names beaten, best first. */
   wins: { f: Fighter; how: string; year: number }[];
   finishes: number;
+  /** "2027–2036" for a career fought wholly in this world; for one that began before it, only its end. */
   years: string;
   citation: string;
 }
@@ -177,12 +341,14 @@ export function hofCase(w: World, f: Fighter): HofCase {
   const defenses = reigns.reduce((a, r) => a + r.defenses, 0) + (before?.[1] ?? 0);
   const wins: HofCase["wins"] = [];
   let first = Infinity;
-  let last = -Infinity;
+  let here = 0;
   for (const id of f.bouts) {
     const b = w.bouts[id];
     if (!b?.res) continue;
-    first = Math.min(first, b.day);
-    last = Math.max(last, b.day);
+    if (PROMOTIONS[b.promo].tier !== "amateur") {
+      first = Math.min(first, b.day);
+      here++;
+    }
     const side = b.a === f.id ? "a" : "b";
     if (b.res.winner !== side) continue;
     const o = w.fighters[side === "a" ? b.b : b.a];
@@ -192,7 +358,13 @@ export function hofCase(w: World, f: Fighter): HofCase {
   wins.sort((a, b) => (b.f.legacy ?? 0) - (a.f.legacy ?? 0));
   const seen = new Set<string>();
   const best = wins.filter((x) => (seen.has(x.f.id) ? false : (seen.add(x.f.id), true))).slice(0, 4);
-  const years = Number.isFinite(first) ? `${ymd(first).y}–${f.status === "retired" ? ymd(f.retired ?? last).y : "today"}` : "";
+  const out = f.status === "retired" ? f.retired : undefined;
+  const whole = here > 0 && here >= f.rec.w + f.rec.l + f.rec.d;
+  const years = whole
+    ? `${ymd(first).y}–${out === undefined ? "today" : ymd(out).y}`
+    : out === undefined || out === w.start // an older save put every real retirement on the world's first day
+      ? ""
+      : `${out < w.start ? "last fight" : "retired"} ${ymd(out).y}`;
   const finishes = f.rec.koW + f.rec.subW;
   const finishRate = f.rec.w ? finishes / f.rec.w : 0;
   const citation = [
@@ -215,12 +387,11 @@ export function hofWatch(w: World): { waiting: Fighter[]; bound: Fighter[] } {
   };
 }
 
-/** The July a retired fighter can first be inducted. */
-export function hofEligibleYear(f: Fighter): number {
-  const from = (f.retired ?? 0) + HOF_WAIT;
+/** The July a retired fighter can first be inducted, from today on. */
+export function hofEligibleYear(w: World, f: Fighter): number {
+  const from = Math.max((f.retired ?? 0) + HOF_WAIT, w.day + 1);
   const y = ymd(from).y;
-  const ifw = nextDow(dayOf(y, 6, 1), 5);
-  return from <= ifw ? y : y + 1;
+  return from <= hallDay(y) ? y : y + 1;
 }
 
 export type RecordScope = "all" | "world";
@@ -489,7 +660,7 @@ export function checkRecords(w: World, promo: PromoId, onBreak?: (f: Fighter, la
     const beaten = held && held.who !== who && (r.low ? top.v < held.v : top.v > held.v);
     if (!quiet && held && beaten && top.f) {
       const was = r.rows.find((x) => (x.f?.id ?? x.name) === held.who) ?? { name: held.who, country: "", v: held.v, text: "" };
-      top.f.legacy = Math.round(((top.f.legacy ?? 0) + 5) * 10) / 10;
+      addLegacy(top.f, { records: 5 });
       const short = PROMOTIONS[promo].short;
       const what = r.low ? `the fastest finish in ${short} history (${clockOf(top.v)})` : `the ${short} record for ${STANDING_WORD[r.key as RecordKey] ?? r.label.toLowerCase()}: ${top.v}`;
       addNews(w, { kind: "other", promo, fighters: [top.f.id], big: true, text: `${fullName(top.f)} sets ${what}, passing ${was.name}${r.low ? ` (${clockOf(held.v)})` : ` (${held.v})`}.` });

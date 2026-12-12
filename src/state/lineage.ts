@@ -1,6 +1,6 @@
 // The real title lineages before the world began (scripts/build-lineage.mjs, from
-// Wikipedia's lists of UFC and PFL champions). A separate file, fetched only when the
-// title history or a former champion's page is opened.
+// Wikipedia's lists of UFC and PFL champions, and KSW's from its own article). A separate
+// file, fetched only when the title history or a former champion's page is opened.
 
 import { useEffect, useState } from "react";
 import type { DivisionId } from "../data/divisions";
@@ -42,8 +42,18 @@ export interface Lineage {
   src: string[];
   ufc: Partial<Record<DivisionId, PastReign[]>>;
   pfl: Partial<Record<DivisionId, PastReign[]>>;
+  ksw?: Partial<Record<DivisionId, PastReign[]>>;
   /** The PFL's season champions, 2018 to 2025, before it had belts. */
   seasons: Partial<Record<DivisionId, Season[]>>;
+}
+
+/** The promotions whose real title history is on file. */
+export const LINEAGES = ["ufc", "pfl", "ksw"] as const;
+export type LineagePromo = (typeof LINEAGES)[number];
+
+/** A division's real reigns before the world began, for a promotion with a real title history. */
+export function pastOf(l: Lineage | null | undefined, promo: string, d: DivisionId): PastReign[] {
+  return (LINEAGES as readonly string[]).includes(promo) ? l?.[promo as LineagePromo]?.[d] ?? [] : [];
 }
 
 let file: Promise<Lineage | null> | null = null;
@@ -89,10 +99,10 @@ export function pastDate(s: string): string {
 }
 
 /** Every reign a fighter held before the world began, newest first. */
-export function pastReignsOf(l: Lineage, id: string): { promo: "ufc" | "pfl"; div: DivisionId; r: PastReign }[] {
-  const out: { promo: "ufc" | "pfl"; div: DivisionId; r: PastReign }[] = [];
-  for (const promo of ["ufc", "pfl"] as const) {
-    for (const [div, list] of Object.entries(l[promo]) as [DivisionId, PastReign[]][]) {
+export function pastReignsOf(l: Lineage, id: string): { promo: LineagePromo; div: DivisionId; r: PastReign }[] {
+  const out: { promo: LineagePromo; div: DivisionId; r: PastReign }[] = [];
+  for (const promo of LINEAGES) {
+    for (const [div, list] of Object.entries(l[promo] ?? {}) as [DivisionId, PastReign[]][]) {
       for (const r of list) if (r.id === id) out.push({ promo, div, r });
     }
   }

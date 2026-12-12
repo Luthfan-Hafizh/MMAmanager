@@ -16,6 +16,8 @@ import { ledger } from "./money";
 import { hashString } from "../core/rng";
 import { FIGHT_STYLES, setSlot, slotOf, type StyleKind } from "../data/fightstyles";
 import { fightStyle } from "../world/fightstyle";
+import { moraleShift } from "./trust";
+import { endKind } from "../engine/sim";
 
 const you = (w: World, f: Fighter) => (w.career.mode === "manager" ? fullName(f) : "you");
 
@@ -24,11 +26,15 @@ const you = (w: World, f: Fighter) => (w.career.mode === "manager" ? fullName(f)
 /** "Rear-naked choke" → "choke", "Head kick" → "kick", "Punches" → "hands". */
 function noun(detail: string): string {
   const d = detail.toLowerCase();
+  if (/injury|stoppage/.test(d)) return "";
+  if (/neck crank/.test(d)) return "neck crank";
+  if (/twister|necktie|slicer|slam/.test(d)) return d.split(" ").slice(-1)[0];
   if (/choke|guillotine|triangle|d'arce|anaconda|arm-triangle/.test(d)) return d.includes("guillotine") ? "guillotine" : d.includes("triangle") ? "triangle" : "choke";
   if (/armbar|kimura|americana|heel hook|kneebar|lock/.test(d)) return d.split(" ").slice(-1)[0];
   if (/kick/.test(d)) return "kick";
   if (/knee/.test(d)) return "knee";
   if (/elbow/.test(d)) return "elbow";
+  if (/to the body/.test(d)) return "body shot";
   if (/hook|cross|right|left|uppercut|punch/.test(d)) return d.includes("uppercut") ? "uppercut" : d.includes("hook") ? "hook" : "right hand";
   return "";
 }
@@ -70,7 +76,7 @@ function reinventCheck(w: World, f: Fighter): void {
   const age = ageAt(f.birth, w.day);
   const recent = f.bouts.slice(-4).map((id) => w.bouts[id]).filter((b) => b?.status === "done" && b.res);
   const lost = recent.filter((b) => b.res!.winner && (b.res!.winner === "a" ? b.a : b.b) !== f.id);
-  const koLost = lost.filter((b) => b.res!.method === "KO" || b.res!.method === "TKO").length;
+  const koLost = lost.filter((b) => endKind(b.res!.method, b.res!.detail) !== "injury" && (b.res!.method === "KO" || b.res!.method === "TKO")).length;
   if (age < 32 || (lost.length < 3 && koLost < 2)) return;
   fc.reinventAsk = w.day;
   notify(w, {
@@ -198,7 +204,7 @@ function tripEnd(w: World, f: Fighter): void {
   if (!t || t.until > w.day) return;
   fc.trip = undefined;
   (fc.trips ??= []).push({ place: t.place, day: w.day });
-  fc.morale = clamp((fc.morale ?? 60) + 4, 0, 100);
+  moraleShift(w, f, 4, `Back from ${t.place}, refreshed`);
   const def = TRIPS.find((x) => x.id === t.id) ?? TRIPS.find((x) => x.place === t.place);
   const facts: Fact[] = [];
   let learned = "";
@@ -267,7 +273,7 @@ export function answerArc(w: World, m: Message, action: string): string {
     if (p === "no") return "The old game stays. It got this far.";
     const pillar = p as Pillar;
     fc.reinvent = { pillar, from: w.day, until: w.day + 182 };
-    fc.morale = clamp((fc.morale ?? 60) + 6, 0, 100);
+    if (f) moraleShift(w, f, 6, "A new side of the game to build");
     addNews(w, { kind: "other", fighters: [f.id], text: `${fullName(f)} is rebuilding: ${PILLAR_NAME[pillar]} for the second half of the career.` });
     touch(w);
     return `Six months of rebuilding toward ${PILLAR_NAME[pillar]}, until ${fmtDate(fc.reinvent.until)}. Set the training week to match.`;

@@ -10,7 +10,9 @@ import { PROMOTIONS, PROMO_IDS } from "../../data/promotions";
 import { ARTS } from "../../data/styles";
 import { MASTERY_NAMES, TECHNIQUES, TECH_IDS, type TechId } from "../../data/techniques";
 import { ATTRS, ATTR_GROUPS, ATTR_INFO, ATTR_WEIGHT, GROUP_NAMES, PILLARS, ovr, ovrBand, pillarRating, type AttrKey, type Pillar } from "../../model/attributes";
-import type { Bout, Fighter, World } from "../../model/types";
+import type { Bout, Fighter, ReignPlan, World } from "../../model/types";
+import { JumpPage, useJumpProps } from "../jump";
+import { amateurBout } from "../../career/weighin";
 import { methodText, roundShort } from "../../engine/sim";
 import { beltNote, heldBelt, isBeltFight, reignLine, stakeLabel } from "../../world/belts";
 import { isDoubleChamp, boutsOf, isChampion, otherRanks, p4pRank, rankLabel, recordText, resultFor, amRecordText, fullName, nameLines, nickLine } from "../../world/core";
@@ -20,14 +22,16 @@ import { clockRead } from "../../world/bodyclock";
 import { SIGNATURES, signaturesOf, topSignatures } from "../../world/traits";
 import { changed, toast, useWorld } from "../../state/store";
 import { retirePlayer } from "../../career/retire";
-import { DEFENCE_GAP, defenceGap, setDefencePace } from "../../world/matchmaking";
+import { defenceGap } from "../../world/matchmaking";
+import { REIGN_PLANS, planLabel, planNote, setReignPlan } from "../../career/reign";
 import { askFarewell, callOffFarewell, farewellBout, farewellCase, farewellChoice, farewellOf } from "../../career/farewell";
 import { go, Link } from "../router";
 import { Empty, FighterLink, Flag, Form, Panel, Seg, Stars, Tabs, confirmBox } from "../components";
 import { stakeFor } from "../../world/belts";
 import { AttrPanel, shownBand } from "../attrs";
 import { Band, BodyTarget, Donut, Mark } from "../art";
-import { goatRank, recordStanding } from "../../world/legacy";
+import { goatRank, legacyText, recordStanding } from "../../world/legacy";
+import { WhyList } from "../legacywhy";
 import { ChapterPanel } from "../chapter";
 import { StoryPanel } from "../story";
 import { CareerCard } from "../careercard";
@@ -39,6 +43,8 @@ import { fightStyle, gameTag, iqSentence, thinkingFighter } from "../../world/fi
 import { FighterRange } from "../range";
 import { LineChart } from "../charts";
 import { arcOf } from "../../world/arc";
+import { finishLine, finishTally } from "../../world/finishes";
+import { provenOf } from "../../engine/ways";
 import { useHistory, realTitleWin, farewellPast, type FighterHistory } from "../../state/history";
 import { pastDate, pastReignsOf, useLineage } from "../../state/lineage";
 import { amRankLabel, bestMedal, medalTitle } from "../../world/amateur";
@@ -50,6 +56,7 @@ import { compact, followers, heatOf } from "../../career/rivals";
 import { challengeOnMats, matsVenue, xsummary } from "../../career/xsport";
 import { XSPORTS } from "../../data/xsports";
 import type { Fighter as XF, World as XW } from "../../model/types";
+import { classLimit } from "../../career/shortnotice";
 
 type Tab = "overview" | "story" | "fights" | "stats" | "techniques";
 const TABS: Tab[] = ["overview", "story", "fights", "stats", "techniques"];
@@ -71,7 +78,11 @@ export function FighterPage({ id, tab }: { id: string; tab?: string }) {
         <Stats w={w} f={f} />
       ) : (
         <div className="wrap page-body">
-          {t === "overview" && <Overview w={w} f={f} />}
+          {t === "overview" && (
+            <JumpPage page="fighter">
+              <Overview w={w} f={f} />
+            </JumpPage>
+          )}
           {t === "story" && (
             <div className="grid">
               <div className="c8 stack">
@@ -161,7 +172,7 @@ function Hero({ w, f, tabs }: { w: World; f: Fighter; tabs: React.ReactNode }) {
       <ul className="bio" aria-label="Bio">
         <li><Flag code={f.country} /> {f.hometown ? `${f.hometown}, ` : ""}{countryOf(f.country).name}</li>
         <li>{ageYears(f.birth, w.day)} years old</li>
-        <li>{heightText(f.height)} · {f.reach}" reach</li>
+        <li>{heightText(f.height)} · {f.reachGuess ? "about " : ""}{f.reach}" reach</li>
         <li>{f.stance.replace(/^./, (c) => c.toUpperCase())}</li>
       </ul>
       <div className="bio-styles" aria-label="Traits and honours">
@@ -207,56 +218,46 @@ function HeroActs({ w, f }: { w: World; f: Fighter }) {
  * The fight that matters most on the page, as ESPN puts it at the top: the next one if booked,
  * else the last. The two face to face, the records, the stakes or the result, and how.
  */
+/** The top box: the next fight, and only that (the last ones are under Last fights). An amateur bout shows the amateur records. */
 function FightFaceOff({ w, f }: { w: World; f: Fighter }) {
-  const next = f.booked && w.bouts[f.booked]?.status === "booked" && !w.bouts[f.booked].pending ? w.bouts[f.booked] : null;
-  const last = next ? null : boutsOf(w, f).filter((b) => b.status === "done").slice(-1)[0] ?? null;
-  const b = next ?? last;
+  const jump = useJumpProps("Next fight");
+  const b = f.booked && w.bouts[f.booked]?.status === "booked" && !w.bouts[f.booked].pending ? w.bouts[f.booked] : null;
   if (!b) return null;
   const opp = w.fighters[b.a === f.id ? b.b : b.a];
   if (!opp) return null;
-  const r = last ? resultFor(last, f.id) : null;
   const ev = w.events[b.ev];
+  const am = amateurBout(b);
   const side = (x: Fighter, c: "a" | "b") => (
     <div className={`ff-side ${c}`}>
       <Flag code={x.country} />
       <div className="ff-who">
         {x.id === f.id ? <b className="ff-name">{x.surname}</b> : <Link to={`/fighter/${x.id}`} className="ff-name">{x.surname}</Link>}
-        <span className="ff-rec">{recordText(x)}{rankLabel(w, x) ? ` · ${rankLabel(w, x) === "C" ? "Champion" : rankLabel(w, x)}` : ""}</span>
+        <span className="ff-rec">{am ? `${amRecordText(x)} amateur` : recordText(x)}{rankLabel(w, x) ? ` · ${rankLabel(w, x) === "C" ? "Champion" : rankLabel(w, x)}` : ""}</span>
       </div>
     </div>
   );
-  const days = next ? next.day - w.day : 0;
+  const days = b.day - w.day;
+  const stake = stakeFor(w, b, f.id) ?? `${b.rounds} rounds`;
   return (
-    <section className={`ff${r === "W" ? " won" : r === "L" ? " lost" : ""}`} aria-label={next ? "Next fight" : "Last fight"}>
+    <section {...jump} className="ff" aria-label="Next fight">
       <div className="ff-h">
-        <span className="ff-k">{next ? "Next fight" : "Last fight"}</span>
+        <span className="ff-k">Next fight</span>
         <span className="ff-ev">{ev ? <Link to={`/event/${b.ev}`}>{ev.name}</Link> : null} · {fmtDate(b.day)}</span>
       </div>
       <div className="ff-row">
         {side(f, "a")}
         <div className="ff-mid">
-          {next ? (
-            <>
-              <b>{days <= 0 ? "Tonight" : days}</b>
-              <span>{days <= 0 ? (stakeFor(w, next, f.id) ?? `${next.rounds} rounds`) : `${days === 1 ? "day" : "days"} · ${stakeFor(w, next, f.id) ?? `${next.rounds} rounds`}`}</span>
-            </>
-          ) : (
-            <>
-              <b className={`ff-res ${r ?? "D"}`}>{r === "W" ? "Win" : r === "L" ? "Loss" : r === "NC" ? "NC" : "Draw"}</b>
-              <span>{last!.res ? `${methodText(last!.res.method, last!.res.detail)}${last!.res.method !== "DEC" ? `, ${roundShort(last!.res)} ${clock(last!.res.time)}` : ""}` : ""}</span>
-            </>
-          )}
+          <b>{days <= 0 ? "Tonight" : days}</b>
+          <span>{days <= 0 ? stake : `${days === 1 ? "day" : "days"} · ${stake}`}</span>
         </div>
         {side(opp, "b")}
       </div>
       <div className="ff-acts">
         <Link to={`/compare/${f.id}/${opp.id}`} className="textlink">Compare the two</Link>
-        {last && <Link to={`/event/${last.ev}`} className="textlink">The card</Link>}
       </div>
     </section>
   );
 }
-
 /**
  * The style at a glance on the overview: the three styles and how far each is mastered, the
  * combos they make together, what the main one hunts and what beats it. The full cards are on
@@ -344,10 +345,12 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
   // Who would do the calling out: the player's fighter (or the client in the same division).
   const mine = w.career.fighters.map((id) => w.fighters[id]).filter((x) => x && x.status === "active");
   const caller = f.ctrl || f.status !== "active" ? null : mine.find((x) => x.div === f.div && x.promo === f.promo) ?? (w.career.mode === "fighter" ? mine[0] ?? null : null);
+  const lastJump = useJumpProps("Last fights");
   return (
     <div className="grid">
       <div className="c8 stack">
         {f.ctrl && w.career.mode === "manager" && <ChapterPanel w={w} f={f} />}
+        {f.ctrl && f.status === "active" && (rankLabel(w, f) === "C" || rankLabel(w, f) === "IC") && <ReignPanel w={w} f={f} />}
         <FightFaceOff w={w} f={f} />
         <AttrPanel w={w} f={f} />
         <Panel title="Record" acts={<span className="row tight"><Link to={`/compare/${w.career.fighters[0] && w.career.fighters[0] !== f.id && w.fighters[w.career.fighters[0]] ? `${w.career.fighters[0]}/${f.id}` : `${f.id}/-`}`} className="btn sm">Compare</Link></span>}>
@@ -365,8 +368,8 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
           {(f.am.w + f.am.l) > 0 && <p className="small dim" style={{ marginTop: 10 }}>Amateur record {amRecordText(f)}</p>}
           <div className="row" style={{ marginTop: 8 }}><Form w={w} f={f} n={8} /></div>
         </Panel>
-        <section className="sec">
-          <div className="sec-h"><h2>Last fights</h2><div className="acts"><span className="dim small">{!f.real ? "" : hist === undefined ? "Loading the real record…" : !hist ? "No itemised real record found" : !before.length ? "" : bouts.length ? `This world's fights, then the real ones before ${fmtDate(w.start)} (Wikipedia)` : `Real fights before ${fmtDate(w.start)}, from Wikipedia`}</span></div></div>
+        <section className="sec" {...lastJump}>
+          <div className="sec-h"><h2>Last fights</h2><span className="hint">{!f.real ? "" : hist === undefined ? "Loading the real record…" : !hist ? "No itemised real record found" : !before.length ? "" : bouts.length ? `This world's fights, then the real ones before ${fmtDate(w.start)} (Wikipedia)` : `Real fights before ${fmtDate(w.start)}, from Wikipedia`}</span></div>
           <div className="panel">
             {bouts.map((b) => <MiniBout key={b.id} w={w} b={b} f={f} />)}
             {before.map((r, i) => <RealMini key={`h${i}`} w={w} r={r} />)}
@@ -381,7 +384,10 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
             <dt>Hometown</dt><dd>{f.hometown}</dd>
             <dt>Age</dt><dd>{ageYears(f.birth, w.day)}</dd>
             <dt>Height</dt><dd>{heightText(f.height)} ({cmOf(f.height)} cm)</dd>
-            <dt>Reach</dt><dd>{f.reach}" ({Math.round(f.reach * 2.54)} cm) · ape index {f.reach - f.height > 0 ? "+" : ""}{Math.round((f.reach - f.height) * 2) / 2}"</dd>
+            <dt>Reach</dt>
+            {f.reachGuess
+              ? <dd title={`No source gives a figure for ${fullName(f)}: the game uses the usual reach for the height at ${DIVISIONS[f.div].name.toLowerCase()}`}>About {f.reach}" ({Math.round(f.reach * 2.54)} cm)<span className="dim"> · no published figure</span></dd>
+              : <dd>{f.reach}" ({Math.round(f.reach * 2.54)} cm) · ape index {f.reach - f.height > 0 ? "+" : ""}{Math.round((f.reach - f.height) * 2) / 2}"</dd>}
             {f.build && <><dt>Build</dt><dd>{BUILDS[f.build].name}: {BUILDS[f.build].sub.toLowerCase()}</dd></>}
             <dt>Stance</dt><dd>{f.stance.replace(/^./, (c) => c.toUpperCase())}{f.stance === "switch" ? <span className="dim"> · picks the stance for each opponent, and changes it mid-fight</span> : null}</dd>
             <dt>Background</dt><dd>{ARTS[f.base].name}{f.pedigree ? <span className="dim"> · {pedigreeText(f.pedigree)}</span> : null}</dd>
@@ -393,7 +399,7 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
             <dt>Body clock</dt><dd title={clockRead(w, f).clock.desc}>{clockRead(w, f).clock.name}{clockRead(w, f).sure ? "" : <span className="dim"> (scout's read)</span>}</dd>
             <dt>Prime</dt><dd>About {primeWindow(f)[0]} to {primeWindow(f)[1]}</dd>
             {cameThrough(w, f) && <><dt>Came through</dt><dd>{cameThrough(w, f)}</dd></>}
-            <dt>Walks around</dt><dd>{Math.round(f.walk)} lb · fights at {DIVISIONS[f.div].limit} lb</dd>
+            <dt>Walks around</dt><dd>{Math.round(f.walk)} lb · fights at {classLimit(f.promo, f.div)} lb</dd>
           </dl>
         </Panel>
         <StyleGlance f={f} />
@@ -419,7 +425,7 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
             <div className="spread"><span className="label">Rating</span><span className="row tight"><Stars v={ovr(f.attrs)} /> {ovrBand(ovr(f.attrs))}</span></div>
             <div className="spread" style={{ marginTop: 6 }}><span className="label">Outlook</span><span>{potentialText(f, w.day, f.ctrl ? 1 : 0.5)}</span></div>
             <div className="spread" style={{ marginTop: 6 }}><span className="label">Career stage</span><span>{primeText(f, w.day)}</span></div>
-            <div className="spread" style={{ marginTop: 6 }}><span className="label">Development</span><span>{earlyDeveloper(f) ? "Early developer: most of the growing done by 25" : "Steady: grows into the prime"}</span></div>
+            <div className="spread" style={{ marginTop: 6 }}><span className="label">Development</span><span>{f.hid.prodigy ? "Prodigy: most of the growing done by 23" : earlyDeveloper(f) ? "Early developer: most of the growing done by 25" : f.hid.lasting ? "Built to last: grows into a late prime, and holds" : "Steady: grows into the prime"}</span></div>
             <div className="spread" style={{ marginTop: 6 }}><span className="label">Expected prime</span><span>About {primeWindow(f)[0]} to {primeWindow(f)[1]}</span></div>
             <div className="spread" style={{ marginTop: 6 }}><span className="label">Popularity</span><span>{Math.round(f.pop)}/100 · {compact(followers(f.pop))} followers</span></div>
             {caller && heatOf(w, caller.id, f.id) > 0 && <div className="spread" style={{ marginTop: 6 }}><span className="label">Heat with {caller.surname}</span><span>{heatOf(w, caller.id, f.id)}/100</span></div>}
@@ -428,7 +434,6 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
         </Panel>
         <Rivals w={w} f={f} />
         <EventLog w={w} f={f} />
-        {f.ctrl && f.status === "active" && (rankLabel(w, f) === "C" || rankLabel(w, f) === "IC") && <DefencePace w={w} f={f} />}
         {f.ctrl && w.career.mode === "fighter" && f.status === "active" && <TheEnd w={w} f={f} />}
       </div>
     </div>
@@ -458,36 +463,34 @@ function EventLog({ w, f }: { w: World; f: Fighter }) {
   );
 }
 
-/** The end of a career: retire whenever, or ask the promotion for a farewell fight first (career/farewell.ts). */
-/** A champion's say in how busy the reign is: the matchmaker books the next defence on this pace. */
-function DefencePace({ w, f }: { w: World; f: Fighter }) {
+/**
+ * A champion's plan for the reign (career/reign.ts): how often the belt is defended, and who says
+ * yes. At the top of the page, where a champion looks; the manager asks it the day the belt is won.
+ */
+function ReignPanel({ w, f }: { w: World; f: Fighter }) {
   const fc = w.career.fc[f.id];
   if (!fc || !f.promo) return null;
-  const p = PROMOTIONS[f.promo];
-  const pace = fc.defPace ?? 0;
-  const gap = defenceGap(w, f, p.tier);
-  const from = f.lastFight === null ? null : f.lastFight + gap - 20;
-  const usual = 365 / (DEFENCE_GAP[p.tier] ?? 120);
-  const usualText = usual < 1.5 ? "about once" : usual < 2.4 ? "about twice" : usual < 2.8 ? "two or three times" : "about three times";
-  const note =
-    pace === 4 ? "A defence about every three months: the busiest reign there is. More money and fame, and less time to heal between camps." :
-    pace === 3 ? "A defence about every four months: an active champion." :
-    pace === 1 ? `One defence a year. Sit out much past eleven months and ${p.short} can make an interim title.` :
-    pace === 2 ? "A defence about every six months." :
-    `${p.short} books a defence about every ${Math.round((DEFENCE_GAP[p.tier] ?? 120) / 30.4)} months, ${usualText} a year.`;
+  const plan = fc.reign;
+  const from = f.lastFight === null ? null : f.lastFight + defenceGap(w, f, PROMOTIONS[f.promo].tier) - 20;
+  // A pace asked for before the plans: shown until a plan is picked.
+  const old = !plan && fc.defPace ? fc.defPace : 0;
   return (
-    <Panel title="Defending the belt">
-      <p className="small muted">How many title defences a year you want. The matchmaker books the next one once that much time has passed, as long as you're fit.</p>
-      <Seg
-        value={pace}
-        options={[{ v: 0, label: `${p.short}'s call` }, { v: 1, label: "1 a year" }, { v: 2, label: "2" }, { v: 3, label: "3" }, { v: 4, label: "4" }]}
-        onChange={(v) => { toast(setDefencePace(w, f, v)); changed(); }}
+    <Panel title="Champion's plan" hint={f.booked && w.bouts[f.booked]?.status === "booked" ? "next fight booked" : from !== null ? `next defence from ${fmtDate(Math.max(from, w.day))}` : undefined}>
+      <Seg<ReignPlan | "">
+        value={plan ?? (old ? "" : "usual")}
+        options={REIGN_PLANS.map((x) => ({ v: x, label: planLabel(f, x) }))}
+        onChange={(v) => {
+          if (!v) return;
+          toast(setReignPlan(w, f, v));
+          changed();
+        }}
       />
-      <p className="small pace-note">{note}{from !== null ? ` Next defence from about ${fmtDate(Math.max(from, w.day))}.` : ""}</p>
+      <p className="small pace-note">{old ? `${old === 1 ? "One defence" : `${old} defences`} a year, asked for before the plans: pick a plan to change it.` : planNote(w, f, plan ?? "usual")}</p>
     </Panel>
   );
 }
 
+/** The end of a career: retire whenever, or ask the promotion for a farewell fight first (career/farewell.ts). */
 function TheEnd({ w, f }: { w: World; f: Fighter }) {
   const hist = useHistory(f.id, f.real, w.start);
   const lin = useLineage();
@@ -632,7 +635,7 @@ function MiniBout({ w, b, f }: { w: World; b: Bout; f: Fighter }) {
   const r = resultFor(b, f.id);
   const opp = b.a === f.id ? b.b : b.a;
   return (
-    <div className="list-row">
+    <div className="list-row mini">
       <span className="form"><i className={r ?? "D"}>{r === "NC" ? "N" : r}</i></span>
       <div style={{ minWidth: 0, flex: 1 }}>
         <FighterLink w={w} id={opp} rank />
@@ -748,6 +751,19 @@ function Medals({ f }: { f: Fighter }) {
   );
 }
 
+/** Where the legacy comes from, by reason: belts, defences, wins over the best, time pound for pound. */
+function LegacyBook({ w, f }: { w: World; f: Fighter }) {
+  const total = Math.round(f.legacy ?? 0);
+  if (total < 5) return null;
+  const g = goatRank(w, f);
+  return (
+    <section className="sec">
+      <div className="sec-h"><h2>Legacy</h2><span className="hint">{total} points · {legacyText(f.legacy ?? 0)}{g ? ` · #${g} all-time` : ""}</span><div className="acts"><Link to="/legacy" className="btn sm">All-time list</Link></div></div>
+      <div className="panel"><div className="panel-b"><WhyList w={w} f={f} /></div></div>
+    </section>
+  );
+}
+
 /** Where the fighter stands in the promotion's all-time record book, real history included. */
 function RecordBook({ w, f }: { w: World; f: Fighter }) {
   const lines = recordStanding(w, f);
@@ -780,6 +796,7 @@ function History({ w, f }: { w: World; f: Fighter }) {
   const count = (x: HistShow) => (x === "all" ? all.length : all.filter((b) => (x === "W" || x === "L" ? resultFor(b, f.id) === x : x === "fin" ? !!b.res && b.res.method !== "DEC" && b.res.method !== "DRAW" && b.res.method !== "NC" : !!stakeLabel(b))).length);
   return (
     <>
+    <LegacyBook w={w} f={f} />
     <RecordBook w={w} f={f} />
     <Belts w={w} f={f} hist={hist ?? null} />
     <Medals f={f} />
@@ -831,7 +848,7 @@ function History({ w, f }: { w: World; f: Fighter }) {
 
 function RealMini({ w, r }: { w: World; r: FighterHistory["rows"][number] }) {
   return (
-    <div className="list-row">
+    <div className="list-row mini">
       <span className="form"><i className={r.r === "NC" ? "D" : r.r}>{r.r === "NC" ? "N" : r.r}</i></span>
       <div style={{ minWidth: 0, flex: 1 }}>
         {r.oid && w.fighters[r.oid] ? <FighterLink w={w} id={r.oid} /> : <b>{r.opp}</b>}
@@ -865,7 +882,7 @@ function RealHistory({ w, f, hist }: { w: World; f: Fighter; hist: FighterHistor
     <section className="sec">
       <div className="sec-h">
         <h2>Before this world</h2>
-        <span className="hint">{n.w}-{n.l}{n.d ? `-${n.d}` : ""}{n.nc ? ` (${n.nc} NC)` : ""} in {hist.rows.length} real fights{hist.ev ? <> in the {hist.ev.split(",").map((p) => (p === "ufc" ? "UFC" : p === "pfl" ? "PFL" : "Bellator")).join(" and ")} · from Wikipedia's event pages (CC BY-SA 4.0) · fights elsewhere aren't listed</> : <> · from <a href={`https://en.wikipedia.org/wiki/${encodeURIComponent(hist.title.replace(/ /g, "_"))}`} target="_blank" rel="noreferrer">Wikipedia</a> (CC BY-SA 4.0){hist.off ? " · a few fights may be missing" : ""}</>}</span>
+        <span className="hint">{n.w}-{n.l}{n.d ? `-${n.d}` : ""}{n.nc ? ` (${n.nc} NC)` : ""} in {hist.rows.length} real fights{hist.ev ? <> in the {hist.ev.split(",").map((p) => (p === "ufc" ? "UFC" : p === "pfl" ? "PFL" : "Bellator")).join(" and ")} · from Wikipedia's event pages (CC BY-SA 4.0) · fights elsewhere aren't listed</> : <> · from <a href={`https://${hist.pl ? "pl" : "en"}.wikipedia.org/wiki/${encodeURIComponent((hist.pl ?? hist.title).replace(/ /g, "_"))}`} target="_blank" rel="noreferrer">{hist.pl ? "the Polish Wikipedia" : "Wikipedia"}</a> (CC BY-SA 4.0){hist.off ? " · a few fights may be missing" : ""}</>}</span>
       </div>
       <div className="panel">
         <div className="tbl-wrap">
@@ -972,12 +989,87 @@ function Stats({ w, f }: { w: World; f: Fighter }) {
               <MethodRow label="Dec" n={r.decW} total={wins} />
               <MethodRow label="Sub" n={r.subW} total={wins} />
             </div>
+            <RealCheck w={w} f={f} />
             <CareerArc f={f} />
           </div>
         </div>
       </div>
       <div className="wrap" style={{ paddingBottom: 48 }} />
     </>
+  );
+}
+
+/**
+ * A real fighter's official UFC numbers against the ones made in this world, one row each: the
+ * engine fights them by their own habits (engine/ways.ts), and this is where it shows.
+ */
+function RealCheck({ w, f }: { w: World; f: Fighter }) {
+  const o = f.official;
+  if (!f.real || !o) return null;
+  const s = f.stats;
+  const mins = s.secs / 60;
+  const has = s.fights > 0 && mins > 0;
+  const here = { w: 0, ko: 0, sub: 0, dec: 0 };
+  for (const b of boutsOf(w, f)) {
+    if (b.status !== "done" || !b.res || resultFor(b, f.id) !== "W" || PROMOTIONS[b.promo]?.tier === "amateur") continue;
+    here.w++;
+    if (b.res.method === "KO" || b.res.method === "TKO") here.ko++;
+    else if (b.res.method === "SUB") here.sub++;
+    else here.dec++;
+  }
+  const real = { ko: f.rec.koW - here.ko, sub: f.rec.subW - here.sub, dec: f.rec.decW - here.dec };
+  const realWins = real.ko + real.sub + real.dec;
+  const of = (n: number, d: number) => (d > 0 ? (n / d) * 100 : null);
+  const per15 = (n: number) => (has ? (n / mins) * 15 : null);
+  // [what, the real number, this world's, the scale's ends, how it's written]
+  const num = (v: number) => v.toFixed(2);
+  const pct = (v: number) => `${Math.round(v)}%`;
+  const rows: [string, number | null, number | null, number, number, (v: number) => string][] = [
+    ["Strikes landed a minute", o.slpm, has ? s.sigL / mins : null, 0, 9, num],
+    ["Strikes absorbed a minute", o.sapm, has ? s.sigAbs / mins : null, 0, 9, num],
+    ["Striking accuracy", o.acc, has ? of(s.sigL, s.sigA) : null, 20, 75, pct],
+    ["Striking defence", o.def, has ? of(s.sigAbsA - s.sigAbs, s.sigAbsA) : null, 25, 80, pct],
+    ["Takedowns per 15 minutes", o.td, per15(s.tdL), 0, 7, num],
+    ["Takedown defence", o.tdDef, has ? of(s.tdAbsA - s.tdAbs, s.tdAbsA) : null, 0, 100, pct],
+    ["Submission tries per 15 minutes", o.sub, per15(s.subA), 0, 4, num],
+    ["Knockdowns per 15 minutes", o.kd, per15(s.kd), 0, 2.5, num],
+    ["Wins by knockout", of(real.ko, realWins), of(here.ko, here.w), 0, 100, pct],
+    ["Wins by submission", of(real.sub, realWins), of(here.sub, here.w), 0, 100, pct],
+    ["Wins by decision", of(real.dec, realWins), of(here.dec, here.w), 0, 100, pct],
+  ];
+  const n = f.prior?.n ?? 0;
+  const fin = finishTally(w, f);
+  const at = (v: number, lo: number, hi: number) => `${Math.max(0, Math.min(100, ((v - lo) / (hi - lo)) * 100))}%`;
+  return (
+    <div className="c12 statcard rc">
+      <h4>Real and this world</h4>
+      <div className="rc-legend">
+        <span><i className="rc-dot real" /> Real: {n ? `${plural(n, "UFC fight")} before ${fmtMonth(w.start)}${realWins ? `, with all ${plural(realWins, "win")} of the career` : ""}` : `${plural(realWins, "win")} before ${fmtMonth(w.start)}`}</span>
+        <span><i className="rc-dot" /> This world: {has ? `${plural(s.fights, "fight")}, ${plural(here.w, "win")}` : "no fights yet"}</span>
+      </div>
+      <div className="rc-rows" role="table" aria-label="Real numbers and this world's">
+        {rows.map(([k, a, b, lo, hi, say]) => (
+          <div key={k} className="rc-row" role="row" title={`${k}. Real: ${a === null ? "-" : say(a)}. This world: ${b === null ? "-" : say(b)}.`}>
+            <span className="rc-k" role="rowheader">{k}</span>
+            <b className="rc-v" role="cell">{a === null ? "-" : say(a)}</b>
+            <span className="rc-line" aria-hidden="true">
+              {a !== null && b !== null && <em style={{ left: `min(${at(a, lo, hi)}, ${at(b, lo, hi)})`, right: `calc(100% - max(${at(a, lo, hi)}, ${at(b, lo, hi)}))` }} />}
+              {a !== null && <i className="rc-dot real" style={{ left: at(a, lo, hi) }} />}
+              {b !== null && <i className="rc-dot" style={{ left: at(b, lo, hi) }} />}
+            </span>
+            <b className="rc-v" role="cell">{b === null ? "-" : say(b)}</b>
+          </div>
+        ))}
+      </div>
+      {(fin.real.length > 0 || fin.here.length > 0) && (
+        <div className="rc-fin small">
+          <b className="rc-fin-h">Finishes</b>
+          {fin.real.length > 0 && <span><i className="rc-dot real" /> {finishLine(fin.real, 5)}</span>}
+          {fin.here.length > 0 && <span><i className="rc-dot" /> {finishLine(fin.here, 5)}</span>}
+        </div>
+      )}
+      {has && s.fights < 4 && <p className="small dim rc-few">{plural(s.fights, "fight")} say little yet: the two come together over a career.</p>}
+    </div>
   );
 }
 
@@ -1013,6 +1105,8 @@ function CareerArc({ f }: { f: Fighter }) {
 
 function Techniques({ f }: { f: Fighter }) {
   const known = TECH_IDS.filter((t) => (f.tech[t] ?? 0) > 0);
+  // Wins by it on the real record: where a real fighter's techniques come from.
+  const proven = f.real ? provenOf(f.id) : {};
   return (
     <section className="sec">
       <div className="sec-h"><h2>Signature techniques</h2><span className="hint">{known.length} known</span></div>
@@ -1025,9 +1119,9 @@ function Techniques({ f }: { f: Fighter }) {
             <tbody>
               {known.map((t: TechId) => (
                 <tr key={t}>
-                  <td><b>{TECHNIQUES[t].name}</b> {TECHNIQUES[t].exclusive && <span className="badge info">Signature</span>}</td>
+                  <td><b>{TECHNIQUES[t].name}</b> {TECHNIQUES[t].exclusive && <span className="badge info">Signature</span>}{proven[t] ? <div className="tiny dim">{plural(proven[t]!, "win")} by it on the real record</div> : null}</td>
                   <td>{TECHNIQUES[t].group}</td>
-                  <td><span className="stars">{"★".repeat(f.tech[t] ?? 0)}<span className="off">{"★".repeat(3 - (f.tech[t] ?? 0))}</span></span> <span className="small dim">{MASTERY_NAMES[f.tech[t] ?? 0]}</span></td>
+                  <td><span className="stars">{"★".repeat(f.tech[t] ?? 0)}<span className="off" aria-hidden>{"★".repeat(3 - (f.tech[t] ?? 0))}</span></span> <span className="small dim">{MASTERY_NAMES[f.tech[t] ?? 0]}</span></td>
                   <td className="small muted">{TECHNIQUES[t].desc}</td>
                 </tr>
               ))}

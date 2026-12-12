@@ -32,6 +32,11 @@ export function money(v: number, opts: { sign?: boolean; exact?: boolean } = {})
   return opts.sign && v > 0 ? `+${s}` : s;
 }
 
+/** "an 11.6% cut", "a 9.8% cut": the article a number takes when it's read out. */
+export function aAn(v: string | number): string {
+  return /^(8|11(\D|$)|18(\D|$))/.test(String(v)) ? "an" : "a";
+}
+
 export function pct(v: number, digits = 0): string {
   return `${(v * 100).toFixed(digits)}%`;
 }
@@ -66,6 +71,9 @@ export function nth(n: number): string {
   return NTH[n - 1] ?? ordinal(n);
 }
 
+/** A reach in inches, marked as about right ("~79\"") where no figure is published for a real fighter. */
+export const reachText = (f: { reach: number; reachGuess?: boolean }) => `${f.reachGuess ? "~" : ""}${f.reach}"`;
+
 export function heightText(inches: number): string {
   const i = Math.round(inches);
   return `${Math.floor(i / 12)}'${i % 12}"`;
@@ -86,6 +94,19 @@ export function slug(s: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
+}
+
+/** Letters that aren't a plain one with a mark, so they don't come apart on their own. */
+const PLAIN: Record<string, string> = { "ł": "l", "đ": "d", "ø": "o", "ð": "d", "ı": "i", "ß": "ss", "æ": "ae", "œ": "oe", "þ": "th" };
+
+/** A name the way it comes out on any keyboard, for the search boxes: "Paweł" is found by "pawel", "Štefan" by "stefan". */
+export function plainName(s: string): string {
+  return s
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^\x00-\x7f]/g, (c) => PLAIN[c] ?? c);
 }
 
 export function listText(items: string[]): string {

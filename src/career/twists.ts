@@ -20,8 +20,9 @@ import { makeName } from "../data/names";
 import { PROMOTIONS, PROMO_IDS, type PromoId } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Bout, Fact, Fighter, FighterCareer, MMAEvent, Message, TeamRole, World } from "../model/types";
-import { simulate } from "../engine/sim";
-import { addNews, ageOf, coachOf, fullName, gymMembers, namesInUse, nextId, rankOf, recordText, touch, touchRoster, withRng } from "../world/core";
+import { endKind, hitsTheChin, simulate } from "../engine/sim";
+import { addNews, ageOf, coachOf, fullName, gymMembers, lastBout, namesInUse, nextId, rankOf, recordText, touch, touchRoster, withRng } from "../world/core";
+import { KNOWN_TITLES } from "../world/legacy";
 import { cancelBout, callOff, offerFight, orderCard, withdraw } from "../world/matchmaking";
 import { isBeltFight } from "../world/belts";
 import { vacateOne } from "../world/titles";
@@ -29,7 +30,7 @@ import { contractFor, pickGym } from "../world/create";
 import { generateFighter } from "../world/generate";
 import { applyOvrChange, yearlyDecline } from "../world/development";
 import { aiScale, weightAllowance } from "../world/results";
-import { makeInjury, trainingInjury } from "../data/injuries";
+import { fightInjuryDef, makeInjury, trainingInjury } from "../data/injuries";
 import { notify } from "./inbox";
 import { ledger } from "./money";
 import { addHeat, addMoment, addPop, rivalsOf, stageMul } from "./rivals";
@@ -41,6 +42,7 @@ import { postponeBout } from "./injury";
 import { boutLimit } from "./shortnotice";
 import { surpriseOk, surpriseSent } from "./surprise";
 import { crowdFor } from "./broadcast";
+import { moraleBump } from "./trust";
 
 type Side = "a" | "b";
 const otherSide = (s: Side): Side => (s === "a" ? "b" : "a");
@@ -155,8 +157,7 @@ function earn(w: World, f: Fighter, amount: number, what: string, cat: "bonus" |
 }
 
 function morale(f: Fighter, fc: FighterCareer, d: number): void {
-  f.morale = clamp(f.morale + d, 0, 100);
-  fc.morale = clamp((fc.morale ?? 60) + d, 0, 100);
+  moraleBump(f, fc, d);
 }
 
 const attr = (f: Fighter, k: keyof Fighter["attrs"]) => Math.round(f.attrs[k] ?? 10);
@@ -637,7 +638,7 @@ const WEEK: WeekDef[] = [
         adjustRapport(w, c.f, c.b.promo, -2, "A brawl at the press conference");
         addMoment(w, c.f, "faceoff", `Shoved back after ${c.opp.surname}'s head-butt: a brawl on stage.`, c.opp.id);
         if (attr(c.f, "composure") <= 9) addPrep(c.b, c.side, -0.02);
-        return `Both fined (${money(fine)} each). The clip is everywhere, the fight is personal, and the pay-per-view numbers will love it.`;
+        return `Both fined (${money(fine)} each). The clip is everywhere, the fight is personal, and the viewing numbers will love it.`;
       }
       if (opt === "smile") {
         addHeat(w, c.f, c.opp, 15, "Head-butted at the face-off");
@@ -825,15 +826,30 @@ function mergerPartner(w: World, f: Fighter): { promo: PromoId; champ: Fighter }
   return null;
 }
 
-/** A retired great who could be talked into one more, at or near the fighter's weight. */
-function comebackLegend(w: World, f: Fighter): Fighter | null {
-  const n = neighbourDivisions(f.div);
-  const near = new Set([f.div, n.up, n.down].filter(Boolean));
+/**
+ * A retired great who could be talked into one more: one of the promotion's own (the stage of the
+ * last fight; at the UFC, its former champions too), so a UFC legend comes back at the UFC and not
+ * to fight someone at ONE. At the fighter's weight, or from the one below, moving up: never
+ * cutting down at that age.
+ */
+export function comebackLegend(w: World, f: Fighter): Fighter | null {
+  const home = f.promo;
+  if (!home) return null;
+  const near = new Set([f.div, neighbourDivisions(f.div).down].filter(Boolean));
+  const ufcChamps = new Set(w.promos.ufc?.reigns.filter((r) => !r.interim).map((r) => r.fighter) ?? []);
+  const ours = (x: Fighter) => {
+    const stage = lastBout(w, x)?.promo ?? x.prior?.promo ?? null;
+    return stage === home || (home === "ufc" && (ufcChamps.has(x.id) || !!KNOWN_TITLES[x.id]));
+  };
   let best: Fighter | null = null;
   for (const x of Object.values(w.fighters)) {
     if (x.status !== "retired" || x.ctrl || x.sex !== f.sex || !near.has(x.div) || x.id === w.career.retiredFighter) continue;
+    // Up one for the comeback at most, from where the legend started out (a bantamweight who
+    // retired a featherweight doesn't come back a lightweight).
+    if (DIVISIONS[f.div].order - DIVISIONS[x.home ?? x.div].order > 1) continue;
     if (x.retired === undefined || w.day - x.retired < 365 || ageOf(w, x) > 45) continue;
     if ((x.legacy ?? 0) < 50 && !(x.reigns > 0 && x.pop >= 45)) continue;
+    if (!ours(x)) continue;
     if (!best || (x.legacy ?? 0) + x.pop > (best.legacy ?? 0) + best.pop) best = x;
   }
   return best;
@@ -1043,7 +1059,7 @@ const LIFE: LifeDef[] = [
         facts: [
           { k: "Legend", v: `${fullName(lg)}, ${age}` },
           { k: "Out of the cage", v: `${years} year${years === 1 ? "" : "s"}` },
-          { k: "Bonus", v: "A share of the pay-per-view", tone: "good" },
+          { k: "Bonus", v: "Paid on top of the purse", tone: "good" },
           { k: "Lose", v: "Popularity hit", tone: "bad" },
         ],
         options: [
@@ -1142,7 +1158,7 @@ const LIFE: LifeDef[] = [
       const offered = offerNamed(w, rng, c.f, ch);
       addNews(w, { kind: "signing", promo: big, fighters: [mover.id, holder.id], big: true, text: `${PROMOTIONS[small].name} merges into ${PROMOTIONS[big].name}: champion ${fullName(mover)} comes over to unify the ${DIVISIONS[d].name.toLowerCase()} title against ${fullName(holder)}.` });
       if (offered) return `It's on: champion against champion, and the fight offer is in the inbox.`;
-      return mineBig ? `It's on: champion against champion. ${ch.surname} is the mandatory challenger now.` : `${Vb(w, c.f, "are", "is")} ${PROMOTIONS[big].short}'s mandatory challenger now: the ${PROMOTIONS[small].short} belt against ${ch.surname}'s.`;
+      return mineBig ? `It's on: champion against champion. ${ch.surname} is the mandatory challenger now.` : `${Vb(w, c.f, "are", "is")} the mandatory ${PROMOTIONS[big].short} challenger now: the ${PROMOTIONS[small].short} belt against ${ch.surname}'s.`;
     },
   },
   {
@@ -1266,7 +1282,8 @@ function clashRole(w: World, c: LifeCtx): TeamRole | null {
   const g = w.gyms[c.f.gym];
   if (!g || g.real || g.owner) return null;
   const team = c.fc.team ?? {};
-  const role = (Object.keys(team) as TeamRole[]).filter((k) => k !== "nutrition").sort((x, y) => (team[y] ?? 0) - (team[x] ?? 0))[0];
+  // Not a head coach of your own: he runs the camp, there's no second voice to clash with.
+  const role = (Object.keys(team) as TeamRole[]).filter((k) => k !== "nutrition" && k !== "head" && k !== "scout").sort((x, y) => (team[y] ?? 0) - (team[x] ?? 0))[0];
   const p = role ? c.fc.staff?.[role] : undefined;
   if (!role || !p) return null;
   if (w.day - (p.since ?? w.day) < 120) return null;
@@ -1399,9 +1416,12 @@ function leagueNight(w: World, rng: Rng, f: Fighter, fc: FighterCareer): void {
   earn(w, f, cash.purse + bonus, `${LEAGUE_SHORT}: purse${bonus ? " and win bonus" : ""} against ${opp.surname}`, "purse");
   f.fatigue = clamp(f.fatigue + 25, 0, 100);
   addPop(f, (won ? 4 : 1) * stageMul(f));
-  if (lost && (o.method === "KO" || o.method === "TKO")) {
+  if (lost && hitsTheChin(o.method, o.detail)) {
     f.dmg += 6;
     f.susp = Math.max(f.susp || 0, w.day + 45);
+  } else if (lost && endKind(o.method, o.detail) === "injury") {
+    const def = fightInjuryDef(rng, o.sides[0], o.detail);
+    if (def) f.injury = makeInjury(rng, def, w.day, "fight");
   }
   const how = o.method === "DEC" ? "decision" : o.method === "SUB" ? `submission in round ${o.round}` : o.method === "NC" ? "no contest" : `${o.method} in round ${o.round}`;
   const text = won ? `${fullName(f)} beats ${fullName(opp)} by ${how} on the first ${LEAGUE} card.` : lost ? `${fullName(opp)} beats ${fullName(f)} by ${how} on the first ${LEAGUE} card.` : `${fullName(f)} and ${fullName(opp)} fight to a ${o.method === "NC" ? "no contest" : "draw"} on the first ${LEAGUE} card.`;
@@ -1458,8 +1478,8 @@ function afterOwnFight(w: World, rng: Rng, f: Fighter, fc: FighterCareer, b: Bou
   if (st.legend && opp && opp.id === st.legend.id) {
     const mul = st.legend.mul;
     st.legend = undefined;
-    const ppv = Math.round((showOf(f, b) * 1.2 * mul) / 500) * 500;
-    if (ppv) earn(w, f, ppv, `Pay-per-view bonus: the legend's comeback`, "bonus");
+    const extra = Math.round((showOf(f, b) * 1.2 * mul) / 500) * 500;
+    if (extra) earn(w, f, extra, `A bonus from the promotion: the legend's comeback`, "bonus");
     if (lost) {
       addPop(f, -6 * stageMul(f));
       morale(f, fc, -10);

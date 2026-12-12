@@ -1,6 +1,7 @@
 // Answers to inbox decisions, shared by the interface and the headless checks.
 
-import type { World } from "../model/types";
+import type { Message, World } from "../model/types";
+import { moraleDay, withMoraleWhy } from "./trust";
 import { withRng, touch } from "../world/core";
 import { acceptFight, askFight, declineFight, rejectContract, signContract } from "./offers";
 import type { SnAsk } from "./snasks";
@@ -18,6 +19,11 @@ import { answerRtu } from "../world/roadtoufc";
 import { answerChamp } from "../world/championships";
 import { answerIfw } from "./ifw";
 import { answerSecondBelt, answerTwoBelts } from "./superfight";
+import { answerReign } from "./reign";
+import { answerOrders } from "./orders";
+import { answerRaises } from "./raises";
+import { answerCwa } from "./accountant";
+import { answerScholar, answerTix } from "./grind";
 import { answerFarewell } from "./farewell";
 import { answerGp } from "../world/grandprix";
 import { answerCircle } from "./circle";
@@ -32,17 +38,25 @@ import { addStory, changes, scheduleFollow, snap } from "./eventstory";
 export function answer(w: World, msgId: string, action: string): string {
   const m = w.inbox.find((x) => x.id === msgId);
   if (!m) return "";
+  // What the answer does to morale is put down to the question (career/trust.ts).
+  moraleDay(w.day);
+  return withMoraleWhy(m.subject, () => answerIt(w, m, action));
+}
+
+function answerIt(w: World, m: Message, action: string): string {
   m.read = true;
   let text = "";
   if (action.startsWith("farewell:")) {
     text = answerFarewell(w, m, action);
+  } else if (action.startsWith("charity:") || action.startsWith("exh:")) {
+    // Before the fight offers: a retired fighter's exhibition comes as an offer too, and read as a
+    // fight offer it was "no longer open" the day it came.
+    text = answerSpecial(w, m, action);
   } else if (m.kind === "offer" && m.ref) {
     // "decline:<reason>" says why; a bare "decline" (an old message) gives no reason.
     text = action === "accept" ? acceptFight(w, m.ref) : action.startsWith("ask:") ? askFight(w, m.ref, action.slice(4) as SnAsk) : declineFight(w, m.ref, false, action.startsWith("decline:") ? (action.slice(8) as DeclineReason) : undefined);
   } else if (action.startsWith("tryout:")) {
     text = answerTryout(w, m, action);
-  } else if (action.startsWith("charity:") || action.startsWith("exh:")) {
-    text = answerSpecial(w, m, action);
   } else if (action.startsWith("tempt:")) {
     text = withRng(w, (rng) => answerBrand(w, rng, m, action));
   } else if (action.startsWith("reinvent:") || action.startsWith("brain:") || action.startsWith("trip:")) {
@@ -55,6 +69,12 @@ export function answer(w: World, msgId: string, action: string): string {
     text = answerGp(w, m, action);
   } else if (action.startsWith("rtu:")) {
     text = answerRtu(w, m, action);
+  } else if (action.startsWith("reign:")) {
+    text = answerReign(w, m, action);
+  } else if (action.startsWith("order:")) {
+    text = answerOrders(w, m, action);
+  } else if (action.startsWith("raise:")) {
+    text = answerRaises(w, m, action);
   } else if (action.startsWith("champ:")) {
     text = answerChamp(w, m, action);
   } else if (action.startsWith("xs:")) {
@@ -81,6 +101,12 @@ export function answer(w: World, msgId: string, action: string): string {
     text = skipSession(w, m);
   } else if (action.startsWith("miss:") || action.startsWith("oppmiss:") || action.startsWith("faceoff:")) {
     text = answerScale(w, m, action);
+  } else if (action.startsWith("cwa:")) {
+    text = answerCwa(w, m, action);
+  } else if (action.startsWith("scholar:")) {
+    text = answerScholar(w, m, action);
+  } else if (action.startsWith("tix:")) {
+    text = answerTix(w, m, action);
   } else if (action.startsWith("weight:")) {
     text = answerWeight(w, m, action);
   } else if (action.startsWith("chapter:")) {

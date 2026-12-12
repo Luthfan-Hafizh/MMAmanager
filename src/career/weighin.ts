@@ -30,12 +30,17 @@ export interface ScaleResult {
   made: boolean;
   drain: number;
   text: string;
+  /** Failed ONE's hydration test, and rehydrated to pass it. */
+  hyd?: boolean;
 }
 
 /** The share of the purse a weight miss costs: 20%, or 30% when it's well over. */
 export function standardFine(overLimit: number): number {
   return overLimit > 2.5 ? 0.3 : 0.2;
 }
+
+/** After a failed hydration test, another try must pass the test and the scale both: much harder than the sauna's hour. */
+const HYD_RETRY = 0.45;
 
 /** The chance the extra hour gets the weight off. */
 export function hourChance(over: number, nutrition: number): number {
@@ -80,7 +85,7 @@ export function scaleDay(w: World, rng: Rng, b: Bout, mine: Partial<Record<Side,
   const missThem = !!out[missKey(other(me))] && !mine[other(me)];
   let stripped = false;
   if (missThem) stripped = stripAtScale(w, b, opp);
-  if (missMe) missDecision(w, b, f, opp, me);
+  if (missMe) missDecision(w, b, f, opp, me, !!mine[me]?.hyd);
   else if (missThem && amateurBout(b)) amateurOppMiss(w, b, f, opp, me);
   else if (missThem) oppMissDecision(w, b, f, opp, me, stripped);
   else faceoffDecision(w, rng, b, f, opp, me, mine[me]?.text ?? "");
@@ -97,7 +102,7 @@ function weighFacts(w: World, b: Bout, f: Fighter, opp: Fighter, side: Side): Fa
   ];
 }
 
-function missDecision(w: World, b: Bout, f: Fighter, opp: Fighter, side: Side): void {
+function missDecision(w: World, b: Bout, f: Fighter, opp: Fighter, side: Side, hyd = false): void {
   // The matchmaker remembers who doesn't make weight.
   adjustRapport(w, f, b.promo, -6, `Missed weight for ${opp.surname}`);
   const lim = boutLimit(b);
@@ -117,23 +122,26 @@ function missDecision(w: World, b: Bout, f: Fighter, opp: Fighter, side: Side): 
     am ? { k: "No purse to fine", v: "Amateurs fight unpaid: a miss that stands calls the bout off", tone: "bad" } : { k: "The fine", v: `${Math.round(pct * 100)}% of the purse (about ${money(Math.round(purse * pct))}) to ${opp.surname}`, tone: "bad" },
   ];
   if (belt) facts.push({ k: "The belt", v: champ ? "Miss it and you are stripped: only the challenger can win it" : "You can't win the belt now", tone: "bad" });
-  facts.push({ k: "The extra hour", v: `About ${Math.round(hourChance(over, nut) * 100)}% to make it, and the cut drains you more`, tone: "warn" });
+  if (hyd) facts.push({ k: "Another try", v: `About ${Math.round(hourChance(over, nut) * HYD_RETRY * 100)}% to pass the test and the scale both: no IV after, and every pound off fails the test again`, tone: "warn" });
+  else facts.push({ k: "The extra hour", v: `About ${Math.round(hourChance(over, nut) * 100)}% to make it, and the cut drains you more`, tone: "warn" });
   notify(w, {
     kind: "weighin",
     fighter: f.id,
     ref: b.id,
-    from: "Athletic commission",
-    subject: `Missed weight: ${over.toFixed(1)} lb over`,
-    body: am
+    from: hyd ? "ONE Championship officials" : "Athletic commission",
+    subject: hyd ? `Failed the hydration test: ${over.toFixed(1)} lb over` : `Missed weight: ${over.toFixed(1)} lb over`,
+    body: hyd && !am
+      ? `${fullName(f)} failed ONE's hydration test and had to rehydrate before stepping on the scale: ${wt.toFixed(1)} lb, ${over.toFixed(1)} lb over. ONE allows another try in the window, but the test and the scale both have to pass, and there's no IV afterwards: little comes off without failing the test again. Or accept the miss: part of the purse goes to ${opp.surname}, and ${her(opp, "he", "she")} decides whether the fight still happens.`
+      : am
       ? `${fullName(f)} steps on the scale at ${wt.toFixed(1)} lb, ${over.toFixed(1)} lb over. In the amateurs there's no purse to fine and no catchweight: make it in the extra hour, or the bout is off and the trip was for nothing.`
       : `${fullName(f)} steps on the scale at ${wt.toFixed(1)} lb, ${over.toFixed(1)} lb over. The commission gives an hour to try again: back to the sauna, at a price on fight night. Or accept the miss: part of the purse goes to ${opp.surname}, and ${her(opp, "he", "she")} decides whether the fight still happens.`,
     needs: true,
     actions: [
-      { id: "miss:hour", label: "Use the extra hour", primary: true },
+      { id: "miss:hour", label: hyd ? "Try again in the window" : "Use the extra hour", primary: true },
       am ? { id: "miss:accept", label: "Pull out of the bout", danger: true } : { id: "miss:accept", label: "Accept the miss" },
     ],
     facts,
-    data: { step: "miss" },
+    data: hyd ? { step: "miss", hyd: 1 } : { step: "miss" },
   });
 }
 
@@ -240,7 +248,7 @@ export function answerScale(w: World, m: Message, action: string): string {
   const side: Side = b.a === f.id ? "a" : "b";
   const opp = w.fighters[b[other(side)]];
   return withRng(w, (rng) => {
-    if (action === "miss:hour") return extraHour(w, rng, b, f, opp, side);
+    if (action === "miss:hour") return extraHour(w, rng, b, f, opp, side, !!m.data?.hyd);
     if (action === "miss:accept") return missStands(w, rng, b, f, opp, side, "");
     if (action.startsWith("oppmiss:")) return oppMiss(w, rng, b, f, opp, side, action.slice(8));
     if (action.startsWith("faceoff:")) return faceoff(w, rng, b, f, opp, side, action.slice(8));
@@ -248,14 +256,14 @@ export function answerScale(w: World, m: Message, action: string): string {
   });
 }
 
-function extraHour(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, side: Side): string {
+function extraHour(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, side: Side, hyd = false): string {
   const fc = w.career.fc[f.id];
   const lim = boutLimit(b);
   const allow = weightAllowance(b);
   const wt = b.weighIn![side];
   const over = wt - lim - allow;
   b.extraHour = side;
-  if (rng.chance(hourChance(over, nutritionOf(w, f)))) {
+  if (rng.chance(hourChance(over, nutritionOf(w, f)) * (hyd ? HYD_RETRY : 1))) {
     const nw = Math.round((lim + allow - rng.next() * 0.3) * 10) / 10;
     b.weighIn![side] = nw;
     delete b.weighIn![missKey(side)];
@@ -264,7 +272,9 @@ function extraHour(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, side: 
       fc.weighed = nw;
       fc.campCut = clamp((fc.campCut ?? 0.15) + 0.1, 0, 0.85);
     }
-    const text = `Back to the sauna: ${f.surname} makes ${nw.toFixed(1)} lb on the second try, an hour later. On weight, but drained; the gas tank will feel it.`;
+    const text = hyd
+      ? `In the window: ${f.surname} passes the hydration test again and makes ${nw.toFixed(1)} lb on the second try. On weight, but drained; the gas tank will feel it.`
+      : `Back to the sauna: ${f.surname} makes ${nw.toFixed(1)} lb on the second try, an hour later. On weight, but drained; the gas tank will feel it.`;
     faceoffDecision(w, rng, b, f, opp, side, text);
     return text;
   }
@@ -274,7 +284,7 @@ function extraHour(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, side: 
     fc.weighed = b.weighIn![side];
     fc.campCut = clamp((fc.campCut ?? 0.15) + 0.06, 0, 0.85);
   }
-  return missStands(w, rng, b, f, opp, side, `The extra hour takes off ${lost.toFixed(1)} lb: not enough. `);
+  return missStands(w, rng, b, f, opp, side, hyd ? `The window runs out: the test passes, the scale doesn't (${lost.toFixed(1)} lb off, not enough). ` : `The extra hour takes off ${lost.toFixed(1)} lb: not enough. `);
 }
 
 function missStands(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, side: Side, prefix: string): string {

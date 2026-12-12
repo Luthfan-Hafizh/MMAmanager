@@ -4,7 +4,7 @@ import { clock, fmtDate } from "../../core/time";
 import { DIVISIONS } from "../../data/divisions";
 import { PROMOTIONS } from "../../data/promotions";
 import type { Bout, FightLogLine, Fighter, MMAEvent, RoundStat, World } from "../../model/types";
-import { FIGHT_SHAPES, FightSim, GPOS_NAME, methodText, roundShort, roundWords, type CornerCall, type CornerFocus, type FightOutcome, type LiveAdvice } from "../../engine/sim";
+import { FIGHT_SHAPES, FightSim, GPOS_NAME, methodPhrase, methodText, roundShort, roundWords, type CornerCall, type CornerFocus, type FightOutcome, type LiveAdvice } from "../../engine/sim";
 import { SUB_NAMES } from "../../data/techniques";
 import { clamp } from "../../core/util";
 import { applyShout, forOpponent, SHOUT_BY_ID, SHOUT_GROUPS, SHOUTS, type Shout, type ShoutGroup } from "../../engine/plan";
@@ -25,7 +25,7 @@ import { RangeLive } from "../range";
 import { RANGE_NAMES } from "../../engine/range";
 import { WinChart } from "../charts";
 import { Walkout } from "../walkout";
-import { useFightSound } from "../fightsound";
+import { screenEnd, screenMs, useFightSound, type Screen } from "../fightsound";
 import { sting } from "../../state/sound";
 import { boothCall } from "../../career/broadcast";
 import { assists } from "../../career/difficulty";
@@ -44,6 +44,9 @@ function FightWin({ sim, height, narrow }: { sim: FightSim; height?: number; nar
   return <WinChart series={sim.wp} total={rounds * sim.roundSec} roundSec={sim.roundSec} names={[sim.s[0].name, sim.s[1].name]} marks={marks} height={height} width={narrow ? 320 : undefined} />;
 }
 import { roundSummary, totals } from "../../world/report";
+import { cornerEye } from "../../career/staff";
+import { WhyCard } from "../why";
+import { GuideMark } from "../guide";
 
 /** The player's fights on a card. */
 function mineOn(w: World, ev: MMAEvent): Bout[] {
@@ -67,7 +70,8 @@ function doneTonight(w: World): MMAEvent | null {
 /** How good the head coach's eye is: it decides how sharp the corner's calls are. */
 function coachEye(w: World, b: Bout, mine: 0 | 1): number {
   // A stand-in corner, or a head coach out of sorts, sees less (career/twists.ts).
-  return clamp(((w.gyms[w.fighters[mine === 0 ? b.a : b.b]?.gym]?.coaches.head ?? 55) / 100) * twistCorner(w, b, mine === 0 ? "a" : "b"), 0.1, 1);
+  // A head coach of your own reads it with his Tactics (career/staff.ts).
+  return clamp(cornerEye(w, w.fighters[mine === 0 ? b.a : b.b]) * twistCorner(w, b, mine === 0 ? "a" : "b"), 0.1, 1);
 }
 
 export function FightNight() {
@@ -137,9 +141,9 @@ export function FightNight() {
           return (
             <Panel key={b.id} title={b.farewell ? `${stake && stake !== "Title eliminator" ? `${stake} · ` : ""}Your farewell fight` : stake && stake !== "Title eliminator" ? stake : "Your fight"} className="accent">
               <div className="vs-card">
-                <div><div className="who">{a.surname}</div><div className="small dim">{recordText(a)}</div></div>
+                <div><div className="who" style={{ ["--len" as string]: a.surname.length }}>{a.surname}</div><div className="small dim">{recordText(a)}</div></div>
                 <div className="vs">VS</div>
-                <div className="r2"><div className="who">{c.surname}{billNo(w, b)}</div><div className="small dim">{recordText(c)}</div></div>
+                <div className="r2"><div className="who" style={{ ["--len" as string]: (c.surname + billNo(w, b)).length }}>{c.surname}{billNo(w, b)}</div><div className="small dim">{recordText(c)}</div></div>
               </div>
               {seriesLine(w, b) && <p className="small series-line"><b>{storyLabel(b, w)}.</b> {seriesLine(w, b)}</p>}
               {b.weighIn && (
@@ -154,11 +158,15 @@ export function FightNight() {
                   <span className="sn-why">{going.over ? "The fight has ended: open it to see the result go in the books." : `Round ${going.round}, ${clock(Math.max(0, b.roundSec - going.t))} left. It picks up exactly where you left it.`}</span>
                 </div>
               )}
-              <div className="row" style={{ marginTop: 10 }}>
-                <button className="btn primary lg" onClick={() => setLive(b)}>{going ? "Back to the fight" : "Watch live"}</button>
-                <button className="btn" onClick={() => simulate(b)} title={going ? "Play out the rest of this fight at once, on instinct" : "Play the whole fight at once"}>
-                  {going ? "Simulate the rest" : "Simulate"}
-                </button>
+              <div style={{ marginTop: 10 }}>
+                <GuideMark at="fight">
+                  <div className="row">
+                    <button className="btn primary lg" onClick={() => setLive(b)}>{going ? "Back to the fight" : "Watch live"}</button>
+                    <button className="btn" onClick={() => simulate(b)} title={going ? "Play out the rest of this fight at once, on instinct" : "Play the whole fight at once"}>
+                      {going ? "Simulate the rest" : "Simulate"}
+                    </button>
+                  </div>
+                </GuideMark>
               </div>
             </Panel>
           );
@@ -208,6 +216,7 @@ function InTheBooks({ w, ev }: { w: World; ev: MMAEvent }) {
                 {b.farewell && w.fighters[b.farewell]?.status === "retired" && (
                   <p style={{ marginTop: 10 }}>The last fight: {fullName(w.fighters[b.farewell])} leaves the gloves in the middle of the cage and retires, {recordText(w.fighters[b.farewell])}.</p>
                 )}
+                {w.career.guide?.bout === b.id ? <GuideMark at="why"><WhyCard w={w} b={b} /></GuideMark> : <WhyCard w={w} b={b} />}
               </Panel>
             );
           })}
@@ -398,6 +407,18 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
   const clockTo = (from: number, to: number, dur: number) => {
     clockRef.current = { from, to, at: performance.now(), dur };
   };
+  // ---------- the screen: a moment's lines shown one by one, each as its sounds start ----------
+  /** The screen being shown line by line: the lines before `upTo` are up. Gone once it's done: every line up, the fight where it is now. */
+  const [stage, setStage] = useState<{ from: number; upTo: number } | null>(null);
+  const stageTimers = useRef<number[]>([]);
+  const clearStage = () => {
+    for (const id of stageTimers.current) window.clearTimeout(id);
+    stageTimers.current = [];
+  };
+  useEffect(() => clearStage, []);
+  /** The round over and the fight over as the page shows them: once the last line is up and read. */
+  const betweenNow = sim.between && !stage;
+  const overNow = sim.over && !stage;
   const [, frame] = useReducer((x: number) => x + 1, 0);
   useEffect(() => {
     if (paused || sim.over || sim.between) return;
@@ -410,7 +431,22 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
     const now = paused ? c.pausedAt ?? performance.now() : performance.now();
     return c.from + (c.to - c.from) * clamp((now - c.at) / c.dur, 0, 1);
   })();
-  useFightSound(sim, mine, paused, shownT, b.kind === "title" || b.kind === "vacant" || b.kind === "interim");
+  const sound = useFightSound(sim, mine, paused, shownT, b.kind === "title" || b.kind === "vacant" || b.kind === "interim", { between: betweenNow, over: overNow });
+  /** A screen all at once (null: Fast, a skip), or line by line on its sounds' timing until `end` ms. */
+  const present = (sc: Screen | null, end = 0) => {
+    clearStage();
+    if (!sc) {
+      setStage(null);
+      return;
+    }
+    const from = sc.from;
+    const later = (ms: number, f: () => void) => stageTimers.current.push(window.setTimeout(f, ms));
+    setStage({ from, upTo: from + sc.at.filter((ms) => ms <= 0).length });
+    sc.at.forEach((ms, i) => {
+      if (ms > 0) later(ms, () => setStage((s) => (s && s.from === from ? { from, upTo: Math.max(s.upTo, from + i + 1) } : s)));
+    });
+    later(Math.max(1, end), () => setStage((s) => (s && s.from === from ? null : s)));
+  };
   const togglePause = () => {
     const c = clockRef.current;
     const now = performance.now();
@@ -438,6 +474,8 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
           poll(true);
         }
         clockTo(sim.t, sim.t, 0);
+        present(null);
+        sound.screen(n0, { fast: false, ms: 0 });
         setSkip(false);
         tick();
         return;
@@ -451,6 +489,8 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
         const big = sim.log.slice(n0).some((l) => l.big);
         const delay = big ? 1500 : 110;
         clockTo(start, sim.t, big ? 400 : delay);
+        present(null);
+        sound.screen(n0, { fast: true, ms: delay });
         tick();
         timer = window.setTimeout(run, delay);
         return;
@@ -459,14 +499,16 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
       while (!sim.over && !sim.between && sim.log.length === n0 && g++ < 80) sim.step();
       poll(false);
       const fresh = sim.log.slice(n0);
-      const chars = fresh.reduce((a, l) => a + l.text.length, 0);
-      const big = fresh.some((l) => l.big);
-      const delay = speed === "watch" ? Math.min(4400, 900 + chars * 26 + (big ? 1000 : 0)) : Math.min(1700, 320 + chars * 9 + (big ? 450 : 0));
+      const delay = screenMs(speed, fresh);
       // The clock starts where the line happens and runs through the exchange while it's read.
       const first = fresh.find((l) => l.kind !== "round");
       clockTo(first ? Math.max(start, first.t) : start, sim.t, delay);
+      // Each line as its sounds start; the last of a round or the fight stays up to be read, then the bell or the result.
+      const sc = sound.screen(n0, { fast: false, ms: delay });
+      const end = screenEnd(sc, delay, sim.over || sim.between, speed === "watch");
+      present(sc, end);
       tick();
-      timer = window.setTimeout(run, delay);
+      timer = window.setTimeout(run, Math.max(delay, end));
     };
     timer = window.setTimeout(run, 300);
     return () => window.clearTimeout(timer);
@@ -479,14 +521,19 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
   }, [!!out]);
   const me = sim.s[mine];
   const opp = sim.s[1 - mine as 0 | 1];
+  // What the page shows: the lines up so far, and the fight where the last of them left it.
+  const shownN = stage ? Math.min(stage.upTo, sim.log.length) : sim.log.length;
+  const shownLog = shownN === sim.log.length ? sim.log : sim.log.slice(0, shownN);
+  const last = shownLog[shownLog.length - 1];
+  const place = (stage && last && sim.whereAt(last)) || sim.whereNow();
   const posText =
-    sim.pos === "ground"
-      ? `${sim.s[sim.top].name} on top · ${GPOS_NAME[sim.gpos]}`
-      : sim.pos === "clinch"
-        ? `Clinch · ${sim.s[sim.ctrl].name} in control${sim.fence >= 0 ? " on the fence" : ""}`
-        : sim.fence >= 0
-          ? `${sim.s[sim.fence as 0 | 1].name} backed onto the fence`
-          : [RANGE_NAMES.long, RANGE_NAMES.mid, RANGE_NAMES.inside][sim.range];
+    place.pos === "ground"
+      ? `${sim.s[place.top].name} on top · ${GPOS_NAME[place.gpos]}`
+      : place.pos === "clinch"
+        ? `Clinch · ${sim.s[place.ctrl].name} in control${place.fence >= 0 ? " on the fence" : ""}`
+        : place.fence >= 0
+          ? `${sim.s[place.fence as 0 | 1].name} backed onto the fence`
+          : [RANGE_NAMES.long, RANGE_NAMES.mid, RANGE_NAMES.inside][place.range];
   const move = (s: Shout) => {
     if (fighterMode) {
       if (!sim.act(mine, s)) toast("Too dazed to do it yet.", "bad");
@@ -522,11 +569,12 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
   };
   const roundLead = sim.cards.length ? sim.scoreDiff(me) : 0;
   const rounds = sim.s[0].rs.map((r, k) => [r, sim.s[1].rs[k]] as [RoundStat, RoundStat]);
-  const fit = useBroadcastFit(!sim.over);
+  const fit = useBroadcastFit(!overNow);
   const rcards = sim.cards.map((r) => r.map(([x, y]) => `${x}-${y}`));
-  const last = sim.log[sim.log.length - 1];
-  const justEnded = sim.between ? sim.round : 0;
-  const notes = sim.between && !sim.over ? sim.cornerNotes(mine) : [];
+  const justEnded = betweenNow ? sim.round : 0;
+  const notes = betweenNow && !overNow ? sim.cornerNotes(mine) : [];
+  /** The result as the page shows it: once the last line is up. */
+  const shownOut = overNow ? out : null;
 
   return (
     <div className="stack">
@@ -537,7 +585,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
           <button className="btn sm primary" onClick={togglePause}>Resume the fight</button>
         </div>
       )}
-      {fit.mini && !sim.over && (
+      {fit.mini && !overNow && (
         <MiniBar sim={sim} t={shownT} rounds={rounds} onTop={() => fit.ref.current?.scrollIntoView({ behavior: "smooth", block: "start" })} />
       )}
       <section className="broadcast" aria-label="Live fight" ref={fit.ref}>
@@ -549,10 +597,10 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
             <div className="clock-bar" aria-hidden="true"><i style={{ width: `${clamp(shownT / sim.roundSec, 0, 1) * 100}%` }} /></div>
             {sim.roundSec !== 300 && <div className="rd-fmt">{Math.round(sim.roundSec / 60)}-minute rounds{PROMOTIONS[b.promo].tier === "amateur" ? " · amateur rules" : ""}</div>}
             <div className="pos">
-              {out ? (out.method === "DEC" || out.method === "DRAW" ? "To the judges" : `Stopped · ${roundShort(out)} ${clock(out.time)}`) : sim.between ? (sim.ot && sim.round === sim.scheduled ? "Level: an extra round" : `End of round ${sim.round}`) : posText}
-              {!out && !sim.between && sim.pos === "ground" && groundDoing(sim) && <small>{groundDoing(sim)}</small>}
+              {shownOut ? (shownOut.method === "DEC" || shownOut.method === "DRAW" ? "To the judges" : `Stopped · ${roundShort(shownOut)} ${clock(shownOut.time)}`) : betweenNow ? (sim.ot && sim.round === sim.scheduled ? "Level: an extra round" : `End of round ${sim.round}`) : posText}
+              {!shownOut && !betweenNow && place.pos === "ground" && sim.pos === "ground" && groundDoing(sim) && <small>{groundDoing(sim)}</small>}
             </div>
-            {!sim.over && !sim.between && (
+            {!overNow && !betweenNow && (
               <div className="edge" title="Who is winning this round, as the corners see it">
                 <div className="edge-bar"><i style={{ width: `${50 + edge0 * 50}%` }} /></div>
                 <div className="edge-t">{Math.abs(edge0) < 0.15 ? "Round even" : `${sim.s[edge0 > 0 ? 0 : 1].name} winning the round`}</div>
@@ -563,12 +611,12 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
           <FighterMeters sim={sim} i={1} />
         </div>
         <div className="bc-stage">
-        <Octagon sim={sim} label={out ? (out.method === "DEC" || out.method === "DRAW" ? "To the judges" : "Stopped") : sim.between ? `End of round ${sim.round}` : posText} />
-        <div className={`bc-now${last?.side !== undefined ? ` s${last.side}` : ""}${last?.big ? " big" : ""}${out ? " finish" : ""}`} aria-live="polite">
-          {out && <span className="bc-flag">{FINISH_FLAG[out.method] ?? (out.method === "DRAW" ? "Draw" : "Decision")}</span>}
+        <Octagon sim={sim} place={place} n={shownN} listen={sound.listen} label={shownOut ? (shownOut.method === "DEC" || shownOut.method === "DRAW" ? "To the judges" : "Stopped") : betweenNow ? `End of round ${sim.round}` : posText} />
+        <div key={shownOut ? "out" : shownN} className={`bc-now${last?.side !== undefined ? ` s${last.side}` : ""}${last?.big ? " big" : ""}${shownOut ? " finish" : ""}`} aria-live="polite">
+          {shownOut && <span className="bc-flag">{FINISH_FLAG[shownOut.method] ?? (shownOut.method === "DRAW" ? "Draw" : "Decision")}</span>}
           <span>
-            {out && !FINISH_FLAG[out.method]
-              ? `${out.winner ? `${fullName(out.winner === "a" ? w.fighters[b.a] : w.fighters[b.b])} wins` : "A draw"}: ${methodText(out.method, out.detail).toLowerCase()}${out.cards ? ` (${out.cards.map(([x, y]) => `${x}-${y}`).join(", ")})` : ""}.`
+            {shownOut && !FINISH_FLAG[shownOut.method]
+              ? `${shownOut.winner ? `${fullName(shownOut.winner === "a" ? w.fighters[b.a] : w.fighters[b.b])} wins` : "A draw"}: ${methodPhrase(shownOut.method, shownOut.detail)}${shownOut.cards ? ` (${shownOut.cards.map(([x, y]) => `${x}-${y}`).join(", ")})` : ""}.`
               : last ? last.text : "The referee brings them to the centre. Touch gloves…"}
           </span>
         </div>
@@ -577,11 +625,11 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
         <div className="bc-ctrl fn-ctrl">
           <div className="fn-ctrl-g" role="group" aria-label="Fight speed">
             <Seg value={speed} onChange={pick} options={SPEEDS} />
-            {sim.between && !sim.over ? (
+            {betweenNow && !overNow ? (
               // Between rounds the bell is the next step: start it from where the eye already is.
               <button className="btn sm primary" onClick={nextRound}>{sim.ot && sim.round === sim.scheduled ? "Start the extra round" : `Start round ${sim.round + 1}`}</button>
             ) : (
-              <button className="btn sm" onClick={() => setSkip(true)} disabled={sim.over || skip} title="Run this round to the bell. The next round goes back to your speed.">Skip to the bell</button>
+              <button className="btn sm" onClick={() => setSkip(true)} disabled={sim.over || sim.between || skip} title="Run this round to the bell. The next round goes back to your speed.">Skip to the bell</button>
             )}
             <button className={`btn sm${paused ? " primary" : ""}`} onClick={togglePause} disabled={sim.over || sim.between}>{paused ? "Resume" : "Pause"}</button>
           </div>
@@ -592,10 +640,10 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
         </div>
       </section>
 
-      {!sim.over && !sim.between && (
+      {!overNow && !betweenNow && (
         <div className="fn-grid">
           <div className="fn-main">
-            <PlayByPlay log={sim.log} live roundSec={sim.roundSec} />
+            <PlayByPlay log={shownLog} live roundSec={sim.roundSec} />
           </div>
           <aside className="fn-side" aria-label="Your corner">
             <div className="fn-calls" aria-live="polite" aria-label="Corner calls">
@@ -663,7 +711,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
         </div>
       )}
 
-      {sim.between && !sim.over && (
+      {betweenNow && !overNow && (
         <div className="grid">
           <div className="c5 stack">
             <Panel title={`After round ${justEnded}`} className="gold">
@@ -685,6 +733,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
                 {roundLead > 0.5 ? "The corner thinks you're ahead on the cards." : roundLead < -0.5 ? "The corner thinks you're behind on the cards." : "It's close on the cards."} Gas tank {Math.round(me.sta)}%, head {Math.round(me.head)}%, body {Math.round(me.body)}%, legs {Math.round(me.legs)}%{me.cut ? `, cut level ${me.cut}` : ""}.
               </p>
               <FightWin sim={sim} height={96} narrow />
+              <GuideMark at="corner" value={[focus, used.length, me.base]}>
               <div className="label" style={{ margin: "12px 0 6px" }}>What the corner sees</div>
               {!help.cornerTips && <p className="tiny dim" style={{ margin: "0 0 6px" }}>On this difficulty the corner tells you what it sees, not what to do: change the plan yourself.</p>}
               <ul className="corner-notes">
@@ -709,6 +758,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
               )}
               <div className="small dim" style={{ margin: "12px 0 6px" }}>Use the minute for</div>
               <Seg value={focus} onChange={setFocus} options={[{ v: "recover", label: "Breathing" }, { v: "cut", label: "The cut" }, { v: "head", label: "Clear the head" }, { v: "tactics", label: "Tactics" }]} />
+              </GuideMark>
               <div className="row" style={{ marginTop: 14 }}>
                 <button className="btn primary lg" onClick={nextRound}>{sim.ot && sim.round === sim.scheduled ? "Start the extra round" : `Start round ${sim.round + 1}`}</button>
                 {sim.canClaimFoul(mine) && (
@@ -729,7 +779,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
         </div>
       )}
 
-      {out && (
+      {out && overNow && (
         <>
         <section className={`result-hero${out.winner === null ? " even" : (out.winner === "a" ? 0 : 1) === mine ? " won" : " lost"}`} aria-label="Result">
           <div className="rh-top">
@@ -765,7 +815,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
             {out.cards ? `. ${out.method === "DEC" || out.method === "DRAW" ? "Judges" : "Cards at the stoppage"}: ${out.cards.map(([x, y]) => `${x}-${y}`).join(", ")}` : ""}.
           </p>
           {out.shape && <p className="small" style={{ marginTop: 8 }}><span className="label">{FIGHT_SHAPES[out.shape].name}</span> {FIGHT_SHAPES[out.shape].line}</p>}
-          <p className="small" style={{ marginTop: 8 }}>{boothCall(w, b, { winner: out.winner, method: out.method, round: out.round, verdict: out.verdict })}</p>
+          <p className="small" style={{ marginTop: 8 }}>{boothCall(w, b, { winner: out.winner, method: out.method, detail: out.detail, round: out.round, verdict: out.verdict })}</p>
           <FightWin sim={sim} height={100} />
           <div className="row" style={{ marginTop: 12 }}>
             <button className="btn primary lg" onClick={onDone}>Continue</button>
@@ -775,13 +825,13 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
         </>
       )}
 
-      {(sim.between || sim.over) && rounds.length > 0 && (
+      {(betweenNow || overNow) && rounds.length > 0 && (
         <div className="panel"><div className="panel-b">
           <FightReport data={{ a: sim.s[0].f, b: sim.s[1].f, rounds, rcards, jt: sim.judgeLeanings(), log: out ? sim.log : undefined, winner: out?.winner, method: out?.method, detail: out?.detail, endRound: out?.round, endTime: out?.time, roundSec: sim.roundSec, ot: sim.ot && sim.round > sim.scheduled }} title={out ? "Fight report" : "The fight so far"} />
         </div></div>
       )}
 
-      {(sim.between || sim.over) && <PlayByPlay log={sim.log} live={false} roundSec={sim.roundSec} />}
+      {(betweenNow || overNow) && <PlayByPlay log={sim.log} live={false} roundSec={sim.roundSec} />}
     </div>
   );
 }

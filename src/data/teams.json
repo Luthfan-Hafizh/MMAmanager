@@ -26,6 +26,7 @@
   "ufc-aleksandre-topuria": "gym-real-39",
   "ufc-tallison-teixeira": "gym-real-33",
   "ufc-nurullo-aliev": "gym-wiki-kaizen-mma",
+  "ufc-javad-mahjoub": "gym-real-18",
   "ufc-jhonata-diniz": "gym-wiki-santa-fe-team",
   "ufc-alexander-hernandez": "gym-real-32",
   "ufc-joanderson-brito": "gym-wiki-chute-boxe-joao-emilio",
@@ -51,13 +52,18 @@
   "ufc-luis-rodriguez": "gym-wiki-prime-combat-academy",
   "ufc-josiane-nunes": "gym-wiki-strikers-house",
   "ufc-anshul-jubli": "gym-wiki-soma-fight-club",
+  "ufc-akbar-abdullaev": "gym-wiki-al-munar-fight-club",
+  "ufc-damian-piwowarczyk": "gym-real-198",
+  "ufc-kyle-daukaus": "gym-wiki-the-forge-mma",
+  "ufc-mike-perry": "gym-real-113",
+  "ufc-smilla-sundell": "gym-real-311",
   "pfl-linton-vassell": "gym-wiki-bst-academy",
   "pfl-vadim-nemkov": "gym-wiki-fedorteam",
   "pfl-denis-goltsov": "gym-wiki-sambo-piter",
   "pfl-oleg-popov": "gym-wiki-fedorteam",
   "pfl-sergey-bilostenniy": "gym-real-190",
   "pfl-alexander-romanov": "gym-wiki-rising-tide-academy",
-  "pfl-emiliano-sordi": "gym-wiki-nova-uniao-argentina",
+  "pfl-emiliano-sordi": "gym-real-306",
   "pfl-valentin-moldavsky": "gym-wiki-fedorteam",
   "pfl-corey-anderson": "gym-real-158",
   "pfl-karl-albrektsson": "gym-wiki-pancrase-gym-sweden",
@@ -74,7 +80,7 @@
   "pfl-bryan-battle": "gym-wiki-carolina-combat-sports-and-fitness",
   "pfl-magomed-umalatov": "gym-real-2",
   "pfl-thad-jean": "gym-real-199",
-  "pfl-cedric-doumbe": "gym-real-84",
+  "pfl-cedric-doumbe": "gym-wiki-atlantide-boxe-87",
   "pfl-shamil-musaev": "gym-wiki-golden-team",
   "pfl-patrick-habirora": "gym-wiki-team-sendo",
   "pfl-danny-roberts": "gym-wiki-team-mchale",
@@ -122,7 +128,71 @@
   "pfl-paulina-wisniewska": "gym-wiki-mma-team-ostroda",
   "pfl-viviane-araujo": "gym-wiki-cerrado-mma",
   "pfl-montana-de-la-rosa": "gym-real-121",
-  "pfl-elisandra-ferreira": "gym-wiki-mesquita-bros"
+  "pfl-elisandra-ferreira": "gym-wiki-mesquita-bros",
+  "ksw-marek-samociuk": "gym-real-198",
+  "ksw-augusto-sakai": "gym-real-2",
+  "ksw-piotr-kuberski": "gym-real-75",
+  "ksw-julio-cesar-neves-jr": "gym-wiki-astra-fight-team",
+  "ksw-rogerio-bontorin": "gym-real-260",
+  "ksw-michal-martinek": "gym-real-329",
+  "ksw-radoslaw-paczuski": "gym-real-198",
+  "ksw-maciej-kazieczko": "gym-real-75",
+  "ksw-ewelina-wozniak": "gym-real-75",
+  "ksw-davy-gallon": "gym-real-120",
+  "ksw-phil-de-fries": "gym-wiki-tft-mma",
+  "ksw-marcin-wojcik": "gym-wiki-gld-team",
+  "ksw-arkadiusz-wrzosek": "gym-wiki-hemmers-gym-holland",
+  "ksw-stefan-vojcak": "gym-wiki-octagon-fighting-academy",
+  "ksw-rafal-haratyk": "gym-wiki-berserker-s-team-bielsko-biala",
+  "ksw-bartosz-lesko": "gym-wiki-mighty-bulls-gdynia",
+  "ksw-kacper-formela": "gym-wiki-mighty-bulls-gdynia",
+  "ksw-ibragim-chuzhigaev": "gym-wiki-berkut-fc",
+  "ksw-dawid-kasperski": "gym-wiki-puncher",
+  "ksw-sergiusz-zajac": "gym-wiki-spartakus-rzeszow",
+  "ksw-mariusz-ksiazkiewicz": "gym-wiki-winnipeg-academy-of-mixed-martial-arts",
+  "ksw-pawel-pawlak": "gym-wiki-octopus-lodz",
+  "ksw-adrian-bartosinski": "gym-wiki-octopus-lodz",
+  "ksw-marcin-krakowiak": "gym-wiki-octopus-lodz",
+  "ksw-mamed-khalidov": "gym-wiki-arrachion-olsztyn",
+  "ksw-adrian-zielinski": "gym-wiki-arrachion-olsztyn",
+  "ksw-damian-janikowski": "gym-wiki-wca-fight-team",
+  "ksw-bartosz-szewczyk": "gym-wiki-wca-fight-team",
+  "ksw-mateusz-makarowski": "gym-wiki-wca-fight-team",
+  "ksw-sebastian-przybysz": "gym-wiki-wca-fight-team",
+  "ksw-igor-michaliszyn": "gym-wiki-silesian-cage-club",
+  "ksw-dawid-kuczmarski": "gym-wiki-klub-samuraj-wroclaw",
+  "ksw-tymoteusz-lopaczyk": "gym-wiki-nemesis-pro-team",
+  "ksw-hugo-deux": "gym-wiki-nemesis-pro-team",
+  "ksw-oleksandr-moisa": "gym-wiki-nemesis-pro-team",
+  "ksw-marian-ziolkowski": "gym-wiki-nemesis-pro-team",
+  "ksw-valeriu-mircea": "gym-wiki-mircea-fight-club-moldova",
+  "ksw-marcin-held": "gym-wiki-gracie-barra-bastion-tychy",
+  "ksw-patryk-kaczmarczyk": "gym-wiki-radomski-klub-taekwon-do",
+  "ksw-daniel-rutkowski": "gym-wiki-cross-fight-radom",
+  "ksw-cezary-kesik": "gym-wiki-cross-fight-radom",
+  "ksw-josef-stummer": "gym-wiki-mma-liberec",
+  "ksw-kamil-szkaradek": "gym-wiki-grappling-krakow",
+  "ksw-vitalii-yakymenko": "gym-wiki-hunter-mma",
+  "ksw-wiktoria-czyzewska": "gym-wiki-brawler-fight-club-konskie",
+  "ksw-laura-grzyb": "gym-wiki-shark-top-team-bytom",
+  "ksw-szymon-bajor": "gym-wiki-universal-fight-team-rzeszow",
+  "ksw-ricardo-prasel": "gym-wiki-alemao-brothers",
+  "ksw-tomasz-romanowski": "gym-wiki-berserker-s-team-poland",
+  "ksw-maciej-rozanski": "gym-wiki-berserker-s-team-poland",
+  "ksw-michal-michalski": "gym-wiki-samuraj-gym",
+  "ksw-kacper-koziorzebski": "gym-wiki-bonzai-mma-wroclaw",
+  "ksw-lukasz-charzewski": "gym-wiki-bonzai-mma-wroclaw",
+  "ksw-andrzej-grzebyk": "gym-wiki-ralph-gracie-rzeszow",
+  "ksw-artur-szczepaniak": "gym-wiki-team-mixfighter-genk",
+  "ksw-henry-fadipe": "gym-wiki-fantom-dublin",
+  "ksw-adam-niedzwiedz": "gym-wiki-chimera-combat-academy",
+  "ksw-muslim-tulshaev": "gym-wiki-spitfire-gym-berlin",
+  "ksw-roman-szymanski": "gym-wiki-linke-gold-team",
+  "ksw-leo-brichta": "gym-wiki-primmat-gym-praha",
+  "ksw-sara-luzar-smajic": "gym-wiki-trojan-free-fighters-pula",
+  "ksw-wojciech-kazieczko": "gym-wiki-pepe-mma-zielona-gora",
+  "ksw-wilson-varela": "gym-wiki-marseille-fight-club",
+  "lfa-nick-maximov": "gym-wiki-nick-diaz-academy"
  },
  "add": [
   {
@@ -471,6 +541,36 @@
    ]
   },
   {
+   "id": "gym-wiki-al-munar-fight-club",
+   "n": "Al-Munar Fight Club",
+   "c": "KG",
+   "city": "Osh",
+   "rep": 52,
+   "fac": 49,
+   "q": [
+    54,
+    53,
+    52,
+    51,
+    50
+   ]
+  },
+  {
+   "id": "gym-wiki-the-forge-mma",
+   "n": "The Forge MMA",
+   "c": "US",
+   "city": "Philadelphia",
+   "rep": 50,
+   "fac": 47,
+   "q": [
+    52,
+    51,
+    50,
+    49,
+    48
+   ]
+  },
+  {
    "id": "gym-wiki-bst-academy",
    "n": "BST Academy",
    "c": "GB-ENG",
@@ -528,21 +628,6 @@
     54,
     53,
     52
-   ]
-  },
-  {
-   "id": "gym-wiki-nova-uniao-argentina",
-   "n": "Nova União Argentina",
-   "c": "AR",
-   "city": "Rio Cuarto",
-   "rep": 50,
-   "fac": 47,
-   "q": [
-    52,
-    51,
-    50,
-    49,
-    48
    ]
   },
   {
@@ -618,6 +703,20 @@
     51,
     50,
     49
+   ]
+  },
+  {
+   "id": "gym-wiki-atlantide-boxe-87",
+   "n": "Atlantide Boxe 87",
+   "c": "FR",
+   "rep": 49,
+   "fac": 46,
+   "q": [
+    51,
+    50,
+    49,
+    48,
+    47
    ]
   },
   {
@@ -994,6 +1093,614 @@
     42,
     41
    ]
+  },
+  {
+   "id": "gym-wiki-tft-mma",
+   "n": "TFT MMA",
+   "c": "GB-ENG",
+   "city": "Sunderland",
+   "rep": 47,
+   "fac": 44,
+   "q": [
+    49,
+    48,
+    47,
+    46,
+    45
+   ]
+  },
+  {
+   "id": "gym-wiki-gld-team",
+   "n": "GŁD Team",
+   "c": "PL",
+   "city": "Piła",
+   "rep": 45,
+   "fac": 42,
+   "q": [
+    47,
+    46,
+    45,
+    44,
+    43
+   ]
+  },
+  {
+   "id": "gym-wiki-hemmers-gym-holland",
+   "n": "Hemmers Gym Holland",
+   "c": "NL",
+   "rep": 46,
+   "fac": 43,
+   "q": [
+    48,
+    47,
+    46,
+    45,
+    44
+   ]
+  },
+  {
+   "id": "gym-wiki-octagon-fighting-academy",
+   "n": "Octagon Fighting Academy",
+   "c": "SK",
+   "city": "Bratislava",
+   "rep": 46,
+   "fac": 43,
+   "q": [
+    48,
+    47,
+    46,
+    45,
+    44
+   ]
+  },
+  {
+   "id": "gym-wiki-berserker-s-team-bielsko-biala",
+   "n": "Berserker's Team Bielsko-Biała",
+   "c": "PL",
+   "city": "Bielsko-Biała",
+   "rep": 44,
+   "fac": 41,
+   "q": [
+    46,
+    45,
+    44,
+    43,
+    42
+   ]
+  },
+  {
+   "id": "gym-wiki-mighty-bulls-gdynia",
+   "n": "Mighty Bulls Gdynia",
+   "c": "PL",
+   "city": "Gdynia",
+   "rep": 48,
+   "fac": 45,
+   "q": [
+    50,
+    49,
+    48,
+    47,
+    46
+   ]
+  },
+  {
+   "id": "gym-wiki-berkut-fc",
+   "n": "Berkut FC",
+   "c": "RU",
+   "city": "Grozny",
+   "rep": 44,
+   "fac": 41,
+   "q": [
+    46,
+    45,
+    44,
+    43,
+    42
+   ]
+  },
+  {
+   "id": "gym-wiki-puncher",
+   "n": "Puncher",
+   "c": "PL",
+   "city": "Wrocław",
+   "rep": 45,
+   "fac": 42,
+   "q": [
+    47,
+    46,
+    45,
+    44,
+    43
+   ]
+  },
+  {
+   "id": "gym-wiki-spartakus-rzeszow",
+   "n": "Spartakus Rzeszów",
+   "c": "PL",
+   "city": "Rzeszów",
+   "rep": 46,
+   "fac": 43,
+   "q": [
+    48,
+    47,
+    46,
+    45,
+    44
+   ]
+  },
+  {
+   "id": "gym-wiki-winnipeg-academy-of-mixed-martial-arts",
+   "n": "Winnipeg Academy of Mixed Martial Arts",
+   "c": "CA",
+   "city": "Winnipeg",
+   "rep": 45,
+   "fac": 42,
+   "q": [
+    47,
+    46,
+    45,
+    44,
+    43
+   ]
+  },
+  {
+   "id": "gym-wiki-octopus-lodz",
+   "n": "Octopus Łódź",
+   "c": "PL",
+   "city": "Łódź",
+   "rep": 49,
+   "fac": 46,
+   "q": [
+    51,
+    50,
+    49,
+    48,
+    47
+   ]
+  },
+  {
+   "id": "gym-wiki-arrachion-olsztyn",
+   "n": "Arrachion Olsztyn",
+   "c": "PL",
+   "city": "Olsztyn",
+   "rep": 46,
+   "fac": 43,
+   "q": [
+    48,
+    47,
+    46,
+    45,
+    44
+   ]
+  },
+  {
+   "id": "gym-wiki-wca-fight-team",
+   "n": "WCA Fight Team",
+   "c": "PL",
+   "city": "Warsaw",
+   "rep": 52,
+   "fac": 49,
+   "q": [
+    54,
+    53,
+    52,
+    51,
+    50
+   ]
+  },
+  {
+   "id": "gym-wiki-silesian-cage-club",
+   "n": "Silesian Cage Club",
+   "c": "PL",
+   "city": "Dąbrowa Górnicza",
+   "rep": 45,
+   "fac": 42,
+   "q": [
+    47,
+    46,
+    45,
+    44,
+    43
+   ]
+  },
+  {
+   "id": "gym-wiki-klub-samuraj-wroclaw",
+   "n": "Klub Samuraj Wrocław",
+   "c": "PL",
+   "city": "Wrocław",
+   "rep": 45,
+   "fac": 42,
+   "q": [
+    47,
+    46,
+    45,
+    44,
+    43
+   ]
+  },
+  {
+   "id": "gym-wiki-nemesis-pro-team",
+   "n": "Nemesis Pro Team",
+   "c": "PL",
+   "city": "Warsaw",
+   "rep": 51,
+   "fac": 48,
+   "q": [
+    53,
+    52,
+    51,
+    50,
+    49
+   ]
+  },
+  {
+   "id": "gym-wiki-mircea-fight-club-moldova",
+   "n": "Mircea Fight Club Moldova",
+   "c": "MD",
+   "rep": 46,
+   "fac": 43,
+   "q": [
+    48,
+    47,
+    46,
+    45,
+    44
+   ]
+  },
+  {
+   "id": "gym-wiki-gracie-barra-bastion-tychy",
+   "n": "Gracie Barra Bastion Tychy",
+   "c": "PL",
+   "city": "Tychy",
+   "rep": 46,
+   "fac": 43,
+   "q": [
+    48,
+    47,
+    46,
+    45,
+    44
+   ]
+  },
+  {
+   "id": "gym-wiki-radomski-klub-taekwon-do",
+   "n": "Radomski Klub Taekwon-Do",
+   "c": "PL",
+   "city": "Radom",
+   "rep": 45,
+   "fac": 42,
+   "q": [
+    47,
+    46,
+    45,
+    44,
+    43
+   ]
+  },
+  {
+   "id": "gym-wiki-cross-fight-radom",
+   "n": "Cross Fight Radom",
+   "c": "PL",
+   "city": "Radom",
+   "rep": 47,
+   "fac": 44,
+   "q": [
+    49,
+    48,
+    47,
+    46,
+    45
+   ]
+  },
+  {
+   "id": "gym-wiki-mma-liberec",
+   "n": "MMA Liberec",
+   "c": "CZ",
+   "city": "Liberec",
+   "rep": 45,
+   "fac": 42,
+   "q": [
+    47,
+    46,
+    45,
+    44,
+    43
+   ]
+  },
+  {
+   "id": "gym-wiki-grappling-krakow",
+   "n": "Grappling Kraków",
+   "c": "PL",
+   "city": "Kraków",
+   "rep": 45,
+   "fac": 42,
+   "q": [
+    47,
+    46,
+    45,
+    44,
+    43
+   ]
+  },
+  {
+   "id": "gym-wiki-hunter-mma",
+   "n": "Hunter MMA",
+   "c": "UA",
+   "city": "Kharkiv",
+   "rep": 45,
+   "fac": 42,
+   "q": [
+    47,
+    46,
+    45,
+    44,
+    43
+   ]
+  },
+  {
+   "id": "gym-wiki-brawler-fight-club-konskie",
+   "n": "BRAWLER Fight Club Końskie",
+   "c": "PL",
+   "city": "Końskie",
+   "rep": 46,
+   "fac": 43,
+   "q": [
+    48,
+    47,
+    46,
+    45,
+    44
+   ]
+  },
+  {
+   "id": "gym-wiki-shark-top-team-bytom",
+   "n": "Shark Top Team Bytom",
+   "c": "PL",
+   "city": "Bytom",
+   "rep": 45,
+   "fac": 42,
+   "q": [
+    47,
+    46,
+    45,
+    44,
+    43
+   ]
+  },
+  {
+   "id": "gym-wiki-universal-fight-team-rzeszow",
+   "n": "Universal Fight Team Rzeszów",
+   "c": "PL",
+   "city": "Rzeszów",
+   "rep": 45,
+   "fac": 42,
+   "q": [
+    47,
+    46,
+    45,
+    44,
+    43
+   ]
+  },
+  {
+   "id": "gym-wiki-alemao-brothers",
+   "n": "Alemão Brothers",
+   "c": "BR",
+   "rep": 46,
+   "fac": 43,
+   "q": [
+    48,
+    47,
+    46,
+    45,
+    44
+   ]
+  },
+  {
+   "id": "gym-wiki-berserker-s-team-poland",
+   "n": "Berserker's Team Poland",
+   "c": "PL",
+   "rep": 47,
+   "fac": 44,
+   "q": [
+    49,
+    48,
+    47,
+    46,
+    45
+   ]
+  },
+  {
+   "id": "gym-wiki-samuraj-gym",
+   "n": "Samuraj Gym",
+   "c": "PL",
+   "rep": 45,
+   "fac": 42,
+   "q": [
+    47,
+    46,
+    45,
+    44,
+    43
+   ]
+  },
+  {
+   "id": "gym-wiki-bonzai-mma-wroclaw",
+   "n": "Bonzai MMA Wrocław",
+   "c": "PL",
+   "city": "Wrocław",
+   "rep": 47,
+   "fac": 44,
+   "q": [
+    49,
+    48,
+    47,
+    46,
+    45
+   ]
+  },
+  {
+   "id": "gym-wiki-ralph-gracie-rzeszow",
+   "n": "Ralph Gracie Rzeszów",
+   "c": "PL",
+   "city": "Rzeszów",
+   "rep": 43,
+   "fac": 40,
+   "q": [
+    45,
+    44,
+    43,
+    42,
+    41
+   ]
+  },
+  {
+   "id": "gym-wiki-team-mixfighter-genk",
+   "n": "Team Mixfighter Genk",
+   "c": "BE",
+   "city": "Genk",
+   "rep": 44,
+   "fac": 41,
+   "q": [
+    46,
+    45,
+    44,
+    43,
+    42
+   ]
+  },
+  {
+   "id": "gym-wiki-fantom-dublin",
+   "n": "Fantom Dublin",
+   "c": "IE",
+   "city": "Dublin",
+   "rep": 43,
+   "fac": 40,
+   "q": [
+    45,
+    44,
+    43,
+    42,
+    41
+   ]
+  },
+  {
+   "id": "gym-wiki-chimera-combat-academy",
+   "n": "Chimera Combat Academy",
+   "c": "PL",
+   "rep": 45,
+   "fac": 42,
+   "q": [
+    47,
+    46,
+    45,
+    44,
+    43
+   ]
+  },
+  {
+   "id": "gym-wiki-spitfire-gym-berlin",
+   "n": "Spitfire Gym Berlin",
+   "c": "DE",
+   "city": "Berlin",
+   "rep": 45,
+   "fac": 42,
+   "q": [
+    47,
+    46,
+    45,
+    44,
+    43
+   ]
+  },
+  {
+   "id": "gym-wiki-linke-gold-team",
+   "n": "Linke Gold Team",
+   "c": "PL",
+   "rep": 44,
+   "fac": 41,
+   "q": [
+    46,
+    45,
+    44,
+    43,
+    42
+   ]
+  },
+  {
+   "id": "gym-wiki-primmat-gym-praha",
+   "n": "PriMMAt Gym Praha",
+   "c": "CZ",
+   "city": "Prague",
+   "rep": 45,
+   "fac": 42,
+   "q": [
+    47,
+    46,
+    45,
+    44,
+    43
+   ]
+  },
+  {
+   "id": "gym-wiki-trojan-free-fighters-pula",
+   "n": "Trojan Free Fighters Pula",
+   "c": "HR",
+   "city": "Pula",
+   "rep": 46,
+   "fac": 43,
+   "q": [
+    48,
+    47,
+    46,
+    45,
+    44
+   ]
+  },
+  {
+   "id": "gym-wiki-pepe-mma-zielona-gora",
+   "n": "Pepe MMA Zielona Góra",
+   "c": "PL",
+   "city": "Zielona Góra",
+   "rep": 44,
+   "fac": 41,
+   "q": [
+    46,
+    45,
+    44,
+    43,
+    42
+   ]
+  },
+  {
+   "id": "gym-wiki-marseille-fight-club",
+   "n": "Marseille Fight Club",
+   "c": "FR",
+   "city": "Marseille",
+   "rep": 44,
+   "fac": 41,
+   "q": [
+    46,
+    45,
+    44,
+    43,
+    42
+   ]
+  },
+  {
+   "id": "gym-wiki-nick-diaz-academy",
+   "n": "Nick Diaz Academy",
+   "c": "US",
+   "city": "Stockton",
+   "rep": 46,
+   "fac": 43,
+   "q": [
+    48,
+    47,
+    46,
+    45,
+    44
+   ]
   }
  ],
  "city": {
@@ -1052,7 +1759,7 @@
   "gym-real-194": "Glendale",
   "gym-real-195": "Minneapolis",
   "gym-real-196": "Grove City",
-  "gym-real-198": "Bielsko-Biała",
+  "gym-real-198": "Warsaw",
   "gym-real-206": "Warsaw",
   "gym-real-207": "Daegu",
   "gym-real-209": "Fontana",
@@ -1062,6 +1769,7 @@
   "gym-real-236": "Lima",
   "gym-real-237": "Naha",
   "gym-real-240": "Tokyo",
+  "gym-real-243": "Princeton",
   "gym-real-249": "Dallas",
   "gym-real-254": "Gijón",
   "gym-real-258": "Kansas City",

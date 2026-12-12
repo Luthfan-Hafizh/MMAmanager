@@ -12,12 +12,17 @@ import { ovr, ovrOf } from "../model/attributes";
 import type { Bout, BoutResult, Camp, Fighter, FighterCareer, MMAEvent, Reign, World } from "../model/types";
 import { suggestPlan, type FightPlan } from "../engine/plan";
 import { assists } from "../career/difficulty";
-import { predictability, preparedPlan, sharpOf, sheetMisread } from "../career/intel";
-import { simulate, methodPhrase, roundWords, type Condition, type FightInput, type FightOutcome, type FitSide, isFinish } from "../engine/sim";
-import { addNews, beltsOf, beltsText, fullName, titleWeights, weightsText, isControlled, rankOf, ringRust, touch, touchRoster } from "./core";
+import { predictability, preparedPlan, sharpOf } from "../career/intel";
+import { reportMisread } from "../career/scout";
+import { trustOf } from "../career/trust";
+import { cornerOf } from "../career/staff";
+import { simulate, methodPhrase, roundWords, type Condition, type FightInput, type FightOutcome, type FitSide, cleanFinish, endKind, hitsTheChin } from "../engine/sim";
+import { addLegacy, addNews, beltsOf, beltsText, fullName, titleWeights, weightsText, isControlled, rankOf, ringRust, touch, touchRoster } from "./core";
 import { fightStyle } from "./fightstyle";
 import { saneFighter } from "./sane";
 import { familiarity } from "./familiar";
+import { farCard, farOff, quickEnabled } from "./faroff";
+import { quickFight, quickHas } from "../engine/quick";
 import { packRounds } from "./report";
 import { eloUpdate, entryElo, nameContenders, rankingNews, rankScore, updateP4P, updateRankings, unrank } from "./rankings";
 import { markDone } from "./calendar";
@@ -26,7 +31,7 @@ import { afterFightCareer, payControlled } from "../career/afterfight";
 import { vacate } from "./titles";
 import { mediaPrep } from "../career/fightweek";
 import { checkRecords, legacyAfterFight } from "./legacy";
-import { boutLimit, cutCheck, noticeHurt, sizeEdge } from "../career/shortnotice";
+import { boutLimit, cutCheck, hydrationFail, noticeHurt, sizeEdge } from "../career/shortnotice";
 import { fightInjuryDef, hurtOnNight, makeInjury, type InjuryDef } from "../data/injuries";
 import { lc, playerInjured } from "../career/injury";
 import { handleBmf, isBeltFight, refreshDivision } from "./belts";
@@ -74,9 +79,15 @@ export function conditionFor(w: World, f: Fighter, b: Bout, rng: Rng): Partial<C
     // The player's camp decides the cut and the preparation (career/camp.ts).
     c.cut = fc.campCut ?? 0.15;
     c.prep = fc.campPrep ?? 0;
+    // A head coach of your own in the corner: their Motivation, and the trust between them, settle the mind between rounds.
+    const hc = fc.team?.head ? fc.staff?.head : undefined;
+    if (hc) c.lift = clamp((hc.n[2] - 10) / 10 + (trustOf(hc) - 50) / 100, -1, 1);
+    // An S&C coach of your own in the corner: the minute's breathing and ice (their Recovery).
+    const sc = cornerOf(w, f, b).crew.find((p) => p.role === "sc");
+    if (sc) c.breath = clamp((sc.n[1] - 10) / 25, -0.4, 0.4);
     // Partners who fought like the opponent, unless the opponent changed.
-    // A scouting sheet that got the kind of fighter wrong brought partners who fight like somebody else.
-    if (fc.camp.drill && !(b.shortNotice && b.sub && b.sub !== f.id) && !(opp && sheetMisread(w, opp, b))) c.drill = fc.camp.drill;
+    // A scout's report that got the kind of fighter wrong brought partners who fight like somebody else.
+    if (fc.camp.drill && !(b.shortNotice && b.sub && b.sub !== f.id) && !(opp && reportMisread(w, f, opp, b))) c.drill = fc.camp.drill;
     // Fighting on an injury: it hurts what that part of the body does.
     c.injury = hurt ? hurtOnNight(hurt, b.day) : 0;
     if (hurt) c.injuryArea = hurt.area;
@@ -158,6 +169,21 @@ export function fightInputFor(w: World, b: Bout, rng: Rng, seed: number, log: bo
   };
 }
 
+/**
+ * A far-off fight's input for the quick model (engine/quick.ts): the fighters and their
+ * condition on the night. The game plans are the ones each would make for the other
+ * (engine/sim.ts, readFight). How well they know each other and where the judges lean aren't
+ * read: the model was fitted on fights that had them, so its chances are the average over them.
+ */
+export function quickInputFor(w: World, b: Bout, rng: Rng, seed: number): FightInput {
+  const a = w.fighters[b.a];
+  const bb = w.fighters[b.b];
+  saneFighter(a);
+  saneFighter(bb);
+  const tierRank = { amateur: 0, local: 1, regional: 2, tryout: 3, league: 4, major: 5 }[PROMOTIONS[b.promo].tier];
+  return { a, b: bb, condA: conditionFor(w, a, b, rng), condB: conditionFor(w, bb, b, rng), rounds: b.rounds, roundSec: b.roundSec, div: b.div, seed, tier: tierRank, amateur: tierRank === 0 };
+}
+
 /** The style a camp picked for this fight, if any. */
 function campPick(w: World, f: Fighter, b: Bout) {
   const camp = w.career.fc[f.id]?.camp;
@@ -232,14 +258,23 @@ export function weightAllowance(b: Bout): number {
   return b.kind === "title" || b.kind === "vacant" || b.kind === "interim" ? 0 : 1;
 }
 
-/** One AI fighter on the scale: a few percent miss, more for big cutters and late replacements. */
+/**
+ * One AI fighter on the scale: a few percent miss, more for big cutters and late replacements.
+ * For a belt they come in far better prepared: a champion who misses (Charles Oliveira in 2022)
+ * is once in years, not once a season.
+ */
 export function aiScale(rng: Rng, b: Bout, f: Fighter): { weight: number; miss: boolean } {
   const limit = boutLimit(b);
   const allow = weightAllowance(b);
   const pct = (f.walk - limit) / limit;
   const sub = b.shortNotice && b.sub === f.id;
   const risk = sub ? cutCheck(f, limit, b.notice ?? 14).risk : "normal";
-  const p = clamp(0.012 + Math.max(0, pct - 0.1) * 0.35 + (sub ? (risk === "hard" ? 0.12 : risk === "normal" ? 0.04 : 0.01) : 0) + (DIVISIONS[b.div].sex === "F" ? 0.008 : 0), 0, 0.3);
+  const title = allow === 0;
+  const p = clamp((0.012 + Math.max(0, pct - 0.1) * 0.35 + (DIVISIONS[b.div].sex === "F" ? 0.008 : 0)) * (title ? 0.3 : 1) + (sub ? (risk === "hard" ? 0.12 : risk === "normal" ? 0.04 : 0.01) : 0), 0, 0.3);
+  // At ONE the hydration test comes first: a fail rehydrates, and comes in over.
+  if (b.promo === "one" && rng.chance(hydrationFail(Math.max(0, (f.walk - limit) / f.walk), 1, f.pers.professionalism) * (title ? 0.5 : 1))) {
+    return { weight: Math.round((limit + allow + 1 + f.walk * (0.012 + rng.next() * 0.02)) * 10) / 10, miss: true };
+  }
   if (rng.chance(p)) return { weight: Math.round((limit + allow + 0.3 + rng.next() * rng.next() * 5) * 10) / 10, miss: true };
   return { weight: Math.round((limit - rng.next() * 0.8 + allow * 0.4) * 10) / 10, miss: false };
 }
@@ -360,6 +395,8 @@ export function* runEventSteps(w: World, rng: Rng, ev: MMAEvent): Steps<{ awaiti
   // it (the co-main, the main event) is fought after it, not in the results while it waits.
   const order = [...ev.bouts].reverse();
   let held = false;
+  // Far from the player's career: the quick model for the fights nobody is looking at (world/faroff.ts).
+  const quick = quickEnabled() && farCard(w, ev);
   for (const id of order) {
     const b = w.bouts[id];
     if (b.status !== "booked") continue;
@@ -378,7 +415,7 @@ export function* runEventSteps(w: World, rng: Rng, ev: MMAEvent): Steps<{ awaiti
     }
     if (held) continue;
     const seed = rng.int(1, 2 ** 31 - 1);
-    const out = simulate(fightInputFor(w, b, rng, seed, false));
+    const out = (quick && quickHas(b.rounds, b.roundSec) && farOff(w, b) && quickFight(quickInputFor(w, b, rng, seed))) || simulate(fightInputFor(w, b, rng, seed, false));
     applyResult(w, rng, b, out);
     yield;
   }
@@ -417,6 +454,7 @@ export function applyResult(w: World, rng: Rng, b: Bout, o: FightOutcome): void 
     if (m === "KO" || m === "TKO") {
       rw.koW++;
       rl.koL++;
+      if (rl === loser.rec && !hitsTheChin(m, o.detail)) loser.softKo = (loser.softKo ?? 0) + 1;
     } else if (m === "SUB") {
       rw.subW++;
       rl.subL++;
@@ -428,8 +466,8 @@ export function applyResult(w: World, rng: Rng, b: Bout, o: FightOutcome): void 
     loser.streak = loser.streak < 0 ? loser.streak - 1 : -1;
   } else {
     if (m === "NC") {
-      A.rec.nc++;
-      B.rec.nc++;
+      rec(A, b).nc++;
+      rec(B, b).nc++;
     } else {
       rec(A, b).d++;
       rec(B, b).d++;
@@ -465,7 +503,7 @@ export function applyResult(w: World, rng: Rng, b: Bout, o: FightOutcome): void 
   const tierPop = { amateur: 0.4, local: 0.7, regional: 1, tryout: 1.4, league: 1.5, major: 2 }[PROMOTIONS[b.promo].tier];
   const title = b.kind === "title" || b.kind === "vacant" || b.kind === "interim";
   if (winner && loser) {
-    const finish = isFinish(m);
+    const finish = cleanFinish(m, o.detail);
     // Winning on short notice makes a name; losing on it costs little.
     const snWin = b.shortNotice && b.sub === winner.id ? 1.5 : 1;
     const snLoss = b.shortNotice && b.sub === loser.id ? 0.4 : 1;
@@ -508,7 +546,7 @@ export function applyResult(w: World, rng: Rng, b: Bout, o: FightOutcome): void 
     const st = fightStyle(f);
     const wrestled = mine.tdA + theirs.tdA > 0 || mine.ctrl > 30;
     const grappled = mine.subA + theirs.subA > 0 || mine.ctrl + theirs.ctrl > 60;
-    const wonBy: "s" | "w" | "g" | null = f !== winner ? null : m === "SUB" ? "g" : m === "KO" || m === "TKO" ? (mine.ground > mine.dist + mine.clinch ? "w" : "s") : mine.ctrl > 150 || mine.tdL >= 2 ? "w" : "s";
+    const wonBy: "s" | "w" | "g" | null = f !== winner ? null : m === "SUB" ? "g" : (m === "KO" || m === "TKO") && endKind(m, o.detail) !== "injury" ? (mine.ground > mine.dist + mine.clinch ? "w" : "s") : mine.ctrl > 150 || mine.tdL >= 2 ? "w" : "s";
     const deepen = (v: number, won: boolean) => Math.min(95, Math.round((v + (won ? 0.9 : 0.35) * (1 - v / 110)) * 10) / 10);
     st.sm = deepen(st.sm, wonBy === "s");
     if (wrestled || wonBy === "w") st.wm = deepen(st.wm, wonBy === "w");
@@ -528,14 +566,15 @@ export function applyResult(w: World, rng: Rng, b: Bout, o: FightOutcome): void 
     f.dmg += taken * 0.18 + (100 - side.body) * 0.04;
     let susp = 7 + rng.int(0, 7);
     if (f === loser && (m === "KO" || m === "TKO")) {
-      const detail = o.detail.toLowerCase();
-      if (m === "KO") {
+      // What stopped it: the head takes the long suspension and the wear; the body, the legs, a cut, the corner and an injury don't touch the chin.
+      const end = endKind(m, o.detail);
+      if (end === "doctor") susp = 45;
+      else if (end === "corner" || end === "legs" || end === "body" || end === "injury") susp = 30;
+      else if (m === "KO") {
         f.dmg += 14;
         f.attrs.chin = clamp(f.attrs.chin - rng.range(0.1, 0.25), 1, 20);
         susp = rng.int(SUSPENSION.KO[0], SUSPENSION.KO[1]);
-      } else if (detail.includes("doctor")) susp = 45;
-      else if (detail.includes("corner") || detail.includes("leg")) susp = 30;
-      else {
+      } else {
         f.attrs.chin = clamp(f.attrs.chin - rng.range(0.03, 0.1), 1, 20);
         susp = rng.int(SUSPENSION.TKO[0], SUSPENSION.TKO[1]);
         f.dmg += 6;
@@ -553,7 +592,7 @@ export function applyResult(w: World, rng: Rng, b: Bout, o: FightOutcome): void 
       if (f.ctrl) worse.push([f, carried.name, extra]);
     }
     // New injuries, from what happened in the fight.
-    const def = fightInjuryDef(rng, side, f === loser && m === "SUB" ? o.detail : null);
+    const def = fightInjuryDef(rng, side, f === loser && endKind(m, o.detail) !== "head" ? o.detail : null);
     if (def && !(carried && carried.until > b.day + def.weeks[1] * 7)) {
       if (f.ctrl) hurtNow.push([f, def]);
       else f.injury = makeInjury(rng, def, b.day, "fight");
@@ -644,6 +683,7 @@ function settleAtWeight(w: World, f: Fighter, b: Bout): void {
   if (from === d) return;
   const ps = w.promos[b.promo];
   if (ps.champs[from] === f.id || ps.interim[from] === f.id) return;
+  if (DIVISIONS[d].order > DIVISIONS[from].order) f.home ??= from;
   f.div = d;
   touchRoster(w, f);
   if (f.xw) f.xw = f.xw.filter((x) => x.div !== d);
@@ -834,7 +874,7 @@ function doubleChamp(w: World, b: Bout, f: Fighter, story: (text: string, fighte
     [f.id],
   );
   f.pop = clamp(f.pop + 6, 0, 100);
-  f.legacy = Math.round(((f.legacy ?? 0) + (p.tier === "major" ? 12 : p.tier === "league" ? 6 : 2)) * 10) / 10;
+  addLegacy(f, { double: p.tier === "major" ? 12 : p.tier === "league" ? 6 : 2 });
 }
 
 /** The end of a card: bonuses, rankings, contenders, the pound-for-pound list. */
@@ -846,13 +886,16 @@ export function finishEvent(w: World, rng: Rng, ev: MMAEvent): void {
     const fotn = done.slice().sort((x, y) => exc(y) - exc(x))[0];
     fotn.res!.bonus = ["fotn"];
     const finishes = done
-      .filter((b) => b.res!.winner && isFinish(b.res!.method) && b !== fotn)
+      .filter((b) => b.res!.winner && cleanFinish(b.res!.method, b.res!.detail) && b !== fotn)
       .map((b) => ({ b, s: (b.res!.method === "KO" ? 3 : b.res!.method === "SUB" ? 2.6 : 2) + (4 - b.res!.round) * 0.6 + b.res!.perf[b.res!.winner === "a" ? 0 : 1] * 0.3 + rng.next() }))
       .sort((x, y) => y.s - x.s)
       .slice(0, 2);
     for (const { b } of finishes) {
       b.res!.bonus = [...(b.res!.bonus ?? []), b.res!.winner === "a" ? "potn-a" : "potn-b"];
     }
+    // A night's bonus counts toward the winner's legacy (it was looked for before the bonuses were
+    // given out, so it never did).
+    for (const b of done) if (b.res!.bonus?.length && b.res!.winner) addLegacy(w.fighters[b.res!.winner === "a" ? b.a : b.b], { bonus: 0.5 });
   }
   // Pay the player's fighters now the bonuses are known.
   for (const b of done) if (isControlled(w, b.a) || isControlled(w, b.b)) payControlled(w, b);
@@ -927,11 +970,12 @@ function dwcsContracts(w: World, rng: Rng, ev: MMAEvent): void {
     const f = w.fighters[b.res.winner === "a" ? b.a : b.b];
     const perf = b.res.perf[b.res.winner === "a" ? 0 : 1];
     // Most winners who impress get the call, as in recent seasons: about 30 contracts from 50 fights.
-    const p = isFinish(b.res.method) ? 0.9 : perf >= 7.2 ? 0.7 : 0.35;
+    const finished = cleanFinish(b.res.method, b.res.detail);
+    const p = finished ? 0.9 : perf >= 7.2 ? 0.7 : 0.35;
     if (!rng.chance(p)) {
       if (f.ctrl) {
         // What he wanted to see, and the way back: two more wins and the invitation comes again.
-        const need = isFinish(b.res.method) ? "dominance" : "finish";
+        const need = finished ? "dominance" : "finish";
         const fc = w.career.fc[f.id];
         if (fc) fc.dwcsNote = { season: ymd(ev.day).y - 2016, need, wins: f.rec.w };
         notify(w, {

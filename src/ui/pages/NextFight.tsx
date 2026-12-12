@@ -1,7 +1,7 @@
 import { isBeltFight, stakeFor } from "../../world/belts";
 import { traitsOf, fightStyle, gameTag } from "../../world/fightstyle";
 import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, slotOf } from "../../data/fightstyles";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ageAt, fmtDate, durationText } from "../../core/time";
 import { sizeAt } from "../../data/body";
 import { heightText, money, pct, noticeText } from "../../core/util";
@@ -14,14 +14,16 @@ import {
   type BottomMode, type DefMode, type FightPlan, type PlanStyle, type Target, type TopMode,
 } from "../../engine/plan";
 import { winChance } from "../../engine/sim";
-import { CUT_NAMES, NUTRITION_NAMES, SPARRING_NAMES, campCost, campPrep, prepText, startCamp, drillFor, DRILL_NAMES, DRILL_WEEK } from "../../career/camp";
+import { CUT_NAMES, NUTRITION_NAMES, SPARRING_NAMES, campCost, startCamp, drillFor, DRILL_NAMES, DRILL_WEEK } from "../../career/camp";
 import { fightInputFor, ringRust } from "../../world/results";
 import { cardStanding } from "../../world/amateur";
 import { withRng } from "../../world/core";
+import { finishLine, finishTally } from "../../world/finishes";
 import { billNo, seriesLine, storyLabel } from "../../world/stories";
-import { changed, useWorld } from "../../state/store";
-import { Link } from "../router";
-import { AttrValue, Empty, FighterLink, Flag, OptRow, Panel, Seg, Tabs, TraitsVersus, Versus } from "../components";
+import { changed, toast, useWorld } from "../../state/store";
+import { pushBack } from "../../career/coachread";
+import { Link, useRoute } from "../router";
+import { AttrValue, Empty, FighterLink, Flag, OptRow, Panel, Seg, Tabs, TraitsVersus, ReachVersus, Versus } from "../components";
 import { QuickTape } from "../tape";
 import { Icons } from "../icons";
 import { FighterSwitch } from "./Training";
@@ -37,30 +39,36 @@ import { scoutReport, type MethodSplit } from "../../world/scouting";
 import { useHistory } from "../../state/history";
 import { clock } from "../../core/time";
 import { MatchupPanel, StylePlan } from "../stylematch";
-import { FilmRoom, PlanRead, ScoutSheet } from "../filmroom";
+import { CoachReadBox, FilmRoom, PlanRead, ScoutReport } from "../filmroom";
 import { assists } from "../../career/difficulty";
+import { campMul } from "../../career/grind";
 import { attrRange, fogWidth, setCampPlan } from "../../career/intel";
+import { boutLimit, cutWord } from "../../career/shortnotice";
+import { campLine } from "../../career/campline";
+import { unreadReport } from "../../career/waiting";
+import { CampTimeline, CornerPanel, ReadinessPanel, TeamWarnings } from "../camptimeline";
+import { GuideMark } from "../guide";
 
-/** The page's four parts: the fight at a glance, the opponent, the camp, the game plan. */
-type NfTab = "overview" | "opponent" | "camp" | "plan";
+/** The page's three parts (team-and-camp.md 2.5): the camp, the opponent, the game plan. */
+type NfTab = "camp" | "opponent" | "plan";
 const NF_TABS: { id: NfTab; label: string }[] = [
-  { id: "overview", label: "Overview" },
+  { id: "camp", label: "Camp" },
   { id: "opponent", label: "Opponent" },
-  { id: "camp", label: "Fight camp" },
   { id: "plan", label: "Game plan" },
 ];
 
 function savedTab(): NfTab {
   try {
     const t = sessionStorage.getItem("mmam:nf-tab") as NfTab | null;
-    return t && NF_TABS.some((x) => x.id === t) ? t : "overview";
+    return t && NF_TABS.some((x) => x.id === t) ? t : "camp";
   } catch {
-    return "overview";
+    return "camp";
   }
 }
 
 export function NextFight({ id }: { id?: string }) {
   const w = useWorld();
+  const route = useRoute();
   const [tab, setTabState] = useState<NfTab>(savedTab);
   const setTab = (t: NfTab) => {
     setTabState(t);
@@ -70,9 +78,32 @@ export function NextFight({ id }: { id?: string }) {
       /* private mode */
     }
   };
+  // A link can open a tab of its own (Home's "Read it" opens the report): #/fight?tab=opponent.
+  const asked = route.query.get("tab");
+  useEffect(() => {
+    if (asked && NF_TABS.some((x) => x.id === asked)) setTab(asked as NfTab);
+  }, [route.path, asked]);
   const fid = id && w.career.fc[id] ? id : w.career.fighters[0];
   const f = w.fighters[fid];
   const fc = w.career.fc[fid];
+  // Home asks for what hasn't been seen: the camp's set-up once its page has been open, the report
+  // once the opponent's has (career/waiting.ts).
+  const bid = f?.booked;
+  useEffect(() => {
+    const bout = bid ? w.bouts[bid] : undefined;
+    if (!f || !bout || bout.status !== "booked" || bout.pending) return;
+    const c = w.career.fc[fid]?.camp;
+    if (tab === "camp" && c && !c.looked) {
+      c.looked = true;
+      changed();
+    } else if (tab === "opponent") {
+      const m = unreadReport(w, f, bout);
+      if (m) {
+        m.read = true;
+        changed();
+      }
+    }
+  }, [tab, bid, fid]);
   if (!f || !fc) return <div className="wrap page-body"><Empty title="No fighter" /></div>;
   const b = f.booked ? w.bouts[f.booked] : null;
   if (!b || b.status !== "booked" || b.pending) {
@@ -90,25 +121,30 @@ export function NextFight({ id }: { id?: string }) {
   const camp = fc.camp!;
   const opp = w.fighters[b.a === f.id ? b.b : b.a];
   const onPlan = (p: FightPlan) => {
+    // A coach of your own with an ego says so when the plan turns against his read (career/coachread.ts).
+    const word = pushBack(w, f, camp, camp.plan, p);
     setCampPlan(w, camp, p);
+    if (word) toast(word, "info");
     changed();
   };
   const am = PROMOTIONS[b.promo].tier === "amateur";
+  // The weeks played forward: only on the camp tab, where they show.
+  const line = tab === "camp" ? campLine(w, f, b) : null;
   return (
     <>
       <FightHeader w={w} b={b} f={f} opp={opp} tabs={<Tabs<NfTab> tabs={NF_TABS} value={tab} onChange={setTab} />} />
       <div className="wrap page-body">
         {w.career.fighters.length > 1 && <div className="row" style={{ marginBottom: 16 }}><FighterSwitch w={w} id={fid} base="/fight" /></div>}
-        {tab === "overview" && (
+        {tab === "camp" && (
           <div className="grid">
+            {line && <div className="c12"><CampTimeline w={w} f={f} b={b} line={line} /></div>}
             <div className="c7 stack">
-              <Panel title="Side by side" hint="The better number on each row in colour" acts={<span className="row tight"><Link to={`/compare/${f.id}/${opp.id}`} className="btn sm">Compare in full</Link><Link to={`/fighter/${opp.id}`} className="btn sm">{opp.surname}'s profile</Link></span>}>
-                <QuickTape w={w} me={f} opp={opp} promo={b.promo} day={b.day} />
-              </Panel>
-              <div className="panel"><BoutPreview w={w} b={b} tape={false} /></div>
+              {line && <TeamWarnings w={w} f={f} b={b} line={line} onTape={() => setTab("opponent")} />}
+              <CampPanel w={w} f={f} b={b} camp={camp} />
             </div>
             <div className="c5 stack">
-              <CampChecklist w={w} f={f} b={b} camp={camp} go={setTab} />
+              {line && <ReadinessPanel w={w} f={f} b={b} camp={camp} line={line} />}
+              <CornerPanel w={w} f={f} b={b} />
               {assists(w).odds && <Odds w={w} b={b} f={f} />}
             </div>
           </div>
@@ -116,29 +152,24 @@ export function NextFight({ id }: { id?: string }) {
         {tab === "opponent" && (
           <div className="grid">
             <div className="c6 stack">
-              <TaleOfTheTape w={w} f={f} opp={opp} b={b} />
-              <MatchupPanel me={f} opp={opp} />
+              <GuideMark at="report"><ScoutReport w={w} f={f} opp={opp} b={b} plan={camp.plan} /></GuideMark>
+              <FilmRoom w={w} opp={opp} />
+              <Scouting w={w} opp={opp} me={f} />
             </div>
             <div className="c6 stack">
-              <Scouting w={w} opp={opp} me={f} />
-              <FilmRoom w={w} opp={opp} plan={camp.plan} />
-              <ScoutSheet w={w} opp={opp} b={b} />
-            </div>
-          </div>
-        )}
-        {tab === "camp" && (
-          <div className="grid">
-            <div className="c7 stack">
-              <CampPanel w={w} f={f} b={b} camp={camp} />
-            </div>
-            <div className="c5 stack">
-              <CampChecklist w={w} f={f} b={b} camp={camp} go={setTab} />
+              <Panel title="Side by side" hint="The better number on each row in colour" acts={<span className="row tight"><Link to={`/compare/${f.id}/${opp.id}`} className="btn sm">Compare in full</Link><Link to={`/fighter/${opp.id}`} className="btn sm">{opp.surname}'s profile</Link></span>}>
+                <QuickTape w={w} me={f} opp={opp} promo={b.promo} day={b.day} />
+              </Panel>
+              <TaleOfTheTape w={w} f={f} opp={opp} b={b} />
+              <MatchupPanel me={f} opp={opp} />
+              <div className="panel"><BoutPreview w={w} b={b} tape={false} /></div>
             </div>
           </div>
         )}
         {tab === "plan" && (
           <div className="grid">
             <div className="c7 stack">
+              <GuideMark at="plan" value={camp.plan}><CoachReadBox w={w} f={f} camp={camp} onPlan={onPlan} /></GuideMark>
               <PlanRead w={w} f={f} opp={opp} camp={camp} />
               <StylePlan me={f} opp={opp} plan={camp.plan} onPlan={onPlan} pick={camp.pick} onPick={(id) => { camp.pick = id; changed(); }} />
               <PlanEditor plan={camp.plan} onChange={onPlan} suggest={!assists(w).suggest ? undefined : () => suggestPlan(f.attrs, opp.attrs, f.reach - opp.reach, edgesFor(f, opp, am), { me: fightStyle(f), opp: fightStyle(opp) })} me={f} opp={opp} hideAdvice={!assists(w).suggest} />
@@ -160,39 +191,6 @@ export function NextFight({ id }: { id?: string }) {
   );
 }
 
-/**
- * Where the camp stands, at a glance: the money, the cut, the film study, the condition and the
- * plan, each with a word on whether it's in good shape, and a way to the tab that changes it.
- */
-function CampChecklist({ w, f, b, camp, go }: { w: World; f: Fighter; b: Bout; camp: Camp; go: (t: NfTab) => void }) {
-  const limit = DIVISIONS[b.div].limit;
-  const cut = ((f.walk - limit) / f.walk) * 100;
-  const prep = campPrep(w, f, b);
-  const days = b.day - w.day;
-  const items: { k: string; v: string; tone: "good" | "warn" | "bad" | ""; to: NfTab; why: string }[] = [
-    { k: "Preparation", v: prepText(prep), tone: prep > 0.15 ? "good" : prep > -0.15 ? "" : "bad", to: "camp", why: "From the camp's length, sparring, partners, freshness and film" },
-    { k: "Camp", v: camp.paid ? "Paid and set" : `${money(camp.cost)} when camp starts`, tone: camp.paid ? "good" : "", to: "camp", why: `${SPARRING_NAMES[camp.sparring]}, ${(camp.site ? SITE_NAMES[camp.site] : SITE_NAMES.home).toLowerCase()}` },
-    { k: "Weight cut", v: `${cut.toFixed(1)}% of body weight`, tone: cut > 12 ? "bad" : cut > 9 ? "warn" : "good", to: "camp", why: `${f.walk} lb to ${limit} lb · ${CUT_NAMES[camp.cut].toLowerCase()} · ${NUTRITION_NAMES[camp.nutrition].toLowerCase()}` },
-    { k: "Opponent studied", v: `${Math.round(camp.study * 100)}%`, tone: camp.study >= 0.7 ? "good" : camp.study >= 0.35 ? "" : "warn", to: "opponent", why: "Film study builds through the camp; it shows on the night" },
-    { k: "Condition", v: `Fatigue ${Math.round(f.fatigue)} · sharp ${Math.round(f.sharp)}`, tone: f.fatigue > 60 ? "bad" : f.fatigue > 45 ? "warn" : "good", to: "camp", why: "Arrive with fatigue under 45" },
-    { k: "Game plan", v: STYLE_NAMES[camp.plan.style], tone: "", to: "plan", why: `Takedowns ${TAKEDOWN_TEXT[camp.plan.takedowns].toLowerCase()}, ${TARGET_TEXT[camp.plan.target].toLowerCase()}` },
-  ];
-  return (
-    <Panel title="Camp checklist" hint={days <= 0 ? "Fight night" : `${days} ${days === 1 ? "day" : "days"} to go`}>
-      <div className="nf-check">
-        {items.map((x) => (
-          <button key={x.k} type="button" className={`nf-ci ${x.tone}`} onClick={() => go(x.to)} title={`Open ${NF_TABS.find((t) => t.id === x.to)!.label}`}>
-            <span className="nf-ck">{x.k}</span>
-            <b className="nf-cv">{x.v}</b>
-            <span className="nf-cw">{x.why}</span>
-            <i className="nf-go" aria-hidden="true">›</i>
-          </button>
-        ))}
-      </div>
-    </Panel>
-  );
-}
-
 function FightHeader({ w, b, f, opp, tabs }: { w: World; b: Bout; f: Fighter; opp: Fighter; tabs?: React.ReactNode }) {
   const ev = w.events[b.ev];
   const title = isBeltFight(b);
@@ -207,7 +205,7 @@ function FightHeader({ w, b, f, opp, tabs }: { w: World; b: Bout; f: Fighter; op
       eyebrow={<>{title && <span className={`tag ${b.kind === "bmf" ? "bmf" : "gold"}`}>{stakeFor(w, b, f.id, true)}</span>}{b.farewell === f.id && <span className="tag gold">Farewell fight</span>}{storyLabel(b, w) && !b.farewell && <span className="tag">{storyLabel(b, w)}</span>}<span>{ev?.name}</span><span className="dim">·</span><span>{fmtDate(b.day, { dow: true })}</span></>}
       first={`${f.surname} vs`}
       title={`${opp.surname}${billNo(w, b)}`}
-      sub={`${ev?.venue}, ${ev?.city} · ${b.rounds} × ${b.roundSec / 60} min · ${b.limit ? `${b.limit} lb catchweight` : `${DIVISIONS[b.div].name} (${DIVISIONS[b.div].limit} lb)`}${b.shortNotice && b.sub === f.id ? ` · stepped in on ${b.notice !== undefined ? noticeText(b.notice) : "short notice"}` : b.shortNotice ? " · new opponent on short notice" : ""}`}
+      sub={`${ev?.venue}, ${ev?.city} · ${b.rounds} × ${b.roundSec / 60} min · ${b.limit ? `${b.limit} lb catchweight` : `${DIVISIONS[b.div].name} (${boutLimit(b)} lb)`}${b.shortNotice && b.sub === f.id ? ` · stepped in on ${b.notice !== undefined ? noticeText(b.notice) : "short notice"}` : b.shortNotice ? " · new opponent on short notice" : ""}`}
       word={opp.surname}
       size="sm"
       tabs={tabs}
@@ -255,7 +253,7 @@ function TaleOfTheTape({ w, f, opp, b }: { w: World; f: Fighter; opp: Fighter; b
       <Versus label="Overall" a={ovr(f.attrs)} b={ovr(opp.attrs)} fmtB={est} />
       <Versus label="Age" a={age(f)} b={age(opp)} fmt={(v) => v.toFixed(0)} higher="bad" />
       <Versus label="Height" a={f.height} b={opp.height} fmt={heightText} higher="none" />
-      <Versus label="Reach (in)" a={f.reach} b={opp.reach} />
+      <ReachVersus a={f} b={opp} />
       <Versus label="Walks at (lb)" a={f.walk} b={opp.walk} fmt={(v) => v.toFixed(0)} higher="none" />
       <div className="versus"><div className="l">{cap(f.stance)}</div><div className="m">Stance</div><div className="r">{cap(opp.stance)}</div></div>
       <Versus label="Wins" a={f.rec.w} b={opp.rec.w} />
@@ -298,13 +296,14 @@ function Scouting({ w, opp, me }: { w: World; opp: Fighter; me: Fighter }) {
   const likely = !assists(w).likely ? null : suggestPlan(opp.attrs, me.attrs, opp.reach - me.reach, edgesFor(opp, me), { me: fightStyle(opp), opp: fightStyle(me) });
   const hist = useHistory(opp.id, opp.real, w.start);
   const rep = scoutReport(w, opp, me, hist ?? null);
+  const fins = finishTally(w, opp).all;
   const n = rep.numbers;
   const r = opp.rec;
   const fin = r.w ? Math.round(((r.koW + r.subW) / r.w) * 100) : 0;
   const rounds = (xs: number[]) => xs.map((v, i) => (v > 0 ? `R${i + 1} ${v}` : null)).filter(Boolean).join(" · ");
   const share = (v?: number) => (v === undefined ? "–" : `${Math.round(v * 100)}%`);
   return (
-    <Panel title="Scouting report" hint={n ? n.source : "no fight numbers yet"} acts={<Link to={`/fighter/${opp.id}`} className="btn sm">Profile</Link>}>
+    <Panel title={opp.sex === "F" ? "Her numbers" : "His numbers"} hint={n ? n.source : "no fight numbers yet"} acts={<Link to={`/fighter/${opp.id}`} className="btn sm">Profile</Link>}>
       <p>
         <b>{gameTag(opp).tag}</b> out of {w.gyms[opp.gym]?.name ?? "an unknown gym"}. Finishes {fin}% of wins.
       </p>
@@ -322,6 +321,7 @@ function Scouting({ w, opp, me }: { w: World; opp: Fighter; me: Fighter }) {
       </div>
       <MethodBar label="Wins" s={rep.wins} />
       <MethodBar label="Losses" s={rep.losses} />
+      {fins.length > 0 && <p className="small" style={{ marginTop: 6 }}><span className="dim">Finishes with:</span> {finishLine(fins)}</p>}
       {rep.finishedIn.some((v) => v > 0) && <p className="small" style={{ marginTop: 6 }}><span className="dim">Finishes by round:</span> {rounds(rep.finishedIn)}{rep.stoppedIn.some((v) => v > 0) ? <><span className="dim"> · stopped:</span> {rounds(rep.stoppedIn)}</> : null}</p>}
       {n && (
         <div className="sc-nums">
@@ -374,10 +374,10 @@ function CampPanel({ w, f, b, camp }: { w: World; f: Fighter; b: Bout; camp: Cam
     if (camp.paid && (k === "sparring" || k === "nutrition" || k === "site" || k === "drill")) return;
     if (k === "site") camp.guest = v === "topgym" ? topGymFor(w, f)?.id : undefined;
     (camp as Camp)[k] = v;
-    camp.cost = campCost(camp, tier);
+    camp.cost = campCost(camp, tier, campMul(w, f, camp.site));
     changed();
   };
-  const limit = DIVISIONS[b.div].limit;
+  const limit = boutLimit(b);
   const cut = ((f.walk - limit) / f.walk) * 100;
   return (
     <Panel title="Fight camp" hint={camp.paid ? "Paid: set for this camp" : `${money(camp.cost)}, paid when the camp week starts`}>
@@ -389,15 +389,17 @@ function CampPanel({ w, f, b, camp }: { w: World; f: Fighter; b: Bout; camp: Cam
           <Seg value={camp.site ?? "home"} onChange={(v) => set("site", v)} options={(["home", "altitude", "topgym"] as CampSite[]).map((k) => ({ v: k, label: k === "topgym" ? `${topGymFor(w, f)?.name ?? "A top gym"}` : SITE_NAMES[k] }))} />
         </OptRow>
         <DrillPick w={w} f={f} b={b} camp={camp} set={(v) => set("drill", v)} />
-        <OptRow label="Weight cut support" help="A nutritionist makes the cut safer; a full team makes a big cut possible.">
-          <Seg value={camp.nutrition} onChange={(v) => set("nutrition", v)} options={NUTRITION_NAMES.map((n, i) => ({ v: i as 0 | 1 | 2, label: n }))} />
-        </OptRow>
-        <OptRow label="The cut" help={<>{f.walk} lb walking, {limit} lb limit{b.kind === "title" || b.kind === "vacant" || b.kind === "interim" ? " (no allowance)" : " (+1 lb allowed)"}: <b className={cut > 12 ? "bad" : cut > 9 ? "warn" : "good"}>{cut.toFixed(1)}% of body weight</b>.</>}>
+        <GuideMark at="team" value={camp.nutrition}>
+          <OptRow label="Weight cut support" help="A nutritionist makes the cut safer; a full team makes a big cut possible.">
+            <Seg value={camp.nutrition} onChange={(v) => set("nutrition", v)} options={NUTRITION_NAMES.map((n, i) => ({ v: i as 0 | 1 | 2, label: n }))} />
+          </OptRow>
+        </GuideMark>
+        <OptRow label="The cut" help={<>{f.walk} lb walking, {limit} lb limit{b.kind === "title" || b.kind === "vacant" || b.kind === "interim" ? " (no allowance)" : " (+1 lb allowed)"}: <b className={cutWord(cut).tone}>{cut.toFixed(1)}% of body weight</b>, {cut > 9 ? "a" : "an"} {cutWord(cut).text} cut.</>}>
           <Seg value={camp.cut} onChange={(v) => set("cut", v)} options={(Object.keys(CUT_NAMES) as Camp["cut"][]).map((k) => ({ v: k, label: CUT_NAMES[k] }))} />
         </OptRow>
       </div>
       <p className="tiny dim" style={{ marginTop: 10 }}>
-        Fight-night preparation comes from the camp's length (eight weeks is a full camp), sharpness from sparring, arriving fresh (fatigue under 45), the partners and the film study. Weight is checked the day before; a miss costs 20-30% of the purse.
+        Readiness on the night shows part by part beside this. Weight is checked the day before; a miss costs 20-30% of the purse.
       </p>
     </Panel>
   );

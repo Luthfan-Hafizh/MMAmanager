@@ -1,6 +1,6 @@
 // Career milestones for the player's fighters.
 
-import { isFinish } from "../engine/sim";
+import { endKind, isFinish } from "../engine/sim";
 import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fighter, World } from "../model/types";
@@ -50,8 +50,9 @@ export function checkAchievements(w: World, f: Fighter, b: Bout): string[] {
   const won = b.res.winner === side;
   const pro = PROMOTIONS[b.promo].tier !== "amateur";
   if (pro && won) give("first-win");
-  if (pro && won && isFinish(b.res.method)) give("first-finish");
-  if (pro && won && (b.res.method === "KO" || b.res.method === "TKO")) give("first-ko");
+  const hurt = endKind(b.res.method, b.res.detail) === "injury";
+  if (pro && won && isFinish(b.res.method) && !hurt) give("first-finish");
+  if (pro && won && (b.res.method === "KO" || b.res.method === "TKO") && !hurt) give("first-ko");
   if (pro && won && b.res.method === "SUB") give("first-sub");
   if (pro && f.streak >= 5) give("five-streak");
   if (pro && f.streak >= 10) give("ten-streak");
@@ -104,10 +105,11 @@ export function creditRealRecord(w: World, f: Fighter): void {
   if (r.subW >= 1) grant(w, f, "first-sub", true);
   if (Math.max(f.bestStreak ?? 0, f.streak) >= 5) grant(w, f, "five-streak", true);
   if (Math.max(f.bestStreak ?? 0, f.streak) >= 10) grant(w, f, "ten-streak", true);
+  if (Object.values(w.promos).some((p) => PROMOTIONS[p.id].tier === "regional" && p.reigns.some((x) => x.fighter === f.id && !x.interim))) grant(w, f, "regional-champ", true);
   const ufc = w.promos.ufc;
   const reigns = ufc ? ufc.reigns.filter((x) => x.fighter === f.id && !x.interim) : [];
   const inUfc = f.promo === "ufc" || (f.prior?.promo === "ufc" && f.prior.n > 0);
-  if (inUfc && (f.prior?.n ?? 0) > 0) grant(w, f, "ufc-debut", true);
+  if ((inUfc && (f.prior?.n ?? 0) > 0) || f.tags?.includes("ufc-alum")) grant(w, f, "ufc-debut", true);
   const rank = f.promo === "ufc" ? (ufc.champs[f.div] === f.id ? 0 : (ufc.ranks[f.div] ?? []).indexOf(f.id)) : -1;
   // A champion or a ranked UFC fighter has won in the UFC.
   if (inUfc && (rank >= 0 || reigns.length)) grant(w, f, "ufc-win", true);

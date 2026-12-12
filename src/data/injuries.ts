@@ -60,6 +60,7 @@ export const INJURY_DEFS: InjuryDef[] = [
   { id: "foot", name: "Broken foot", area: "leg", sev: 2, weeks: [8, 12], treat: "A boot for six weeks.", limits: "Upper body.", train: 0.45, weight: 0 },
   { id: "orbital", name: "Orbital fracture", area: "head", sev: 2, weeks: [10, 16], surgery: true, treat: "Often surgery to the eye socket.", limits: "No contact for months.", train: 0.5, weight: 0 },
   { id: "jaw", name: "Broken jaw", area: "head", sev: 3, weeks: [12, 18], surgery: true, treat: "Wired shut for six weeks.", limits: "Light cardio.", train: 0.3, weight: 0 },
+  { id: "arm-break", name: "Broken arm", area: "arm", sev: 3, weeks: [14, 22], surgery: true, treat: "A plate and screws, then three to five months.", limits: "Legs and cardio.", train: 0.3, weight: 0 },
   { id: "leg-break", name: "Broken leg", area: "leg", sev: 3, weeks: [52, 78], surgery: true, treat: "A rod in the tibia; a year or more.", limits: "Rehab only.", train: 0.1, weight: 0 },
 ];
 
@@ -102,13 +103,20 @@ export function hurtOnNight(inj: Injury, day: number): number {
   return Math.min(1, (d.fightable ?? 0.3) * 3 * Math.min(1, left / total + 0.35));
 }
 
-/** An injury from a fight, from what happened in it. */
-export function fightInjuryDef(rng: Rng, side: { head: number; body: number; legs: number; cut: number }, lostBySub: string | null): InjuryDef | null {
-  if (lostBySub) {
-    const s = lostBySub.toLowerCase();
+/** An injury from a fight, from what happened in it: for the beaten fighter, what it was stopped by says most of it. */
+export function fightInjuryDef(rng: Rng, side: { head: number; body: number; legs: number; cut: number }, lostBy: string | null): InjuryDef | null {
+  if (lostBy) {
+    const s = lostBy.toLowerCase();
+    // The fight ended on the injury itself.
+    if (s === "knee injury") return rng.weighted([INJURY.acl, INJURY.mcl, INJURY.meniscus], (x) => (x.id === "acl" ? 5 : x.id === "mcl" ? 3 : 2));
+    if (s === "arm injury") return rng.weighted([INJURY.elbow, INJURY["arm-break"], INJURY.biceps], (x) => (x.id === "elbow" ? 5 : x.id === "arm-break" ? 3 : 2));
+    if (s === "shoulder injury") return rng.chance(0.6) ? INJURY.labrum : INJURY["shoulder-strain"];
+    if (s === "leg injury") return INJURY["leg-break"];
+    if (s.startsWith("leg kicks")) return rng.chance(0.6) ? INJURY["leg-bruise"] : null;
+    if (s.includes("to the body") || s.startsWith("body kick")) return rng.chance(0.3) ? INJURY["rib-crack"] : null;
     if (s.includes("armbar")) return rng.chance(0.35) ? INJURY.elbow : null;
     if (s.includes("kimura") || s.includes("americana") || s.includes("omoplata")) return rng.chance(0.3) ? (rng.chance(0.25) ? INJURY.labrum : INJURY["shoulder-strain"]) : null;
-    if (s.includes("heel hook") || s.includes("kneebar")) return rng.chance(0.4) ? (rng.chance(0.3) ? INJURY.acl : INJURY.mcl) : null;
+    if (s.includes("heel hook") || s.includes("kneebar") || s.includes("calf slicer")) return rng.chance(0.4) ? (rng.chance(0.3) ? INJURY.acl : INJURY.mcl) : null;
     if (s.includes("ankle") || s.includes("toe hold")) return rng.chance(0.3) ? INJURY.ankle : null;
   }
   const worst = Math.min(side.head, side.body, side.legs);

@@ -1,7 +1,15 @@
 // Drawn pieces of the broadcast look: the fighter figure that stands in for an
 // athlete photo, the hero band, accuracy donuts and the body-target figure.
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
+import { Link } from "./router";
+
+/** The pages that share a menu entry, as a row across the top of the band: the shell says which (ui/GameShell.tsx). */
+export interface SectionNav {
+  label: string;
+  pages: { to: string; label: string; on: boolean }[];
+}
+export const SectionContext = createContext<SectionNav | null>(null);
 
 /** Giant outlined type that fills a hero's empty side: a rank, a number, a surname. */
 export function Mark({ children, gold, label, sub }: { children: ReactNode; gold?: boolean; label?: ReactNode; sub?: ReactNode }) {
@@ -17,8 +25,9 @@ export function Mark({ children, gold, label, sub }: { children: ReactNode; gold
 /** The dark hero band every page opens with. */
 /** `size="sm"`: the whole band compact, a page's header rather than its poster (Home). `size="md"`: a title set a step smaller (an event's "Robertson vs Suarez" on one line, not two). */
 /** With tabs, the band slides up under the top bar as the page scrolls and its tabs stay, to go to another section from anywhere. */
-export function Band({ eyebrow, title, first, sub, right, children, tabs, word, size }: { eyebrow?: ReactNode; title: ReactNode; first?: ReactNode; sub?: ReactNode; right?: ReactNode; children?: ReactNode; tabs?: ReactNode; word?: string; size?: "md" | "sm" }) {
+export function Band({ eyebrow, title, first, sub, right, children, tabs, word, size }: { eyebrow?: ReactNode; title: ReactNode; first?: ReactNode; sub?: ReactNode; right?: ReactNode; children?: ReactNode; tabs?: ReactNode; word?: string; size?: "md" | "sm" | "xs" }) {
   const ref = useRef<HTMLElement>(null);
+  const section = useContext(SectionContext);
   const hasTabs = !!tabs;
   useEffect(() => {
     const el = ref.current;
@@ -43,6 +52,15 @@ export function Band({ eyebrow, title, first, sub, right, children, tabs, word, 
   return (
     <section ref={ref} className={`band${right || first ? "" : " plain"}${size ? ` band-${size}` : ""}${tabs ? " has-tabs" : ""}`}>
       {word && <div className="band-word" aria-hidden="true">{word}</div>}
+      {section && (
+        <nav className="sec-nav" aria-label={section.label}>
+          <div className="sec-nav-in">
+            {section.pages.map((p) => (
+              <Link key={p.to} to={p.to} className={p.on ? "on" : ""} aria-current={p.on ? "page" : undefined}>{p.label}</Link>
+            ))}
+          </div>
+        </nav>
+      )}
       <div className="wrap">
         <div className={right ? "band-grid" : undefined}>
           <div>

@@ -6,7 +6,8 @@
 import { money } from "../core/util";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fighter, World } from "../model/types";
-import { addNews, fullName } from "../world/core";
+import { addNews, fullName, isChampion, rankOf } from "../world/core";
+import { levers } from "./difficulty";
 import { JOB_NAMES, jobSecurity, type JobLevel, type JobSecurity } from "../world/jobsecurity";
 import { unrank } from "../world/rankings";
 import { notify } from "./inbox";
@@ -97,6 +98,13 @@ export function jobAfterFight(w: World, f: Fighter, b: Bout, won: boolean, lost:
   const before = fc.job?.level ?? "safe";
   fc.job = fc.job ? { ...fc.job, test: undefined } : undefined;
   const short = PROMOTIONS[f.promo].short;
+  // Very hard: two losses in a row and the promotion lets a fighter go, a champion or a top-five
+  // contender aside (career/difficulty.ts).
+  const r = rankOf(w, f);
+  if (lost && f.streak <= -2 && levers(w).cutAfterTwo && !isChampion(w, f) && !(r !== null && r > 0 && r <= 5) && PROMOTIONS[f.promo].tier !== "amateur") {
+    cutPlayer(w, f, "two losses in a row");
+    return `Two losses in a row: the ${short} lets ${f.surname} go.`;
+  }
   if (lost && before === "last") {
     const js = jobSecurity(w, f);
     if (!js) return "";

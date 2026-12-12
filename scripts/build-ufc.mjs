@@ -15,10 +15,11 @@
 //   node scripts/build-ufc.mjs --cached (a trial build from the profiles already on disk)
 // Wikipedia pages that change (the event list and pages, the roster) are asked for again
 // when WIKI_FRESH names a later day than the cached answer (scripts/build-history.mjs).
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { clean, contents, parseDate, splitTop } from "./build-history.mjs";
 import { boutsOn, norm } from "./build-events.mjs";
 import { haveUfcPage, ufcPage } from "./ufc-request.mjs";
+import { likeThemIn } from "./like-them.mjs";
 import { SNAP, SOURCE, SOURCE_SNAP, UPDATE } from "./snapshot.mjs";
 
 const PLAN = process.argv.includes("--plan");
@@ -49,7 +50,9 @@ function divId(s) {
 
 // ---------- names to ids ----------
 
-const byTitle = new Map(Object.entries(hist).filter(([, h]) => h.t).map(([id, h]) => [h.t.toLowerCase(), id]));
+// Only the source's own fighters: a signing this build adds has an article of their own in there too, from the last one.
+const inSource = new Set([...UFC, ...src.pfl.fighters].map((f) => f.id));
+const byTitle = new Map(Object.entries(hist).filter(([id, h]) => h.t && inSource.has(id)).map(([id, h]) => [h.t.toLowerCase(), id]));
 const byName = new Map();
 for (const f of [...UFC, ...src.pfl.fighters]) {
   const k = norm(f.name);
@@ -299,70 +302,7 @@ function statsOf(p) {
 
 // ---------- signings: the source's fighters most like them ----------
 
-const RT = ["striking", "grappling", "wrestling", "submissions", "cardio", "durability"];
-const T_KEYS = Object.keys(UFC[0].tendencies);
-const P_KEYS = Object.keys(UFC[0].personality);
-const women = (d) => String(d).startsWith("womens");
-const fightsOf = (r) => (r ? r.w + r.l + r.d : 0);
-// Early in a UFC career, as a signing is: the source's fighters with six UFC fights or fewer.
-const early = UFC.filter((f) => fightsOf(f.majorRecord) <= 6 && f.ratings && f.tendencies);
-const FEATS = [
-  (f) => f.stats?.slpm, (f) => f.stats?.sapm, (f) => f.stats?.acc, (f) => f.stats?.def, (f) => f.stats?.td, (f) => f.stats?.tdDef, (f) => f.stats?.sub, (f) => f.stats?.kd,
-  (f) => (f.methods ? f.methods.koWins / Math.max(1, f.record.w) : null), (f) => (f.methods ? f.methods.subWins / Math.max(1, f.record.w) : null),
-  (f) => f.record.w / Math.max(1, fightsOf(f.record)), (f) => fightsOf(f.record), (f) => f.age, (f) => f.heightIn,
-];
-const spread = FEATS.map((g) => {
-  const v = early.map(g).filter((x) => typeof x === "number" && Number.isFinite(x));
-  const m = v.reduce((a, x) => a + x, 0) / Math.max(1, v.length);
-  const sd = Math.sqrt(v.reduce((a, x) => a + (x - m) ** 2, 0) / Math.max(1, v.length)) || 1;
-  return { m, sd };
-});
-const hash = (s) => [...s].reduce((h, c) => (Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0), 2166136261);
-const median = (v) => {
-  const s = [...v].sort((a, b) => a - b);
-  return s[Math.floor(s.length / 2)];
-};
-
-/** The simulated half of a source entry for a signing, from the most similar early-career fighters. */
-function likeThem(f) {
-  const pool = early.filter((x) => women(x.divisionId) === women(f.divisionId));
-  const near = pool
-    .map((x) => {
-      let d = 0;
-      let n = 0;
-      FEATS.forEach((g, k) => {
-        const a = g(f);
-        const b = g(x);
-        if (typeof a !== "number" || typeof b !== "number" || !Number.isFinite(a) || !Number.isFinite(b)) return;
-        d += ((a - b) / spread[k].sd) ** 2;
-        n++;
-      });
-      // The same division counts: the same weight, the same kind of field.
-      return { x, d: n ? Math.sqrt(d / n) + (x.divisionId === f.divisionId ? 0 : 0.35) : 9 };
-    })
-    .sort((a, b) => a.d - b.d)
-    .slice(0, 10);
-  const wsum = near.reduce((a, y) => a + 1 / (y.d + 0.5), 0);
-  const avg = (g) => near.reduce((a, y) => a + g(y.x) / (y.d + 0.5), 0) / wsum;
-  const r1 = (v) => Math.round(v * 100) / 100;
-  const ratings = Object.fromEntries(RT.map((k) => [k, Math.round(avg((x) => x.ratings[k]))]));
-  const tendencies = Object.fromEntries(T_KEYS.map((k) => [k, r1(avg((x) => x.tendencies[k]))]));
-  const h = hash(f.id);
-  const personality = Object.fromEntries(P_KEYS.map((k, i) => [k, Math.max(5, Math.min(95, Math.round(median(UFC.map((x) => x.personality[k])) + (((h >>> (i * 4)) & 15) - 7.5) * 2)))]));
-  const ageGap = avg((x) => x.age) - f.age;
-  const builds = new Map();
-  for (const y of near.slice(0, 5)) builds.set(y.x.build, (builds.get(y.x.build) ?? 0) + 1);
-  return {
-    ratings,
-    tendencies,
-    personality,
-    development: { peakAge: r1(avg((x) => x.development.peakAge)), growth: r1(avg((x) => x.development.growth)), decline: r1(avg((x) => x.development.decline)), coachability: r1(avg((x) => x.development.coachability ?? 1)) },
-    potential: Math.round(Math.max(45, Math.min(95, avg((x) => x.potential ?? 70) + ageGap * 0.8))),
-    popularity: Math.round(avg((x) => x.popularity ?? 20)),
-    build: [...builds].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "balanced",
-    near: near.slice(0, 3).map((y) => y.x.id),
-  };
-}
+const likeThem = likeThemIn(UFC);
 
 // ---------- the run ----------
 
@@ -605,9 +545,14 @@ for (const [id, p] of profiles) {
   const place = p.bio["Place of Birth"] || "";
   const parts = place.split(",").map((s) => s.trim()).filter(Boolean);
   const country = (wiki?.iso3 && iso3To.get(wiki.iso3)) || countryByName.get((parts[parts.length - 1] ?? "").toLowerCase()) || null;
-  const record = p.record ?? wiki?.mma ?? { w: 0, l: 0, d: 0 };
+  // UFC.com counts only the Contender Series for many signings ("1-0-0"): the roster page has the whole record.
+  const bouts = (r) => (r ? r.w + r.l + r.d : -1);
+  const record = (bouts(wiki?.mma) > bouts(p.record) ? wiki.mma : p.record) ?? { w: 0, l: 0, d: 0 };
   const wins = record.w;
-  const wm = st?.winMethod ?? { ko: Math.round(wins * 0.4), sub: Math.round(wins * 0.25), dec: wins - Math.round(wins * 0.4) - Math.round(wins * 0.25) };
+  // How the wins it knows came; the usual shares for the rest.
+  const known = st?.winMethod && st.winMethod.ko + st.winMethod.sub + st.winMethod.dec <= wins ? st.winMethod : { ko: 0, sub: 0, dec: 0 };
+  const others = wins - known.ko - known.sub - known.dec;
+  const wm = { ko: known.ko + Math.round(others * 0.4), sub: known.sub + Math.round(others * 0.25), dec: known.dec + others - Math.round(others * 0.4) - Math.round(others * 0.25) };
   const losses = record.l;
   const lk = Math.round(losses * 0.35);
   const lsb = Math.round(losses * 0.25);
@@ -711,10 +656,18 @@ for (const [id, why] of leftNow) {
   left[id] = why ?? (ended ? "retired" : "released");
 }
 
+// The roster page's own records, the whole one and the UFC's, for scripts/records.mjs.
+const records = {};
+for (const m of [...roster.members, ...roster.signings]) {
+  const r = (x) => [x.w, x.l, x.d];
+  if (m.mma) records[idOf(m) ?? `ufc-${slugOf(m.name)}`] = { mma: r(m.mma), ...(m.ufc ? { ufc: r(m.ufc) } : {}) };
+}
+
 const out = {
   meta: {
     snapshotDate: SNAP,
-    fetchedAt: new Date().toISOString(),
+    // Built again from the pages on disk, it is still as old as they are.
+    fetchedAt: (CACHED && existsSync(UPDATE) && JSON.parse(readFileSync(UPDATE, "utf8")).meta?.fetchedAt) || new Date().toISOString(),
     sources: [
       { name: "UFC official rankings", url: "https://www.ufc.com/rankings" },
       { name: "UFC official athlete profiles", url: "https://www.ufc.com/athlete/", recordCount: profiles.size },
@@ -728,6 +681,7 @@ const out = {
   fighters,
   added,
   left,
+  records,
   // Names Wikipedia writes another way than the source: name -> id, for the other builders.
   aliases: Object.fromEntries(aliases.map((a) => [a.name, a.id])),
   results: dated.map((r) => [r.date, r.event, r.a, r.b, r.winner, r.kind, r.method, r.round, r.time, r.title ? 1 : 0]),

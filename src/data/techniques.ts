@@ -125,4 +125,11 @@ export const SUB_NAMES: Record<string, string> = {
   kneebar: "kneebar",
   neckCrank: "neck crank",
   americana: "americana",
+  northSouth: "north-south choke",
+  ezekiel: "Ezekiel choke",
+  vonFlue: "Von Flue choke",
+  twister: "twister",
+  ankleLock: "straight ankle lock",
+  calfSlicer: "calf slicer",
+  peruvian: "Peruvian necktie",
 };

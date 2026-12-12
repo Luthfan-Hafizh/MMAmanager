@@ -6,17 +6,22 @@ import { SoundToggle } from "./Sound";
 import { pushMusic } from "../state/sound";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { fmtDate, DOW, ymd } from "../core/time";
-import { money } from "../core/util";
+import { money, plainName } from "../core/util";
 import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS, type PromoId } from "../data/promotions";
 import { blocking, unread } from "../career/inbox";
 import { fightNight } from "../sim/advance";
-import { continueGame, getState, skipAhead, useStore, useVersion } from "../state/store";
+import { promoterInReach } from "../career/modes";
+import { decisions } from "../career/waiting";
+import { guideNow, GUIDE_STEPS } from "../career/guide";
+import { headGuide } from "./guide";
+import { continueOn } from "./continue";
+import { getState, skipAhead, useStore, useVersion } from "../state/store";
 import { underWay } from "../state/live";
 import { Icons, Logo } from "./icons";
 import { canFull, toggleFull, useFull } from "../state/screen";
 import { go, Link, useRoute } from "./router";
-import { Band } from "./art";
+import { Band, SectionContext, type SectionNav } from "./art";
 import { Loading } from "./components";
 import { Home } from "./pages/Home";
 
@@ -88,7 +93,7 @@ function pageFor(parts: string[]): PageDef {
     case "contracts":
       return { title: "Contracts", eyebrow: "Business", sub: "Deals, offers, counter offers and the manager.", el: <Contracts id={p1} /> };
     case "promoter":
-      return { title: "Promoter", eyebrow: "Business", sub: "Own a promotion: the tickets, the main events, the books.", el: <Promoter /> };
+      return { title: w.career.promoter ? PROMOTIONS[w.career.promoter.id].name : "Own a promotion", eyebrow: w.career.promoter ? "Your promotion" : "Promoter", sub: "The tickets, the main events, the books.", el: <Promoter /> };
     case "finances":
       return { title: "Money", eyebrow: "Business", sub: "Purses, bonuses, sponsors and what comes out of them.", el: <Finances /> };
     case "events":
@@ -129,27 +134,19 @@ function pageFor(parts: string[]): PageDef {
 function ContinueButton() {
   const w = getState().world!;
   const busy = useStore((s) => s.busy);
-  const decide = blocking(w);
+  const decide = decisions(w);
   const fn = fightNight(w);
-  const onClick = async () => {
-    if (fn) return go("/fightnight");
-    if (decide.length) return go(`/inbox/${decide[0].id}`);
-    const r = await continueGame(7);
-    const stop = r?.stop;
-    if (!stop) return;
-    if (stop.kind === "fight") go("/fightnight");
-    else if ((stop.kind === "decision" || stop.kind === "message") && stop.ref) go(`/inbox/${stop.ref}`);
-  };
+  const onClick = () => void continueOn();
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === " " && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
-        void onClick();
+        void continueOn();
       }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  });
+  }, []);
   // A fight left mid-way waits on the fight-night screen, paused.
   const waiting = fn ? fn.bouts.map((id) => w.bouts[id]).some((b) => (w.fighters[b.a]?.ctrl || w.fighters[b.b]?.ctrl) && underWay(w, b)) : false;
   if (fn)
@@ -166,8 +163,10 @@ function ContinueButton() {
         <Icons.alert />
       </button>
     );
+  // The guided first camp waits for the days to pass: this is the button it's about.
+  const g = guideNow(w);
   return (
-    <button className="go" data-snd="continue" onClick={onClick} disabled={!!busy} title="Continue (Ctrl+Space)">
+    <button className={`go${g && !g.to ? " gd-go" : ""}`} data-snd="continue" onClick={onClick} disabled={!!busy} title="Continue (Ctrl+Space)">
       <span>Continue<small>to the next event</small></span>
       <Icons.arrow />
     </button>
@@ -208,7 +207,9 @@ function SkipMenu() {
  * gets done. Nothing waiting: the bar says so and offers the matchmaker.
  */
 function NowBar({ w }: { w: World }) {
-  const items: { to: string; tone?: "red" | "warn" | "bad"; icon: () => ReactNode; text: ReactNode; key: string }[] = [];
+  const items: { to: string; tone?: "red" | "warn" | "bad" | "guide"; icon: () => ReactNode; text: ReactNode; key: string; onClick?: () => void }[] = [];
+  const g = guideNow(w);
+  if (g?.to) items.push({ key: "guide", to: g.to, tone: "guide", icon: Icons.help, text: <><b>Step {g.n} of {GUIDE_STEPS.length}</b> {g.title}</>, onClick: () => headGuide(g) });
   const fn = fightNight(w);
   if (fn) items.push({ key: "fn", to: "/fightnight", tone: "red", icon: Icons.glove, text: <><b>Fight night</b> {fn.name}</> });
   const decide = blocking(w);
@@ -243,7 +244,7 @@ function NowBar({ w }: { w: World }) {
     <nav className="now-bar" aria-label="What's waiting">
       <span className="now-l">Now</span>
       {items.map((it) => (
-        <Link key={it.key} to={it.to} className={`now-it${it.tone ? ` ${it.tone}` : ""}`}>
+        <Link key={it.key} to={it.to} className={`now-it${it.tone ? ` ${it.tone}` : ""}`} onClick={it.onClick}>
           <it.icon />
           <span>{it.text}</span>
         </Link>
@@ -275,66 +276,95 @@ function Ticker({ w }: { w: World }) {
   );
 }
 
-interface NavItem {
+/** A page the menu can open. */
+interface NavPage {
   to: string;
   label: string;
   icon: () => ReactNode;
+  /** Words the quick jump also matches. */
+  keys?: string;
+  /** Addresses that belong to it besides its own (a card belongs to Events). */
+  also?: string[];
+}
+
+interface NavItem extends NavPage {
   count?: number;
   /** The count is news rather than a decision: a quieter badge. */
   soft?: boolean;
-  /** Words the quick jump also matches. */
-  keys?: string;
+  /** The entry's pages when it has several: a row across the top of each of them. */
+  pages?: NavPage[];
 }
 
-const navOn = (at: string, to: string) => at === to.split("/")[1];
+const keyOf = (to: string) => to.split("/")[1];
+const isAt = (at: string, p: NavPage) => at === keyOf(p.to) || !!p.also?.includes(at);
+const navOn = (at: string, i: NavItem) => isAt(at, i) || !!i.pages?.some((p) => isAt(at, p));
 
-/** The pages, in two groups: your own career, then the sport around it. */
-function navGroups(w: World): { title: string; items: NavItem[] }[] {
+/**
+ * The menu: home and the inbox, then your own career and the sport around it. Pages that belong
+ * together share an entry and are tabs of one another (docs/plans/roadmap.md, item 45), and one
+ * that can't matter yet (owning a promotion with nothing in the bank) waits until it does.
+ */
+function navGroups(w: World): { title?: string; items: NavItem[] }[] {
   const decide = blocking(w).length;
   const u = unread(w);
-  const mine: NavItem[] =
-    w.career.mode === "fighter"
-      ? [
-          { to: "/fighter", label: "Profile", icon: Icons.user, keys: "me fighter stats attributes" },
-          { to: "/training", label: "Training", icon: Icons.training, keys: "gym camp week" },
-          { to: "/team", label: "Team", icon: Icons.users, keys: "coach staff nutritionist hire people" },
-          { to: "/fight", label: "Fight", icon: Icons.glove, keys: "next fight plan opponent" },
-          { to: "/media", label: "Media", icon: Icons.mic, keys: "press hype interview" },
-          { to: "/contracts", label: "Contracts", icon: Icons.contract, keys: "deal offer sign" },
-          { to: "/finances", label: "Money", icon: Icons.money, keys: "finances bank purse sponsor" },
-        ]
-      : [
-          { to: "/agency", label: "Clients", icon: Icons.users, keys: "agency stable roster" },
-          { to: "/scouting", label: "Scouting", icon: Icons.binoculars, keys: "sign pitch prospect" },
-          { to: "/training", label: "Training", icon: Icons.training, keys: "gym camp week" },
-          { to: "/fight", label: "Fights", icon: Icons.glove, keys: "next fight plan opponent" },
-          { to: "/media", label: "Media", icon: Icons.mic, keys: "press hype interview" },
-          { to: "/contracts", label: "Contracts", icon: Icons.contract, keys: "deal offer sign" },
-          { to: "/finances", label: "Money", icon: Icons.money, keys: "finances bank purse sponsor" },
-        ];
+  const fighter = w.career.mode === "fighter";
+  const media: NavPage = { to: "/media", label: "Media", icon: Icons.mic, keys: "press hype interview callout rivals social" };
+  const training: NavItem = { to: "/training", label: "Training", icon: Icons.training, keys: "gym camp week drill technique rehab injury" };
+  const business: NavItem = {
+    to: "/contracts", label: "Business", icon: Icons.briefcase,
+    pages: [
+      { to: "/contracts", label: "Contracts", icon: Icons.contract, keys: "business deal offer sign manager standing orders" },
+      { to: "/finances", label: "Money", icon: Icons.money, keys: "business finances bank purse sponsor tax cash loan budget jobs" },
+    ],
+  };
+  const mine: NavItem[] = fighter
+    ? [
+        { to: "/fighter", label: "Profile", icon: Icons.user, pages: [{ to: "/fighter", label: "Profile", icon: Icons.user, keys: "me fighter stats attributes" }, media] },
+        training,
+        { to: "/team", label: "Team", icon: Icons.users, keys: "coach staff nutritionist hire people scout trust corner" },
+        { to: "/fight", label: "Fight", icon: Icons.glove, keys: "next fight plan opponent camp scout weight cut scale", also: ["fightnight"] },
+        business,
+      ]
+    : [
+        { to: "/agency", label: "Clients", icon: Icons.users, pages: [{ to: "/agency", label: "Clients", icon: Icons.users, keys: "agency stable roster standing orders", also: ["fighter"] }, media] },
+        { to: "/scouting", label: "Scouting", icon: Icons.binoculars, keys: "sign pitch prospect" },
+        training,
+        { to: "/fight", label: "Fights", icon: Icons.glove, keys: "next fight plan opponent camp scout weight cut scale", also: ["fightnight"] },
+        business,
+      ];
+  const promotions: NavPage = { to: "/promotions", label: "Promotions", icon: Icons.building, keys: "ufc pfl one ladder" };
+  const rankings: NavPage = { to: "/rankings", label: "Rankings", icon: Icons.trophy, keys: "top 15 champions divisions p4p" };
+  const events: NavPage = { to: "/events", label: "Events", icon: Icons.calendar, keys: "schedule cards results", also: ["event"] };
+  const athletes: NavPage = { to: "/fighters", label: "Athletes", icon: Icons.search, keys: "fighters search roster" };
   return [
     {
-      title: w.career.mode === "fighter" ? "Your career" : "Your agency",
       items: [
-        { to: "/home", label: "Home", icon: Icons.home, keys: "dashboard overview" },
+        { to: "/home", label: "Home", icon: Icons.home, keys: "dashboard overview", also: ["away"] },
         { to: "/inbox", label: "Inbox", icon: Icons.inbox, count: decide || u, soft: !decide, keys: "messages decisions mail" },
-        ...mine,
       ],
     },
+    { title: fighter ? "You" : "Your agency", items: mine },
     {
-      title: "The sport",
+      title: "World",
       items: [
-        { to: "/events", label: "Events", icon: Icons.calendar, keys: "schedule cards results" },
-        { to: "/rankings", label: "Rankings", icon: Icons.trophy, keys: "top 15 champions divisions p4p" },
-        { to: "/amateur", label: "Amateur", icon: Icons.medal, keys: "immaf circuit" },
-        { to: "/fighters", label: "Athletes", icon: Icons.search, keys: "fighters search roster" },
-        { to: "/news", label: "News", icon: Icons.news, keys: "headlines results" },
-        { to: "/promotions", label: "Promotions", icon: Icons.building, keys: "ufc pfl one ladder" },
-        { to: "/promoter", label: "Promoter", icon: Icons.briefcase, keys: "own promotion tickets" },
+        { ...events, pages: [events, { to: "/news", label: "News", icon: Icons.news, keys: "headlines results" }] },
+        { ...rankings, pages: [rankings, { to: "/titles", label: "Title history", icon: Icons.belt, keys: "champions belts lineage titles bmf" }, { to: "/amateur", label: "Amateur", icon: Icons.medal, keys: "immaf circuit gamma medals championships" }] },
+        { ...athletes, pages: [athletes, { to: "/compare", label: "Compare", icon: Icons.scale, keys: "versus head to head" }] },
+        { ...promotions, ...(promoterInReach(w) || w.career.promoter ? { pages: [promotions, { to: "/promoter", label: w.career.promoter ? "Your promotion" : "Own a promotion", icon: Icons.briefcase, keys: "promoter own promotion tickets buy" }] } : {}) },
         { to: "/legacy", label: "Legacy", icon: Icons.belt, keys: "records hall of fame history" },
       ],
     },
   ];
+}
+
+/** The row of pages the one you're on belongs to; nothing for a page that stands alone. */
+function sectionFor(w: World, at: string, parts: string[]): SectionNav | null {
+  const item = navGroups(w).flatMap((g) => g.items).find((i) => i.pages && navOn(at, i));
+  // A look at another fighter isn't a page of the athletes' list: their hero keeps its whole height.
+  if (!item?.pages || (at === "fighters" && parts[0] === "fighter")) return null;
+  // From one client's page to the same client's media.
+  const one = parts[1] && w.career.fighters.includes(parts[1]) ? parts[1] : null;
+  return { label: item.label, pages: item.pages.map((p) => ({ to: p.to === "/media" && one ? `/media/${one}` : p.to, label: p.label, on: isAt(at, p) })) };
 }
 
 /** Who the career is about, at the top of the sidebar: the fighter (or the agency) at a glance. */
@@ -371,7 +401,7 @@ function Sidebar({ w, at, open, rail, onRail, onClose, onJump }: { w: World; at:
   const groups = navGroups(w);
   const badge = (i: NavItem) => !!i.count && <span className={`side-dot${i.soft ? " soft" : ""}`}>{i.count}</span>;
   const item = (i: NavItem) => (
-    <Link key={i.to} to={i.to} className={`side-a${navOn(at, i.to) ? " on" : ""}`} aria-current={navOn(at, i.to) ? "page" : undefined} title={rail ? i.label : undefined}>
+    <Link key={i.to} to={i.to} className={`side-a${navOn(at, i) ? " on" : ""}`} aria-current={navOn(at, i) ? "page" : undefined} title={rail ? i.label : undefined}>
       <span className="side-i">{i.icon()}</span>
       <span className="side-l">{i.label}</span>
       {badge(i)}
@@ -396,8 +426,8 @@ function Sidebar({ w, at, open, rail, onRail, onClose, onJump }: { w: World; at:
         </button>
         <nav className="side-nav">
           {groups.map((g) => (
-            <div key={g.title} className="side-g">
-              <div className="side-h">{g.title}</div>
+            <div key={g.title ?? "top"} className="side-g">
+              {g.title && <div className="side-h">{g.title}</div>}
               {g.items.map(item)}
             </div>
           ))}
@@ -431,19 +461,12 @@ function FullButton() {
 
 /** The phone's tab bar: the five places a career goes most, the rest under Menu. */
 function TabBar({ w, at, onMenu }: { w: World; at: string; onMenu: () => void }) {
-  const decide = blocking(w).length;
-  const u = unread(w);
-  const fighter = w.career.mode === "fighter";
-  const tabs: NavItem[] = [
-    { to: "/home", label: "Home", icon: Icons.home },
-    { to: "/inbox", label: "Inbox", icon: Icons.inbox, count: decide || u, soft: !decide },
-    { to: "/fight", label: fighter ? "Fight" : "Fights", icon: Icons.glove },
-    fighter ? { to: "/fighter", label: "Profile", icon: Icons.user } : { to: "/agency", label: "Clients", icon: Icons.users },
-  ];
+  const all = navGroups(w).flatMap((g) => g.items);
+  const tabs = ["/home", "/inbox", "/fight", w.career.mode === "fighter" ? "/fighter" : "/agency"].map((to) => all.find((i) => i.to === to)!);
   return (
     <nav className="tabbar" aria-label="Quick">
       {tabs.map((i) => (
-        <Link key={i.to} to={i.to} className={navOn(at, i.to) ? "on" : ""} aria-current={navOn(at, i.to) ? "page" : undefined}>
+        <Link key={i.to} to={i.to} className={navOn(at, i) ? "on" : ""} aria-current={navOn(at, i) ? "page" : undefined}>
           <span className="tb-i">{i.icon()}{!!i.count && <span className={`side-dot${i.soft ? " soft" : ""}`}>{i.count}</span>}</span>
           {i.label}
         </Link>
@@ -471,11 +494,15 @@ function Jump({ w, onClose }: { w: World; onClose: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => input.current?.focus(), []);
-  const norm = (x: string) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const t = norm(q.trim());
-  const pages: JumpHit[] = [...navGroups(w).flatMap((g) => g.items), { to: "/help", label: "Guide", icon: Icons.help, keys: "how to play help" }, { to: "/settings", label: "Settings", icon: Icons.settings, keys: "theme save quit" }, { to: "/titles", label: "Title history", icon: Icons.belt, keys: "champions belts lineage" }, { to: "/compare", label: "Compare", icon: Icons.scale, keys: "versus head to head" }]
-    .filter((i) => !t || norm(`${i.label} ${i.keys ?? ""}`).includes(t))
-    .map((i) => ({ key: `p:${i.to}`, to: i.to, label: i.label, sub: "Page", icon: i.icon() }));
+  const norm = plainName;
+  const t = norm(q);
+  // Every page by its own name, the ones that share a menu entry too.
+  const all: { p: NavPage; sub: string }[] = navGroups(w).flatMap((g) => g.items).flatMap((i) => (i.pages ?? [i]).map((p) => ({ p, sub: p.to === i.to && p.label === i.label ? "Page" : `Page · ${i.label}` })));
+  if (t && !all.some((x) => x.p.to === "/promoter")) all.push({ p: { to: "/promoter", label: "Own a promotion", icon: Icons.briefcase, keys: "promoter promotion tickets buy" }, sub: "Page · Promotions" });
+  all.push({ p: { to: "/help", label: "Guide", icon: Icons.help, keys: "how to play help" }, sub: "Page" }, { p: { to: "/settings", label: "Settings", icon: Icons.settings, keys: "theme save quit" }, sub: "Page" });
+  const pages: JumpHit[] = all
+    .filter(({ p }) => !t || norm(`${p.label} ${p.keys ?? ""}`).includes(t))
+    .map(({ p, sub }) => ({ key: `p:${p.to}`, to: p.to, label: p.label, sub, icon: p.icon() }));
   let fighters: JumpHit[] = [];
   let promos: JumpHit[] = [];
   if (t.length >= 2) {
@@ -490,7 +517,7 @@ function Jump({ w, onClose }: { w: World; onClose: () => void }) {
       .slice(0, 5)
       .map((id) => ({ key: `o:${id}`, to: `/promotions/${id}`, label: PROMOTIONS[id].name, sub: "Promotion", icon: <Icons.building /> }));
   }
-  const hits = [...pages.slice(0, t ? 6 : 20), ...fighters, ...promos];
+  const hits = [...pages.slice(0, t ? 6 : 30), ...fighters, ...promos];
   const pick = (h: JumpHit | undefined) => {
     if (!h) return;
     onClose();
@@ -547,6 +574,7 @@ export function Shell() {
   // Another fighter's page belongs under Athletes; your own under Profile.
   const p0 = route.parts[0] ?? "home";
   const at = p0 === "fighter" && route.parts[1] && !w.career.fighters.includes(route.parts[1]) ? "fighters" : p0;
+  const section = sectionFor(w, at, route.parts);
   const mode = w.career.mode;
   const [open, setOpen] = useState(false);
   const [jump, setJump] = useState(false);
@@ -618,18 +646,21 @@ export function Shell() {
           </div>
         </header>
         <Ticker w={w} />
-        <NowBar w={w} />
+        {/* Home opens with the same news, in full: what needs you (homeparts.tsx). */}
+        {at !== "home" && <NowBar w={w} />}
         <main id="main" key={route.parts[0] ?? "home"}>
-          <Suspense fallback={<Loading />}>
-            {page.custom ? (
-              page.el
-            ) : (
-              <>
-                <Band eyebrow={page.eyebrow} title={page.title} sub={page.sub} word={page.title} />
-                <div className="wrap page-body">{page.el}</div>
-              </>
-            )}
-          </Suspense>
+          <SectionContext.Provider value={section}>
+            <Suspense fallback={<Loading />}>
+              {page.custom ? (
+                page.el
+              ) : (
+                <>
+                  <Band eyebrow={page.eyebrow} title={page.title} sub={page.sub} word={page.title} />
+                  <div className="wrap page-body">{page.el}</div>
+                </>
+              )}
+            </Suspense>
+          </SectionContext.Provider>
         </main>
       </div>
       <TabBar w={w} at={at} onMenu={() => setOpen(true)} />

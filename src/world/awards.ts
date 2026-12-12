@@ -7,7 +7,7 @@
 import { dayOf, ymd } from "../core/time";
 import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS, PROMO_IDS, type PromoId } from "../data/promotions";
-import { isFinish, methodPhrase } from "../engine/sim";
+import { cleanFinish, isFinish, lowDetail, methodPhrase } from "../engine/sim";
 import type { Award, AwardKind, Bout, World } from "../model/types";
 import { addNews, fullName, stageFights } from "./core";
 import { notify } from "../career/inbox";
@@ -74,11 +74,10 @@ function fightOfYear(bouts: Bout[]): Bout | null {
 }
 
 function finishOfYear(bouts: Bout[], ko: boolean): Bout | null {
-  const rare = (d: string) => (/head kick|spinning|flying|elbow|knee/i.test(d) ? 2 : /calf|twister|gogo|ezekiel|heel|bulldog|anaconda|von flue/i.test(d) ? 2 : /rear-naked/i.test(d) ? 0 : 1);
+  const rare = (d: string) => (/head kick|spinning|flying|elbow|knee|slam/i.test(d) ? 2 : /calf|twister|gogo|ezekiel|heel|bulldog|anaconda|von flue|necktie|north-south/i.test(d) ? 2 : /rear-naked/i.test(d) ? 0 : 1);
   const score = (b: Bout) => exc(b) * 0.6 + rare(b.res!.detail) + (b.res!.round === 1 ? 1 : 0) + (b.res!.round === 1 && b.res!.time < 60 ? 2 : 0) + rankBonus(loserRank(b)) + (belt(b) ? 2 : 0);
-  // A stoppage from the corner or the doctor is no highlight knockout.
-  const stoppage = (b: Bout) => /corner|doctor/i.test(b.res!.detail);
-  return bouts.filter((b) => (ko ? (b.res!.method === "KO" || b.res!.method === "TKO") && !stoppage(b) : b.res!.method === "SUB") && b.res!.winner).sort((x, y) => score(y) - score(x))[0] ?? null;
+  // A stoppage from the corner or the doctor, or an injury, is no highlight knockout.
+  return bouts.filter((b) => cleanFinish(b.res!.method, b.res!.detail) && (b.res!.method === "SUB") !== ko && b.res!.winner).sort((x, y) => score(y) - score(x))[0] ?? null;
 }
 
 function upsetOfYear(bouts: Bout[]): { b: Bout; p: number } | null {
@@ -143,9 +142,9 @@ export function yearEndAwards(w: World, year: number): void {
     const fight = fightOfYear(bouts);
     if (fight) out.push({ year, promo, kind: "fight", fighters: [fight.a, fight.b], bout: fight.id, why: `${vs(w, fight)}, ${methodPhrase(fight.res!.method, fight.res!.detail)}${belt(fight) ? `, for the ${DIVISIONS[fight.div].name.toLowerCase()} title` : ""}` });
     const ko = finishOfYear(bouts, true);
-    if (ko) out.push({ year, promo, kind: "ko", fighters: [winnerOf(ko)!], bout: ko.id, why: `${vs(w, ko)}: ${ko.res!.detail.toLowerCase()} in round ${ko.res!.round}` });
+    if (ko) out.push({ year, promo, kind: "ko", fighters: [winnerOf(ko)!], bout: ko.id, why: `${vs(w, ko)}: ${lowDetail(ko.res!.detail)} in round ${ko.res!.round}` });
     const sub = finishOfYear(bouts, false);
-    if (sub) out.push({ year, promo, kind: "sub", fighters: [winnerOf(sub)!], bout: sub.id, why: `${vs(w, sub)}: ${sub.res!.detail.toLowerCase()} in round ${sub.res!.round}` });
+    if (sub) out.push({ year, promo, kind: "sub", fighters: [winnerOf(sub)!], bout: sub.id, why: `${vs(w, sub)}: ${lowDetail(sub.res!.detail)} in round ${sub.res!.round}` });
     const up = upsetOfYear(bouts);
     if (up) {
       const line = up.p > 0.5 ? "" : `+${Math.round(((1 - up.p) / Math.max(0.01, up.p)) * 100)}`;

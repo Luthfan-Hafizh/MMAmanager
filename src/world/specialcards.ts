@@ -15,6 +15,7 @@ import { offerFight } from "./matchmaking";
 import { notify } from "../career/inbox";
 import { ledger } from "../career/money";
 import { chronicle } from "./history";
+import { moraleShift } from "../career/trust";
 
 export type SpecialKind = "stadium" | "debut" | "charity";
 
@@ -178,7 +179,7 @@ export function answerSpecial(w: World, m: Message, action: string): string {
     const give = Number(m.data?.give ?? 0);
     ledger(w, { amount: -give, what: "Charity night donation", cat: "other", fighter: f.id });
     f.pop = Math.min(100, f.pop + 2);
-    f.morale = Math.min(100, f.morale + 3);
+    moraleShift(w, f, 3, "Gave to the charity night");
     addNews(w, { kind: "other", fighters: [f.id], text: `${fullName(f)} gives ${money(give)} of the purse to the charity night's children's hospitals.` });
     touch(w);
     return `${money(give)} given. The fans noticed.`;

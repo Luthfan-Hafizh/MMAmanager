@@ -4,8 +4,7 @@
 //   world; watching it can show the habits ("tells", engine/planfit.ts) of both fighters in it, and
 //   on Very hard it narrows the ranges their attributes show as. A fighter with no fight here
 //   yet has a highlight reel instead.
-// - The scouting sheet: on Hard and Very hard you say what kind of fighter the opponent is; a right
-//   read sharpens the camp, a wrong one sends the wrong sparring partners.
+// - What an opponent really is (truthOf), which the scout's report tries to say (career/scout.ts).
 // - The plan's sharpness: a camp drills the plan it was given; a big change late costs it.
 // - Predictability: the plans of your last fights. On Very hard the opponent's camp studies them
 //   and prepares, which takes the edge off a plan they've seen before.
@@ -18,7 +17,7 @@ import { hashString } from "../core/rng";
 import { clamp } from "../core/util";
 import { STYLE_NAMES, type FightPlan, type PlanStyle, type Target } from "../engine/plan";
 import { fitOf, fitScore, fitWord, tellsOf, TELLS, type PlanFactor, type TellId } from "../engine/planfit";
-import { assists, difficultyOf, studyGame } from "./difficulty";
+import { assists, studyGame } from "./difficulty";
 
 export type FighterType = "striker" | "wrestler" | "grappler" | "allround";
 export type Approach = "pressure" | "counter" | "outfight" | "balanced";
@@ -188,9 +187,9 @@ export function attrRange(w: World, f: Fighter, k: AttrKey | string, width = fog
   return [a, clamp(a + width, 1, 20)];
 }
 
-// ---------- the scouting sheet ----------
+// ---------- what he really is ----------
 
-/** What the opponent really is, as the sheet asks it. */
+/** What the opponent really is, as the scout's report says it (career/scout.ts). */
 export function truthOf(f: Fighter): Required<Omit<Sheet, "bout">> {
   const a = f.attrs;
   const s = groupScore(a, "striking");
@@ -211,43 +210,6 @@ export function truthOf(f: Fighter): Required<Omit<Sheet, "bout">> {
   spots.sort((x, y) => x[1] - y[1]);
   const weak: WeakSpot = spots[0][1] < 11.5 ? spots[0][0] : "none";
   return { type, approach, weak, fades: a.cardio < 12 };
-}
-
-export function sheetFor(w: World, opp: Fighter, b: Bout): Sheet {
-  const it = intelOf(w, opp.id);
-  if (!it.sheet || it.sheet.bout !== b.id) it.sheet = { bout: b.id };
-  return it.sheet;
-}
-
-/** How many of the sheet's four answers are right. */
-export function sheetScore(sheet: Sheet | undefined, opp: Fighter): { right: number; of: number; filled: number } {
-  if (!sheet) return { right: 0, of: 4, filled: 0 };
-  const t = truthOf(opp);
-  let right = 0;
-  let filled = 0;
-  if (sheet.type) { filled++; if (sheet.type === t.type) right++; }
-  if (sheet.approach) { filled++; if (sheet.approach === t.approach) right++; }
-  if (sheet.weak) { filled++; if (sheet.weak === t.weak) right++; }
-  if (sheet.fades !== undefined) { filled++; if (sheet.fades === t.fades) right++; }
-  return { right, of: 4, filled };
-}
-
-/** The camp's preparation from the sheet, -0.2..0.2 (double on Very hard). Only on Hard and Very hard. */
-export function sheetPrep(w: World, opp: Fighter, b: Bout): number {
-  if (!studyGame(w)) return 0;
-  const sh = peekIntel(w, opp.id)?.sheet;
-  if (!sh || sh.bout !== b.id) return -0.04;
-  const s = sheetScore(sh, opp);
-  const wrong = s.filled - s.right;
-  const v = (s.right - wrong) * 0.04 - (4 - s.filled) * 0.02;
-  return clamp(v * (difficultyOf(w) === "veryhard" ? 2 : 1), -0.32, 0.32);
-}
-
-/** The sheet got the kind of fighter wrong: the partners the camp brought in fight like somebody else. */
-export function sheetMisread(w: World, opp: Fighter, b: Bout): boolean {
-  if (!studyGame(w)) return false;
-  const sh = peekIntel(w, opp.id)?.sheet;
-  return !!sh && sh.bout === b.id && !!sh.type && sh.type !== truthOf(opp).type;
 }
 
 // ---------- sharpness ----------
@@ -331,14 +293,14 @@ export function preparedPlan(p: FightPlan, log: PlanHabit[] | undefined): FightP
 
 // ---------- the grade ----------
 
-export function gradePlan(w: World, f: Fighter, opp: Fighter, b: Bout, plan: FightPlan, won: boolean): PlanGrade {
+export function gradePlan(w: World, f: Fighter, opp: Fighter, b: Bout, plan: FightPlan, won: boolean, report?: { right: number; of: number }, found?: TellId[]): PlanGrade {
   const fs: PlanFactor[] = fitOf(plan, f, opp);
   const fit = fitScore(fs);
   const all = tellsOf(opp);
   const beaten = new Set(fs.filter((x) => x.tell).map((x) => x.tell!));
-  const sh = peekIntel(w, opp.id)?.sheet;
-  const s = studyGame(w) && sh && sh.bout === b.id ? sheetScore(sh, opp) : undefined;
-  let score = fit + (s ? (s.right - 2) * 0.12 : 0) + (won ? 0.1 : -0.05);
+  // The scout's report (career/scout.ts), as the camp took it into the fight.
+  const s = report && report.of ? report : undefined;
+  let score = fit + (s ? (s.right - s.of / 2) * 0.12 : 0) + (won ? 0.1 : -0.05);
   score = clamp(score, -1, 1);
   const grade = score >= 0.6 ? "A" : score >= 0.3 ? "B" : score >= 0 ? "C" : score >= -0.3 ? "D" : "F";
   return {
@@ -347,7 +309,7 @@ export function gradePlan(w: World, f: Fighter, opp: Fighter, b: Bout, plan: Fig
     worked: fs.filter((x) => x.good).slice(0, 4).map((x) => x.text),
     hurt: fs.filter((x) => !x.good).slice(0, 3).map((x) => x.text),
     missed: all.filter((t) => !beaten.has(t)),
-    found: knownTells(w, opp),
+    found: found ?? knownTells(w, opp),
     sheet: s ? { right: s.right, of: s.of } : undefined,
     won,
   };
@@ -359,6 +321,6 @@ export function gradeLine(g: PlanGrade, oppSex?: "M" | "F"): string {
   if (g.worked[0]) parts.push(`What worked: ${g.worked[0].charAt(0).toLowerCase()}${g.worked[0].slice(1)}.`);
   if (g.hurt[0]) parts.push(`What hurt: ${g.hurt[0].charAt(0).toLowerCase()}${g.hurt[0].slice(1)}.`);
   if (g.missed.length) parts.push(`Missed on the tape: ${he} ${TELLS[g.missed[0]].text}${g.missed.length > 1 ? `, and ${g.missed.length - 1} more` : ""}.`);
-  if (g.sheet) parts.push(`Scouting sheet ${g.sheet.right} of ${g.sheet.of} right.`);
+  if (g.sheet) parts.push(`The scout's report: ${g.sheet.right} of ${g.sheet.of} right.`);
   return parts.join(" ");
 }

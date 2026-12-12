@@ -2,16 +2,16 @@
 // promotions signing the best from the level below, amateurs turning pro,
 // new prospects, and retirements.
 
-import type { Rng } from "../core/rng";
+import { hashString, type Rng } from "../core/rng";
 import { clamp } from "../core/util";
 import { ageAt, ymd } from "../core/time";
 import { countryOf, REGION_IDS, type RegionId } from "../data/countries";
 import { DIVISIONS, DIVISION_IDS, type DivisionId } from "../data/divisions";
-import { PROMOTIONS, PROMO_IDS, TIER_RANK, promoFor, rosterTarget, type PromoId } from "../data/promotions";
+import { PROMOTIONS, PROMO_IDS, TIER_RANK, levelOf, promoFor, rosterTarget, type PromoId } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Fighter, FightRecord, World } from "../model/types";
 import { addNews, freeAgents, fullName, isChampion, nextId, rankOf, rosterOf, stageFights, touch, touchRoster, namesInUse, isInterim } from "./core";
-import { contractFor, levelOf, pickGym } from "./create";
+import { contractFor, pickGym } from "./create";
 import { blankRecord, generateFighter, makeRecord } from "./generate";
 import { entryElo, unrank } from "./rankings";
 import { applyOvrChange, clockShift, yearlyDecline } from "./development";
@@ -56,7 +56,6 @@ function retire(w: World, f: Fighter, why: string): void {
   slimRetired(f);
   const notable = f.reigns > 0 || f.pop > 45 || (f.promo === "ufc" && rankOf(w, f) !== null);
   if (notable) addNews(w, { kind: "retire", promo: f.promo ?? undefined, fighters: [f.id], big: f.reigns > 0, text: `${fullName(f)} retires from MMA at ${Math.floor(ageAt(f.birth, w.day))}, finishing ${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""}${why ? ` (${why})` : ""}.` });
-  if (f.reigns > 0 && f.rec.w >= 18) w.hof.push({ fighter: f.id, year: ymd(w.day).y });
   if (f.promo) unrank(w, f, f.promo);
   f.promo = null;
   touchRoster(w, f);
@@ -150,18 +149,21 @@ export function monthlyMarket(w: World, rng: Rng): void {
     if (p.tier === "amateur") continue;
     const c = f.contract;
     if (c && (c.left <= 0 || w.day > c.end) && !f.booked) {
-      const keep = f.streak >= -1 || isChampion(w, f) || rankOf(w, f) !== null;
       // A champion's deal is almost always renewed: walking out as champion (Francis
-      // Ngannou in 2023) is rare, where one in ten others moves on when a deal is done.
+      // Ngannou in 2023) is rare, and a top contender (Gegard Mousasi in 2017) or a star
+      // seldom leaves, where one in ten others moves on when a deal is done.
       const champ = isChampion(w, f);
-      if (keep && rng.chance(champ ? 0.99 : 0.9)) {
-        const rank = rankOf(w, f);
+      const rank = rankOf(w, f);
+      const name = (p.tier === "major" || p.tier === "league") && ((rank !== null && rank <= 10 && f.streak > -2) || (f.pop >= 60 && f.streak > -4));
+      const keep = f.streak >= -1 || champ || rank !== null || name;
+      if (keep && rng.chance(champ ? 0.99 : name ? 0.97 : 0.9)) {
         const nc = contractFor(f.promo, f, w.day, rng, { rank, fights: p.tier === "major" ? rng.int(4, 6) : rng.int(3, 4) });
         nc.show = Math.max(nc.show, Math.round(c.show * (f.streak > 0 ? 1.15 : 0.95)));
         nc.win = rank === 0 && (f.promo === "ufc" || f.promo === "pfl" || f.promo === "one") ? 0 : nc.show;
         f.contract = nc;
       } else {
         if (champ) release(w, f, "", `${fullName(f)} walks out on the ${PROMOTIONS[f.promo].short} as champion: no new deal was agreed, and the title is vacated.`);
+        else if (name) release(w, f, "", `${fullName(f)}${rank ? `, ranked number ${rank},` : ""} leaves the ${PROMOTIONS[f.promo].short} for free agency: no new deal was agreed.`);
         else release(w, f, "contract not renewed");
       }
       continue;
@@ -175,8 +177,8 @@ export function monthlyMarket(w: World, rng: Rng): void {
       release(w, f, "a year and a half without a fight");
       continue;
     }
-    // Losing runs.
-    if (isChampion(w, f) || f.booked) continue;
+    // Losing runs. Nobody signed on one is let go before a first fight here.
+    if (isChampion(w, f) || f.booked || (f.joined > w.start && (f.lastFight ?? 0) < f.joined)) continue;
     const top = f.promo === "ufc" || f.promo === "pfl" || f.promo === "one";
     // Fights on this stage, counting a real fighter's before the world began: a
     // ten-fight UFC veteran on a two-fight skid is not a newcomer who started 0-2.
@@ -329,11 +331,45 @@ export function asiaProspect(w: World, rng: Rng, d: DivisionId, only?: RegionId)
   return newcomer(w, rng, promo.id, d, o, age, true);
 }
 
+/**
+ * A free agent with a name the small shows can't have yet: for eight months they hold out for a
+ * league that can pay them. A long losing run ends the wait.
+ */
+function holdsOut(w: World, f: Fighter): boolean {
+  if (f.promo || f.freeSince === undefined || w.day - f.freeSince >= 240) return false;
+  const o = ovrOf(f.attrs);
+  return f.streak > -3 && ageAt(f.birth, w.day) <= 38 && (o >= 74 || (o >= 68 && f.pop >= 50));
+}
+
+/** The PFL and ONE make room for a name on the open market whether the division needs one or not (a star, however full it is), one a month at most. */
+function signName(w: World, rng: Rng, promo: PromoId): void {
+  const p = PROMOTIONS[promo];
+  const value = (f: Fighter) => f.pop + ovrOf(f.attrs);
+  const room = (f: Fighter) => f.pop >= 60 || ovrOf(f.attrs) >= 80 || rosterOf(w, promo, f.div).length < rosterTarget(promo, f.div) + 3;
+  const pick = freeAgents(w)
+    .filter((f) => !f.ctrl && f.status === "active" && !f.booked && p.divisions.includes(f.div) && holdsOut(w, f) && callsFrom(promo, f))
+    // Not the one who has just left: somewhere new.
+    .filter((f) => (w.bouts[f.bouts[f.bouts.length - 1]]?.promo ?? f.prior?.promo) !== promo && room(f))
+    .sort((a, b) => value(b) - value(a))[0];
+  if (!pick || !rng.chance(0.6)) return;
+  signTo(w, pick, promo, rng);
+  pick.contract = contractFor(promo, pick, w.day, rng, { rank: 5, fights: rng.int(2, 4) });
+  pick.elo = entryElo(promo, ovrOf(pick.attrs), pick.elo);
+  addNews(w, { kind: "signing", promo, fighters: [pick.id], text: `${p.short} signs ${fullName(pick)} (${pick.rec.w}-${pick.rec.l}${pick.rec.d ? `-${pick.rec.d}` : ""}) from free agency.` });
+}
+
+/** ONE builds from Asia; the PFL from everywhere else first. */
+function callsFrom(promo: PromoId, f: Fighter): boolean {
+  const asia = ["ea", "oc", "wa"].includes(countryOf(f.country).region);
+  return (promo === "one") === asia || rng0(f) <= 0.25;
+}
+
 /** Promotions fill their divisions from the level below and from free agents. */
 function signings(w: World, rng: Rng): void {
   const order: PromoId[] = ["ufc", "pfl", "one", ...PROMO_IDS.filter((id) => PROMOTIONS[id].tier === "regional"), ...PROMO_IDS.filter((id) => PROMOTIONS[id].tier === "local")];
   for (const promo of order) {
     const p = PROMOTIONS[promo];
+    if (promo === "pfl" || promo === "one") signName(w, rng, promo);
     for (const d of p.divisions) {
       const have = rosterOf(w, promo, d).length;
       const want = rosterTarget(promo, d);
@@ -392,11 +428,31 @@ function fromTheScene(w: World, rng: Rng, promo: PromoId, d: DivisionId): Fighte
   return newcomer(w, rng, promo, d, o, age, false);
 }
 
+/**
+ * How readily a champion answers a bigger show's call, a month one comes (1: at once). The LFA is
+ * the UFC's doorstep; KSW pays its own stars, and its champions stay for years. The local shows'
+ * champions, not listed, move up more readily still.
+ */
+const CHAMPION_LEAVES: Partial<Record<PromoId, number>> = { lfa: 0.3, cw: 0.3, eternal: 0.3, jungle: 0.25, brave: 0.25, efc: 0.25, pancrase: 0.25, ksw: 0.08 };
+
+/**
+ * A champion who stays with the belt this month: one answer for every show that calls. Most defend
+ * it once before they go (the LFA's leave as soon as the UFC asks). `when`: what the answer holds
+ * for, this month unless it's said (the Contender Series asks once a season).
+ */
+export function stays(w: World, f: Fighter, when = String(w.day)): boolean {
+  if (!f.promo || PROMOTIONS[f.promo].tier === "amateur" || !(isChampion(w, f) || isInterim(w, f))) return false;
+  let leaves = CHAMPION_LEAVES[f.promo] ?? 0.5;
+  const reign = w.promos[f.promo].reigns.find((r) => r.fighter === f.id && r.lost === undefined);
+  if (f.promo !== "lfa" && reign && !reign.defenses && w.day - reign.won < 200) leaves *= 0.35;
+  return (hashString(`${f.id}:${when}`) % 1000) / 1000 >= leaves;
+}
+
 function candidatesFor(w: World, promo: PromoId, d: DivisionId): Fighter[] {
   const p = PROMOTIONS[promo];
   const out: Fighter[] = [];
   const consider = (f: Fighter) => {
-    if (f.ctrl || f.status !== "active" || f.div !== d || f.booked) return;
+    if (f.ctrl || f.status !== "active" || f.div !== d || f.booked || stays(w, f)) return;
     const age = ageAt(f.birth, w.day);
     const o = ovrOf(f.attrs);
     if (promo === "ufc") {
@@ -408,20 +464,18 @@ function candidatesFor(w: World, promo: PromoId, d: DivisionId): Fighter[] {
       if (!f.promo && !((o >= 68 && signable(f, 6, 2)) || (o >= 72 && signable(f, 5, 1.3)))) return;
     } else if (promo === "pfl" || promo === "one") {
       if (o < 62 || age > 36) return;
-      // ONE builds from Asia; the PFL from everywhere else first.
-      const asia = ["ea", "oc", "wa"].includes(countryOf(f.country).region);
-      if ((promo === "one") !== asia && rng0(f) > 0.25) return;
+      if (!callsFrom(promo, f)) return;
       if (f.promo === "pfl" || f.promo === "one") return;
       if (f.promo === "ufc") return;
       if (f.promo && PROMOTIONS[f.promo].tier === "regional" && !(isChampion(w, f) || (f.streak >= 3 && signable(f, 4, 1.3)))) return;
       if (!f.promo && !signable(f, 5, 1.5)) return;
     } else if (p.tier === "regional") {
-      if (o < 55 || age > 36) return;
+      if (o < 55 || age > 36 || holdsOut(w, f)) return;
       if (f.promo && TIER_RANK[PROMOTIONS[f.promo].tier] >= TIER_RANK.regional) return;
       if (countryOf(f.country).region !== p.region && rng0(f) > 0.15) return;
       if (f.promo && PROMOTIONS[f.promo].tier === "local" && !(isChampion(w, f) || f.streak >= 2 || f.rec.w >= 6)) return;
     } else if (p.tier === "local") {
-      if (age > 37) return;
+      if (age > 37 || holdsOut(w, f)) return;
       if (f.promo && TIER_RANK[PROMOTIONS[f.promo].tier] >= TIER_RANK.local) return;
       if (countryOf(f.country).region !== p.region) return;
       if (f.promo && PROMOTIONS[f.promo].tier === "amateur" && (age < 18 || f.am.w < 3)) return;

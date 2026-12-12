@@ -1,10 +1,12 @@
 // Build the compact real-world roster the game loads, from the snapshot in
 // data-src/ (the UFC's official roster, rankings and statistics of 1 October
 // 2026 and the PFL's roster of 15 November 2026) with the update laid over it
-// (scripts/build-ufc.mjs: the UFC as it stands at scripts/snapshot.mjs's date).
+// (scripts/build-ufc.mjs: the UFC as it stands at scripts/snapshot.mjs's date), and the
+// real fighters of the regional scene (scripts/build-regional.mjs: KSW's, and LFA's).
 //   npm run data
 import { readFileSync, writeFileSync } from "node:fs";
-import { loadSource, SNAP } from "./snapshot.mjs";
+import { settle } from "./records.mjs";
+import { loadSource, regionalOf, REGIONAL_PROMOS, SNAP } from "./snapshot.mjs";
 
 const src = loadSource();
 // The fight histories (scripts/build-history.mjs and build-events.mjs): each real fighter's
@@ -83,9 +85,30 @@ function baseOf(f) {
   return undefined;
 }
 
+// Articles on the regional scene seldom give a reach. The game needs one to fight with, so those
+// fighters get the usual reach for their height at their weight, and `er` says it isn't a real figure.
+const overHeight = new Map();
+for (const f of src.fighters) if (f.reachIn && f.heightIn) (overHeight.get(DIV[f.divisionId]) ?? overHeight.set(DIV[f.divisionId], []).get(DIV[f.divisionId])).push(f.reachIn - f.heightIn);
+const usualReach = (f) => {
+  const l = (overHeight.get(DIV[f.divisionId]) ?? [0]).sort((x, y) => x - y);
+  return Math.round(f.heightIn + l[l.length >> 1]);
+};
+
+/** A fighter of the regional scene who has been in the UFC before (the Contender Series is for those who haven't). */
+const foughtInUfc = (id) => (hist[id]?.h ?? []).some((row) => /^(UFC|The Ultimate Fighter)\b/.test(String(row[3] ?? "")));
+
+/** Where each record came from, and the ones the source had otherwise. */
+const settled = { article: 0, list: 0, source: 0 };
+const corrected = [];
 function compact(f, promo) {
+  const regional = REGIONAL_PROMOS.includes(promo);
   const st = f.stats;
-  const m = f.methods ?? {};
+  const own = settle(f, promo, hist[f.id], src.listed?.[f.id]);
+  const m = own.methods;
+  settled[own.from]++;
+  const was = [f.record.w, f.record.l, f.record.d ?? 0].join("-");
+  const is = [own.record.w, own.record.l, own.record.d].join("-");
+  if (was !== is) corrected.push(`${f.name} ${was} → ${is} (${own.from})`);
   return {
     id: f.id,
     n: f.name,
@@ -94,24 +117,24 @@ function compact(f, promo) {
     cn: f.country,
     h: f.hometown || undefined,
     a: FIGHTER_FIX[f.id]?.born ? ageOn(FIGHTER_FIX[f.id].born, src.meta.snapshotDate) : f.age,
-    bd: FIGHTER_FIX[f.id]?.born,
+    // The regional scene's birth dates are their articles' (the UFC source's `born` is a place).
+    bd: FIGHTER_FIX[f.id]?.born ?? (regional ? f.born : undefined),
     ht: f.heightIn,
-    rc: f.reachIn || f.heightIn,
+    rc: f.reachIn || (regional ? usualReach(f) : f.heightIn),
+    er: regional && !f.reachIn ? 1 : undefined,
+    al: regional && foughtInUfc(f.id) ? 1 : undefined,
     b: f.build,
     ba: baseOf(f),
     d: DIV[f.divisionId],
     p: promo,
     lg: f.league,
-    r: [f.record.w, f.record.l, f.record.d ?? 0],
-    m: [m.koWins ?? 0, m.subWins ?? 0, m.decWins ?? 0, m.koLosses ?? 0, m.subLosses ?? 0, m.decLosses ?? 0],
-    ws: f.winStreak ?? 0,
-    ls: f.lossStreak ?? 0,
-    bs: f.bestStreak ?? 0,
+    r: [own.record.w, own.record.l, own.record.d],
+    m: [m.koWins, m.subWins, m.decWins, m.koLosses, m.subLosses, m.decLosses],
+    ws: own.winStreak,
+    ls: own.lossStreak,
+    bs: own.bestStreak,
     // The record on this stage: the UFC's for UFC fighters, the league's for the PFL's.
-    pr: (() => {
-      const r = promo === "ufc" ? f.majorRecord : f.leagueRecord;
-      return r ? [r.w ?? 0, r.l ?? 0, r.d ?? 0] : undefined;
-    })(),
+    pr: own.stage ? [own.stage.w ?? 0, own.stage.l ?? 0, own.stage.d ?? 0] : undefined,
     rt: [f.ratings.striking, f.ratings.grappling, f.ratings.wrestling, f.ratings.submissions, f.ratings.cardio, f.ratings.durability],
     t: T_KEYS.map((k) => round(f.tendencies?.[k] ?? 0.5)),
     ps: P_KEYS.map((k) => f.personality?.[k] ?? 50),
@@ -134,6 +157,7 @@ function compact(f, promo) {
 const fighters = [];
 for (const f of src.fighters) if (!replaced.has(f.id) && DIV[f.divisionId]) fighters.push(compact(f, "ufc"));
 for (const f of src.pfl.fighters) if (DIV[f.divisionId]) fighters.push(compact(f, "pfl"));
+for (const f of regionalOf(src)) if (DIV[f.divisionId]) fighters.push(compact(f, f.promo));
 
 const ROLE = { "head-coach": 0, "striking-coach": 1, "grappling-coach": 2, "wrestling-coach": 3, "strength-conditioning": 4 };
 // The source simulates its gyms' staff, names and all: the coaching levels are kept, but a
@@ -181,6 +205,23 @@ const pflChamps = {};
 for (const [d, id] of Object.entries(src.pfl.champions ?? {})) pflChamps[DIV[d]] = id;
 const pflInterim = {};
 for (const [d, id] of Object.entries(src.pfl.interim ?? {})) pflInterim[DIV[d]] = id;
+// The regional promotions with real fighters: who holds their belts, which belts are empty, and
+// the rankings in their real order. A champion who isn't in the game isn't named here, so the
+// world gives that belt to one of its own (world/create.ts), never to another real fighter.
+const inGame = new Set(fighters.map((f) => f.id));
+const regional = {};
+for (const p of REGIONAL_PROMOS) {
+  const x = src.regional?.[p];
+  // Cage Warriors has nobody in the game yet, but its empty belts are known.
+  if (!x || (!x.fighters.length && !x.vacant?.length)) continue;
+  const byDiv = (o) => Object.fromEntries(Object.entries(o ?? {}).filter(([, id]) => inGame.has(id)).map(([d, id]) => [DIV[d], id]));
+  regional[p] = {
+    champs: byDiv(x.champions),
+    interim: byDiv(x.interim),
+    vacant: (x.vacant ?? []).map((d) => DIV[d]).filter(Boolean),
+    ranks: Object.fromEntries(Object.entries(x.ranks ?? {}).map(([d, l]) => [DIV[d], l.filter((id) => inGame.has(id))]).filter(([d, l]) => d && l.length)),
+  };
+}
 
 // The gyms' levels. The source simulates its gyms' staff, and its levels say little about the
 // rooms: American Kickboxing Academy came out below a Zagreb affiliate, and the gym two of the
@@ -200,7 +241,17 @@ for (const r of Object.values(ranks)) {
 const pflAt = new Map();
 for (const list of Object.values(pflRanks)) (list ?? []).forEach((id, i) => pflAt.set(id, i + 1));
 for (const id of Object.values(pflChamps)) if (id) pflAt.set(id, 0);
+const regionalAt = new Map();
+for (const x of Object.values(regional)) {
+  for (const l of Object.values(x.ranks)) l.forEach((id, i) => regionalAt.set(id, i + 1));
+  for (const id of [...Object.values(x.champs), ...Object.values(x.interim)]) regionalAt.set(id, 0);
+}
+const isRegional = (f) => REGIONAL_PROMOS.includes(f.p);
 const madeOf = (f) => {
+  if (isRegional(f)) {
+    const r = regionalAt.get(f.id);
+    return r === undefined ? 0 : r === 0 ? 4 : r <= 5 ? 2 : 1;
+  }
   const at = (f.p === "ufc" ? ufcAt : pflAt).get(f.id);
   // A star nobody has ranked at a new weight yet (Alex Pereira at heavyweight) counts as a contender.
   if (at === undefined) return f.pop >= 65 ? 8 : 0;
@@ -217,7 +268,7 @@ const rerated = [];
 for (const g of gyms) {
   if (GYM_FIX.fix[g.id]?.q) continue;
   const own = fighters.filter((f) => f.g === g.id && !f.rel && !f.ret);
-  const made = own.reduce((t, f) => t + madeOf(f), 0) + Math.min(8, own.length);
+  const made = own.reduce((t, f) => t + madeOf(f), 0) + Math.min(8, own.reduce((t, f) => t + (isRegional(f) ? 0.5 : 1), 0));
   const was = roomOf(g);
   const lift = SCENE[REGION[g.c]] ?? 0;
   const to = Math.min(Math.max(was, Math.min(84, 54 + lift + made)), 70 + lift + made);
@@ -255,7 +306,7 @@ try {
 } catch {
   console.log("No lineage.json yet: champions' reigns come from the fight histories.");
 }
-for (const [promo, ids] of [["ufc", Object.values(ranks).map((r) => r.c)], ["pfl", [...Object.values(pflChamps), ...Object.values(pflInterim)]]]) {
+for (const [promo, ids] of [["ufc", Object.values(ranks).map((r) => r.c)], ["pfl", [...Object.values(pflChamps), ...Object.values(pflInterim)]], ...Object.entries(regional).map(([p, x]) => [p, [...Object.values(x.champs), ...Object.values(x.interim)]])]) {
   for (const id of ids) {
     if (!id) continue;
     if (lineageCur[id]) {
@@ -274,13 +325,16 @@ const out = {
     "UFC official rankings and athlete profiles (ufc.com), 1 October 2026",
     ...(src.meta.update ? [`UFC official rankings and the profiles of everyone who fought or joined since (ufc.com), and Wikipedia's results and roster (CC BY-SA 4.0), ${src.meta.update.snapshotDate}`] : []),
     "Wikipedia: List of current PFL fighters (CC BY-SA 4.0), 15 November 2026",
+    ...(src.regional ? [`Wikipedia: KSW's list of current fighters, champions and rankings, LFA's cards, and the fighters' own English and Polish articles (CC BY-SA 4.0), ${src.regional.meta.snapshotDate ?? SNAP}`] : []),
   ],
   fighters,
   gyms,
   ufc: { ranks, p4p: src.pfp },
   pfl: { champs: pflChamps, interim: pflInterim, ranks: pflRanks },
+  regional,
   titles,
 };
 writeFileSync("public/data/roster.json", JSON.stringify(out));
+console.log(`records: ${settled.article} from the fighters' own articles, ${settled.list} from the roster page, ${settled.source} from the source; ${corrected.length} put right: ${corrected.join("; ")}`);
 console.log(`champions with a real reign start: ${Object.keys(titles).length}`);
-console.log(`roster.json: ${fighters.length} fighters (${fighters.filter((f) => f.p === "ufc" && !f.rel && !f.ret).length} UFC, ${fighters.filter((f) => f.p === "pfl").length} PFL, ${fighters.filter((f) => f.rel).length} released, ${fighters.filter((f) => f.ret).length} retired), ${gyms.length} gyms, last fights known for ${fighters.filter((f) => f.lf).length}, snapshot ${out.date}, ${(JSON.stringify(out).length / 1024).toFixed(0)} KB`);
+console.log(`roster.json: ${fighters.length} fighters (${fighters.filter((f) => f.p === "ufc" && !f.rel && !f.ret).length} UFC, ${fighters.filter((f) => f.p === "pfl").length} PFL, ${Object.keys(regional).map((p) => `${fighters.filter((f) => f.p === p).length} ${p.toUpperCase()}`).join(", ")}, ${fighters.filter((f) => f.rel).length} released, ${fighters.filter((f) => f.ret).length} retired), ${gyms.length} gyms, last fights known for ${fighters.filter((f) => f.lf).length}, snapshot ${out.date}, ${(JSON.stringify(out).length / 1024).toFixed(0)} KB`);

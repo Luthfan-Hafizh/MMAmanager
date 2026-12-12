@@ -7,7 +7,7 @@ import { countryOf } from "../../data/countries";
 import { DIVISIONS } from "../../data/divisions";
 import { PROMOTIONS, TIER_NAME, type Tier } from "../../data/promotions";
 import type { Bout, BoutResult, MMAEvent, World } from "../../model/types";
-import { methodText, roundShort } from "../../engine/sim";
+import { methodPhrase, methodText, roundShort } from "../../engine/sim";
 import { cardSection } from "../../world/calendar";
 import { beltNote, isBeltFight, stakeLabel } from "../../world/belts";
 import { rankLabel } from "../../world/core";
@@ -15,7 +15,7 @@ import { booksYear, headToHead, moneyline, oddsOf, preview } from "../../world/o
 import { yearOf } from "../../core/time";
 import { useWorld } from "../../state/store";
 import { go, Link } from "../router";
-import { Empty, Flag, Seg, Tabs, TraitsVersus, Versus, ScrollRow } from "../components";
+import { Empty, Flag, Seg, Tabs, TraitsVersus, ReachVersus, Versus, ScrollRow } from "../components";
 import { Band } from "../art";
 import { GROUP_NAMES, PILLARS, pillarRating } from "../../model/attributes";
 import type { FightRecord, Fighter } from "../../model/types";
@@ -326,7 +326,7 @@ export function BoutPreview({ w, b, tape = true }: { w: World; b: Bout; tape?: b
             <div key={k} className="versus vs-words"><div className="l small">{FIGHT_STYLES[slotOf(fightStyle(A), k).id].name}</div><div className="m">{KIND_NAMES[k]} style</div><div className="r small">{FIGHT_STYLES[slotOf(fightStyle(B), k).id].name}</div></div>
           ))}
           <Versus label="Height (in)" a={A.height} b={B.height} higher="none" />
-          <Versus label="Reach (in)" a={A.reach} b={B.reach} />
+          <ReachVersus a={A} b={B} />
           <div className="versus"><div className="l small">{A.stance.charAt(0).toUpperCase() + A.stance.slice(1)}</div><div className="m">Stance</div><div className="r small">{B.stance.charAt(0).toUpperCase() + B.stance.slice(1)}</div></div>
           {PILLARS.map((p) => <Versus key={p} label={GROUP_NAMES[p]} a={pillarRating(A.attrs, p)} b={pillarRating(B.attrs, p)} />)}
           <Versus label="Win streak" a={Math.max(0, A.streak)} b={Math.max(0, B.streak)} />
@@ -341,7 +341,7 @@ export function BoutPreview({ w, b, tape = true }: { w: World; b: Bout; tape?: b
           </div>
           {h2h.length > 0 && (
             <p className="small" style={{ marginTop: 10 }}>
-              <b>History:</b> {h2h.map((x) => `${w.fighters[x.res?.winner === "a" ? x.a : x.b]?.surname ?? ""} won by ${x.res ? methodText(x.res.method, x.res.detail).toLowerCase() : ""} (${fmtDate(x.day)})`).join("; ")}.
+              <b>History:</b> {h2h.map((x) => `${w.fighters[x.res?.winner === "a" ? x.a : x.b]?.surname ?? ""} won by ${x.res ? methodPhrase(x.res.method, x.res.detail) : ""} (${fmtDate(x.day)})`).join("; ")}.
             </p>
           )}
         </div>

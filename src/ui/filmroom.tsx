@@ -1,19 +1,20 @@
-// The study side of a fight camp: the film room, the scouting sheet and how the plan reads
+// The study side of a fight camp: the film room, the scout's report and how the plan reads
 // against him. How much of it the coaches do for you depends on the difficulty.
 import { useState } from "react";
 import type { Bout, Camp, Fighter, World } from "../model/types";
 import { fmtDate } from "../core/time";
 import { changed } from "../state/store";
-import { Panel, Seg } from "./components";
+import { Panel } from "./components";
 import { Link } from "./router";
 import { fullName } from "../world/core";
 import { assists, difficultyOf, studyGame } from "../career/difficulty";
-import {
-  APPROACH_NAMES, TYPE_NAMES, WEAK_NAMES, habitWords, knownTells, peekIntel, predictability, sharpOf, sharpWord, sheetFor, tapesLeft, tapesOf, watchReel, watchTape,
-  type Approach, type FighterType, type WeakSpot,
-} from "../career/intel";
+import { habitWords, peekIntel, predictability, sharpOf, sharpWord, tapesLeft, tapesOf, watchReel, watchTape } from "../career/intel";
+import { believedTells, LINE_NAMES, reportNow, scoutOf, SURE_NAMES } from "../career/scout";
 import { TELLS, fitScore, fitWord, planFactors, tellFactors, tellsOf, type PlanFactor, type TellId } from "../engine/planfit";
 import type { FightPlan } from "../engine/plan";
+import { WhyCard } from "./why";
+import { coachRead, goesAgainst, planOnRead, SURE_SAY } from "../career/coachread";
+import { headCoachOf } from "../career/staff";
 
 const he = (f: Fighter) => (f.sex === "F" ? "she" : "he");
 /** Tell and factor texts are written about "him": turn them round for a woman. */
@@ -30,11 +31,10 @@ function resultWord(b: Bout, id: string): string {
 }
 
 /** The opponent's fights on tape and the habits found in them. */
-export function FilmRoom({ w, opp, plan }: { w: World; opp: Fighter; plan: FightPlan }) {
+export function FilmRoom({ w, opp }: { w: World; opp: Fighter }) {
   const [msg, setMsg] = useState<string | null>(null);
   const left = tapesLeft(w);
   const study = studyGame(w);
-  const known = knownTells(w, opp);
   const it = peekIntel(w, opp.id);
   const tapes = tapesOf(w, opp).slice(0, 6);
   const say = (found: TellId[], ok: boolean, why?: string) => {
@@ -46,22 +46,10 @@ export function FilmRoom({ w, opp, plan }: { w: World; opp: Fighter; plan: Fight
     <Panel title="Film room" hint={`${left} ${left === 1 ? "tape" : "tapes"} left this week`}>
       <p className="small dim" style={{ marginTop: 0 }}>
         {study
-          ? `Nobody hands you ${opp.surname}'s habits on this difficulty: watch the fights to find them. Each habit shows in about half of them.`
-          : `The coaches have ${opp.surname}'s habits on file. Tape still helps: every fight watched adds to the camp's study.`}
-        {" "}A habit counts for more with a smart fighter: high fight IQ makes the most of it on the night.
+          ? `Each fight watched is your own read of ${opp.surname}: the habits you find go into the report, sure, and a smart fighter can check the report's lines.`
+          : `Watch ${opp.surname}'s fights yourself: the habits you find go into the report, sure, and a smart fighter can check the scout's lines. Every fight watched adds to the camp's study.`}
+        {" "}Each habit shows in about half of the fights.
       </p>
-      <div className="stack" style={{ gap: 6, margin: "8px 0 12px" }}>
-        {known.length === 0 && <div className="small dim">{study ? "No habits found yet." : `No habits worth noting: ${he(opp)} is a hard fighter to read.`}</div>}
-        {known.map((t) => {
-          const hit = TELLS[t].beats(plan);
-          return (
-            <div key={t} className={`tell-row${hit ? " hit" : ""}`}>
-              <b>{forSex(`${opp.surname} ${TELLS[t].text}`, opp)}</b>
-              <span className="tiny">{hit ? "✔ The plan is built for it" : `Beat it: ${TELLS[t].plan}`}</span>
-            </div>
-          );
-        })}
-      </div>
       {tapes.length > 0 ? (
         <div className="tape-list">
           {tapes.map((b) => {
@@ -88,29 +76,90 @@ export function FilmRoom({ w, opp, plan }: { w: World; opp: Fighter; plan: Fight
   );
 }
 
-/** Hard and Very hard: read him yourself. The camp prepares for what's written here. */
-export function ScoutSheet({ w, opp, b }: { w: World; opp: Fighter; b: Bout }) {
-  if (!studyGame(w)) return null;
-  const sh = sheetFor(w, opp, b);
-  const set = <K extends "type" | "approach" | "weak" | "fades">(k: K, v: (typeof sh)[K]) => { sh[k] = v; changed(); };
-  const vh = difficultyOf(w) === "veryhard";
+const STAGE_NAMES = ["First read", "Mid-camp update", "Final report"];
+
+/** The scout's report: each line with how sure it is, the habits on tape, and your own read where you have one. */
+export function ScoutReport({ w, f, opp, b, plan }: { w: World; f: Fighter; opp: Fighter; b: Bout; plan: FightPlan }) {
+  const rep = reportNow(w, f, b);
+  if (!rep) return null;
+  const s = scoutOf(w, f);
+  const empty = !rep.lines.length && !rep.habits.length;
   return (
-    <Panel title="Scouting sheet" hint="Your read: the camp prepares for it">
-      <p className="small dim" style={{ marginTop: 0 }}>Fill it in from the tape and the numbers. Right answers sharpen the camp, wrong ones send it the wrong way{vh ? ", twice as hard on Very hard" : ""}. A wrong kind of fighter also wastes the partners who copy {opp.surname}.</p>
-      <div className="stack" style={{ gap: 10 }}>
-        <div><div className="small dim" style={{ marginBottom: 4 }}>What kind of fighter</div><Seg<FighterType | "">  value={sh.type ?? ""} onChange={(v) => set("type", v || undefined)} options={(Object.keys(TYPE_NAMES) as FighterType[]).map((k) => ({ v: k, label: TYPE_NAMES[k] }))} /></div>
-        <div><div className="small dim" style={{ marginBottom: 4 }}>How {he(opp)} fights</div><Seg<Approach | ""> value={sh.approach ?? ""} onChange={(v) => set("approach", v || undefined)} options={(Object.keys(APPROACH_NAMES) as Approach[]).map((k) => ({ v: k, label: APPROACH_NAMES[k].split(",")[0] }))} /></div>
-        <div><div className="small dim" style={{ marginBottom: 4 }}>The weak spot</div><Seg<WeakSpot | ""> value={sh.weak ?? ""} onChange={(v) => set("weak", v || undefined)} options={(Object.keys(WEAK_NAMES) as WeakSpot[]).map((k) => ({ v: k, label: forSex(WEAK_NAMES[k], opp) }))} /></div>
-        <div><div className="small dim" style={{ marginBottom: 4 }}>Does {he(opp)} fade late?</div><Seg<"y" | "n" | ""> value={sh.fades === undefined ? "" : sh.fades ? "y" : "n"} onChange={(v) => set("fades", v === "" ? undefined : v === "y")} options={[{ v: "y", label: "Yes" }, { v: "n", label: "No" }]} /></div>
-      </div>
+    <Panel title="The scout's report" hint={empty ? "Nothing yet" : `${rep.by} · ${STAGE_NAMES[rep.stage].toLowerCase()}`} acts={<Link to="/team" className="btn sm">{s.own ? "Your scout" : "Hire a scout"}</Link>}>
+      {empty ? (
+        <p className="small" style={{ marginTop: 0 }}>Nobody reads {opp.surname} for you on this difficulty. Watch {he(opp) === "she" ? "her" : "his"} fights in the film room and your read fills in here; or hire a scout on the Team page.</p>
+      ) : (
+        <>
+          {rep.footage < 0.35 && !rep.you && <p className="small warn" style={{ marginTop: 0 }}>Little tape on {opp.surname}: most of this is hunches. A scout with a network finds more.</p>}
+          {rep.lines.length > 0 && (
+            <table className="tbl compact rep-tbl">
+              <tbody>
+                {rep.lines.map((l) => (
+                  <tr key={l.k}>
+                    <td className="dim">{forSex(LINE_NAMES[l.k], opp)}</td>
+                    <td><b>{l.says}</b></td>
+                    <td><span className={`sure-tag ${l.sure}`}>{SURE_NAMES[l.sure]}</span></td>
+                    <td className="small">{l.mine ? (l.mine.agrees ? <span className="good">Your tape agrees</span> : <span className="warn">Your tape: {l.mine.says.toLowerCase()}</span>) : ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {rep.habits.length > 0 && (
+            <div className="stack" style={{ gap: 6, marginTop: 10 }}>
+              {rep.habits.map((h) => {
+                const hit = TELLS[h.tell].beats(plan);
+                return (
+                  <div key={h.tell} className={`tell-row${hit ? " hit" : ""}`}>
+                    <b>{forSex(`${opp.surname} ${TELLS[h.tell].text}`, opp)} <span className={`sure-tag ${h.mine ? "sure" : h.sure}`}>{h.mine ? "You saw it" : SURE_NAMES[h.sure]}</span></b>
+                    <span className="tiny">{hit ? "✔ The plan is built for it" : `Beat it: ${TELLS[h.tell].plan}`}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+      <p className="tiny dim" style={{ marginBottom: 0 }}>
+        The camp prepares for what the report says: a right line sharpens it, a wrong one sends it the wrong way, and the partners copy the kind of fighter it names. A wrong line sounds as sure as a right one; watching {he(opp) === "she" ? "her" : "his"} fights yourself can check it. A first read in the camp's first week, an update mid-camp, the final report in fight week.
+      </p>
     </Panel>
   );
 }
 
 /** How the plan reads against him, how well the camp has drilled it, and on Very hard how readable you are. */
+/**
+ * The head coach's read of the fight (career/coachread.ts): the key to it, how sure he is, his
+ * record, and the plan built on it. It can be wrong; nothing here says whether it is.
+ */
+export function CoachReadBox({ w, f, camp, onPlan }: { w: World; f: Fighter; camp: Camp; onPlan: (p: FightPlan) => void }) {
+  const b = w.bouts[camp.bout];
+  const r = b ? coachRead(w, f, b) : null;
+  if (!r) return null;
+  const hc = headCoachOf(w, f);
+  const fc = w.career.fc[f.id];
+  const rec = hc.own ? hc.own.reads : fc?.gymReads && fc.gymReads.gym === f.gym ? fc.gymReads : undefined;
+  const against = goesAgainst(camp.plan, r.key);
+  // Already built on it: planning around it again would change nothing.
+  const built = JSON.stringify(planOnRead(camp.plan, r.key)) === JSON.stringify(camp.plan);
+  return (
+    <Panel title="The head coach's read" hint={rec && rec.right + rec.wrong > 0 ? `${r.by}: ${rec.right} right, ${rec.wrong} wrong so far` : r.by}>
+      <p className="coach-read">
+        <b>{SURE_SAY[r.sure]}:</b> {r.says}
+      </p>
+      <div className="row" style={{ marginTop: 8 }}>
+        <button className="btn sm" disabled={built} onClick={() => onPlan(planOnRead(camp.plan, r.key))}>Plan around it</button>
+        <span className={`tiny ${against ? "warn" : "dim"}`}>{against ? `Your plan goes against it: ${r.short}.` : "Coaches misread fights too: the better his Tactics, the less often."}</span>
+      </div>
+    </Panel>
+  );
+}
+
 export function PlanRead({ w, f, opp, camp }: { w: World; f: Fighter; opp: Fighter; camp: Camp }) {
   const d = difficultyOf(w);
-  const fs: PlanFactor[] = [...tellFactors(camp.plan, knownTells(w, opp)), ...planFactors(camp.plan, f.attrs, opp.attrs)];
+  // The habits as the camp believes them (the report's, true or not): the fit on screen is the camp's read, the fight the truth.
+  const b = w.bouts[camp.bout];
+  const fs: PlanFactor[] = [...tellFactors(camp.plan, b ? believedTells(w, f, opp, b) : []), ...planFactors(camp.plan, f.attrs, opp.attrs)];
   const s = fitScore(fs);
   const exact = d === "easy" || d === "normal";
   const list = d !== "veryhard";
@@ -162,20 +211,22 @@ export function BoutStudy({ w, b }: { w: World; b: Bout }) {
   const left = tapesLeft(w);
   const mine = w.career.fighters.find((id) => id === b.a || id === b.b);
   const opp = mine ? w.fighters[mine === b.a ? b.b : b.a] : undefined;
-  if (!g && !others.length) return null;
+  const why = !!w.career.whys?.[b.id]?.length;
+  if (!g && !others.length && !why) return null;
   return (
     <div className="bout-study">
       {g && (
         <div className="grade-card">
           <div className={`grade g-${g.grade}`}>{g.grade}</div>
           <div>
-            <div className="k">The game plan · {fitWord(g.fit).toLowerCase()}{g.sheet ? ` · scouting sheet ${g.sheet.right} of ${g.sheet.of}` : ""}</div>
+            <div className="k">The game plan · {fitWord(g.fit).toLowerCase()}{g.sheet ? ` · the report ${g.sheet.right} of ${g.sheet.of} right` : ""}</div>
             {g.worked.slice(0, 2).map((t) => <div key={t} className="small good">✔ {opp ? forSex(t, opp) : t}</div>)}
             {g.hurt.slice(0, 2).map((t) => <div key={t} className="small warn">! {opp ? forSex(t, opp) : t}</div>)}
             {g.missed.length > 0 && opp && <div className="small dim">Missed: {forSex(`he ${g.missed.map((t) => TELLS[t].text).join("; he ")}`, opp)}.</div>}
           </div>
         </div>
       )}
+      <WhyCard w={w} b={b} />
       {others.length > 0 && (
         <div className="row">
           <button className="btn sm" disabled={watched || left <= 0} onClick={(e) => { e.stopPropagation(); const r = watchTape(w, b); if (!r.ok) setMsg(r.why ?? "Not now."); else { setMsg(r.found.length ? `Found: ${r.found.map((x) => `${w.fighters[x.id]?.surname} ${forSex(TELLS[x.tell].text, w.fighters[x.id])}`).join("; ")}.` : "Nothing new on this one."); changed(); } }}>{watched ? "Studied" : "Study this fight"}</button>

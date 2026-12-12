@@ -1,6 +1,6 @@
 // The real cards. A new world begins on its snapshot's Monday (world/real.ts startDayOf), and its first months follow the
-// UFC's and the PFL's real calendars (data/real-cards.json, from Wikipedia's event lists
-// and event pages; scripts/build-cards.mjs): the real events on their real dates and in
+// UFC's, the PFL's and KSW's real calendars (data/real-cards.json, from Wikipedia's event
+// lists and event pages; scripts/build-cards.mjs): the real events on their real dates and in
 // their real venues, with the real fights between the roster's fighters booked. Who wins
 // is still the game's. A real fight that can't be made when the world begins (a fighter
 // already booked on an earlier real card) is tried again when the matchmaker builds that
@@ -37,7 +37,7 @@ interface RealEvent {
 const EVENTS: RealEvent[] = (REAL as { events: RealEvent[] }).events;
 
 /** The promotions whose real calendars the world follows. */
-const PROMOS: PromoId[] = ["ufc", "pfl"];
+const PROMOS: PromoId[] = ["ufc", "pfl", "ksw"];
 
 /** A numbered UFC card comes at least this many days after the last one. */
 const NUMBERED_GAP = 25;
@@ -79,7 +79,7 @@ export function seedRealCards(w: World): number {
       w.upcoming.splice(w.upcoming.indexOf(id), 1);
     }
     for (const { e, day } of real) {
-      const number = promo === "ufc" ? e.number : undefined;
+      const number = e.number;
       const kind: EventKind = promo === "ufc" ? (number ? "numbered" : "fightnight") : "standard";
       addEvent(w, { promo, name: e.name, day, city: e.city, country: e.country ?? "US", venue: e.venue || `${e.city} Arena`, kind, number, real: true });
       // The PFL names a card after its city ("PFL Chicago"); a second one there that year is "PFL Chicago 2".
@@ -87,6 +87,7 @@ export function seedRealCards(w: World): number {
       if (city) ps.cityCount[`${ymd(day).y}:${city}`] = (ps.cityCount[`${ymd(day).y}:${city}`] ?? 0) + 1;
     }
     if (promo === "ufc") renumber(w, real, last);
+    else if (PROMOTIONS[promo].naming === "numbered") numberOn(w, promo, real, last);
   }
   sortUpcoming(w);
   let n = 0;
@@ -125,6 +126,31 @@ function renumber(w: World, real: { e: RealEvent; day: number }[], last: number)
   }
   ps.counter = next;
   ps.cityCount["__lastNumbered"] = lastDay;
+}
+
+/**
+ * A promotion that numbers every card (KSW 124, 125): its own cards after the real ones carry
+ * on from the last real number, and one that would come too soon after it isn't run.
+ */
+function numberOn(w: World, promo: PromoId, real: { e: RealEvent; day: number }[], last: number): void {
+  const p = PROMOTIONS[promo];
+  const ps = w.promos[promo];
+  const nums = real.map((x) => x.e.number ?? 0);
+  let next = Math.max(...nums, 0) + 1;
+  if (next === 1) return;
+  const soon = last + Math.round((365 / p.eventsPerYear) * 0.6);
+  for (const id of [...w.upcoming]) {
+    const ev = w.events[id];
+    if (!ev || ev.promo !== promo || ev.real || ev.day <= last) continue;
+    if (ev.day < soon && !ev.bouts.length) {
+      delete w.events[id];
+      w.upcoming.splice(w.upcoming.indexOf(id), 1);
+      continue;
+    }
+    ev.number = next++;
+    ev.name = `${p.short} ${ev.number}`;
+  }
+  ps.counter = next;
 }
 
 /** Free for a real fight on this card: active there, unbooked, fit and rested, and not the player's. */

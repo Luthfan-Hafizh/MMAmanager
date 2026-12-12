@@ -7,7 +7,7 @@
 
 import { assists } from "./difficulty";
 import { Rng, hashString } from "../core/rng";
-import { clamp, money, plural } from "../core/util";
+import { aAn, clamp, money, plural } from "../core/util";
 import { ageAt, fmtDate } from "../core/time";
 import { countryOf } from "../data/countries";
 import { DIVISIONS, neighbourDivisions } from "../data/divisions";
@@ -25,6 +25,7 @@ import { INJURY } from "../data/injuries";
 const INJURY_FOR = (id?: string) => (id ? INJURY[id] : undefined);
 import { counterOffer, valueOf } from "./offers";
 import { perFight } from "./standing";
+import { headCoachOf } from "./staff";
 
 export type Verdict = "take" | "pass" | "think" | "sign" | "counter" | "wait";
 
@@ -64,8 +65,9 @@ export function adviserOf(w: World, f: Fighter): Adviser {
   }
   const m = w.career.fc[f.id]?.manager;
   if (m) return { name: m.person ?? m.name, role: "manager", quality: m.quality, style: m.style ?? "steady" };
-  const g = w.gyms[f.gym];
-  return { name: g?.headCoach || "Your head coach", role: "coach", quality: clamp(g?.coaches.head ?? 45, 20, 90), style: "steady" };
+  // The head coach who runs the camp: your own, or the gym's.
+  const h = headCoachOf(w, f);
+  return { name: h.name, role: "coach", quality: clamp(h.own ? 40 + 3 * h.tactics : h.q, 20, 90), style: "steady" };
 }
 
 /** A stable error for one adviser on one question: the same every time it's asked. */
@@ -96,7 +98,7 @@ function finish(verdict: Verdict, reasons: Reason[], adv: Adviser, extra: Partia
     headline = [lead, pro?.text, con ? `Against it: ${con.text.charAt(0).toLowerCase()}${con.text.slice(1)}` : ""].filter(Boolean).join(" ");
   }
   return {
-    who: adv.role === "manager" ? `${adv.name}, your manager` : adv.role === "coach" ? `${adv.name}, head coach` : adv.name,
+    who: adv.role === "manager" ? `${adv.name}, your manager` : adv.role === "coach" ? (adv.name === "Your head coach" ? adv.name : `${adv.name}, head coach`) : adv.name,
     role: adv.role,
     verdict,
     label: LABEL[verdict],
@@ -117,7 +119,7 @@ export function adviseFight(w: World, f: Fighter, o: FightOffer): Advice {
   const opp = w.fighters[o.opp];
   const b = boutOfOffer(w, o);
   const days = Math.max(0, o.day - w.day);
-  const limit = b ? boutLimit(b) : o.limit ?? DIVISIONS[o.div].limit;
+  const limit = boutLimit(b ?? o);
   const reasons: Reason[] = [];
   const add = (good: boolean | null, weight: number, text: string) => reasons.push({ good, text, weight: Math.abs(weight) });
   let score = 0;
@@ -134,7 +136,7 @@ export function adviseFight(w: World, f: Fighter, o: FightOffer): Advice {
   const num = assists(w).odds;
   if (est >= 0.6) add(true, (est - 0.5) * 6, num ? `You should win this: I make it about ${pct}%.` : "You should win this.");
   else if (est >= 0.45) add(null, 0.5, num ? `It's an even fight: about ${pct}% for you.` : "It looks an even fight.");
-  else if (est >= 0.32) add(false, (0.5 - est) * 6, num ? `${opp.surname} is the favourite: you're about a ${pct}% shot.` : `${opp.surname} looks the favourite.`);
+  else if (est >= 0.32) add(false, (0.5 - est) * 6, num ? `${opp.surname} is the favourite: you're about ${aAn(pct)} ${pct}% shot.` : `${opp.surname} looks the favourite.`);
   else add(false, (0.5 - est) * 6, num ? `A long shot: maybe ${pct}%. ${opp.surname} is a level above right now.` : `A long shot: ${opp.surname} is a level above right now.`);
 
   // What it does for the career.
@@ -157,7 +159,8 @@ export function adviseFight(w: World, f: Fighter, o: FightOffer): Advice {
   }
   if (o.debut) {
     score += 2.5;
-    add(true, 2.5, `It's a ${PROMOTIONS[o.debut].short} contract. A debut on short notice is how plenty of careers started.`);
+    const back = o.debut === "ufc" && f.tags?.includes("ufc-alum");
+    add(true, 2.5, `It's a way ${back ? "back " : ""}into the ${PROMOTIONS[o.debut].short}: one fight now, and the contract talk after it.${back ? "" : " A debut on short notice is how plenty of careers started."}`);
   }
 
   // The money (the coach leaves that to others).
@@ -417,7 +420,7 @@ export function ask(w: World, f: Fighter, id: string): Answer {
     const cut = (f.walk - lim) / f.walk;
     const nb = neighbourDivisions(f.div);
     a = cut > 0.12
-      ? `You walk at ${f.walk} lb for a ${lim} lb limit: a ${(cut * 100).toFixed(0)}% cut. It's draining you on fight night.${nb.up ? ` Moving up to ${DIVISIONS[nb.up].name.toLowerCase()} is worth thinking about.` : ""}`
+      ? `You walk at ${f.walk} lb for a ${lim} lb limit: ${aAn((cut * 100).toFixed(0))} ${(cut * 100).toFixed(0)}% cut. It's draining you on fight night.${nb.up ? ` Moving up to ${DIVISIONS[nb.up].name.toLowerCase()} is worth thinking about.` : ""}`
       : cut < 0.06 && nb.down
       ? `You're barely cutting (${(cut * 100).toFixed(0)}%). If you can slim down your walking weight, ${DIVISIONS[nb.down].name.toLowerCase()} would make you the bigger man.`
       : `The cut's fine: ${f.walk} lb to ${lim} is ${(cut * 100).toFixed(0)}%. Stay where you are.`;

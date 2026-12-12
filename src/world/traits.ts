@@ -84,8 +84,8 @@ function read(f: Fighter): Set<SignatureId> {
   const stands = (v: number) => v >= Math.max(16.5, Math.min(avg + 2.5, 18.3));
   const out = new Set<SignatureId>();
   // The chin: a granite chin cracks after the second knockout loss.
-  if (a.chin >= Math.max(16.5, Math.min(avg + 1, 18.3)) && r.koL <= (fights >= 30 ? 2 : 1)) out.add("granite");
-  else if ((r.koL >= 3 && r.koL >= fights * 0.2) || (a.chin <= avg - 5 && a.chin <= 11)) out.add("glass");
+  if (a.chin >= Math.max(16.5, Math.min(avg + 1, 18.3)) && chinKOs(f) <= (fights >= 30 ? 2 : 1)) out.add("granite");
+  else if ((chinKOs(f) >= 3 && chinKOs(f) >= fights * 0.2) || (a.chin <= avg - 5 && a.chin <= 11)) out.add("glass");
   if (stands(a.toughness)) out.add("ironBody");
   if (hashString(`${f.id}:bleeder`) % 100 < 7) out.add("bleeder");
   if (stands(a.power) || (o && o.kd >= 1 && fights >= 10)) out.add("heavyHands");
@@ -109,6 +109,11 @@ function read(f: Fighter): Set<SignatureId> {
   return out;
 }
 
+/** Knockout losses the chin remembers: not the stoppages by injury, a cut, the corner, the body or the legs. */
+export function chinKOs(f: Fighter): number {
+  return Math.max(0, f.rec.koL - (f.softKo ?? 0));
+}
+
 /** Every trait a fighter has: picked and earned ones first, then what the record and the attributes show. */
 export function signaturesOf(f: Fighter): SignatureId[] {
   const own = (f.traits ?? []).filter((t): t is SignatureId => t in SIGNATURES);
@@ -116,7 +121,7 @@ export function signaturesOf(f: Fighter): SignatureId[] {
   for (const t of read(f)) if (!all.has(t) && !(OPPOSITE[t] && all.has(OPPOSITE[t]!))) all.add(t);
   // A granite chin cracks: two knockout losses (three over a long career) take it, picked or not.
   const fights = f.rec.w + f.rec.l + f.rec.d;
-  if (all.has("granite") && f.rec.koL > (fights >= 30 ? 2 : 1)) all.delete("granite");
+  if (all.has("granite") && chinKOs(f) > (fights >= 30 ? 2 : 1)) all.delete("granite");
   return [...all].sort((x, y) => (own.includes(x) ? -1 : 0) - (own.includes(y) ? -1 : 0) || ORDER.indexOf(x) - ORDER.indexOf(y));
 }
 

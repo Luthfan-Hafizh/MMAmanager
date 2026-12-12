@@ -30,12 +30,12 @@ const AMATEUR = PROMO_IDS.filter((id) => PROMOTIONS[id].tier === "amateur").leng
 
 /** What changed in this version: the newest few, a line each. */
 const WHATS_NEW: { h: string; t: string }[] = [
-  { h: "Events with a story", t: "Why it happens, what your team thinks, and what changed after." },
-  { h: "Short-notice deals", t: "Ask for money, a catchweight, a main-card spot or a bonus." },
-  { h: "Techniques from training", t: "Every move grows from the sessions that use it." },
-  { h: "Early developers", t: "Some arrive early, like Garry; the heavier men last longer." },
-  { h: "Trips abroad", t: "Thailand, Amsterdam, Dagestan or Rio leave their mark." },
-  { h: "New styles", t: "Brady's top pressure, the body-lock wrestler and Prates' nak muay." },
+  { h: "A team of your own", t: "Compare coaches, hire a head coach, and earn their trust." },
+  { h: "Camps you can read", t: "The scout's report, a timeline, and why each fight went that way." },
+  { h: "Real fighters, real records", t: "They win and finish the way they do in the cage. KSW's stars are in." },
+  { h: "The regional grind", t: "Jobs, loans and tickets to sell, and tax by where you live." },
+  { h: "A guided first camp", t: "Your coach walks you from the first offer to the purse." },
+  { h: "Fewer pages, lighter saves", t: "Home shows what needs you, and a save writes only what changed." },
 ];
 
 const PATHS: { to: string; icon: keyof typeof Icons; h: string; t: string }[] = [
@@ -175,7 +175,9 @@ export function Title() {
   const load = async (id: string, to: string | null = "/home") => {
     setBusy("Loading the career…");
     try {
-      const w = await loadWorld(id);
+      // A damaged save opens from its newest backup, and that is said once the page is up.
+      let said = "";
+      const w = await loadWorld(id, (what) => (said = what));
       if (!w) {
         if (to === null) {
           forgetCareer(id);
@@ -185,6 +187,7 @@ export function Title() {
       }
       setWorld(w);
       if (to) go(to);
+      if (said) toast(said, "info");
     } catch (e) {
       toast(String((e as Error).message), "bad");
     } finally {
@@ -318,7 +321,7 @@ export function Title() {
     if (!compatible(s)) return toast("Saved by a version too old to load.", "bad");
     setBusy("Opening the editor…");
     try {
-      const w = await loadWorld(s.id);
+      const w = await loadWorld(s.id, (what) => toast(what, "info"));
       if (!w) throw new Error("Career not found.");
       openEditor(w, "career");
       go("/editor");
@@ -330,8 +333,15 @@ export function Title() {
   };
   const exportSave = async (s: SaveMeta) => {
     setMenuFor(null);
-    const w = await loadWorld(s.id);
-    if (w) exportWorld(w);
+    setBusy("Making the file…");
+    try {
+      const w = await loadWorld(s.id, (what) => toast(what, "info"));
+      if (w) exportWorld(w);
+    } catch (e) {
+      toast(String((e as Error).message), "bad");
+    } finally {
+      setBusy(null);
+    }
   };
   const remove = async (s: SaveMeta) => {
     setMenuFor(null);
@@ -445,7 +455,7 @@ export function Title() {
             What's new{!seen && <i aria-label="new" />}
           </button>
           <SoundToggle className="ts-snd" />
-          <a href="#/help">{Icons.help()} How to play</a>
+          <a href="#/help" className="ts-guide">{Icons.help()} How to play</a>
           {canFull() && (
             <button className="ts-full" onClick={() => void toggleFull()} aria-label={full ? "Leave full screen" : "Full screen"} title={`${full ? "Leave full screen" : "Full screen"} (Alt+Enter)`}>
               {full ? Icons.unfull() : Icons.full()}
@@ -480,7 +490,7 @@ export function Title() {
             <span className="ts-outline">Manager</span>
           </h1>
           <p className="ts-lede">
-            From the amateur circuit to a UFC belt, or a stable of champions. The real UFC, PFL and ONE, an engine tuned to the UFC's own numbers, and camps, cuts and contracts that work the way the sport does.
+            From the amateur circuit to a UFC belt, or a stable of champions. The real UFC and PFL rosters and KSW's stars, an engine tuned to the UFC's own numbers, and camps, cuts and contracts that work the way the sport does.
           </p>
           <div className="ts-ctas">
             <button className="ts-btn primary" onClick={() => go("/new")}>New career {Icons.arrow()}</button>
@@ -499,7 +509,7 @@ export function Title() {
             </a>
           </div>
           <dl className="ts-stats">
-            <div><dt>Real UFC and PFL fighters</dt><dd><CountUp to={B.roster} /></dd></div>
+            <div><dt>Real fighters: UFC, PFL, KSW</dt><dd><CountUp to={B.roster} /></dd></div>
             <div><dt>Pro promotions, {REGION_IDS.length} regions</dt><dd><CountUp to={PRO} ms={700} /><small>+{AMATEUR} amateur</small></dd></div>
             <div><dt>KO / sub / decision %, as in the UFC</dt><dd>30<i>/</i>19<i>/</i>50</dd></div>
           </dl>

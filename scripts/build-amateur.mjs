@@ -32,6 +32,9 @@ const plain = (s) =>
     .replace(/<br\s*\/?>/gi, " ")
     .replace(/<[^>]+>/g, "")
     .replace(/'''?/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&ndash;/g, "–")
+    .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ")
     .trim();
 

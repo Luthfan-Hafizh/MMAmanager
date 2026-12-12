@@ -19,10 +19,14 @@ function census(w: World) {
   const by = new Map<StyleId, number>();
   const stance: Record<string, number> = {};
   let n = 0;
-  for (const f of Object.values(w.fighters)) {
+  const add = (id: StyleId) => by.set(id, (by.get(id) ?? 0) + 1);
+  for (const id in w.fighters) {
+    const f = w.fighters[id];
     if (f.status === "retired" || !f.style) continue;
     n++;
-    for (const id of [f.style.s, f.style.w, f.style.g]) by.set(id, (by.get(id) ?? 0) + 1);
+    add(f.style.s);
+    add(f.style.w);
+    add(f.style.g);
     stance[f.stance] = (stance[f.stance] ?? 0) + 1;
   }
   const out = { day: w.day, n: Math.max(1, n), by, stance };

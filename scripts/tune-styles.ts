@@ -17,8 +17,8 @@ const kinds: StyleKind[] = only ? (only.split(",") as StyleKind[]) : ["strike", 
 /** How far a style's strength moves per point of its distance from an even chance. */
 const GAIN = 1.3;
 /** The range a style's balance may move in: past it, the style needs a real change, not a bigger number. */
-const LO = arg("lo", 0.6);
-const HI = arg("hi", 1.5);
+const LO = arg("lo", 0.35);
+const HI = arg("hi", 2.2);
 
 for (let it = 1; it <= rounds; it++) {
   for (const kind of kinds) {

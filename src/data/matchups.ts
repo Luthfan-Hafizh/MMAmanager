@@ -34,6 +34,9 @@ export const WEAK_WORD: Partial<Record<AttrKey, string>> = {
   scrambles: "poor scrambling",
   speed: "slow reactions",
   topControl: "a loose top game",
+  recovery: "slow to recover when hurt",
+  composure: "a short temper",
+  counters: "slow counters",
 };
 
 /** What each style hunts. The plain styles hunt nothing in particular. */

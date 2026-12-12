@@ -121,6 +121,13 @@
     "note": "ADCC European Championship 2014, gold"
    }
   },
+  "ufc-quillan-salkilld": {
+   "am": [
+    8,
+    3,
+    0
+   ]
+  },
   "ufc-beneil-dariush": {
    "ped": {
     "sport": "bjj",
@@ -863,6 +870,13 @@
     0
    ]
   },
+  "ufc-mike-perry": {
+   "am": [
+    8,
+    3,
+    0
+   ]
+  },
   "pfl-denis-goltsov": {
    "ped": {
     "sport": "sambo",
@@ -1066,6 +1080,49 @@
     "level": "world",
     "medal": "gold",
     "note": "World Championships 2011, gold"
+   }
+  },
+  "ksw-artur-szpilka": {
+   "ped": {
+    "sport": "boxing",
+    "level": "continental",
+    "medal": "silver",
+    "note": "European Cadet Championships 2005, silver"
+   }
+  },
+  "ksw-dawid-kasperski": {
+   "ped": {
+    "sport": "kickboxing",
+    "level": "world",
+    "medal": "silver",
+    "note": "WAKO Amateur World Championships 2013, silver"
+   }
+  },
+  "ksw-damian-janikowski": {
+   "ped": {
+    "sport": "wrestling",
+    "level": "olympic",
+    "medal": "bronze",
+    "note": "Olympic Games 2012, bronze"
+   }
+  },
+  "ksw-marcin-held": {
+   "medals": [
+    {
+     "year": 2010,
+     "comp": "World Championships",
+     "color": "silver",
+     "kind": "other",
+     "cls": "-75 kg",
+     "place": "Kraków",
+     "real": true
+    }
+   ],
+   "ped": {
+    "sport": "bjj",
+    "level": "world",
+    "medal": "silver",
+    "note": "FILA Grappling World Championships 2010, silver"
    }
   }
  }

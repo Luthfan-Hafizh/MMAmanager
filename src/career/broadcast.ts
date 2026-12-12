@@ -4,8 +4,8 @@
 import { clamp, money } from "../core/util";
 import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
-import type { FightOutcome } from "../engine/sim";
-import type { Bout, Fighter, Message, World } from "../model/types";
+import { endKind, type FightOutcome } from "../engine/sim";
+import type { Bout, Fighter, Message, Method, World } from "../model/types";
 import { addNews, fullName, rankOf, recordText, touch } from "../world/core";
 import { stakeLabel } from "../world/belts";
 import { notify } from "./inbox";
@@ -81,11 +81,15 @@ export function boothIntro(w: World, b: Bout): { who: string; text: string }[] {
 }
 
 /** The booth on the result. */
-export function boothCall(w: World, b: Bout, res: { winner: "a" | "b" | null; method: string; round: number; verdict?: string }): string {
+export function boothCall(w: World, b: Bout, res: { winner: "a" | "b" | null; method: Method; detail?: string; round: number; verdict?: string }): string {
   if (!res.winner) return `${BOOTH[0]}: "A draw. Neither of them will be happy with that."`;
   const W = w.fighters[res.winner === "a" ? b.a : b.b];
   const L = w.fighters[res.winner === "a" ? b.b : b.a];
   const up = b.odds !== undefined && (res.winner === "a" ? b.odds : 1 - b.odds) < 0.35;
+  const end = endKind(res.method, res.detail ?? "");
+  if (end === "injury") return `${BOOTH[1]}: "Nobody wants it to end like that. An injury stops it in round ${res.round}, and ${W.surname} gets the win."`;
+  if (end === "doctor") return `${BOOTH[1]}: "The doctor says that's enough. The cut ends it after round ${res.round}, and ${W.surname} gets the win."`;
+  if (end === "corner") return `${BOOTH[1]}: "${L.surname}'s corner has seen enough after round ${res.round}. It takes courage to make that call. ${W.surname} wins it."`;
   if (res.method === "KO" || res.method === "TKO") return `${BOOTH[0]}: "${up ? "UPSET! " : ""}${W.surname} puts ${L.surname} away in round ${res.round}! It's all over!"`;
   if (res.method === "SUB") return `${BOOTH[1]}: "${up ? "What an upset! " : ""}The tap! ${W.surname} finds the submission in round ${res.round}."`;
   if (res.verdict === "split") return `${BOOTH[1]}: "A split decision for ${W.surname}. I'm not sure the arena agrees."`;

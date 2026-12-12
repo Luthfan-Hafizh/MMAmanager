@@ -9,6 +9,7 @@ import { PROMOTIONS, TIER_RANK } from "../data/promotions";
 import type { ClientPromise, Fighter, World } from "../model/types";
 import { fullName, nextId } from "../world/core";
 import { notify } from "./inbox";
+import { moraleShift } from "./trust";
 
 export type PromiseKind = ClientPromise["kind"];
 
@@ -56,8 +57,7 @@ export function makePromise(w: World, f: Fighter, kind: PromiseKind): string {
     ...(kind === "bigger" ? { base: tierOf(f) } : {}),
   };
   w.career.promises = [...(w.career.promises ?? []), p].slice(-120);
-  const fc = w.career.fc[f.id];
-  if (fc) fc.morale = clamp((fc.morale ?? 60) + 6, 0, 100);
+  moraleShift(w, f, 6, "A promise from the agency");
   return `Promised ${fullName(f)}: ${def.label.toLowerCase()}, by ${fmtDate(p.due)}.`;
 }
 
@@ -90,12 +90,12 @@ export function monthlyPromises(w: World): void {
     }
     if (kept(w, f, p)) {
       p.state = "kept";
-      fc.morale = clamp((fc.morale ?? 60) + 8, 0, 100);
+      moraleShift(w, f, 8, "A promise kept");
       if (w.career.agency) w.career.agency.rep = clamp(w.career.agency.rep + 1, 0, 100);
       notify(w, { kind: "client", fighter: f.id, from: fullName(f), subject: "A promise kept", body: `${PROMISE[p.kind].label}: done. ${fullName(f)} won't forget it.` });
     } else if (w.day > p.due) {
       p.state = "broken";
-      fc.morale = clamp((fc.morale ?? 60) - 15, 0, 100);
+      moraleShift(w, f, -15, "A promise broken");
       fc.trust = (fc.trust ?? 0) - 2;
       notify(w, { kind: "client", fighter: f.id, from: fullName(f), subject: "A promise broken", body: `${PROMISE[p.kind].label}, the agency said. It didn't happen, and ${fullName(f)} is asking what else won't. An unhappy client listens when other agencies call.` });
     }

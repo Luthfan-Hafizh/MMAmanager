@@ -12,21 +12,22 @@ import { makeName } from "../data/names";
 import { PROMOTIONS } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Bout, Fighter, Gym, Message, World } from "../model/types";
-import { addNews, coachOf, fullName, gymMembers, nextId, rankOf, touch, touchRoster } from "../world/core";
+import { addLegacy, addNews, coachOf, fullName, gymMembers, nextId, rankOf, touch, touchRoster } from "../world/core";
 import { isUfcPI } from "./moves";
 import { notify } from "./inbox";
 import { ledger } from "./money";
 import { followers, compact } from "./rivals";
-import { fireStaff, STAFF_ROLES, wageOf } from "./staff";
+import { fireStaff, keepPrice, STAFF_ROLES } from "./staff";
 import { staffName } from "./people";
+import { moraleShift, trustOf, trustShift } from "./trust";
 import type { TeamRole } from "../model/types";
+import { gymsChanged } from "../world/create";
 
 const mode = (w: World) => w.career.mode;
 const who = (w: World, f: Fighter) => (mode(w) === "manager" ? fullName(f) : "you");
 
-function moraleBy(w: World, f: Fighter, d: number): void {
-  const fc = w.career.fc[f.id];
-  if (fc) fc.morale = clamp((fc.morale ?? 60) + d, 0, 100);
+function moraleBy(w: World, f: Fighter, d: number, why = "The people around the fighter"): void {
+  moraleShift(w, f, d, why);
 }
 
 /** Moves a fighter into a gym straight away (a coach's new gym, or away from a teammate). */
@@ -103,7 +104,7 @@ function coachMonthly(w: World, rng: Rng, f: Fighter): void {
   // The bond: five years with one head coach.
   if (years >= 5 && !(fc.bond ?? []).includes(g.id)) {
     (fc.bond ??= []).push(g.id);
-    moraleBy(w, f, 6);
+    moraleBy(w, f, 6, "Five years with one coach");
     notify(w, { kind: "training", fighter: f.id, from: coachLine(g), subject: "Five years", body: `Five years in the same room with ${coachOf(g, false)}. The coach knows how ${who(w, f)} breathe${mode(w) === "manager" ? "s" : ""} in the third round, what a bad week looks like, and what to say in the corner before anyone asks. That counts for a lot.`, facts: [{ k: "Morale", v: "+6", tone: "good" }] });
   }
   // A head coach leaves to open a place of their own, about once in four years. Never at a real
@@ -125,6 +126,7 @@ function coachMonthly(w: World, rng: Rng, f: Fighter): void {
       fee: 10,
     };
     w.gyms[ng.id] = ng;
+    gymsChanged(w);
     const n = makeName(rng, c.culture, "M");
     g.headCoach = `${n.first} ${n.last}`;
     const drop = rng.int(4, 9);
@@ -151,11 +153,26 @@ function coachMonthly(w: World, rng: Rng, f: Fighter): void {
   // Another camp wants the fighter's own coach.
   const team = fc.team ?? {};
   const best = (Object.keys(team) as TeamRole[]).filter((r) => (team[r] ?? 0) >= 60).sort((a, b) => (team[b] ?? 0) - (team[a] ?? 0))[0];
-  if (best && (fc.poachDay ?? 0) < w.day - 500 && rng.chance(1 / 30)) {
+  // The loyal are asked less (they say so to who asks); the ones who trust you least, more.
+  const target = fc.staff?.[best ?? "head"];
+  const pull = target ? (1.3 - target.loyalty / 20) * (trustOf(target) < 40 ? 1.5 : trustOf(target) >= 70 ? 0.7 : 1) : 1;
+  if (best && (fc.poachDay ?? 0) < w.day - 500 && rng.chance(pull / 30)) {
     fc.poachDay = w.day;
     const q = team[best] ?? 60;
     const person = fc.staff?.[best];
-    const keep = wageOf(q, person) * 10;
+    // Trusted and loyal: the offer is turned down before it reaches you.
+    if (person && trustOf(person) >= 70 && person.loyalty >= 12) {
+      trustShift(w, person, 3, "Turned down another camp to stay");
+      notify(w, {
+        kind: "training",
+        fighter: f.id,
+        from: staffName(person),
+        subject: `${staffName(person)} turned down another camp`,
+        body: `Another camp offered ${staffName(person)} a full-time job, and the answer was no before it reached you: "I'm where I want to be." Trust like that is earned.`,
+      });
+      return;
+    }
+    const keep = keepPrice(q, person);
     const r = STAFF_ROLES.find((x) => x.id === best)!;
     const rival = Object.values(w.gyms).filter((x) => x.rep >= 70 && x.id !== f.gym).sort((a, b) => b.rep - a.rep)[rng.int(0, 4)];
     notify(w, {
@@ -238,7 +255,7 @@ function fansMonthly(w: World, f: Fighter): void {
     facts: [{ k: "Followers", v: compact(n), tone: "good" }],
   });
   if (big) addNews(w, { kind: "other", fighters: [f.id], text: `${fullName(f)} passes ${compact(mark)} followers on social media.` });
-  moraleBy(w, f, 2);
+  moraleBy(w, f, 2, "The following grows");
 }
 
 // ---------- the nemesis ----------
@@ -261,8 +278,8 @@ export function nemesisAfterFight(w: World, b: Bout): void {
     if (fc.nemesis?.id === opp && won) {
       fc.nemesis = { ...fc.nemesis, beaten: w.day };
       f.pop = clamp(f.pop + 4, 0, 100);
-      f.legacy = Math.round(((f.legacy ?? 0) + 3) * 10) / 10;
-      moraleBy(w, f, 12);
+      addLegacy(f, { nemesis: 3 });
+      moraleBy(w, f, 12, "Beat the nemesis at last");
       addNews(w, { kind: "result", fighters: [f.id, o.id], big: true, text: `${fullName(f)} finally beats ${fullName(o)}: the one name that always had the answer.` });
       notify(w, { kind: "result", fighter: f.id, from: "The team", subject: `${o.surname}, beaten at last`, body: `${fullName(o)} had beaten ${who(w, f)} ${lostTo(w, f, opp)} times. Not tonight. Whatever comes next, this one is put to rest.`, facts: [{ k: "Morale", v: "+12", tone: "good" }, { k: "Legacy", v: "+3", tone: "good" }] });
       continue;
@@ -332,6 +349,8 @@ export function answerCircle(w: World, m: Message, action: string): string {
     if (action === "poach:keep") {
       const keep = Number(m.data?.keep ?? 0);
       ledger(w, { amount: -keep, what: "Retention bonus for a coach", cat: "camp", fighter: f.id });
+      const p = f && w.career.fc[f.id]?.staff?.[role];
+      if (p) trustShift(w, p, 6, "Kept, with a bonus, when another camp called");
       return "The coach stays.";
     }
     fireStaff(w, f, role, false);

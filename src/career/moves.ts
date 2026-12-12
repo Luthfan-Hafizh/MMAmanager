@@ -20,6 +20,8 @@ import { ledger } from "./money";
 import { declineFight } from "./offers";
 import { adjustRapport, rapport } from "./promoter";
 import { moveStep, standingText, stepBand, stepText } from "./standing";
+import { staffNum } from "./staff";
+import { moraleShift } from "./trust";
 
 export function gymQuality(g: Gym): number {
   const c = g.coaches;
@@ -264,7 +266,7 @@ export function joinGym(w: World, f: Fighter, gymId: string): string {
   const years = fc.gymSince === undefined ? null : (w.day - fc.gymSince) / 365;
   const elite = isElite(old);
   const loyal = !!old && (years === null || years >= 2);
-  if (elite || loyal) fc.morale = Math.max(0, (fc.morale ?? 60) - (elite ? 10 : 6));
+  if (elite || loyal) moraleShift(w, f, elite ? -10 : -6, elite ? "Left an elite camp" : "Left a gym of years");
   if (old && !old.owner) (fc.gymLeft = fc.gymLeft ?? {})[old.id] = w.day;
   if (fc.gymNo) delete fc.gymNo[g.id];
   const weeks = opt.settle;
@@ -625,6 +627,31 @@ export function weightAskDaily(w: World): void {
 /** Over by more than this many pounds, or a second miss inside two years: the promotion wants the fighter a weight up. */
 const MISS_BIG = 3;
 const MISS_AGAIN = 730;
+/** A cut this far over the limit still drains (and the world's cutters move up at 16%). */
+const CUT_DRAINS = 0.14;
+
+/** The division of the fight a weigh-in was missed for, by its day. */
+function missedAt(w: World, f: Fighter, day: number): DivisionId | null {
+  for (let k = f.bouts.length - 1; k >= 0; k--) {
+    const b = w.bouts[f.bouts[k]];
+    if (b && b.day === day) return b.div;
+  }
+  return null;
+}
+
+/**
+ * Where the fighter started out: the weight before the first move up, or, for a save from before
+ * that was kept, the lightest weight of a pro fight in the last four years.
+ */
+function startWeight(w: World, f: Fighter): DivisionId {
+  let low: DivisionId = f.home ?? f.div;
+  for (const id of f.bouts) {
+    const b = w.bouts[id];
+    if (!b || b.status !== "done" || w.day - b.day > 4 * 365 || PROMOTIONS[b.promo].tier === "amateur") continue;
+    if (DIVISIONS[b.div].order < DIVISIONS[low].order) low = b.div;
+  }
+  return low;
+}
 
 /**
  * After a card: the fighters who missed weight on it. One bad miss (more than three pounds), or a
@@ -657,12 +684,18 @@ export function weightMisses(w: World, ev: MMAEvent): void {
       const f = w.fighters[b[side]];
       if (!f || f.status !== "active") continue;
       const over = (side === "a" ? b.weighIn.a : b.weighIn.b) - boutLimit(b);
-      const prior = (f.misses ?? []).filter((d) => w.day - d <= MISS_AGAIN && d !== b.day);
-      f.misses = [...prior, b.day];
+      const kept = (f.misses ?? []).filter((d) => w.day - d <= MISS_AGAIN && d !== b.day);
+      f.misses = [...kept, b.day];
       if (!p.rankSize || (p.tier !== "major" && p.tier !== "league") || f.promo !== ev.promo) continue;
+      // A miss at an old weight doesn't follow the fighter up: the misses at this weight count.
+      const prior = kept.filter((d) => missedAt(w, f, d) === f.div);
       if (over <= MISS_BIG && prior.length === 0) continue;
       const up = neighbourDivisions(f.div).up;
       if (!up || !p.divisions.includes(up)) continue;
+      // Moved up once already: a second move needs a cut that still drains, not an easy one
+      // missed (two misses don't make a lightweight a middleweight).
+      const cut = (f.walk - DIVISIONS[f.div].limit) / DIVISIONS[f.div].limit;
+      if (DIVISIONS[up].order - DIVISIONS[startWeight(w, f)].order >= 2 && cut < CUT_DRAINS) continue;
       if (!f.ctrl && (isChampion(w, f) || f.walk > DIVISIONS[up].limit * 1.25)) continue;
       if (f.ctrl && !canMove(w, f, up).ok) continue;
       const at = DIVISIONS[up].name.toLowerCase();
@@ -752,6 +785,7 @@ export function shiftWeight(w: World, f: Fighter, to: DivisionId): void {
   const from = f.div;
   const up = DIVISIONS[to].order > DIVISIONS[from].order;
   const kind = up ? moveUpKind(f, from, to) : null;
+  if (up) f.home ??= from;
   f.div = to;
   touchRoster(w, f);
   // Results at the new weight were kept as a second place there; now it is the fighter's own,
@@ -836,7 +870,8 @@ export function walkMonthly(w: World): void {
     // under it, the body is being dried out.
     const over = d > 0 && f.walk >= fr.hi;
     const under = d < 0 && f.walk <= fr.lo;
-    const step = d > 0 ? (age > 33 ? 1 : 1.5) * (over ? 0.35 : 1) : 2.5 * (under ? 0.5 : 1);
+    // The nutritionist's Planning: the walking weight moves where it should, sooner.
+    const step = (d > 0 ? (age > 33 ? 1 : 1.5) * (over ? 0.35 : 1) : 2.5 * (under ? 0.5 : 1)) * (1 + (staffNum(w, f, "nutrition", 1) - 10) * 0.04);
     f.walk = Math.round((f.walk + clamp(d, -step, step)) * 10) / 10;
     // Bulking adds a little strength; slimming down costs a little.
     f.attrs.strength = clamp(f.attrs.strength + (d > 0 ? (over ? 0.02 : 0.05) : under ? -0.08 : -0.04), 1, 20);

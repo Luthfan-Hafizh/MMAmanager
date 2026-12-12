@@ -30,6 +30,7 @@ import { exclusiveDeal, makeContractOffer, ufcInterest } from "./offers";
 import { adjustRapport, adjustTies, rapport, RAPPORT_START, ties, TIES_START } from "./promoter";
 import { bestReign } from "./standing";
 import { nextSeason, pitchedInvite } from "./tryout";
+import { moraleShift } from "./trust";
 
 // ---------- who can be pitched where ----------
 
@@ -271,11 +272,11 @@ export function readPitch(w: World, f: Fighter, promo: PromoId, ask: PitchAskKin
     const t = ties(w, promo);
     s += (t - TIES_START) / 160 + (who.quality - 40) / 260;
     if (t >= 62) good(`${who.name} is on good terms with ${p.short}`);
-    else if (t <= 40) bad(`${p.short}'s matchmakers have tired of ${who.name}'s calls`);
+    else if (t <= 40) bad(`The ${p.short} matchmakers have tired of ${who.name}'s calls`);
     const liaison = w.career.agency?.roles?.liaison ?? 0;
     if (liaison) {
       s += 0.05 * liaison;
-      good(`Your matchmaking liaison has ${p.short}'s ear`);
+      good(`The ${p.short} matchmakers listen to your matchmaking liaison`);
     }
   } else {
     s += (who.quality - 50) / 200;
@@ -304,7 +305,7 @@ export function readPitch(w: World, f: Fighter, promo: PromoId, ask: PitchAskKin
     yes = "A one-fight deal on a coming card: win and the full deal follows";
   } else if (ask === "late") {
     s += 0.18;
-    yes = `A place on ${p.short}'s list for late replacements for four months`;
+    yes = `A place on the ${p.short} list for late replacements for four months`;
   } else if (ask === "home") {
     const ev = homeEvent(w, f, promo);
     if (ev) {
@@ -438,19 +439,19 @@ export function sendPitch(w: World, rng: Rng, f: Fighter, promo: PromoId, ask: P
   if (answer === "notyet") {
     note = barFor(w, f, promo);
     text = `${p.short}: not yet. ${note}`;
-    if (fc) fc.morale = clamp((fc.morale ?? 60) + 2, 0, 100);
+    if (fc) moraleShift(w, f, 2, `${p.short}: not yet`);
   } else if (answer === "no") {
     // The biggest point against, so a no says why.
     const against = read.why.find((x) => x.tone === "bad");
     note = `${p.short} isn't interested${against ? `: ${against.text.charAt(0).toLowerCase()}${against.text.slice(1)}` : ""}.`;
     text = `${p.short} says no.`;
     adjustTies(w, promo, -1);
-    if (fc) fc.morale = clamp((fc.morale ?? 60) - (f.pers.temperament <= 7 || f.pers.ambition >= 15 ? 7 : 4), 0, 100);
+    if (fc) moraleShift(w, f, -(f.pers.temperament <= 7 || f.pers.ambition >= 15 ? 7 : 4), `${p.short} said no`);
   } else {
     note = deliver(w, rng, f, promo, ask, answer, opts);
     text = `${p.short} says yes: ${note}`;
     adjustTies(w, promo, 1);
-    if (fc) fc.morale = clamp((fc.morale ?? 60) + 5, 0, 100);
+    if (fc) moraleShift(w, f, 5, `${p.short} said yes`);
   }
   log(w, { fighter: f.id, promo, ask, answer, note, with: opts.partner });
   // A package: the second client rides on the first one's yes.
@@ -506,7 +507,7 @@ function deliver(w: World, rng: Rng, f: Fighter, promo: PromoId, ask: PitchAskKi
   const own = f.promo === promo;
   if (answer === "late") {
     if (fc) fc.lateList = { promo, until: w.day + 120 };
-    return `${fullName(f)} is on ${p.short}'s list for late replacements until ${fmtDate(w.day + 120, { year: false })}: when a fight falls through, the phone rings here first.`;
+    return `${fullName(f)} is on the ${p.short} list for late replacements until ${fmtDate(w.day + 120, { year: false })}: when a fight falls through, the phone rings here first.`;
   }
   if (answer === "home") {
     if (fc) fc.homeAsk = { promo, until: w.day + 150 };

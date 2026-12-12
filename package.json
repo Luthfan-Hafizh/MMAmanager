@@ -1,7 +1,7 @@
 {
   "name": "mma-manager",
   "private": true,
-  "version": "4.5.0",
+  "version": "4.6.0",
   "type": "module",
   "description": "MMA Manager: a realistic MMA career and management simulator, rebuilt from zero.",
   "scripts": {
@@ -16,7 +16,17 @@
     "check:ui": "node scripts/run.mjs scripts/check-ui.tsx",
     "check:grappling": "node scripts/run.mjs scripts/check-grappling.ts",
     "check:styles": "node scripts/run.mjs scripts/check-styles.ts",
-    "check": "npm run typecheck && npm run check:engine -- --quick && npm run check:grappling -- --quick && npm run check:styles -- --quick && npm run check:world -- --quick && npm run check:ui"
+    "check:speed": "node scripts/run.mjs scripts/check-speed.ts",
+    "check:why": "node scripts/run.mjs scripts/check-why.ts",
+    "check:real": "node scripts/run.mjs scripts/check-real.ts",
+    "check:saves": "node scripts/run.mjs scripts/check-saves.ts",
+    "check:guide": "node scripts/run.mjs scripts/check-guide.ts",
+    "check:team": "node scripts/run.mjs scripts/check-team.ts",
+    "check:pages": "node scripts/check-pages.mjs",
+    "build:quick": "node scripts/run.mjs scripts/build-quick.ts",
+    "build:ways": "node scripts/run.mjs scripts/build-ways.ts",
+    "check:quick": "node scripts/run.mjs scripts/check-quick.ts",
+    "check": "npm run typecheck && npm run check:engine -- --quick && npm run check:grappling -- --quick && npm run check:styles -- --quick && npm run check:why && npm run check:real -- --quick && npm run check:quick -- --quick && npm run check:saves -- --quick && npm run check:guide && npm run check:team && npm run check:world -- --quick && npm run check:ui && npm run check:speed && npm run check:pages"
   },
   "dependencies": {
     "react": "18.3.1",

@@ -12,7 +12,7 @@ import { money } from "../core/util";
 import { DIVISIONS, DIVISION_IDS, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, type PromoId } from "../data/promotions";
 import type { Bout, Fighter, Message, MMAEvent, World } from "../model/types";
-import { addNews, availableFrom, fullName, rosterOf, touch } from "./core";
+import { addLegacy, addNews, availableFrom, fullName, rosterOf, touch } from "./core";
 import { makeBout, offerFight, orderCard } from "./matchmaking";
 import { closeMessages, notify } from "../career/inbox";
 import { acceptFight } from "../career/offers";
@@ -93,11 +93,11 @@ function eligible(w: World, f: Fighter, promo: PromoId, day: number): boolean {
   return true;
 }
 
-/** A division deep enough: twelve on the roster, not the ones run the last two times. */
+/** A division deep enough for eight and their stand-ins (a champion and a few injured aside): fifteen on the roster, not the ones run the last two times. */
 function pickDiv(w: World, rng: Rng, promo: PromoId): DivisionId | null {
   const ps = w.promos[promo];
   const last = (w.gp ?? []).filter((t) => t.promo === promo).map((t) => t.div);
-  const list = DIVISION_IDS.filter((d) => PROMOTIONS[promo].divisions.includes(d) && rosterOf(w, promo, d).length >= 12 && !last.slice(-2).includes(d));
+  const list = DIVISION_IDS.filter((d) => PROMOTIONS[promo].divisions.includes(d) && rosterOf(w, promo, d).length >= 15 && !last.slice(-2).includes(d));
   void ps;
   return list.length ? rng.pick(list) : null;
 }
@@ -317,7 +317,7 @@ function crown(w: World, t: GpBracket, id: string | null): void {
   if (!f) return;
   f.tags = [...new Set([...(f.tags ?? []), "gp"])];
   f.pop = Math.min(100, f.pop + 6);
-  f.legacy = Math.round(((f.legacy ?? 0) + 8) * 10) / 10;
+  addLegacy(f, { gp: 8 });
   const ps = w.promos[t.promo];
   // The next shot at the belt.
   if (ps.champs[t.div] !== f.id) ps.contender[t.div] = f.id;

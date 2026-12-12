@@ -2,6 +2,6 @@
 // loading the world's code (world/create.ts re-exports both; bump them there in spirit:
 // a change to the save format bumps SAVE_VERSION here and adds a migrate step in create.ts).
 
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 15;
 /** The oldest save format this version can bring up to date. */
 export const OLDEST_SAVE = 1;

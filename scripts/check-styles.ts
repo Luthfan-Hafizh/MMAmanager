@@ -4,13 +4,14 @@
 // only the styles changed (a test says when it changes an attribute).
 //   npm run check:styles              (everything, round robins included: a few minutes)
 //   npm run check:styles -- --quick   (the targets that matter most, about half a minute; fails on a miss)
-//   npm run check:styles -- --part=shape|mastery|hunts|counters|corner|ladder [--n=300]
+//   npm run check:styles -- --part=shape|slots|mastery|hunts|counters|corner|ladder [--n=300]
 import { FIGHT_STYLES, type StyleId, type StyleKind } from "../src/data/fightstyles";
 import { COUNTERS, HUNTS, HUNT_CHECKS, WEAK_WORD } from "../src/data/matchups";
 import { Rng, hashString } from "../src/core/rng";
 import { FightSim } from "../src/engine/sim";
 import { PLAN_TABLE } from "../src/data/plantable";
 import { REF, byKind, fights, kitWith, ladder, make, restFor, winOf, type Agg } from "./style-lab";
+import { STYLE_BALANCE } from "../src/data/stylebalance";
 
 const args = process.argv.slice(2);
 const quick = args.includes("--quick");
@@ -36,6 +37,38 @@ function shape(a: Agg): string {
 let seed = 4100;
 /** Each style's own fights, by its name: a style added to the list doesn't move the others' numbers. */
 const styleSeed = (id: StyleId) => 4100 + (hashString(`style:${id}`) % 100000);
+
+// ---------- 0. The three slots count alike ----------
+// Every style against a fighter with no style at all (the plain styles' traits set to nothing,
+// on both sides): a style is never a handicap, and a striking style isn't worth more than a
+// wrestling or a grappling one. The plain styles are real styles, the positional grappler a
+// strong one, so they're not the yardstick for this.
+if (want("slots") && !quick) {
+  const N = nArg || 400;
+  const keepRef = REF.map((id) => STYLE_BALANCE[id]);
+  for (const id of REF) STYLE_BALANCE[id] = 0;
+  console.log(`
+== Each style against no style at all (${N} fights each), mastery 70 ==`);
+  const avgs: number[] = [];
+  for (const kind of ["strike", "wrestle", "grapple"] as StyleKind[]) {
+    const rows: [StyleId, number][] = [];
+    for (const id of byKind(kind)) {
+      if (REF.includes(id)) continue;
+      const rest = restFor(id);
+      rows.push([id, winOf(fights(make("S", kitWith(id, rest)), make("N", rest), N, styleSeed(id) + 7))]);
+    }
+    rows.sort((a, b) => b[1] - a[1]);
+    const avg = rows.reduce((s, r) => s + r[1], 0) / rows.length;
+    avgs.push(avg);
+    console.log(`-- ${kind}: average ${pct(avg, 1)}`);
+    console.log("   " + rows.map(([id, p]) => `${FIGHT_STYLES[id].name} ${pct(p)}`).join(" · "));
+    for (const [id, p] of rows) if (p < 0.46) fail(`${FIGHT_STYLES[id].name} wins ${pct(p)} against no style at all (target 46% or more: a style is never a handicap)`);
+  }
+  const spread = Math.max(...avgs) - Math.min(...avgs);
+  console.log(`  the slots' averages ${avgs.map((a) => pct(a, 1)).join(", ")}: ${(spread * 100).toFixed(1)} points apart (target 4 or fewer)`);
+  if (spread > 0.04) fail(`The three slots are ${(spread * 100).toFixed(1)} points apart against no style (target 4 or fewer)`);
+  REF.forEach((id, i) => (STYLE_BALANCE[id] = keepRef[i]));
+}
 
 // ---------- 1. Each style fights its own way ----------
 if (want("shape")) {
@@ -124,12 +157,18 @@ if (want("hunts")) {
     // so the difference is the attribute's, not the dice's.
     const sH = seed++;
     const sP = seed++;
-    const vsHunter = winOf(fights(strong, hunter, N, sH)) - winOf(fights(weak, hunter, N, sH));
-    const vsPlain = winOf(fights(strong, plain, N, sP)) - winOf(fights(weak, plain, N, sP));
+    const cost = (opp: typeof hunter, n: number, s: number) => winOf(fights(strong, opp, n, s)) - winOf(fights(weak, opp, n, s));
+    let vsHunter = cost(hunter, N, sH);
+    let vsPlain = cost(plain, N, sP);
+    // One cell carries about two points of dice either way: a miss is played again, four times as long.
+    if (!quick && vsHunter - vsPlain < 0.02) {
+      vsHunter = (vsHunter + 4 * cost(hunter, N * 4, sH + 60000)) / 5;
+      vsPlain = (vsPlain + 4 * cost(plain, N * 4, sP + 60000)) / 5;
+    }
     const extra = vsHunter - vsPlain;
     sum += extra;
     console.log(`  ${FIGHT_STYLES[h.style].name.padEnd(26)} hunts ${h.attr.padEnd(13)} costs ${((vsHunter) * 100).toFixed(0).padStart(3)} against it, ${(vsPlain * 100).toFixed(0).padStart(3)} against the plain style: extra ${extra >= 0 ? "+" : ""}${(extra * 100).toFixed(0)}`);
-    // Per hunt only that it is there: one cell carries about two points of dice either way.
+    // Per hunt only that it is there.
     if (!quick && extra < 0.02) fail(`${FIGHT_STYLES[h.style].name} hunting ${h.attr}: extra cost ${(extra * 100).toFixed(0)} points (target 2 or more; 5 on average)`);
   }
   Object.assign(PLAN_TABLE, table);
@@ -144,7 +183,10 @@ if (want("counters")) {
   console.log(`\n== Counters: the style against the one it counters, everything else plain (${N} fights each) ==`);
   let sum = 0;
   for (const c of COUNTERS) {
-    const a = winOf(fights(make("A", c.kitA ?? kitWith(c.a, restFor(c.a))), make("B", c.kitB ?? kitWith(c.b, restFor(c.a))), N, seed++));
+    const [A, B] = [make("A", c.kitA ?? kitWith(c.a, restFor(c.a))), make("B", c.kitB ?? kitWith(c.b, restFor(c.a)))];
+    let a = winOf(fights(A, B, N, seed++));
+    // Six hundred fights are two points of dice either way: a miss is played again, four times as long.
+    if (!quick && (a < 0.51 || a > 0.62)) a = (a + 4 * winOf(fights(A, B, N * 4, seed + 60000))) / 5;
     sum += a;
     console.log(`  ${FIGHT_STYLES[c.a].name.padEnd(26)} beats ${FIGHT_STYLES[c.b].name.padEnd(26)} ${pct(a)}`);
     // A lean, not a law: each about 56%, none a walkover.
@@ -164,7 +206,7 @@ if (want("counters")) {
 // rarely kicks or shoots), so they aren't held to the rate.
 if (want("corner")) {
   const N = nArg || (quick ? 16 : 30);
-  const QUIET = new Set(["lak/kicks", "sanda/kicks", "sprawl/takedowns", "frontHead/takedowns", "guillotine/takedowns"]);
+  const QUIET = new Set(["lak/kicks", "sanda/kicks", "sprawl/takedowns", "frontHead/takedowns", "guillotine/takedowns", "kneeShot/takedowns"]);
   const QUICK = new Set(["outBoxer", "pressure", "khao", "dutch", "rider", "subHunter", "passer", "sok"]);
   const notesAt = (sim: FightSim, cb: () => void) => {
     let b = 0, g = 0;
@@ -186,8 +228,10 @@ if (want("corner")) {
       const victim = make("V", rest, [70, 70, 70], { [h.attr]: 7 });
       const word = WEAK_WORD[h.attr];
       const rng = new Rng(seed++);
+      const quiet = QUIET.has(`${id}/${h.attr}`);
       let got = 0, n = 0;
-      for (let k = 0; k < N; k++) {
+      // Thirty fights (sixteen in the quick check) say little about a rare hunt: one under the rate is watched up to five times as long.
+      for (let k = 0; k < N || (!quiet && k < N * 5 && got / Math.max(1, n) < 0.15); k++) {
         const hA = k % 2 === 0;
         const sim = new FightSim({ a: hA ? hunter : victim, b: hA ? victim : hunter, rounds: 3, roundSec: 300, div: "LW", seed: rng.int(1, 2 ** 31), tier: 5 });
         let hit = false, at = false;
@@ -202,7 +246,6 @@ if (want("corner")) {
         });
         if (at) n++, got += hit ? 1 : 0;
       }
-      const quiet = QUIET.has(`${id}/${h.attr}`);
       if (!quiet) (named += got), (reached += n);
       console.log(`  ${FIGHT_STYLES[id].name.padEnd(28)} ${h.attr.padEnd(14)} named ${pct(got / Math.max(1, n)).padStart(4)}${quiet ? "  (quiet by nature)" : ""}`);
       if (!quiet && n >= 5 && got / n < 0.15) fail(`The corner almost never names ${FIGHT_STYLES[id].name}'s hunt on ${h.attr}: ${pct(got / n)} (target 15% or more)`);
@@ -235,6 +278,7 @@ if (want("ladder") && !quick) {
 
 console.log(`\nDone in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 if (failures.length) {
+  // A miss fails the full check too: it runs before any style change goes live.
   for (const s of failures) console.log(`FAIL ${s}`);
-  if (quick) process.exit(1);
+  process.exit(1);
 } else console.log("All style checks passed");

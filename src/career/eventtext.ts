@@ -267,7 +267,7 @@ export const EVENT_WORDS: Record<string, Words> = {
   },
   mainevent: {
     why: () => "The main event fell apart this week. You're on the card, healthy and on weight.",
-    more: (s) => fame(s, "Your name on the poster, in the biggest letters it has ever been.", "The poster is being redone overnight with your face on it.", "The pay-per-view numbers depend on you now."),
+    more: (s) => fame(s, "Your name on the poster, in the biggest letters it has ever been.", "The poster is being redone overnight with your face on it.", "The viewing numbers depend on you now."),
   },
   headbutt: {
     why: () => "The face-off at the press event, cameras on, and the opponent leaned in too far.",

@@ -1,8 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtDate, MONTHS } from "../../core/time";
 import { money } from "../../core/util";
-import type { LedgerEntry, World } from "../../model/types";
-import { runwayMonths } from "../../career/money";
+import type { LedgerEntry, TeamRole, World } from "../../model/types";
+import { duesOf, runwayMonths } from "../../career/money";
+import { ADVANCE_FEE, advanceFor, JOB_IDS, JOBS, jobOf, LIFESTYLES, lifestyleOf, livingCost, LOAN_FEE, loanLimit, scholarOf, setJob, takeAdvance, takeLoan, type JobId, type Lifestyle } from "../../career/grind";
+import { levers } from "../../career/difficulty";
+import { wageOf } from "../../career/staff";
 import { sponsorIncomeFor } from "../../career/sponsors";
 import { fullName } from "../../world/core";
 import { useWorld, changed, toast } from "../../state/store";
@@ -34,12 +37,13 @@ export function Finances() {
   const gymSide = (c.mode === "fighter" && w.fighters[c.fighters[0]]?.status === "active") || !!playerGym(w);
   return (
     <div className="grid pair-grid">
+      {c.mode === "fighter" && <div className="c12"><BudgetPanel w={w} /></div>}
       <div className="c12">
         <div className="stat-tiles">
           <div className="tile"><div className="k">Bank balance</div><div className={`v ${c.money < 0 ? "bad" : ""}`}>{money(c.money)}</div><div className="s">{runway > 60 ? "Years of living costs" : `${Math.max(0, Math.floor(runway))} months of living costs`}</div></div>
           <div className="tile"><div className="k">In, {range === "year" ? "12 months" : "all time"}</div><div className="v good">{money(inc)}</div></div>
           <div className="tile"><div className="k">Out</div><div className="v bad">{money(out)}</div></div>
-          <div className="tile"><div className="k">Living costs</div><div className="v">{money(c.living)}</div><div className="s">a month</div></div>
+          <div className="tile"><div className="k">Living costs</div><div className="v">{money(livingCost(w))}</div><div className="s">a month</div></div>
           <div className="tile"><div className="k">Sponsorship</div><div className="v">{money(c.fighters.reduce((a, id) => a + sponsorIncomeFor(w, id), 0))}</div><div className="s">a month</div></div>
         </div>
       </div>
@@ -96,24 +100,112 @@ export function Finances() {
   );
 }
 
+/**
+ * The month as it stands: what comes in and goes out, and the choices that move it, at the top of
+ * the page (career/grind.ts): the job and the sessions it costs, how you live, a loan, an advance.
+ */
+function BudgetPanel({ w }: { w: World }) {
+  const c = w.career;
+  const f = w.fighters[c.fighters[0]];
+  const fc = f ? c.fc[f.id] : undefined;
+  const [borrow, setBorrow] = useState(2000);
+  if (!f || !fc) return null;
+  const jobId = jobOf(fc);
+  const job = JOBS[jobId];
+  const living = livingCost(w);
+  const dues = duesOf(w, f);
+  const team = Math.round((Object.keys(fc.team ?? {}) as TeamRole[]).reduce((a, r) => a + (fc.team?.[r] ? wageOf(fc.team[r]!, fc.staff?.[r]) : 0), 0) * (52 / 12) * levers(w).cost);
+  const sponsors = sponsorIncomeFor(w, f.id);
+  const loan = c.debt?.pay ?? 0;
+  const inc = job.pay + sponsors;
+  const out = living + dues + team + loan;
+  const net = inc - out;
+  const adv = advanceFor(w, f);
+  const limit = loanLimit(w);
+  const scholar = scholarOf(w, f) ? fc.scholar : undefined;
+  const style = lifestyleOf(w);
+  return (
+    <Panel title="The month" hint="what comes in and goes out before purses, and what you can change">
+      <div className="budget">
+        <table className="tbl compact budget-tbl">
+          <tbody>
+            <tr><td>{job.pay ? job.name : "No job"}</td><td className="r good">{job.pay ? money(job.pay, { sign: true }) : "-"}</td></tr>
+            {sponsors > 0 && <tr><td>Sponsors</td><td className="r good">{money(sponsors, { sign: true })}</td></tr>}
+            <tr><td>Living ({LIFESTYLES[style].name.toLowerCase()})</td><td className="r bad">{money(-living, { sign: true })}</td></tr>
+            {dues > 0 && <tr><td>Gym membership</td><td className="r bad">{money(-dues, { sign: true })}</td></tr>}
+            {team > 0 && <tr><td>Your team's wages</td><td className="r bad">{money(-team, { sign: true })}</td></tr>}
+            {loan > 0 && <tr><td>Loan repayment</td><td className="r bad">{money(-loan, { sign: true })}</td></tr>}
+            <tr className="budget-net"><td>A month, before purses</td><td className={`r ${net < 0 ? "bad" : "good"}`}>{money(net, { sign: true })}</td></tr>
+          </tbody>
+        </table>
+        <div className="stack budget-acts">
+          <label className="row tight small">
+            Job
+            <select className="input" value={jobId} onChange={(e) => { setJob(fc, e.target.value as JobId); changed(); }} aria-label="Job beside training">
+              {JOB_IDS.map((id) => <option key={id} value={id}>{JOBS[id].name}{JOBS[id].pay ? ` (${money(JOBS[id].pay)}, ${JOBS[id].slots.length} session${JOBS[id].slots.length === 1 ? "" : "s"} a week)` : ""}</option>)}
+            </select>
+          </label>
+          <span className="tiny dim">{job.note}</span>
+          <div className="row tight small">
+            How you live
+            <Seg value={style} onChange={(v: Lifestyle) => { c.lifestyle = v; changed(); }} options={(["lean", "normal", "comfort"] as Lifestyle[]).map((v) => ({ v, label: LIFESTYLES[v].name }))} />
+          </div>
+          <span className="tiny dim">{LIFESTYLES[style].note}</span>
+          {c.debt ? (
+            <span className="small">Repaying a loan: {money(c.debt.pay)} a month, {money(c.debt.left)} left.</span>
+          ) : (
+            <div className="row tight small">
+              Borrow
+              <select className="input" value={Math.min(borrow, limit)} onChange={(e) => setBorrow(Number(e.target.value))} aria-label="Amount to borrow">
+                {[1000, 2000, 4000, 8000, 15000, 25000].filter((v) => v <= limit).map((v) => <option key={v} value={v}>{money(v)}</option>)}
+              </select>
+              <button className="btn sm" onClick={async () => { if (await confirmBox({ title: `Borrow ${money(Math.min(borrow, limit))}?`, body: `The lender takes ${Math.round(LOAN_FEE * 100)}% on top, paid back monthly over a year.`, ok: "Borrow" })) { toast(takeLoan(w, Math.min(borrow, limit))); changed(); } }}>Take the loan</button>
+            </div>
+          )}
+          {adv && (
+            <div className="row tight small">
+              <button className="btn sm" onClick={() => { toast(takeAdvance(w, f)); changed(); }}>Take an advance of {money(adv.amount)}</button>
+              <span className="tiny dim">on the next purse: {money(Math.round(adv.amount * (1 + ADVANCE_FEE)))} comes off it</span>
+            </div>
+          )}
+          {scholar && <span className="small good">On a scholarship at {w.gyms[scholar.gym]?.name}: no dues, camps there at half price, until {fmtDate(scholar.until)}.</span>}
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
 function BalanceChart({ months, max }: { months: { m: string; inc: number; out: number; bal: number }[]; max: number }) {
-  const W = 640;
-  const H = 220;
+  // Drawn at the width it's given, so its words keep their size on a phone.
+  const box = useRef<SVGSVGElement>(null);
+  const [W, setW] = useState(640);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setW(Math.max(260, Math.round(el.clientWidth))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const H = W < 420 ? 170 : 220;
   const pad = 30;
+  const every = Math.ceil(months.length / Math.max(3, Math.floor(W / 76)));
   const step = (W - pad * 2) / Math.max(1, months.length - 1);
-  const y = (v: number) => H / 2 - (v / max) * (H / 2 - 20);
+  // The zero line sits at the foot, unless the account has been overdrawn.
+  const low = Math.min(0, ...months.map((m) => m.bal));
+  const y = (v: number) => 24 + ((max - v) / Math.max(1, max - low)) * (H - 56);
   const pts = months.map((m, i) => [pad + i * step, y(m.bal)] as const);
   const d = pts.map(([x, yy], i) => `${i ? "L" : "M"}${x.toFixed(1)},${yy.toFixed(1)}`).join(" ");
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Bank balance by month">
-      <line x1={pad} x2={W - pad} y1={H / 2} y2={H / 2} stroke="var(--line-2)" strokeDasharray="4 4" />
+    <svg ref={box} viewBox={`0 0 ${W} ${H}`} width="100%" height={H} role="img" aria-label="Bank balance by month">
+      <line x1={pad} x2={W - pad} y1={y(0)} y2={y(0)} stroke="var(--line-2)" strokeDasharray="4 4" />
+      <text x={pad - 6} y={y(0) + 4} fontSize="11" textAnchor="end" fill="var(--ink-3)">$0</text>
       <path d={d} fill="none" stroke="var(--blue)" strokeWidth="2.5" strokeLinejoin="round" />
       {pts.map(([x, yy], i) => (
         <g key={i}>
           <circle cx={x} cy={yy} r="3.5" fill={months[i].bal < 0 ? "var(--loss)" : "var(--blue)"}>
             <title>{`${months[i].m}: ${money(months[i].bal)} (in ${money(months[i].inc)}, out ${money(months[i].out)})`}</title>
           </circle>
-          {i % Math.ceil(months.length / 8) === 0 && (
+          {i % every === 0 && (
             <text x={x} y={H - 6} fontSize="11" textAnchor="middle" fill="var(--ink-3)">{MONTHS[Number(months[i].m.slice(5)) - 1]} {months[i].m.slice(2, 4)}</text>
           )}
         </g>

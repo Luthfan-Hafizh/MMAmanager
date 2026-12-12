@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { ageYears } from "../../core/time";
+import { plainName } from "../../core/util";
 import { REGIONS, countryOf, type RegionId } from "../../data/countries";
 import { DIVISIONS, DIVISION_IDS, type DivisionId } from "../../data/divisions";
 import { PROMOTIONS, PROMO_IDS, type PromoId } from "../../data/promotions";
@@ -28,7 +29,7 @@ export function Fighters() {
   const [game, setGame] = useState<GameKind | "all">("all");
   const [style, setStyle] = useState<StyleId | "all">("all");
   const rows = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const s = plainName(q);
     return Object.values(w.fighters).filter(
       (f) =>
         f.status === "active" &&
@@ -38,7 +39,7 @@ export function Fighters() {
         ageYears(f.birth, w.day) <= maxAge &&
         (game === "all" || gameTag(f).kind === game) &&
         (style === "all" || styleHas(f, style)) &&
-        (!s || `${fullName(f)} ${f.nick ?? ""}`.toLowerCase().includes(s)),
+        (!s || plainName(`${fullName(f)} ${f.nick ?? ""}`).includes(s)),
     );
   }, [w, q, div, promo, region, maxAge, game, style, w.stamp]);
   const cols: Col<Fighter>[] = [

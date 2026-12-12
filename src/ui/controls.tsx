@@ -110,12 +110,17 @@ function focusIt(el: HTMLElement): void {
   el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
 }
 
-/** The page's tabs: the next one (or the one before), as the bumpers do. */
+/** The page's tabs: the next one (or the one before), as the bumpers do. Without any, the pages of its section. */
 export function nextTab(step: 1 | -1): void {
   const root = scope();
   const lists = [...root.querySelectorAll<HTMLElement>('[role="tablist"], .tabs')].filter(visible);
   const list = lists.find((l) => l.contains(document.activeElement)) ?? lists[0];
-  if (!list) return;
+  if (!list) {
+    const pages = [...root.querySelectorAll<HTMLElement>(".sec-nav a")].filter(visible);
+    const at = pages.findIndex((p) => p.classList.contains("on"));
+    if (pages.length) pages[(at + step + pages.length) % pages.length].click();
+    return;
+  }
   const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"], button')].filter((t) => t.closest('[role="tablist"], .tabs') === list && !(t as HTMLButtonElement).disabled);
   if (!tabs.length) return;
   const i = tabs.findIndex((t) => t.getAttribute("aria-selected") === "true" || t.classList.contains("on"));

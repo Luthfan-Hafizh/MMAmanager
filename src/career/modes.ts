@@ -16,6 +16,7 @@ import { makeBout, orderCard } from "../world/matchmaking";
 import { notify } from "./inbox";
 import { ledger } from "./money";
 import { retirePlayer } from "./retire";
+import { gymsChanged } from "../world/create";
 
 /** A protégé's milestones: the coach is told. */
 export function coachMonthly(w: World): void {
@@ -44,6 +45,11 @@ export function promoPrice(id: PromoId): number {
 
 export function buyable(w: World): PromoId[] {
   return PROMO_IDS.filter((id) => PROMOTIONS[id].tier === "regional" && id !== w.career.promoter?.id);
+}
+
+/** Owning a promotion is something to think about: you own one, or the bank holds half the price of the cheapest. */
+export function promoterInReach(w: World): boolean {
+  return !!w.career.promoter || w.career.money >= 0.5 * Math.min(...buyable(w).map(promoPrice));
 }
 
 export function buyPromotion(w: World, id: PromoId): string {
@@ -191,6 +197,7 @@ export function setupChallenge(w: World, f: Fighter, ch: ChallengeId | undefined
     const c = countryOf(f.country);
     const g: Gym = { id: nextId(w, "gym"), name: `${c.cities[0]} Garage Gym`, country: f.country, city: c.cities[0], rep: 22, facilities: 18, coaches: { head: 30, striking: 30, grappling: 25, wrestling: 25, sc: 25 }, headCoach: "Nobody, really", fee: 0, garage: true };
     w.gyms[g.id] = g;
+    gymsChanged(w);
     f.gym = g.id;
     touchRoster(w, f);
     w.career.money = Math.min(w.career.money, 800);

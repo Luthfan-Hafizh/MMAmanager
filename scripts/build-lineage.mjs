@@ -1,5 +1,7 @@
 // The real title lineages before the world began, read from English Wikipedia's
-// "List of UFC champions" and "List of PFL champions" (CC BY-SA 4.0).
+// "List of UFC champions" and "List of PFL champions", and the championship history in
+// KSW's own article (CC BY-SA 4.0). Cage Warriors and LFA have none here: their champions
+// aren't in the game (scripts/build-regional.mjs says why).
 //   node scripts/build-lineage.mjs            -> public/data/lineage.json
 //   node scripts/build-lineage.mjs --refresh  (fetch the pages again instead of using the cache)
 //
@@ -10,8 +12,13 @@
 // the world's first reign and the history before it meet.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
-const UA = "MMA-Manager-data-build/1.0 (game data from public Wikipedia pages)";
+const UA = "game-data-builder/1.0 (hobby use)";
 const CACHE = "node_modules/.cache/lineage";
+// The articles' own slips of grammar, put right.
+const WORDING = [
+  ["after lost Tomasz Narkun in a champion vs. champion superfight and instead pursue a rematch against Narkun", "after losing a champion vs. champion superfight to Tomasz Narkun, to pursue a rematch instead"],
+  ["due to continue inactivity", "due to continued inactivity"],
+];
 import { LAST, START } from "./snapshot.mjs"; // the world's first day, and the last before it
 const refresh = process.argv.includes("--refresh");
 mkdirSync(CACHE, { recursive: true });
@@ -116,13 +123,21 @@ function firstName(s) {
   return name.replace(/\s*\((?:fighter|mixed martial artist|wrestler|kickboxer|judoka|boxer)\)\s*$/i, "").replace(/\s*\(\d+\)\s*$/, "").replace(/\s+/g, " ").trim();
 }
 
-const norm = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z]/g, "");
+const norm = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/ł/g, "l").replace(/[^a-z]/g, "");
+const oneLetterOff = (a, b) => a.length === b.length && a.length >= 7 && a[0] === b[0] && [...a].filter((c, i) => c !== b[i]).length === 1;
 const surname = (n) => norm(n.split(" ").slice(-1)[0] === "Jr." ? n.split(" ").slice(-2)[0] : n.split(" ").slice(-1)[0]);
 
 // ---------- the tables ----------
 
 /** The cell text without its attributes ("align=center| Feb 7, 1997"). */
 const cellText = (c) => c.replace(/^\s*(?:[a-z-]+\s*=\s*(?:"[^"]*"|“[^”]*”|"[^”]*”|[^|\s\[{]*)\s*)+\|(?!\|)/i, "").trim();
+
+/** Who a champion beat for the belt: the name linked after "def.", or the words there ("def. Leo Brichta for interim title"). */
+function beaten(sub, text) {
+  const linked = firstName(sub.slice(sub.search(/def\./i)));
+  if (linked && !/[{}]|^def\./i.test(linked)) return linked;
+  return text.slice(text.search(/def\./i) + 4).replace(/\s+for\s.*$/i, "").replace(/\s+/g, " ").trim() || undefined;
+}
 
 /** Rows of the first table after a heading, as reigns and notes in their order. */
 function tableRows(section) {
@@ -134,7 +149,7 @@ function tableRows(section) {
   const out = [];
   for (const raw of rows) {
     const row = raw.trim();
-    const note = /^!\s*colspan\s*=\s*"?\d+"?[^|\n]*\|([\s\S]*)$/.exec(row);
+    const note = /^!(?=[^|\n]*\bcolspan\s*=)[^|\n]*\|([\s\S]*)$/.exec(row);
     if (note) {
       const text = plain(note[1]).replace(/\s+/g, " ").trim();
       out.push({ note: text, date: lastDate(text) });
@@ -150,7 +165,7 @@ function tableRows(section) {
     const subText = plain(sub);
     const interim = head[1] !== "" && !/^\d+$/.test(head[1]) ? true : /for (?:the )?interim/i.test(subText);
     const promoted = /promoted to undisputed/i.test(subText);
-    const vs = /def\./i.test(subText) ? firstName(sub.slice(sub.search(/def\./i))) : undefined;
+    const vs = /def\./i.test(subText) ? beaten(sub, subText) : undefined;
     const [evRaw, ...placeRaw] = eventC.split(/<br\s*\/?>/i);
     const ev = plain(evRaw).replace(/^—$/, "");
     const at = plain(placeRaw.join(" "));
@@ -234,8 +249,12 @@ function lineage(rows, champ, interimNow) {
   // A note about this champion: it opens with their name ("Jones was stripped..."), or
   // with "Both" and has it ("Both McGregor and Ferguson were stripped...").
   const about = (note, name) => {
-    const opening = norm(note.note.split(/\s+/).slice(0, 3).join(" "));
-    return opening.includes(surname(name)) || (/^both\b/i.test(note.note) && norm(note.note.split(/\bwere\b/)[0]).includes(surname(name)));
+    const words = note.note.split(/\s+/).slice(0, 3);
+    const opening = norm(words.join(" "));
+    // The page writes a name a letter wrong now and then ("Parnesse"): the note is still theirs, spelled right.
+    const wrong = words.find((x) => oneLetterOff(norm(x), surname(name)));
+    if (wrong) note.note = note.note.replace(wrong, name.split(" ").slice(-1)[0]);
+    return !!wrong || opening.includes(surname(name)) || (/^both\b/i.test(note.note) && norm(note.note.split(/\bwere\b/)[0]).includes(surname(name)));
   };
   const endedBy = (note, name) => {
     const t = note.note.toLowerCase();
@@ -245,7 +264,7 @@ function lineage(rows, champ, interimNow) {
     if (/vacat/.test(t)) return "vacated";
     return null;
   };
-  const shortNote = (n) => n.note.replace(/\s+/g, " ").split(/(?<=\.)\s/)[0].slice(0, 220);
+  const shortNote = (n) => WORDING.reduce((t, [was, now]) => t.replace(was, now), n.note.replace(/\s+/g, " ").split(/(?<=\.)(?<!\bvs\.)\s/)[0].slice(0, 220));
   const out = [];
   und.forEach((r, i) => {
     if (cur && i >= curIdx) return;
@@ -285,7 +304,9 @@ function lineage(rows, champ, interimNow) {
     }
     for (const n of rows.slice(i + 1).filter((x) => x.note)) {
       const t = n.note.toLowerCase();
-      if (/\bstripped\b/.test(t) && norm(t).includes(surname(r.name)) && n.date && n.date >= r.won) ends.push({ until: n.date, ended: "stripped", why: n.note.split(/(?<=\.)\s/)[0].slice(0, 220) });
+      if (!norm(t).includes(surname(r.name)) || !n.date || n.date < r.won) continue;
+      if (/\bstripped\b/.test(t)) ends.push({ until: n.date, ended: "stripped", why: shortNote(n) });
+      else if (about(n, r.name) && /\bvacated the interim\b/.test(t)) ends.push({ until: n.date, ended: "vacated", why: shortNote(n) });
     }
     // An interim champion who won the undisputed belt from the champion later on.
     const later = und.find((u) => sameName(u.name, r.name) && u.won > r.won && !u.promoted);
@@ -352,13 +373,15 @@ const nameOf = new Map(roster.fighters.map((f) => [f.id, f.n]));
 
 const ufcText = stripRefs(textOf(await page("List of UFC champions", "ufc.json")));
 const pflText = stripRefs(textOf(await page("List of PFL champions", "pfl.json")));
+const kswText = stripRefs(textOf(await page("Konfrontacja Sztuk Walki", "ksw.json")));
 
-const out = { v: 1, src: ["Wikipedia: List of UFC champions (CC BY-SA 4.0)", "Wikipedia: List of PFL champions (CC BY-SA 4.0)"], start: START, ufc: {}, pfl: {}, seasons: {}, cur: {} };
+const out = { v: 1, src: ["Wikipedia: List of UFC champions (CC BY-SA 4.0)", "Wikipedia: List of PFL champions (CC BY-SA 4.0)", "Wikipedia: Konfrontacja Sztuk Walki (CC BY-SA 4.0)"], start: START, ufc: {}, pfl: {}, ksw: {}, seasons: {}, cur: {} };
 const report = [];
 
+const DIV_NAMED = Object.fromEntries(Object.entries(DIVS).map(([k, v]) => [k.toLowerCase(), v]));
 function add(promo, secs, champs, interims) {
   for (const s of secs) {
-    const div = DIVS[s.name.replace(/\s*Championship\s*$/, "").trim()];
+    const div = DIV_NAMED[s.name.replace(/\s*championship\s*$/i, "").trim().toLowerCase()];
     if (!div) continue;
     const rows = tableRows(s.text);
     const champ = champs[div] ? nameOf.get(champs[div]) : null;
@@ -385,6 +408,7 @@ const pflSecs = sections(pflText, 4).filter(lineOf);
 const PFL_DIV = { ...DIVS, "Women's Featherweight": "WBW" };
 for (const s of pflSecs) s.name = s.name.replace(/^Women's Featherweight/, "Women's Bantamweight");
 add("pfl", pflSecs, roster.pfl.champs, roster.pfl.interim);
+if (roster.regional?.ksw) add("ksw", sections(kswText, 3).filter(lineOf), roster.regional.ksw.champs, roster.regional.ksw.interim);
 
 const worldT = sections(pflText, 3).find((s) => /^World Tournament winners/i.test(s.name));
 if (worldT) {

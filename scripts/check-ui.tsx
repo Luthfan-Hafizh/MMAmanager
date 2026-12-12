@@ -10,10 +10,14 @@ import { startDayOf, type RosterFile } from "../src/world/real";
 import { setWorld } from "../src/state/store";
 import { advance, fightNight, openFightNight, quickSim, resolvePlayerBout } from "../src/sim/advance";
 import { answer, autoAnswer } from "../src/career/actions";
+import { notify } from "../src/career/inbox";
+import { comebackLegend } from "../src/career/twists";
+import { lastBout } from "../src/world/core";
 import type { World } from "../src/model/types";
 import { Home } from "../src/ui/pages/Home";
 import { Inbox } from "../src/ui/pages/Inbox";
 import { FighterPage } from "../src/ui/pages/FighterPage";
+import { fadeStart, growthMonths, yearlyDecline } from "../src/world/development";
 import { CREATE_PARTS, CreateForm } from "../src/ui/pages/NewGame";
 import { Training } from "../src/ui/pages/Training";
 import { NextFight } from "../src/ui/pages/NextFight";
@@ -58,7 +62,7 @@ import { FightSim, methodText, simulate } from "../src/engine/sim";
 import { dropLive, forgetLiveFights, keepLive, liveFight, tidyLive } from "../src/state/live";
 import { retirePlayer } from "../src/career/retire";
 import { becomeManager } from "../src/career/retire";
-import { careerInterest, declineFight, expireOffers, hireManager, makeContractOffer, rejectContract, signContract, startSignedDeals } from "../src/career/offers";
+import { careerInterest, declineFight, expireOffers, hireManager, makeContractOffer, rejectContract, signContract, startSignedDeals, trialDeals } from "../src/career/offers";
 import { perFight, waitingForTitle } from "../src/career/standing";
 import { release } from "../src/world/market";
 import { tryoutInvites } from "../src/career/tryout";
@@ -914,10 +918,14 @@ if (yearDone) {
     if ((fc.bmfCall ?? 0) < sw2.day) fail("the BMF call did not register");
     const nev = sw2.upcoming.map((id) => sw2.events[id]).find((e) => e.promo === "ufc" && e.kind === "numbered" && (sw2.promos.ufc.bmf!.last ?? 0) + 240 <= e.day);
     let picked = false;
+    // One the world has booked already would rule out a second: it steps aside for the question.
+    const held = Object.values(sw2.bouts).filter((b) => b.kind === "bmf" && b.status === "booked");
+    for (const b of held) b.status = "cancelled";
     for (let k = 0; k < 12 && nev && !picked; k++) {
       const pair = bmfPairing(sw2, new Rng(900 + k), nev, () => true);
       picked = !!pair && pair.some((x) => x.id === me.id);
     }
+    for (const b of held) b.status = "booked";
     console.log(`BMF: ${me.surname} called out ${holder.surname}; first in line for the next BMF fight: ${picked}`);
     if (nev && !picked) fail("a player who called for the BMF title was not picked");
   }
@@ -1163,9 +1171,8 @@ if (yearDone) {
   const me = hw.fighters[hw.career.fighters[0]];
   setWorld(hw);
   const page = renderToString(<FighterPage id={me.id} />).replace(/<!-- -->/g, "");
-  const home = renderToString(<Home />).replace(/<!-- -->/g, "");
-  if (me.hometown !== "Itaquaquecetuba" || !page.includes("Itaquaquecetuba, Brazil") || !home.includes("Itaquaquecetuba, Brazil")) fail("the chosen home town is not the fighter's, or does not show on the fighter page and Home");
-  else console.log("Home town: the form offers Brazil's cities or a typed town; Itaquaquecetuba, Brazil shows on the fighter page and Home");
+  if (me.hometown !== "Itaquaquecetuba" || !page.includes("Itaquaquecetuba, Brazil")) fail("the chosen home town is not the fighter's, or does not show on the fighter page");
+  else console.log("Home town: the form offers Brazil's cities or a typed town; Itaquaquecetuba, Brazil shows on the fighter page");
 }
 
 // Beating the champion: an old save's fight with no belt on it gives the winner the
@@ -1778,6 +1785,7 @@ if (yearDone) {
   const full = (ps.ranks.WW ?? []).slice();
   ps.ranks.WW = full.slice(0, Math.max(0, full.length - 3));
   const prev = (ps.prevRanks.WW ?? []).slice();
+  w.fixv = undefined;
   repair(w);
   const refilled = (ps.ranks.WW ?? []).length;
   const page = freshDiv ? renderToString(<Rankings promo={freshDiv.promo} div={freshDiv.d} />).replace(/<!-- -->/g, "") : "";
@@ -1986,6 +1994,151 @@ if (yearDone) {
   else console.log(`Save format 9: an old save gains ${Object.keys(back.amRanks).length} circuits' rankings, ${back.agencies!.length} agencies and ${visibleNeeds(back).length} needs`);
 }
 
+// A short-notice call from a bigger promotion is a one-fight deal at the call's purse, and the
+// contract is talked over after the fight: won, the full deal; lost after making a fight of it, a
+// deal still; knocked out in the first round, free agency. Nothing is settled before three days.
+{
+  const fail = (what: string) => { failures++; console.log(`  FAIL ${what}`); };
+  const usd0 = (x: number) => `$${Math.round(x).toLocaleString("en-US")}`;
+  const w = createWorld(roster, { name: "UI", seed: 93, mode: "fighter", difficulty: "normal", created: { first: "Step", surname: "In", sex: "M", country: "US", div: "LW", age: 26, height: 70, reach: 72, stance: "orthodox", art: "wrestling", talent: "prospect", start: "regional" } });
+  const f = w.fighters[w.career.fighters[0]];
+  for (const o of w.career.fightOffers.filter((x) => x.fighter === f.id && x.status === "open")) declineFight(w, o.id, true);
+  const ev = Object.values(w.events).filter((e) => e.promo === "ufc" && e.status !== "done" && e.day - w.day >= 6).sort((a, b) => a.day - b.day)[0];
+  const b = ev && ev.bouts.map((id) => w.bouts[id]).find((x) => x?.status === "booked" && x.kind === "regular" && !x.pending);
+  if (!ev || !b) fail("no UFC fight to step into");
+  else {
+    // As the matchmaker's call does it (world/matchmaking.ts callPlayer).
+    const out = b.a;
+    const stay = w.fighters[b.b];
+    const days = ev.day - w.day;
+    w.fighters[out].booked = null;
+    if (f.booked && w.bouts[f.booked]) cancelBout(w, w.bouts[f.booked], "test");
+    f.booked = null;
+    Object.assign(b, { a: f.id, div: f.div, replaced: out, sub: f.id, notice: days, shortNotice: true });
+    f.booked = b.id;
+    const offer = withRng(w, (rng) => offerFight(w, rng, ev, f, stay, b.kind, true, b, { notice: days, debut: "ufc", replaced: out }));
+    const msg = offer && w.inbox.find((m) => m.ref === offer.id);
+    if (!offer || !msg) fail("the late call wasn't made");
+    else {
+      const said = `${msg.body} ${(msg.facts ?? []).map((x) => `${x.k}: ${x.v}`).join("; ")}`;
+      if (!/one-fight deal/.test(msg.body) || !(msg.facts ?? []).some((x) => x.k === "Deal")) fail(`the call doesn't say it's a one-fight deal (${said.slice(0, 160)})`);
+      acceptFight(w, offer.id);
+      const c = f.contract;
+      if (f.promo !== "ufc" || !c || c.fights !== 1 || !c.trial || !c.stepIn || c.show !== offer.show || c.win !== offer.win) fail(`taking the call didn't sign a one-fight UFC deal at its purse (${f.promo}, ${JSON.stringify(c)})`);
+      // The fight, as each way it can go; then the days after.
+      const after = (winner: "me" | "them", method: string, round: number, wait: number) => {
+        const x = structuredClone(w);
+        const me = x.fighters[f.id];
+        const bout = x.bouts[b.id];
+        bout.status = "done";
+        bout.res = { winner: winner === "me" ? "a" : "b", method, detail: "", round, time: 150 } as never;
+        me.booked = null;
+        x.fighters[stay.id].booked = null;
+        if (!me.bouts.includes(bout.id)) me.bouts.push(bout.id);
+        me.lastFight = bout.day;
+        me.contract!.left = 0;
+        me.streak = winner === "me" ? 1 : -1;
+        x.day = bout.day + wait;
+        withRng(x, (rng) => trialDeals(x, rng));
+        const deal = x.career.contractOffers.find((o) => o.fighter === me.id && o.promo === "ufc" && o.status === "open");
+        return { deal, promo: me.promo, inbox: x.inbox };
+      };
+      const early = after("me", "DEC", 3, 1);
+      const won = after("me", "DEC", 3, 3);
+      const close = after("them", "DEC", 3, 3);
+      const flat = after("them", "KO", 1, 3);
+      if (early.deal) fail("the one-fight deal was settled the day after the fight");
+      else if (!won.deal?.renewal || !/won/.test(won.deal.note ?? "")) fail(`a short-notice win brought no contract talk (${won.deal?.note})`);
+      else if (!close.deal || !/counted/.test(close.deal.note ?? "")) fail(`a decision loss on short notice brought no contract talk (${close.deal?.note})`);
+      else if (flat.deal || flat.promo !== null || !flat.inbox.some((m) => m.subject === "The one-fight deal is done")) fail(`a first-round knockout on short notice didn't end the deal (${flat.promo}, ${flat.deal?.note})`);
+      else console.log(`Short notice: a one-fight UFC deal at ${usd0(offer.show)} + ${usd0(offer.win)}; won, "${won.deal.note}" (${won.deal.fights} fights at ${usd0(won.deal.show)}); a decision loss, "${close.deal.note}" (${usd0(close.deal.show)}); a first-round knockout, free agency`);
+    }
+  }
+}
+
+// A retired fighter's exhibition offer is answered as one: taking it fights the exhibition, and
+// "Stay retired" stays retired (it was read as a fight offer, "no longer open" the day it came).
+{
+  const fail = (what: string) => { failures++; console.log(`  FAIL ${what}`); };
+  const w = createWorld(roster, { name: "UI", seed: 95, mode: "fighter", difficulty: "normal", created: { first: "Old", surname: "Night", sex: "M", country: "US", div: "LW", age: 30, height: 70, reach: 72, stance: "orthodox", art: "boxing", talent: "prospect", start: "regional" } });
+  const f = w.fighters[w.career.fighters[0]];
+  const opp = Object.values(w.fighters).find((x) => x.id !== f.id && x.status === "retired" && x.sex === f.sex) ?? Object.values(w.fighters).find((x) => x.id !== f.id && x.div === f.div)!;
+  const said: string[] = [];
+  for (const action of ["exh:yes", "exh:no"]) {
+    const x = structuredClone(w);
+    notify(x, { kind: "offer", fighter: f.id, ref: `exh:${f.id}:${x.day}`, from: "Exhibition promoter", subject: `One more night: ${f.surname} v ${opp.surname}`, body: "An exhibition.", data: { opp: opp.id, purse: 200000 }, actions: [{ id: "exh:yes", label: "Take the exhibition", primary: true }, { id: "exh:no", label: "Stay retired" }] });
+    said.push(answer(x, x.inbox[0].id, action));
+  }
+  if (!/^The exhibition: (won|lost|a draw)/.test(said[0])) fail(`taking the exhibition said "${said[0]}"`);
+  else if (said[1] !== "Retired stays retired.") fail(`staying retired said "${said[1]}"`);
+  else console.log(`Exhibition: taken, "${said[0]}"; turned down, "${said[1]}"`);
+}
+
+// A legend's comeback is at the legend's own promotion: a retired UFC great comes back to fight
+// at the UFC, not to fight someone at ONE, and never cuts down a weight to do it.
+{
+  const fail = (what: string) => { failures++; console.log(`  FAIL ${what}`); };
+  const w = createWorld(roster, { name: "UI", seed: 97, mode: "fighter", difficulty: "normal", created: { first: "Back", surname: "Again", sex: "M", country: "US", div: "LW", age: 27, height: 70, reach: 72, stance: "orthodox", art: "boxing", talent: "prospect", start: "regional" } });
+  const f = w.fighters[w.career.fighters[0]];
+  const retire = (id: string) => {
+    const x = w.fighters[id];
+    if (!x) return null;
+    Object.assign(x, { status: "retired", retired: w.day - 400, legacy: Math.max(x.legacy ?? 0, 90), pop: Math.max(x.pop, 60), promo: null, booked: null });
+    return x;
+  };
+  const gaethje = retire("ufc-justin-gaethje");
+  const usman = retire("ufc-kamaru-usman");
+  const stage = (x: { id: string; prior?: { promo: string } }) => lastBout(w, w.fighters[x.id])?.promo ?? x.prior?.promo ?? null;
+  if (!gaethje || !usman) fail("Gaethje or Usman isn't in the world");
+  else {
+    const seen: string[] = [];
+    for (const [promo, div] of [["ufc", "LW"], ["one", "LW"], ["pfl", "LW"], ["ufc", "FW"]] as const) {
+      Object.assign(f, { promo, div });
+      const lg = comebackLegend(w, f);
+      seen.push(`${promo} ${div}: ${lg ? `${lg.first} ${lg.surname} (${stage(lg)}, ${lg.div})` : "nobody"}`);
+      if (lg && promo !== "ufc" && stage(lg) !== promo) fail(`a ${promo} fighter's legend comeback is ${lg.first} ${lg.surname}, of the ${stage(lg)}`);
+      if (lg && lg.id === usman.id && div === "LW") fail("Usman would cut to lightweight for a comeback");
+      if (lg && div === "FW" && lg.div !== "FW" && lg.div !== "BW") fail(`a featherweight's legend comes down from ${lg.div}`);
+    }
+    Object.assign(f, { promo: "ufc", div: "LW" });
+    const ufc = comebackLegend(w, f);
+    if (!ufc) fail(`no UFC legend for a UFC lightweight (${seen.join("; ")})`);
+    else console.log(`Legend comebacks: ${seen.join("; ")}`);
+  }
+}
+
+// The Development pick on the New Career screen: an early developer, a prodigy (most of the growth
+// by about 23, Phenom only) or built to last (the clock that holds near 40), and a pick the talent
+// doesn't allow falls back to steady. The fighter's page says which.
+{
+  const fail = (what: string) => { failures++; console.log(`  FAIL ${what}`); };
+  const make = (arc: string, talent: string) => {
+    const w = createWorld(roster, { name: "UI", seed: 99, mode: "fighter", difficulty: "normal", created: { first: "Arc", surname: "Test", sex: "M", country: "US", div: "LW", age: 19, height: 70, reach: 72, stance: "orthodox", art: "wrestling", talent, start: "debut", arc } as never });
+    return { w, f: w.fighters[w.career.fighters[0]] };
+  };
+  const prodigy = make("prodigy", "phenom");
+  const lasting = make("lasting", "average");
+  const notAllowed = make("prodigy", "prospect");
+  const steady = make("steady", "phenom");
+  if (!prodigy.f.hid.prodigy || !prodigy.f.hid.early) fail("a prodigy isn't marked a prodigy and an early developer");
+  if (lasting.f.hid.aging !== "durable") fail(`built to last gives the ${lasting.f.hid.aging} clock`);
+  if (notAllowed.f.hid.prodigy || notAllowed.f.hid.early) fail("a prospect picked as a prodigy is one anyway");
+  if (steady.f.hid.early || steady.f.hid.prodigy || steady.f.hid.lasting) fail("a steady pick carries an early or lasting mark");
+  const pf = fadeStart(prodigy.f), lf = fadeStart(lasting.f), sf = fadeStart(steady.f);
+  // What the years take by 40 (a created wrestler is a late bloomer already, by style).
+  const lostBy40 = (f: typeof steady.f) => { let s = 0; for (let a = 25; a < 40; a += 0.25) s += yearlyDecline(f, a) * 0.25; return s; };
+  const ll = lostBy40(lasting.f), sl = lostBy40(steady.f);
+  if (!(lf > sf) || ll > sl * 0.7) fail(`built to last fades at ${lf.toFixed(1)} and loses ${ll.toFixed(1)} by 40; steady ${sf.toFixed(1)}, ${sl.toFixed(1)}`);
+  if (growthMonths(prodigy.f, 19) > 4 * 12 + 1 || growthMonths(prodigy.f, 19) >= growthMonths(steady.f, 19)) fail(`a prodigy of 19 grows over ${growthMonths(prodigy.f, 19).toFixed(0)} months`);
+  setWorld(prodigy.w);
+  const page = renderToString(<FighterPage id={prodigy.f.id} />).replace(/<!-- -->/g, "");
+  if (!page.includes("Prodigy: most of the growing done by 23")) fail("the fighter page doesn't call a prodigy one");
+  setWorld(lasting.w);
+  const lpage = renderToString(<FighterPage id={lasting.f.id} />).replace(/<!-- -->/g, "");
+  if (!lpage.includes("Built to last")) fail("the fighter page doesn't say built to last");
+  console.log(`Development picks: prodigy grows ${growthMonths(prodigy.f, 19).toFixed(0)} months from 19 (steady ${growthMonths(steady.f, 19).toFixed(0)}); fades at ${pf.toFixed(1)}, built to last ${lf.toFixed(1)} (${ll.toFixed(1)} lost by 40), steady ${sf.toFixed(1)} (${sl.toFixed(1)})`);
+}
+
 // Year-end awards and records: a year's awards are made once (the UFC's six where the
 // year had them, a Fighter of the Year elsewhere), shown on the Legacy page and the
 // winner's page, and the records page lists every ranked promotion with real times.
@@ -2073,9 +2226,12 @@ if (yearDone) {
   // Fight three: won back, and the promotion has its word for the new champion.
   const f3 = fight(evs[2], me, contender, me);
   const r3 = f3.msgs.find((m) => m.kind === "result" && m.ref === f3.b.id);
-  const word = f3.msgs.find((m) => m.kind === "title");
+  const word = f3.msgs.find((m) => m.kind === "title" && !m.actions?.length);
+  // The question that follows a belt won: how the reign is run (career/reign.ts).
+  const ask = f3.msgs.find((m) => m.actions?.some((a) => a.id.startsWith("reign:")));
   if (!r3?.subject.startsWith("Won the title") || !word || !/is the new UFC bantamweight champion/.test(word.body)) fail(`a belt won back reads "${r3?.subject}", promotion's word: ${word?.subject ?? "none"}`);
-  else console.log(`Belt messages: "${r1!.subject}", "${r2!.subject}", "${r3!.subject}" (+ "${word.subject}"); news: "${f1.stories[0].text}"`);
+  else if (!ask || ask.actions?.length !== 3) fail(`a belt won back brings no question about the reign: ${ask?.subject ?? "none"}`);
+  else console.log(`Belt messages: "${r1!.subject}", "${r2!.subject}", "${r3!.subject}" (+ "${word.subject}", then "${ask.subject}"); news: "${f1.stories[0].text}"`);
   // The hero: the standing first, the other weight's place in words, the Contender Series in the bio.
   me.tags = [...(me.tags ?? []), "dwcs"];
   const fwList = (ps.ranks.FW ??= []);

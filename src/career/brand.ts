@@ -15,6 +15,7 @@ import { notify } from "./inbox";
 import { ledger } from "./money";
 import { adjustRapport } from "./promoter";
 import { offerSponsor } from "./sponsors";
+import { moraleShift } from "./trust";
 
 const you = (w: World, f: Fighter) => (w.career.mode === "manager" ? fullName(f) : "you");
 
@@ -253,10 +254,10 @@ function temptMonthly(w: World, rng: Rng, f: Fighter): void {
 function answerTempt(w: World, rng: Rng, f: Fighter, id: string, pick: string, data: Record<string, string | number>): string {
   const fc = w.career.fc[f.id];
   if (pick === "no") {
-    if (fc) fc.morale = clamp((fc.morale ?? 60) - (id === "loan" ? 2 : 1), 0, 100);
+    moraleShift(w, f, id === "loan" ? -2 : -1, id === "loan" ? "Said no to a friend's loan" : "Said no to a temptation");
     return id === "loan" ? `${String(data.friend ?? "Your friend").split(" ")[0]} says they understand. They don't, quite.` : "The sensible choice. A little boring.";
   }
-  const mood = (d: number) => fc && (fc.morale = clamp((fc.morale ?? 60) + d, 0, 100));
+  const mood = (d: number) => moraleShift(w, f, d, id === "loan" ? "Helped a friend out" : "Said yes to a temptation");
   if (id === "party") {
     mood(8);
     if (rng.chance(0.25)) {
@@ -309,7 +310,7 @@ function loanDue(w: World, f: Fighter): void {
     ledger(w, { amount: l.amount, what: "A loan paid back", cat: "other", fighter: f.id });
     notify(w, { kind: "money", fighter: f.id, from: l.who ?? "An old friend", subject: "Paid back", body: `${l.who ?? "The friend"} paid back all ${money(l.amount)}, with a thank-you and a bottle of something expensive.` });
   } else {
-    fc.morale = clamp((fc.morale ?? 60) - 4, 0, 100);
+    moraleShift(w, f, -4, "A friend's loan never paid back");
     notify(w, { kind: "money", fighter: f.id, from: "Your phone", subject: "The loan", body: `The business didn't work out, and ${l.who ?? "the friend"} has stopped answering. The ${money(l.amount)} is gone.` });
   }
 }

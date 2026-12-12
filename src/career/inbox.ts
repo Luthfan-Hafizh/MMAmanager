@@ -9,6 +9,7 @@ export function notify(w: World, m: Omit<Message, "id" | "day" | "read"> & { day
   const msg: Message = { id: nextId(w, "m"), day: m.day ?? w.day, read: m.read ?? false, ...m, subject: tidyText(m.subject), body: tidyText(m.body) };
   dress(w, msg);
   w.inbox.unshift(msg);
+  pruneInbox(w);
   if (w.inbox.length > 400) {
     // Drop the oldest messages that need nothing.
     for (let k = w.inbox.length - 1; k >= 0 && w.inbox.length > 360; k--) {
@@ -16,6 +17,23 @@ export function notify(w: World, m: Omit<Message, "id" | "day" | "read"> & { day
     }
   }
   return msg;
+}
+
+/** How long a read message that asks for nothing stays: a year. */
+const KEEP_DAYS = 365;
+
+/**
+ * Old read messages leave the inbox, and the save: a year on, a message read and asking for
+ * nothing has done its work. Fight results and belts stay until the inbox is full; an unread
+ * message stays until it's read.
+ */
+export function pruneInbox(w: World): void {
+  for (let k = w.inbox.length - 1; k >= 0; k--) {
+    const m = w.inbox[k];
+    if (w.day - m.day <= KEEP_DAYS || !m.read || (m.needs && !m.done)) continue;
+    if (m.kind === "title" || (m.kind === "result" && m.ref)) continue;
+    w.inbox.splice(k, 1);
+  }
 }
 
 /** An unexpected event's decision: why now, and a line more of scene for this fighter (career/eventtext.ts). */

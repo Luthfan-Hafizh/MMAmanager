@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
-import { money } from "../../core/util";
+import { aAn, money, plainName } from "../../core/util";
 import { countryOf, REGIONS, type RegionId } from "../../data/countries";
 import { DIVISIONS, neighbourDivisions } from "../../data/divisions";
 import type { Fighter, World } from "../../model/types";
 import { askFirst, askMove, canAsk, canMove, countrymen, gymFee, gymOptions, gymQuality, isElite, joinGym, moveCase, moveDivision, moveOutlook, settleDays, trainingPartners, walkRange, frameRange, sizeAt, type GymOption } from "../../career/moves";
 import { ageAt, fmtDate } from "../../core/time";
 import { compareGym, gymFit } from "../../career/gymfit";
+import { cutWord } from "../../career/shortnotice";
 import { PROMOTIONS } from "../../data/promotions";
 import { rankLabel, fullName, gymPlace } from "../../world/core";
 import { changed, toast } from "../../state/store";
@@ -107,7 +108,7 @@ function GymBrowser({ w, f, onClose }: { w: World; f: Fighter; onClose: () => vo
     changed();
     if (joined) onClose();
   };
-  const shown = list.slice().sort((a, b) => (sort === "growth" ? b.growth * 10 + b.ceiling - (a.growth * 10 + a.ceiling) : b.opt.quality - a.opt.quality)).map((c) => ({ ...c.opt, c })).filter((o) => (region === "all" || countryOf(o.g.country).region === region) && (!q || o.g.name.toLowerCase().includes(q.toLowerCase()))).slice(0, 60);
+  const shown = list.slice().sort((a, b) => (sort === "growth" ? b.growth * 10 + b.ceiling - (a.growth * 10 + a.ceiling) : b.opt.quality - a.opt.quality)).map((c) => ({ ...c.opt, c })).filter((o) => (region === "all" || countryOf(o.g.country).region === region) && (!q || plainName(o.g.name).includes(plainName(q)))).slice(0, 60);
   return (
     <Modal title="Find a gym" onClose={onClose}>
       <div className="row" style={{ marginBottom: 10 }}>
@@ -177,9 +178,9 @@ export function WeightPanel({ w, f }: { w: World; f: Fighter }) {
       <div className="spread">
         <div>
           <div className="dx" style={{ fontSize: 28 }}>{d.name}</div>
-          <div className="small dim">{d.limit} lb limit · walking at {f.walk} lb · a {cut.toFixed(1)}% cut</div>
+          <div className="small dim">{d.limit} lb limit · walking at {f.walk} lb · {aAn(cut.toFixed(1))} {cut.toFixed(1)}% cut</div>
         </div>
-        <span className={`badge ${cut > 12 ? "bad" : cut > 9 ? "" : "good"}`}>{cut > 12 ? "Hard cut" : cut > 9 ? "Normal cut" : "Easy cut"}</span>
+        <span className={`badge ${cutWord(cut).tone === "warn" ? "" : cutWord(cut).tone}`}>{cutWord(cut).text} cut</span>
       </div>
       <hr className="sep" />
       <div className="label">Walking weight target</div>

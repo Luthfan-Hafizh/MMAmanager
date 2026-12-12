@@ -101,9 +101,28 @@
      "div": "FLY"
     },
     {
+     "a": "ufc-king-green",
+     "b": "ufc-jared-gordon"
+    },
+    {
      "a": "ufc-kyler-phillips",
      "b": "ufc-ethyn-ewing",
      "div": "BW"
+    },
+    {
+     "a": "ufc-chase-hooper",
+     "b": "ufc-chris-padilla",
+     "div": "LW"
+    },
+    {
+     "a": "ufc-chris-gutierrez",
+     "b": "ufc-cody-haddon",
+     "div": "BW"
+    },
+    {
+     "a": "ufc-quentin-pasley",
+     "b": "ufc-shiyunia-tafua",
+     "div": "LHW"
     },
     {
      "a": "ufc-jacqueline-cavalcanti",
@@ -111,9 +130,14 @@
      "div": "WBW"
     },
     {
-     "a": "ufc-quentin-pasley",
-     "b": "ufc-shiyunia-tafua",
-     "div": "LHW"
+     "a": "ufc-malcolm-wellmaker",
+     "b": "ufc-john-yannis",
+     "div": "FW"
+    },
+    {
+     "a": "ufc-angela-hill",
+     "b": "ufc-shanelle-dyer",
+     "div": "WSW"
     }
    ]
   },
@@ -447,6 +471,57 @@
      "a": "pfl-dean-garnett",
      "b": "pfl-bryce-meredith",
      "div": "BW"
+    }
+   ]
+  },
+  {
+   "promo": "ksw",
+   "name": "KSW 124",
+   "date": "2026-12-19",
+   "venue": "Gliwice Arena",
+   "city": "Gliwice",
+   "country": "PL",
+   "number": 124,
+   "bouts": [
+    {
+     "a": "ksw-pawel-pawlak",
+     "b": "ksw-piotr-kuberski",
+     "div": "MW",
+     "title": true
+    },
+    {
+     "a": "ksw-patryk-kaczmarczyk",
+     "b": "ksw-josef-stummer",
+     "div": "FW",
+     "title": true
+    },
+    {
+     "a": "ksw-stefan-vojcak",
+     "b": "ksw-artur-szpilka",
+     "div": "HW",
+     "title": true
+    },
+    {
+     "a": "ksw-dawid-kuczmarski",
+     "b": "ksw-adam-niedzwiedz",
+     "div": "WW"
+    }
+   ]
+  },
+  {
+   "promo": "ksw",
+   "name": "KSW 125",
+   "date": "2027-01-23",
+   "venue": "ATM Studio",
+   "city": "Warsaw",
+   "country": "PL",
+   "number": 125,
+   "bouts": [
+    {
+     "a": "ksw-bartosz-lesko",
+     "b": "ksw-maciej-rozanski",
+     "div": "LHW",
+     "title": true
     }
    ]
   }

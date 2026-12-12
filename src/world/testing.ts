@@ -6,6 +6,7 @@
 // checked: career/life.ts).
 
 import { withdraw } from "./matchmaking";
+import { hitsTheChin } from "../engine/sim";
 import type { Rng } from "../core/rng";
 import { fmtDate } from "../core/time";
 import { PROMOTIONS, PROMO_IDS } from "../data/promotions";
@@ -47,6 +48,7 @@ export function toNoContest(w: World, b: Bout, detail: string): boolean {
   if (r.method === "KO" || r.method === "TKO") {
     rw.koW = Math.max(0, rw.koW - 1);
     rl.koL = Math.max(0, rl.koL - 1);
+    if (!am && loser.softKo && !hitsTheChin(r.method, r.detail)) loser.softKo--;
   } else if (r.method === "SUB") {
     rw.subW = Math.max(0, rw.subW - 1);
     rl.subL = Math.max(0, rl.subL - 1);

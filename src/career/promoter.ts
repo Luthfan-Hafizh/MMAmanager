@@ -17,11 +17,10 @@
 import type { Rng } from "../core/rng";
 import { clamp, money, noticeText } from "../core/util";
 import { fmtDate } from "../core/time";
-import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS, type PromoId } from "../data/promotions";
 import type { Fact, FightOffer, Fighter, FighterCareer, World } from "../model/types";
 import { addNews, fullName, isChampion, rankOf } from "../world/core";
-import { cutCheck } from "./shortnotice";
+import { boutLimit, cutCheck } from "./shortnotice";
 import { addHeat, addPop } from "./rivals";
 import { favourFrom } from "./snasks";
 
@@ -180,7 +179,7 @@ function readOffer(w: World, o: FightOffer): Read {
   const fc = w.career.fc[f.id];
   const days = Math.max(0, o.day - w.day);
   const hurt = (!!f.injury && f.injury.until > w.day) || !!fc?.week?.injury;
-  const limit = o.limit ?? DIVISIONS[o.div].limit;
+  const limit = boutLimit(o);
   const cut = cutCheck(f, limit, Math.max(1, days));
   const weight = cut.risk === "hard" || cut.risk === "too much" || o.div !== f.div || !!o.limit;
   const gap = opp.elo - f.elo;

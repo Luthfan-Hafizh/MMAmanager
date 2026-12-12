@@ -585,10 +585,10 @@ function standWhistle(c: AudioContext, t: number, peak = 0.02): void {
 }
 
 /** The crowd roars: a knockdown, a big shot, the finish. 0..1. */
-export function roar(power = 0.6): void {
+export function roar(power = 0.6, delay = 0): void {
   const c = ready("crowd");
   if (!c) return;
-  const t = c.currentTime;
+  const t = c.currentTime + delay;
   const d = 1.2 + 2.2 * power;
   // Everyone at once: "yeah!" from an open "eh" to "ah", fluttering.
   crowdVoices(c, t, { n: 10 + Math.round(power * 14), from: [530, 1840], to: [760, 1250], a: 0.12, hold: 0.4 + power, d, peak: 0.09 + 0.1 * power, spread: 0.3, flutter: 0.35 });
@@ -598,17 +598,17 @@ export function roar(power = 0.6): void {
 }
 
 /** "Ooh": a near miss, a submission locked in, a big slam. */
-export function ooh(power = 0.5): void {
+export function ooh(power = 0.5, delay = 0): void {
   const c = ready("crowd");
   if (!c) return;
-  crowdVoices(c, c.currentTime, { n: 8 + Math.round(power * 10), from: [290, 820], to: [380, 900], a: 0.22, hold: 0.35, d: 0.9, peak: 0.05 + 0.06 * power, spread: 0.18 });
+  crowdVoices(c, c.currentTime + delay, { n: 8 + Math.round(power * 10), from: [290, 820], to: [380, 900], a: 0.22, hold: 0.35, d: 0.9, peak: 0.05 + 0.06 * power, spread: 0.18 });
 }
 
 /** The boos: a round with nothing in it, or the wrong fighter in the wrong town. */
-export function boo(power = 0.5): void {
+export function boo(power = 0.5, delay = 0): void {
   const c = ready("crowd");
   if (!c) return;
-  crowdVoices(c, c.currentTime, { n: 10 + Math.round(power * 10), from: [260, 620], to: [240, 580], a: 0.35, hold: 1.4, d: 1.1, peak: 0.04 + 0.05 * power, spread: 0.6, flutter: 0.12 });
+  crowdVoices(c, c.currentTime + delay, { n: 10 + Math.round(power * 10), from: [260, 620], to: [240, 580], a: 0.35, hold: 1.4, d: 1.1, peak: 0.04 + 0.05 * power, spread: 0.6, flutter: 0.12 });
 }
 
 /** Hands together: between rounds, after a decision. */
@@ -647,53 +647,134 @@ export function clapper(): void {
   }
 }
 
+/** What threw a shot, and where it went (engine/sim.ts ShotSound). */
+export type Weapon = "punch" | "kick" | "knee" | "elbow";
+export type Target = "head" | "body" | "leg";
+
+interface Voice {
+  /** The crack on top, a highpass click: [frequency, decay, gain]. */
+  crack: [number, number, number];
+  /** The slap of glove or shin in the mids: [frequency, Q, decay, gain]. */
+  slap: [number, number, number, number];
+  /** The thud of the body: [frequency, decay, gain]. */
+  thud: [number, number, number];
+  /** The weight low down, a sine: [frequency, decay, gain]. */
+  low: [number, number, number];
+}
+
 /**
- * A clean shot landing, power 0..1. A glove on skin is a short, dry slap with a dull thud under it:
- * a crack of high noise, the leather's slap in the mids, the flesh's thump low down, all gone in a
- * tenth of a second. No falling pitch (that is a drum). A kick is the shin: a sharper, longer slap.
+ * Each shot's voice. A punch to the head is the crack and the glove's slap; to the body a deep,
+ * dull thud with little crack; a leg kick the shin's loud, long slap; a body kick a heavy whump; a
+ * head kick a crack and a slap; a knee nearly all thud; an elbow short and dry, bone on bone.
  */
-export function strike(power = 0.5, kick = false, delay = 0): void {
+const VOICES: Record<string, Voice> = {
+  "punch-head": { crack: [3000, 0.012, 1], slap: [1100, 0.9, 0.035, 1], thud: [205, 0.07, 1], low: [80, 0.05, 1] },
+  "punch-body": { crack: [2600, 0.01, 0.35], slap: [700, 0.8, 0.05, 0.8], thud: [150, 0.11, 1.25], low: [62, 0.09, 1.3] },
+  "kick-leg": { crack: [3500, 0.02, 1.25], slap: [1750, 1.1, 0.07, 1.2], thud: [210, 0.09, 0.9], low: [78, 0.06, 0.9] },
+  "kick-body": { crack: [3200, 0.016, 0.8], slap: [1250, 1, 0.06, 1.05], thud: [130, 0.13, 1.4], low: [58, 0.11, 1.4] },
+  "kick-head": { crack: [3800, 0.02, 1.3], slap: [1850, 1.1, 0.06, 1.15], thud: [200, 0.08, 1], low: [80, 0.06, 1] },
+  "knee-body": { crack: [2400, 0.008, 0.3], slap: [600, 0.8, 0.05, 0.7], thud: [125, 0.12, 1.45], low: [55, 0.12, 1.45] },
+  "knee-head": { crack: [2800, 0.01, 0.7], slap: [900, 0.9, 0.04, 0.9], thud: [170, 0.09, 1.25], low: [70, 0.08, 1.2] },
+  "elbow-head": { crack: [4200, 0.008, 1.4], slap: [2100, 1.6, 0.02, 0.8], thud: [260, 0.04, 0.6], low: [95, 0.035, 0.5] },
+};
+
+/**
+ * A shot landing, power 0..1, by what threw it and where it hit (VOICES): all of it gone in a
+ * tenth of a second, and no falling pitch (that is a drum). On the mat it's shorter and muffled:
+ * hardly any crack, a duller slap, the same thud.
+ */
+export function hit(w: Weapon, z: Target, power = 0.5, o: { ground?: boolean; delay?: number } = {}): void {
   const c = ready("fx");
   if (!c) return;
-  const t = c.currentTime + delay;
+  const v = VOICES[`${w}-${z}`] ?? VOICES[w === "kick" ? "kick-body" : w === "knee" ? "knee-body" : "punch-body"];
+  const t = c.currentTime + (o.delay ?? 0);
+  const p = o.ground ? 0.85 * power : power;
+  const mat = o.ground ? 0.7 : 1;
   const pan = rand(-0.3, 0.3);
-  // The crack.
-  noise(c, "fx", t, { type: "highpass", f: kick ? 3800 : 3000, a: 0.0004, d: kick ? 0.02 : 0.012, peak: 0.12 + 0.22 * power, pan });
-  // The slap of leather, or shin.
-  noise(c, "fx", t, { type: "bandpass", f: kick ? rand(1600, 2100) : rand(900, 1300), q: kick ? 1.1 : 0.9, a: 0.0006, d: kick ? 0.06 : 0.035, peak: 0.35 + 0.5 * power + (kick ? 0.1 : 0), pan });
-  // The thump of the body behind it.
-  noise(c, "fx", t + 0.002, { type: "bandpass", f: rand(170, 240), q: 1.1, a: 0.002, d: 0.07 + 0.04 * power, peak: 0.6 + 0.8 * power, pan });
-  tone(c, "fx", rand(70, 90), t + 0.002, { a: 0.002, d: 0.05 + 0.03 * power, peak: 0.2 + 0.35 * power, pan });
+  const [cf, cd, cg] = v.crack;
+  noise(c, "fx", t, { type: "highpass", f: cf, a: 0.0004, d: cd, peak: (0.12 + 0.22 * p) * cg * (o.ground ? 0.25 : 1), pan });
+  const [sf, sq, sd, sg] = v.slap;
+  noise(c, "fx", t, { type: "bandpass", f: sf * rand(0.88, 1.12) * mat, q: sq, a: 0.0006, d: sd, peak: (0.35 + 0.5 * p) * sg * mat, pan });
+  const [tf, td, tg] = v.thud;
+  noise(c, "fx", t + 0.002, { type: "bandpass", f: tf * rand(0.85, 1.15), q: 1.1, a: 0.002, d: td + 0.04 * p, peak: (0.6 + 0.8 * p) * tg, pan });
+  const [lf, ld, lg] = v.low;
+  tone(c, "fx", lf * rand(0.9, 1.1), t + 0.002, { a: 0.002, d: ld + 0.03 * p, peak: (0.2 + 0.35 * p) * lg, pan });
 }
 
-/** A knockdown: the shot, and the body hitting the canvas. */
-/** A shot that misses: the air it moves, a quick sweep. */
-export function whoosh(delay = 0): void {
+/** A shot landing: a punch to the head, or with `kick` a kick to the body. */
+export function strike(power = 0.5, kick = false, delay = 0): void {
+  hit(kick ? "kick" : "punch", kick ? "body" : "head", power, { delay });
+}
+
+/**
+ * A shot that didn't land clean: on the guard a soft pat of glove on glove, a checked kick shin on
+ * shin (a hard knock, bone on bone), smothered inside a dull push. On the mat, quieter.
+ */
+export function guard(kind: "block" | "check" | "jam", o: { ground?: boolean; delay?: number } = {}): void {
+  const c = ready("fx");
+  if (!c) return;
+  const t = c.currentTime + (o.delay ?? 0);
+  const q = o.ground ? 0.6 : 1;
+  const pan = rand(-0.3, 0.3);
+  if (kind === "check") {
+    noise(c, "fx", t, { type: "bandpass", f: rand(2300, 2700), q: 2, a: 0.0004, d: 0.02, peak: 0.5, pan });
+    tone(c, "fx", rand(560, 680), t, { type: "triangle", a: 0.001, d: 0.045, peak: 0.22, pan });
+    noise(c, "fx", t + 0.002, { type: "bandpass", f: 220, q: 1.1, a: 0.002, d: 0.06, peak: 0.55, pan });
+  } else if (kind === "block") {
+    noise(c, "fx", t, { type: "bandpass", f: rand(750, 1000), q: 0.9, a: 0.0008, d: 0.028, peak: 0.28 * q, pan });
+    noise(c, "fx", t + 0.002, { type: "bandpass", f: rand(260, 320), q: 1, a: 0.002, d: 0.04, peak: 0.25 * q, pan });
+  } else noise(c, "fx", t, { type: "bandpass", f: rand(180, 240), q: 0.9, a: 0.004, d: 0.06, peak: 0.3 * q, pan });
+}
+
+/** A shot that misses: the air it moves, a quick sweep; a kick's is longer and lower. */
+export function whoosh(delay = 0, kick = false): void {
   const c = ready("fx");
   if (!c) return;
   const t = c.currentTime + delay;
-  noise(c, "fx", t, { type: "bandpass", f: 500, to: 1800, q: 1.4, a: 0.04, d: 0.12, peak: 0.1, pan: rand(-0.3, 0.3) });
+  noise(c, "fx", t, { type: "bandpass", f: kick ? 350 : 500, to: kick ? 1300 : 1800, q: 1.4, a: kick ? 0.06 : 0.04, d: kick ? 0.16 : 0.12, peak: kick ? 0.12 : 0.1, pan: rand(-0.3, 0.3) });
 }
 
-export function knockdown(): void {
-  const c = ready("fx");
-  strike(1);
-  if (c) {
-    const t = c.currentTime + 0.32;
-    tone(c, "fx", 70, t, { to: 32, glide: 0.25, a: 0.003, d: 0.35, peak: 0.6 });
-    noise(c, "fx", t, { type: "lowpass", f: 300, a: 0.003, d: 0.3, peak: 0.4 });
-  }
-  roar(0.9);
-}
-
-/** A takedown slam on the mat. */
-export function slam(power = 0.6): void {
+/** A body hitting the canvas: a knockdown, or (power 1) a knockout. */
+export function fall(power = 0.8, delay = 0): void {
   const c = ready("fx");
   if (!c) return;
-  const t = c.currentTime;
+  const t = c.currentTime + delay;
+  tone(c, "fx", 70, t, { to: 32, glide: 0.25, a: 0.003, d: 0.35, peak: 0.45 + 0.2 * power });
+  noise(c, "fx", t, { type: "lowpass", f: 300, a: 0.003, d: 0.3, peak: 0.3 + 0.15 * power });
+  // The canvas under it.
+  noise(c, "fx", t + 0.01, { type: "bandpass", f: 520, q: 0.9, a: 0.002, d: 0.07, peak: 0.18 + 0.1 * power });
+}
+
+/** A takedown on the mat; power 1 is a lift and slam. */
+export function slam(power = 0.6, delay = 0): void {
+  const c = ready("fx");
+  if (!c) return;
+  const t = c.currentTime + delay;
   tone(c, "fx", 78, t, { to: 34, glide: 0.28, a: 0.004, d: 0.4, peak: 0.35 + 0.4 * power });
   noise(c, "fx", t, { type: "lowpass", f: 260, a: 0.004, d: 0.35, peak: 0.3 + 0.3 * power });
   noise(c, "fx", t + 0.02, { type: "bandpass", f: 900, q: 1, a: 0.002, d: 0.12, peak: 0.12 });
+}
+
+/** A takedown stuffed: the hips hit the mat in the sprawl, and skin scuffs the canvas. No slam. */
+export function sprawl(delay = 0): void {
+  const c = ready("fx");
+  if (!c) return;
+  const t = c.currentTime + delay;
+  tone(c, "fx", 92, t, { to: 50, glide: 0.14, a: 0.004, d: 0.16, peak: 0.24 });
+  noise(c, "fx", t, { type: "lowpass", f: 380, a: 0.004, d: 0.14, peak: 0.22 });
+  noise(c, "fx", t + 0.03, { type: "bandpass", f: 1300, to: 650, q: 0.8, a: 0.03, d: 0.2, peak: 0.07 });
+}
+
+/** The tap: a hand slapping the mat, or the other fighter, three times. */
+export function tapOut(delay = 0): void {
+  const c = ready("fx");
+  if (!c) return;
+  let t = c.currentTime + delay;
+  for (let k = 0; k < 3; k++) {
+    noise(c, "fx", t, { type: "bandpass", f: rand(1000, 1300), q: 1, a: 0.0006, d: 0.03, peak: 0.42 });
+    noise(c, "fx", t + 0.002, { type: "bandpass", f: 240, q: 1, a: 0.002, d: 0.045, peak: 0.3 });
+    t += rand(0.14, 0.17);
+  }
 }
 
 // ---------- stings, chimes and milestones ----------

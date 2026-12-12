@@ -98,7 +98,12 @@ if (merab && belal && merab.td <= belal.td) fail(`Merab (${merab.td.toFixed(2)})
 const posSub = mean(get(POSITIONAL).map((r) => r.subA));
 const huntSub = mean(get(HUNTERS).map((r) => r.subA));
 for (const r of get(POSITIONAL)) if (r.subA > 0.45) fail(`${r.f.surname} tries ${r.subA.toFixed(2)} submissions a 15 minutes: a positional wrestler should be under 0.45`);
-for (const r of get(POSITIONAL)) if (r.subShare > 0.2) fail(`${Math.round(r.subShare * 100)}% of ${r.f.surname}'s wins are submissions: should be under 20%`);
+// Wins by submission: few, or no more than the real record has (Umar Nurmagomedov really wins a third that way).
+for (const r of get(POSITIONAL)) {
+  const rf = real.get(r.f.id);
+  const limit = Math.max(0.2, rf ? rf.m[1] / Math.max(1, rf.r[0]) : 0);
+  if (r.subShare > limit) fail(`${Math.round(r.subShare * 100)}% of ${r.f.surname}'s wins are submissions: should be under ${Math.round(limit * 100)}%`);
+}
 if (posSub < 0.06) fail(`The positional wrestlers try ${posSub.toFixed(2)} submissions a 15 minutes: they should still try some (real about 0.15)`);
 if (huntSub < posSub * 4) fail(`The hunters try ${huntSub.toFixed(2)} submissions a 15 minutes, the positional wrestlers ${posSub.toFixed(2)}: should be at least four times as many`);
 if (oliveira) {

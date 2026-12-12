@@ -3,7 +3,7 @@
 // them. history.json stays the source the data scripts read and write; the shards are made
 // from it on every dev start and build (vite.config.ts) and are not kept in git.
 // The shard of a fighter: src/state/history.ts shardOf, the same hash.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 
 export const HISTORY_SHARDS = 32;
 
@@ -18,11 +18,19 @@ export function splitHistory(root = ".") {
   if (!existsSync(src)) return 0;
   const all = JSON.parse(readFileSync(src, "utf8"));
   const out = `${root}/public/data/history`;
-  rmSync(out, { recursive: true, force: true });
+  // The folder stays, and a file that would say the same isn't written again: on Windows a dev server
+  // watching a folder that is deleted and made anew (by a build, or the page check) spins on it, two
+  // processor cores of it, until it's restarted.
   mkdirSync(out, { recursive: true });
   const shards = Array.from({ length: HISTORY_SHARDS }, () => ({}));
   for (const [id, h] of Object.entries(all.f ?? {})) shards[shardOf(id)][id] = h;
-  shards.forEach((f, i) => writeFileSync(`${out}/${String(i).padStart(2, "0")}.json`, JSON.stringify({ v: all.v, snap: all.snap, source: all.source, f })));
+  const names = shards.map((f, i) => {
+    const name = `${String(i).padStart(2, "0")}.json`;
+    const text = JSON.stringify({ v: all.v, snap: all.snap, source: all.source, f });
+    if (!existsSync(`${out}/${name}`) || readFileSync(`${out}/${name}`, "utf8") !== text) writeFileSync(`${out}/${name}`, text);
+    return name;
+  });
+  for (const x of readdirSync(out)) if (!names.includes(x)) rmSync(`${out}/${x}`, { recursive: true, force: true });
   return Object.keys(all.f ?? {}).length;
 }
 

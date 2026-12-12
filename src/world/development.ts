@@ -20,7 +20,7 @@ import { thinkingStyle } from "../data/fightstyles";
 const WEIGHT_SHIFT: Record<DivisionId, number> = { FLY: -1, BW: -0.6, FW: -0.3, LW: 0, WW: 0.4, MW: 0.9, LHW: 1.4, HW: 2.2, WSW: 0.6, WFLY: 0.7, WBW: 0.9 };
 
 export function clockShift(f: Fighter): number {
-  return WEIGHT_SHIFT[f.div] + (CLOCKS[f.hid.aging] ?? CLOCKS.normal).shift + (f.hid.lon ?? 0);
+  return WEIGHT_SHIFT[f.div] + (CLOCKS[f.hid.aging] ?? CLOCKS.normal).shift + (f.hid.lon ?? 0) + (f.ctrl ? f.ageShift ?? 0 : 0);
 }
 
 export function fadeStart(f: Fighter): number {
@@ -84,6 +84,12 @@ export function reachable(months: number, age: number, taper = true): number {
  * world's made-up fighters with a ceiling of 84 or more, fixed by the fighter (no save change).
  */
 export const EARLY_BY = 25;
+/** A created prodigy (the Development pick): most of the room filled by about 23, as Jon Jones was champion at 23. */
+export const PRODIGY_BY = 23;
+/** The age an early developer has most of the growing done by. */
+export function earlyBy(f: Fighter): number {
+  return f.hid.prodigy ? PRODIGY_BY : EARLY_BY;
+}
 export function earlyDeveloper(f: Fighter): boolean {
   if (f.hid.early) return true;
   if (f.real || f.ctrl || f.hid.pot < 84) return false;
@@ -93,7 +99,8 @@ export function earlyDeveloper(f: Fighter): boolean {
 /** The months the growth is spread over: to the peak, or for an early developer to about 25. */
 export function growthMonths(f: Fighter, age: number): number {
   const m = monthsToPeak(f, age);
-  return earlyDeveloper(f) && age < EARLY_BY ? Math.min(m, Math.max(12, (EARLY_BY - age) * 12)) : m;
+  const by = earlyBy(f);
+  return earlyDeveloper(f) && age < by ? Math.min(m, Math.max(12, (by - age) * 12)) : m;
 }
 
 /** Monthly growth toward the potential for the fighters the world develops. */
@@ -208,7 +215,7 @@ export function outlookRoom(f: Fighter, day: number): number {
 export function potentialText(f: Fighter, day: number, scouted = 0.7): string {
   const room = outlookRoom(f, day);
   const fuzz = Math.round((1 - scouted) * 6);
-  if (earlyDeveloper(f) && ageAt(f.birth, day) < EARLY_BY + 2 && room > 2) return "Developing fast";
+  if (earlyDeveloper(f) && ageAt(f.birth, day) < earlyBy(f) + 2 && room > 2) return "Developing fast";
   if (room > 11) return fuzz > 2 ? "Huge potential" : "Could be special";
   if (room > 6) return "Plenty of room to grow";
   if (room > 2) return "Still improving";
@@ -240,7 +247,7 @@ export { DIVISIONS };
 export function careerCurve(f: Fighter, from = 18, to = 42): { age: number; v: number }[] {
   const fs = fadeStart(f);
   const peak = fs + 0.5;
-  const growEnd = earlyDeveloper(f) ? Math.min(peak, EARLY_BY + 1) : peak;
+  const growEnd = earlyDeveloper(f) ? Math.min(peak, earlyBy(f) + 1) : peak;
   const out: { age: number; v: number }[] = [];
   let lost = 0;
   for (let age = from; age <= to; age += 0.5) {

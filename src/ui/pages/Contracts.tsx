@@ -3,7 +3,7 @@ import { fmtDate } from "../../core/time";
 import { money, plural } from "../../core/util";
 import { PROMOTIONS } from "../../data/promotions";
 import type { ContractOffer, Fighter, World } from "../../model/types";
-import { counterOffer, exclusiveDeal, rejectContract, signContract, walksAsChampion, clauseLeverage, ufcRoad } from "../../career/offers";
+import { counterOffer, exclusiveDeal, headlineStep, rejectContract, signContract, walksAsChampion, clauseLeverage, ufcRoad } from "../../career/offers";
 import { marketPay, perFight } from "../../career/standing";
 import { adviseContract, managerNegotiate } from "../../career/advisor";
 import { AdviceCard } from "../advice";
@@ -80,8 +80,8 @@ export function Contracts({ id }: { id?: string }) {
                   <dt>Runs until</dt><dd>{fmtDate(c.end)}</dd>
                   <dt>Champion's clause</dt><dd>{c.champClause ? "Yes: while you hold a belt, a finished deal runs on a fight at a time" : "No"}</dd>
                   {c.matchRight && <><dt>Right to match</dt><dd>The {PROMOTIONS[f.promo].short} can match any other promotion's offer and keep {w.career.mode === "manager" ? "the fighter" : "you"}</dd></>}
-                  {c.trial && <><dt>One-fight deal</dt><dd>Win it and the full deal follows; lose it and it's over</dd></>}
-                  {(c.rematch || !!c.ppv) && <><dt>Clauses</dt><dd>{[c.rematch ? "Rematch" : "", c.ppv ? `${c.ppv} point${c.ppv === 1 ? "" : "s"} of the pay-per-view` : ""].filter(Boolean).join(", ")}</dd></>}
+                  {c.trial && <><dt>One-fight deal</dt><dd>{c.stepIn ? "Taken on short notice: the contract is talked over after the fight. Win and the full deal follows; lose, and it depends on how it went" : "Win it and the full deal follows; lose it and it's over"}</dd></>}
+                  {(c.rematch || !!c.headline) && <><dt>Clauses</dt><dd>{[c.rematch ? "Rematch" : "", c.headline ? `Headliner bonus ${money(c.headline)} a main event` : ""].filter(Boolean).join(", ")}</dd></>}
                   <dt>Exclusive</dt><dd>{f.promo === "ufc" ? "Binding until it is done" : exclusiveDeal(f.promo) ? (c.outClause ? "Binding, but with a UFC out clause: the UFC can sign you at any time" : "Binding; the UFC can talk to you in the last fight or the last four months") : "The UFC, the PFL and the Contender Series can call"}</dd>
                 </>
               )}
@@ -146,14 +146,15 @@ function OfferCard({ w, o, f, onSign }: { w: World; o: ContractOffer; f: Fighter
   const [win, setWin] = useState(o.win);
   const [fights, setFights] = useState(o.fights);
   const [rematch, setRematch] = useState(!!o.rematch);
-  const [ppv, setPpv] = useState(o.ppv ?? 0);
+  const [headline, setHeadline] = useState(o.headline ?? 0);
+  const step = headlineStep(o.show);
   const [noChamp, setNoChamp] = useState(false);
   const [out, setOut] = useState(!!o.outClause);
   const [log, setLog] = useState<string[]>([]);
   const p = PROMOTIONS[o.promo];
   const leverage = clauseLeverage(w, f, o.promo);
   const counter = () => {
-    const r = withRng(w, (rng) => counterOffer(w, rng, o.id, { show, win: o.win ? win : 0, fights, rematch, ppv, noChamp: noChamp && o.champClause, out: out && !o.outClause }));
+    const r = withRng(w, (rng) => counterOffer(w, rng, o.id, { show, win: o.win ? win : 0, fights, rematch, headline, noChamp: noChamp && o.champClause, out: out && !o.outClause }));
     setLog((l) => [...l, r.text]);
     setShow(o.show);
     setWin(o.win);
@@ -191,7 +192,7 @@ function OfferCard({ w, o, f, onSign }: { w: World; o: ContractOffer; f: Fighter
         <div className="c3"><div className="tile co-all"><div className="k">A fight, all in</div><div className="v">{money(perFight(o.show, o.win))}</div></div></div>
       </div>
       <p className="small dim" style={{ marginTop: 8 }}>
-        +{money(o.escal)} after each win{o.signBonus ? ` · ${money(o.signBonus)} to sign` : ""} · {Math.round(o.termDays / 365)} years{o.champClause ? " · champion's clause" : ""}{o.rematch ? " · rematch clause" : ""}{o.outClause ? " · UFC out clause" : ""}{o.ppv ? ` · ${o.ppv} point${o.ppv === 1 ? "" : "s"} of the pay-per-view` : ""}
+        +{money(o.escal)} after each win{o.signBonus ? ` · ${money(o.signBonus)} to sign` : ""} · {Math.round(o.termDays / 365)} years{o.champClause ? " · champion's clause" : ""}{o.rematch ? " · rematch clause" : ""}{o.outClause ? " · UFC out clause" : ""}{o.headline ? ` · headliner bonus ${money(o.headline)} a main event` : ""}
       </p>
       {notes.length > 0 && (
         <ul className="co-notes">
@@ -217,9 +218,9 @@ function OfferCard({ w, o, f, onSign }: { w: World; o: ContractOffer; f: Fighter
           <label className="row tight small"><input type="checkbox" checked={rematch} disabled={!leverage || !!o.rematch} onChange={(e) => setRematch(e.target.checked)} /> Rematch clause: lose the belt, get the next title fight</label>
           {o.promo === "ufc" && (
             <label className="row tight small">
-              Points of the pay-per-view
-              <select className="input" value={ppv} disabled={!leverage} onChange={(e) => setPpv(Number(e.target.value))} aria-label="Points of the pay-per-view">
-                {[0, 1, 2, 3].map((n) => <option key={n} value={n}>{n === 0 ? "None" : `${n} (+${n * 25}% of the share)`}</option>)}
+              Headliner bonus
+              <select className="input" value={headline} disabled={!leverage} onChange={(e) => setHeadline(Number(e.target.value))} aria-label="Headliner bonus, a main event">
+                {[...new Set([0, step, step * 2, step * 3, o.headline ?? 0])].sort((a, b) => a - b).filter((v) => v >= (o.headline ?? 0)).map((v) => <option key={v} value={v}>{v === 0 ? "None" : `${money(v)} a main event`}</option>)}
               </select>
             </label>
           )}
@@ -229,7 +230,7 @@ function OfferCard({ w, o, f, onSign }: { w: World; o: ContractOffer; f: Fighter
           {o.promo === "pfl" && (
             <label className="row tight small"><input type="checkbox" checked={out} disabled={!leverage || !!o.outClause} onChange={(e) => setOut(e.target.checked)} /> UFC out clause: the UFC can sign you at any time</label>
           )}
-          <span className="tiny dim">{leverage ? `Clauses cost money at the table: the promotion counts a rematch clause as about 8% of the deal${o.promo === "ufc" ? ", each point of the pay-per-view about 6%" : ""}${o.champClause ? ", dropping the champion's clause about 6%" : ""}${o.promo === "pfl" ? ", a UFC out clause about 12%" : ""}.` : "Clauses are for champions, top-five contenders and the names that sell."}</span>
+          <span className="tiny dim">{leverage ? `Clauses cost money at the table: the promotion counts a rematch clause as about 8% of the deal${o.promo === "ufc" ? ", each step of the headliner bonus about 6%" : ""}${o.champClause ? ", dropping the champion's clause about 6%" : ""}${o.promo === "pfl" ? ", a UFC out clause about 12%" : ""}.` : "Clauses are for champions, top-five contenders and the names that sell."}</span>
         </div>
       )}
       {log.length > 0 && (
@@ -239,7 +240,7 @@ function OfferCard({ w, o, f, onSign }: { w: World; o: ContractOffer; f: Fighter
       )}
       <div className="row" style={{ marginTop: 12 }}>
         <button className="btn primary" onClick={sign}>Sign…</button>
-        <button className="btn" onClick={counter} disabled={show === o.show && win === o.win && fights === o.fights && rematch === !!o.rematch && ppv === (o.ppv ?? 0) && !(noChamp && o.champClause) && out === !!o.outClause}>Send counter</button>
+        <button className="btn" onClick={counter} disabled={show === o.show && win === o.win && fights === o.fights && rematch === !!o.rematch && headline === (o.headline ?? 0) && !(noChamp && o.champClause) && out === !!o.outClause}>Send counter</button>
         <button className="btn danger" onClick={() => { toast(rejectContract(w, o.id)); changed(); }}>{walks ? "Walk away" : "Reject"}</button>
         <div style={{ flex: 1 }} />
         <span className="tiny dim">{fullName(f)}</span>

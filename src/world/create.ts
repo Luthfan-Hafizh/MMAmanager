@@ -1,6 +1,6 @@
-// Creating a world: the real UFC and PFL rosters, every regional, local and
-// amateur promotion filled with fighters of its own level, gyms in every
-// country, a calendar, and the player's career.
+// Creating a world: the real UFC and PFL rosters and the real names of the regional
+// scene, every regional, local and amateur promotion filled with fighters of its own
+// level, gyms in every country, a calendar, and the player's career.
 
 import type { Difficulty } from "../career/difficulty";
 import { Rng, hashString } from "../core/rng";
@@ -9,20 +9,20 @@ import { clamp } from "../core/util";
 import { COUNTRY_LIST, countriesIn, countryOf, REGION_IDS, type RegionId } from "../data/countries";
 import { DIVISIONS, type DivisionId, type Sex } from "../data/divisions";
 import { makeName } from "../data/names";
-import { PROMOTIONS, PROMO_IDS, promoFor, rosterTarget, type PromoId } from "../data/promotions";
+import { PROMOTIONS, PROMO_IDS, levelOf, promoFor, rosterTarget, type PromoId } from "../data/promotions";
 import { ARTS, type BaseArt } from "../data/styles";
 import { ATTRS, ovrOf } from "../model/attributes";
 import type { Bout, Career, Contract, Fighter, Gym, PromoState, Stance, World } from "../model/types";
 import { defaultTraining } from "../career/training";
 import { ensureSchedule, fixVenues } from "./calendar";
-import { addNews, fullName, gymMembers, gymPlace, nextId, rankOf, touch, withRng, touchRoster, namesInUse } from "./core";
+import { addNews, fullName, gymMembers, gymPlace, nextId, rankOf, rosterOf, touch, withRng, touchRoster, namesInUse } from "./core";
 import { expectedAttrs, generateFighter, makeRecord, pickCountry } from "./generate";
 import { createdAttrs, fitOvr, INNATE, innateMean, type AttrEdits } from "./shape";
-import { seedRecords } from "./legacy";
+import { estimateLegacy, seedRecords } from "./legacy";
 import { applyWorld } from "./history";
 import { setupChallenge } from "../career/modes";
 import { fillGyms } from "./gymfill";
-import { applyRealAmateur, currentStreak, potentialNoise, prospectRoom, realFighter, realGym, type RosterFile, leagueBalance } from "./real";
+import { applyRealAmateur, currentStreak, potentialNoise, prospectRoom, realFighter, realGym, realStartLegacy, rosterContext, type RosterFile, leagueBalance } from "./real";
 import { entryElo, p4pOf, refitRankings, updateP4P, updateRankings } from "./rankings";
 import { managerPerson } from "../career/advisor";
 import { initBmf, isBeltFight } from "./belts";
@@ -36,7 +36,7 @@ import { applyPick, type SignatureId } from "./traits";
 import { offerFight, refreshCard } from "./matchmaking";
 import { realFightFor, seedRealCards } from "./realcards";
 import { applyIqStyle, fightStyle, grantStyleTech, pickStyles, switchStyle, upgradeStyle } from "./fightstyle";
-import { dayOfIso, familyFirst, realSignals, realStance, startDayOf } from "./real";
+import { dayOfIso, familyFirst, isRealRegional, realSignals, realStance, REAL_REGIONAL, startDayOf } from "./real";
 import { styleFit, stylesForArt, type GrappleStyle, type StrikeStyle, type StyleId, type StyleKind, type WrestleStyle } from "../data/fightstyles";
 import type { Build } from "../data/body";
 import GYM_FIXES from "../data/gym-fixes.json";
@@ -54,6 +54,10 @@ import { gymFee, gymOptions, gymQuality, isUfcPI } from "../career/moves";
 // The save format's version lives in world/saveversion.ts, so the title screen can read it
 // without this module: bump it there, with a migrate step here.
 import { SAVE_VERSION, OLDEST_SAVE } from "./saveversion";
+import { headlineStep } from "../career/offers";
+import { LEVERS } from "../career/difficulty";
+import { hireStaff } from "../career/staff";
+import { startGuide } from "../career/guide";
 export { SAVE_VERSION, OLDEST_SAVE };
 
 /** Bring a save from an older format up to date (the roster fills in what it did not keep). */
@@ -137,7 +141,7 @@ export function migrate(w: World, roster: RosterFile | null): World {
     // way their fights went to the mat and ended in a knockout a third less often than real
     // PFL fights do. The player's own fighters and clients are left as they are.
     const balance = leagueBalance(roster.fighters);
-    const pfl = new Set(roster.fighters.filter((rf) => rf.p !== "ufc").map((rf) => rf.id));
+    const pfl = new Set(roster.fighters.filter((rf) => rf.p === "pfl").map((rf) => rf.id));
     const mine = new Set(w.career.fighters);
     for (const f of Object.values(w.fighters)) {
       if (!f.real || !pfl.has(f.id) || f.ctrl || mine.has(f.id)) continue;
@@ -151,7 +155,7 @@ export function migrate(w: World, roster: RosterFile | null): World {
     // rule made every ranked real fighter of 34 or more a late bloomer, and the top fives
     // filled with forty-year-olds), and a created fighter of the player's a standard or a
     // late clock by style.
-    const ranks = snapshotRanks(roster);
+    const ranks = rosterContext(roster).rankOf;
     const byId = new Map(roster.fighters.map((rf) => [rf.id, rf] as const));
     for (const f of Object.values(w.fighters)) {
       const rf = f.real ? byId.get(f.id) : undefined;
@@ -249,6 +253,36 @@ export function migrate(w: World, roster: RosterFile | null): World {
     leaveInstitutes(w);
     w.v = 13;
   }
+  if (w.v < 14) {
+    // Format 14: points of the pay-per-view became a headliner bonus, a fixed sum per main event
+    // (career/offers.ts). Points convert a step each; a UFC champion or star of the player's,
+    // who used to share in the pay-per-view without points, keeps a step.
+    type Old = { show: number; headline?: number; ppv?: number; promo?: string };
+    const conv = (c: Old, star: boolean) => {
+      const pts = (c.ppv ?? 0) + (star ? 1 : 0);
+      if (pts > 0 && !c.headline) c.headline = pts * headlineStep(c.show);
+      delete c.ppv;
+    };
+    for (const f of Object.values(w.fighters)) {
+      if (!f.contract) continue;
+      const star = !!f.ctrl && f.contract.promo === "ufc" && (w.promos.ufc?.champs[f.div] === f.id || f.pop >= 70);
+      conv(f.contract as Old, star);
+    }
+    for (const fc of Object.values(w.career.fc)) if (fc?.next) conv(fc.next as Old, false);
+    for (const o of w.career.contractOffers) conv(o as Old, false);
+    w.v = 14;
+  }
+  if (w.v < 15) {
+    // Format 15: legacy points kept by reason (world/core.ts addLegacy), so the all-time list says
+    // why. An older save's are worked out once from the record; what it can't show (time on the
+    // pound-for-pound list, records broken) is listed as earlier.
+    const byId = new Map((roster?.fighters ?? []).map((rf) => [rf.id, rf] as const));
+    estimateLegacy(w, (f) => {
+      const rf = f.real ? byId.get(f.id) : undefined;
+      return rf ? realStartLegacy(rf) : 0;
+    });
+    w.v = 15;
+  }
   return w;
 }
 
@@ -345,20 +379,6 @@ export function fillPassing(f: Fighter): void {
   a.passing = Math.round(clamp(a.topControl + (a.subs - a.takedowns) * 0.25 + (a.bottomGame - a.clinchControl) * 0.1, 1, 20) * 10) / 10;
 }
 
-/** The snapshot's ranks, as the world began: 0 for a champion, null for the unranked. */
-function snapshotRanks(roster: RosterFile): (id: string) => number | null {
-  const ufcRank = new Map<string, number>();
-  for (const r of Object.values(roster.ufc.ranks)) {
-    if (!r) continue;
-    if (r.c) ufcRank.set(r.c, 0);
-    r.e.forEach((id, i) => ufcRank.set(id, i + 1));
-  }
-  const pflRank = new Map<string, number>();
-  for (const id of Object.values(roster.pfl.champs)) if (id) pflRank.set(id, 0);
-  for (const list of Object.values(roster.pfl.ranks)) list?.forEach((id, i) => pflRank.set(id, i + 1));
-  return (id: string) => (id.startsWith("ufc-") ? ufcRank.get(id) ?? null : pflRank.get(id) ?? null);
-}
-
 /**
  * Gyms the roster used to list twice (City Kickboxing, and "The Fight Centre &
  * City Kickboxing" for one fighter who named both) are merged into one, the real
@@ -395,6 +415,8 @@ export function tidyGyms(w: World): void {
     if (fx.c) g.country = fx.c;
     if (fx.city) g.city = fx.city;
   }
+  // Gyms merged or moved country: the lists by country are made again.
+  gymsChanged(w);
   // Made-up gyms that share a name (two "Kazan Muay Thai" in Kazan, a second "Manchester Top Team").
   const taken = new Set<string>();
   for (const g of Object.values(w.gyms).sort((a, b) => Number(!!b.real) - Number(!!a.real))) {
@@ -422,6 +444,9 @@ function freeGymName(taken: Set<string>, name: string, city: string, seed: numbe
 
 /** Fixes for every save on load, whatever its version. */
 export function repair(w: World): World {
+  // Saved before the passes that a world needs only once, and that would undo what has happened
+  // in it since if they were run again (a venue, the rankings, a gym).
+  const old = (w.fixv ?? 0) < 1;
   // The private coaches of saves from before the team had names get a name and a face.
   if (w.career) ensureStaff(w);
   // Saves from before the coach built the weeks: a set week becomes the focus it stands for, a week written by hand stays the fighter's own.
@@ -474,7 +499,7 @@ export function repair(w: World): World {
     w.iqv = 2;
   }
   // Amateur opens and local cards used to be booked into the city's famous arena.
-  fixVenues(w);
+  if (old) fixVenues(w);
   // Amateur rankings made by the old rules (the rating first: a 1-1 newcomer could sit at
   // number two, above the fighter who beat him) are made again by the record and head to head.
   if (w.amRanks && (w.amRankV ?? 1) < AM_RANK_RULES) updateAmRanks(w, true);
@@ -482,11 +507,11 @@ export function repair(w: World): World {
   for (const b of Object.values(w.bouts)) if (b.awaiting === false) delete b.awaiting;
   // Real fighters the source placed in a gym where they don't train (Ian Machado Garry has been at
   // Chute Boxe Diego Lima since 2023): moved, if still at the gym they were given ("from", one or a
-  // list; none when the source gave them no gym and the world picked one).
+  // list; none when the source gave them no gym and the world picked one, set right once).
   for (const [id, fx] of Object.entries(FIGHTER_FIXES as Record<string, { gym?: string; from?: string | string[] }>)) {
     const f = w.fighters[id];
     if (!f || !fx.gym || !w.gyms[fx.gym] || f.gym === fx.gym || f.ctrl || w.career.fighters.includes(id)) continue;
-    if (fx.from && !(Array.isArray(fx.from) ? fx.from : [fx.from]).includes(f.gym)) continue;
+    if (fx.from ? !(Array.isArray(fx.from) ? fx.from : [fx.from]).includes(f.gym) : !old) continue;
     f.gym = fx.gym;
     touchRoster(w, f);
   }
@@ -534,6 +559,13 @@ export function repair(w: World): World {
   }
   // "Ariane" was in the Brazilian men's names.
   for (const f of Object.values(w.fighters)) if (!f.real && f.sex === "M" && f.first === "Ariane") f.first = "Adriano";
+  // An amateur fight that ended in a no contest used to go on the professional record.
+  for (const f of Object.values(w.fighters)) {
+    if (!f.promo || PROMOTIONS[f.promo].tier !== "amateur" || !f.rec.nc || f.rec.w + f.rec.l + f.rec.d > 0) continue;
+    f.am.nc += f.rec.nc;
+    f.rec.nc = 0;
+    f.amateur = true;
+  }
   // Some signings used to leave the amateur flag on a fighter who had turned pro.
   for (const f of Object.values(w.fighters)) {
     if (f.amateur && ((f.promo && PROMOTIONS[f.promo].tier !== "amateur") || f.rec.w + f.rec.l + f.rec.d + f.rec.nc > 0)) f.amateur = false;
@@ -578,15 +610,18 @@ export function repair(w: World): World {
       }
     }
   }
-  // Divisions with fighters but nobody ranked yet (the PFL's unranked ones), and the PFL's pound for pound.
-  for (const [pid, ps] of Object.entries(w.promos)) {
-    const p = PROMOTIONS[pid as PromoId];
-    if (!p?.rankSize) continue;
-    for (const d of p.divisions) if (!ps.ranks[d]?.length && Object.values(w.fighters).some((f) => f.promo === pid && f.div === d && f.status === "active")) updateRankings(w, pid as PromoId, [d]);
+  // Once: divisions with fighters but nobody ranked yet (the PFL's unranked ones), the PFL's pound for
+  // pound, and rankings with open places (new signings weren't ranked before their first fight) or a
+  // new size. The monthly rankings keep to it from then on.
+  if (old) {
+    for (const [pid, ps] of Object.entries(w.promos)) {
+      const p = PROMOTIONS[pid as PromoId];
+      if (!p?.rankSize) continue;
+      for (const d of p.divisions) if (!ps.ranks[d]?.length && Object.values(w.fighters).some((f) => f.promo === pid && f.div === d && f.status === "active")) updateRankings(w, pid as PromoId, [d]);
+    }
+    if (w.promos.pfl && !w.promos.pfl.p4p) w.promos.pfl.p4p = p4pOf(w, "pfl", 10);
+    refitRankings(w);
   }
-  if (w.promos.pfl && !w.promos.pfl.p4p) w.promos.pfl.p4p = p4pOf(w, "pfl", 10);
-  // Rankings with open places (new signings weren't ranked before their first fight) or a new size.
-  refitRankings(w);
   // Real fighters the player took over: the milestones their record already held, without a message.
   for (const id of w.career.fighters) if (w.fighters[id]) creditRealRecord(w, w.fighters[id]);
   // Champions and interim champions used to be booked in fights with no belt on the line.
@@ -616,6 +651,7 @@ export function repair(w: World): World {
     fillGyms(w);
     w.gymFill = 1;
   }
+  if (old) w.fixv = 1;
   return w;
 }
 
@@ -654,8 +690,27 @@ export interface CreatedFighter {
   ability?: Ability;
   /** Early developer: most of the growth by about 25, like Ian Garry (needs a prospect's talent or better). */
   early?: boolean;
+  /** The Development pick: how soon the fighter gets good and how long it lasts (`early` stands for an old pick). */
+  arc?: CareerArc;
   /** Points moved between attributes before the career (world/shape.ts). */
   edits?: AttrEdits;
+}
+
+/** The Development pick: how soon a created fighter gets good, and how long the body holds. */
+export type CareerArc = "steady" | "early" | "prodigy" | "lasting";
+
+export const ARC: Record<CareerArc, { label: string; sub: string; title: string; desc: string; needs?: Talent[] }> = {
+  steady: { label: "Steady", sub: "Best around 29 to 31", title: "The usual climb: better every year through the twenties.", desc: "Better every year through the twenties, at the best around 29 to 31." },
+  early: { label: "Early developer", sub: "Near the top by about 25", needs: ["prospect", "phenom"], title: "Like Ian Garry or Navajo Stirling: good years ahead of the usual.", desc: "Most of the growth comes by about 25; the ceiling is the same, the fade at the usual age." },
+  prodigy: { label: "Prodigy", sub: "Near the top by about 23", needs: ["phenom"], title: "Jon Jones was the UFC champion at 23.", desc: "Most of the growth comes by about 23, so the title can come in the early twenties if the record gets there. The ceiling is the same, the fade at the usual age." },
+  lasting: { label: "Built to last", sub: "Still good near 40", title: "Glover Teixeira won the UFC title at 42.", desc: "Slower through the twenties and at the best in the mid-thirties, then a body that holds: the fade starts about three years later and comes slower, so the late thirties can still be title years." },
+};
+
+/** The arc a created fighter was given (a pick the talent doesn't allow is steady). */
+export function arcOf(cf: Pick<CreatedFighter, "arc" | "early" | "talent">): CareerArc {
+  const a: CareerArc = cf.arc ?? (cf.early ? "early" : "steady");
+  const needs = ARC[a].needs;
+  return needs && !needs.includes(cf.talent) ? "steady" : a;
 }
 
 export type Ability = "standard" | "ahead" | "bluechip" | "readymade";
@@ -695,14 +750,9 @@ export interface NewGameOptions {
   clients?: string[];
   /** A challenge for a created fighter (career/modes.ts). */
   challenge?: "none" | "hardcore" | "belts" | "noscene";
+  /** The guided first camp (career/guide.ts). */
+  guide?: boolean;
 }
-
-const TIER_LEVEL: Record<string, [number, number]> = {
-  regional: [62, 5],
-  local: [54, 5],
-  amateur: [46, 4.5],
-  league: [67, 5],
-};
 
 const GYM_PATTERNS = ["{city} MMA", "{city} Fight Club", "Team {name}", "{name} Combat Academy", "{city} Top Team", "{name} Jiu-Jitsu", "{city} Muay Thai", "{city} Wrestling Club", "Iron {name} Gym", "{city} Martial Arts Centre"];
 
@@ -729,12 +779,32 @@ function makeGym(w: World, rng: Rng, country: string, rep: number): Gym {
     fee: rep >= 80 ? 15 : rep >= 70 ? 12 : 10,
   };
   w.gyms[g.id] = g;
+  gymsChanged(w);
   return g;
+}
+
+const gymIndex = new WeakMap<World, { day: number; by: Map<string, Gym[]> }>();
+
+/** A gym opened (or one changed hands): the lists by country are made again. */
+export function gymsChanged(w: World): void {
+  gymIndex.delete(w);
 }
 
 /** The gyms a fighter can be placed at: never the UFC's institutes, which only its roster chooses. */
 function gymsIn(w: World, country: string): Gym[] {
-  return Object.values(w.gyms).filter((g) => g.country === country && !g.owner && !isUfcPI(g));
+  let ix = gymIndex.get(w);
+  if (!ix || ix.day !== w.day) {
+    const by = new Map<string, Gym[]>();
+    for (const g of Object.values(w.gyms)) {
+      if (isUfcPI(g)) continue;
+      const list = by.get(g.country);
+      if (list) list.push(g);
+      else by.set(g.country, [g]);
+    }
+    ix = { day: w.day, by };
+    gymIndex.set(w, ix);
+  }
+  return (ix.by.get(country) ?? []).filter((g) => !g.owner);
 }
 
 /**
@@ -853,15 +923,6 @@ export function contractFor(promo: PromoId, f: Fighter, day: number, rng: Rng, o
   };
 }
 
-/** A promotion's level: its fighters' mean overall and spread, by tier and prestige. */
-export function levelOf(promo: PromoId): [number, number] | null {
-  const p = PROMOTIONS[promo];
-  const lvl = TIER_LEVEL[p.tier];
-  if (!lvl) return null;
-  const prestigeShift = (p.prestige - (p.tier === "regional" ? 40 : p.tier === "local" ? 17 : 6)) * 0.12;
-  return [lvl[0] + prestigeShift, lvl[1]];
-}
-
 /**
  * ONE Championship: a world league built from Asia (Bangkok's Lumpinee, Singapore, Manila), with
  * fighters from everywhere. Generated, as the roster file has no ONE data: about 18 men and 12
@@ -917,18 +978,54 @@ export function seedOne(w: World, rng: Rng, day: number): void {
   ps.p4p = p4pOf(w, "one", 10);
 }
 
+/**
+ * The regional promotions with real fighters in the game (KSW, LFA): the belts where they really
+ * are, with the real reigns, and ratings that keep the rankings in their real order. A belt
+ * nobody holds stays empty (null); one whose holder isn't in the game is left for one of the
+ * promotion's made-up fighters (populate, below), never handed to another real one.
+ */
+function seatRegional(w: World, roster: RosterFile): void {
+  for (const promo of REAL_REGIONAL) {
+    const x = roster.regional?.[promo];
+    const ps = w.promos[promo];
+    if (!x || !ps) continue;
+    const here = (id: string | undefined): id is string => !!id && w.fighters[id]?.promo === promo;
+    for (const f of Object.values(w.fighters)) if (f.promo === promo) f.elo = Math.min(1500, entryElo(promo, ovrOf(f.attrs), 1500) + (f.rec.w - f.rec.l) * 6);
+    for (const d of PROMOTIONS[promo].divisions) {
+      const seat = (id: string, interim: boolean) => {
+        const t = roster.titles?.[id];
+        w.fighters[id].elo = interim ? 1610 : 1640;
+        (interim ? ps.interim : ps.champs)[d] = id;
+        ps.reigns.push({ fighter: id, promo, div: d, won: Math.min(w.day - 1, t ? dayOfIso(t[0]) : w.day - 200), defenses: t?.[1] ?? 0, how: interim ? "interim" : t?.[3] ?? "won", ...(interim ? { interim } : {}) });
+      };
+      const c = x.champs[d];
+      const ic = x.interim[d];
+      if (here(c)) seat(c, false);
+      else if (x.vacant.includes(d)) ps.champs[d] = null;
+      if (here(ic)) seat(ic, true);
+      (x.ranks[d] ?? []).filter(here).forEach((id, i) => (w.fighters[id].elo = 1580 - i * 8));
+    }
+  }
+}
+
 function populate(w: World, rng: Rng, promo: PromoId): void {
   const p = PROMOTIONS[promo];
+  const ps = w.promos[promo];
   const lvl = levelOf(promo);
   if (!lvl || p.region === "global") return;
   for (const d of p.divisions) {
     const women = DIVISIONS[d].sex === "F";
     const count = Math.round(p.rosterPerDiv * (women ? 0.6 : 1));
+    // The real fighters come first (KSW, LFA); the rest of the division is the world's own, and
+    // nobody made up is better than a real champion.
+    const real = isRealRegional(promo) ? rosterOf(w, promo, d).length : 0;
+    const holder = ps.champs[d] ? w.fighters[ps.champs[d]!] : null;
+    const most = holder ? Math.min(80, ovrOf(holder.attrs) - 2) : 80;
     const members: Fighter[] = [];
-    for (let k = 0; k < count; k++) {
+    for (let k = real; k < count; k++) {
       const ageMean = p.tier === "amateur" ? 21 : p.tier === "local" ? 25.5 : 27.5;
       const age = Math.round(clamp(rng.normal(ageMean, p.tier === "amateur" ? 2.2 : 3.6), p.tier === "amateur" ? 17 : 19, 38));
-      const o = clamp(rng.normal(lvl[0], lvl[1]), 35, 80);
+      const o = clamp(rng.normal(lvl[0], lvl[1]), 35, most);
       const f = generateFighter(rng, { id: nextId(w, "f"), region: p.region as RegionId, div: d, ovr: o, age, day: w.day, amateur: p.tier === "amateur", taken: namesInUse(w) });
       f.gym = pickGym(w, rng, f.country, o).id;
       if (p.tier === "amateur") f.am = makeRecord(rng, o, age, 0, true);
@@ -947,15 +1044,15 @@ function populate(w: World, rng: Rng, promo: PromoId): void {
       touchRoster(w, f);
       members.push(f);
     }
-    // The champion: the best of them, usually.
-    if (p.tier !== "amateur" || rng.chance(0.8)) {
+    // The champion: the best of them, usually, unless the belt is really held or really empty
+    // (seatRegional). The count of reigns is for the UFC, the PFL and ONE, so it stays as it is.
+    if (ps.champs[d] === undefined && (p.tier !== "amateur" || rng.chance(0.8))) {
       const champ = members.slice().sort((a, b) => ovrOf(b.attrs) + b.rec.w * 0.3 - (ovrOf(a.attrs) + a.rec.w * 0.3))[rng.chance(0.75) ? 0 : 1];
       if (champ) {
-        w.promos[promo].champs[d] = champ.id;
+        ps.champs[d] = champ.id;
         champ.elo += 60;
         champ.streak = Math.max(champ.streak, rng.int(2, 5));
-        champ.reigns = 1;
-        w.promos[promo].reigns.push({ fighter: champ.id, promo, div: d, won: w.day - rng.int(40, 500), defenses: rng.int(0, 2), how: "won" });
+        ps.reigns.push({ fighter: champ.id, promo, div: d, won: w.day - rng.int(40, 500), defenses: rng.int(0, 2), how: "won" });
         if (champ.contract) champ.contract.show = Math.round(champ.contract.show * 1.6);
       }
     }
@@ -1038,23 +1135,7 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
   }
 
   // The real fighters.
-  const ufcRank = new Map<string, number>();
-  for (const [d, r] of Object.entries(roster.ufc.ranks)) {
-    if (!r) continue;
-    if (r.c) ufcRank.set(r.c, 0);
-    r.e.forEach((id, i) => ufcRank.set(id, i + 1));
-    void d;
-  }
-  const pflRank = new Map<string, number>();
-  for (const id of Object.values(roster.pfl.champs)) if (id) pflRank.set(id, 0);
-  for (const list of Object.values(roster.pfl.ranks)) list?.forEach((id, i) => pflRank.set(id, i + 1));
-  const p4p = new Map(roster.ufc.p4p.map((id, i) => [id, i + 1] as const));
-  const ctx = {
-    rankOf: (id: string) => (id.startsWith("ufc-") ? ufcRank.get(id) ?? null : pflRank.get(id) ?? null),
-    p4p: (id: string) => p4p.get(id) ?? null,
-    day,
-    balance: leagueBalance(roster.fighters),
-  };
+  const ctx = rosterContext(roster);
   for (const rf of roster.fighters) {
     const f = realFighter(rf, ctx, seed);
     applyRealAmateur(f);
@@ -1065,11 +1146,13 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
     if (rf.rel || rf.ret) f.promo = null;
     if (rf.ret) {
       f.status = "retired";
-      f.retired = day;
+      // Out of the cage since the last real fight: what the Hall of Fame's wait and a comeback count from.
+      f.retired = rf.lf ? Math.min(day, dayOfIso(rf.lf)) : day;
     }
     if (!f.gym || !w.gyms[f.gym]) f.gym = pickGym(w, rng, f.country, ovrOf(f.attrs), true).id;
     const rank = f.promo ? ctx.rankOf(f.id) : null;
-    if (f.promo) f.contract = contractFor(f.promo, f, day, rng, { rank });
+    // An interim champion on the regional scene is paid as a champion there.
+    if (f.promo) f.contract = contractFor(f.promo, f, day, rng, { rank: ctx.interim?.(f.id) ? 0 : rank });
     f.joined = day;
     const gap = f.promo === "ufc" ? 200 : 170;
     const guess = day - rng.int(rank === 0 ? 60 : 21, gap);
@@ -1096,7 +1179,7 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
     ups.ranks[d]!.forEach((id, i) => (w.fighters[id].elo = 1800 - i * 9));
   }
   for (const f of Object.values(w.fighters)) {
-    if (f.promo === "ufc" && !ufcRank.has(f.id)) f.elo = Math.round(clamp(1480 + (ovrOf(f.attrs) - 72) * 13 + clamp(f.streak, -3, 8) * 6, 1380, 1665));
+    if (f.promo === "ufc" && ctx.rankOf(f.id) === null) f.elo = Math.round(clamp(1480 + (ovrOf(f.attrs) - 72) * 13 + clamp(f.streak, -3, 8) * 6, 1380, 1665));
   }
   const pps = w.promos.pfl;
   for (const d of PROMOTIONS.pfl.divisions) {
@@ -1120,7 +1203,7 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
     pps.ranks[d]!.forEach((id, i) => (w.fighters[id].elo = 1650 - i * 11));
   }
   for (const f of Object.values(w.fighters)) {
-    if (f.promo === "pfl" && !pflRank.has(f.id) && pps.interim[f.div] !== f.id) f.elo = Math.round(clamp(1390 + (ovrOf(f.attrs) - 66) * 11 + clamp(f.streak, -3, 8) * 5, 1250, 1600));
+    if (f.promo === "pfl" && ctx.rankOf(f.id) === null && pps.interim[f.div] !== f.id) f.elo = Math.round(clamp(1390 + (ovrOf(f.attrs) - 66) * 11 + clamp(f.streak, -3, 8) * 5, 1250, 1600));
   }
   w.p4p = roster.ufc.p4p.filter((id) => w.fighters[id]?.promo === "ufc");
 
@@ -1150,7 +1233,8 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
   pps.p4p = p4pOf(w, "pfl", 10);
   seedOne(w, new Rng(`one-${seed}`), day);
 
-  // Every region's ladder.
+  // Every region's ladder: the real champions and rankings first, then everyone else.
+  seatRegional(w, roster);
   for (const id of PROMO_IDS) populate(w, rng, id);
   freeAgentPool(w, rng);
   touch(w);
@@ -1192,10 +1276,17 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
     const real = f?.real ? realFightFor(w, f) : null;
     if (real) offerFight(w, new Rng(w.seed ^ 0x7ea1), real.ev, f, real.opp, real.title ? "title" : "regular");
   }
+  if (o.guide) startGuide(w);
   welcome(w, o);
   seedRecords(w);
   fillGyms(w);
   w.gymFill = 1;
+  // What an older save is put through once when it's opened (repair, above): a new world is made
+  // that way already, so the career read back is the one that was saved.
+  refitRankings(w);
+  w.fixv = 1;
+  w.iqv = 2;
+  w.arch = 1;
   return w;
 }
 
@@ -1241,6 +1332,12 @@ function setupCareer(w: World, roster: RosterFile, o: NewGameOptions): void {
     if (f) {
       addControlled(w, f);
       if (o.created && o.created.start !== "regional") c.fc[f.id].dayJob = true;
+      // Easy: a cheap nutritionist on the team from the start, at half a good one's wage (career/difficulty.ts).
+      if (LEVERS[o.difficulty].cheapNutritionist && !c.fc[f.id].team?.nutrition) {
+        hireStaff(w, f, "nutrition", 60);
+        const p = c.fc[f.id].staff?.nutrition;
+        if (p) p.wage = 120;
+      }
       setupChallenge(w, f, o.challenge);
       c.name = fullName(f);
     }
@@ -1294,7 +1391,11 @@ export function createPlayerFighter(w: World, cf: CreatedFighter, o: NewGameOpti
     // A created fighter never gets a hidden early fade; the clock is set from the styles below.
     g.hid.aging = "normal";
     g.hid.peak = Math.round(clamp(rng.normal(29.5, 0.8), 28, 31) * 10) / 10;
-    if (cf.early && cf.talent !== "average") g.hid.early = true;
+    // The Development pick: an early developer or a prodigy grows sooner; built to last, the clock that holds.
+    const arc = arcOf(cf);
+    if (arc === "early" || arc === "prodigy") g.hid.early = true;
+    if (arc === "prodigy") g.hid.prodigy = true;
+    if (arc === "lasting") g.hid.lasting = true;
     g.hid.consistency = Math.max(g.hid.consistency, 11);
     g.pers.professionalism = Math.max(g.pers.professionalism, 13);
     g.gym = cf.gym && w.gyms[cf.gym] ? cf.gym : pickGym(w, rng, cf.country, level + 8).id;
@@ -1338,7 +1439,7 @@ export function createPlayerFighter(w: World, cf: CreatedFighter, o: NewGameOpti
   st.gm = startAt("grapple", st.g);
   st.known = undefined;
   grantStyleTech(f);
-  // The body clock: standard, or a late bloomer for a style built to last (shown on the fighter's page).
+  // The body clock: standard, a late bloomer for a style built to last, or built to last when picked (the fighter's page shows it).
   f.hid.aging = createdClock(f);
   // A signature trait, and what it costs.
   if (cf.signature) applyPick(f, cf.signature);

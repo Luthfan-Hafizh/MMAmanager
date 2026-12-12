@@ -16,6 +16,8 @@ import { FIGHT_STYLES, type StyleId } from "../data/fightstyles";
 
 /** The three numbers of each role, in order. The first two make the quality. */
 export const STAFF_NUMS: Record<TeamRole, [string, string, string]> = {
+  head: ["Teaching", "Tactics", "Motivation"],
+  scout: ["Reading", "Depth", "Network"],
   striking: ["Teaching", "Technique", "Motivation"],
   wrestling: ["Teaching", "Technique", "Motivation"],
   grappling: ["Teaching", "Technique", "Motivation"],
@@ -23,7 +25,20 @@ export const STAFF_NUMS: Record<TeamRole, [string, string, string]> = {
   nutrition: ["Cutting", "Planning", "Communication"],
 };
 
+/** What each number does, for the Team page and the market (career/staff.ts staffNum reads them). */
+export const STAFF_NUM_HELP: Record<TeamRole, [string, string, string]> = {
+  head: ["Builds the week: the sparring, the drilling and the film", "The game plan and the corner's calls", "The mind between rounds, and after a loss"],
+  scout: ["How often the report is right", "How much the tape gives up: the habits found", "Footage of fighters nobody films"],
+  striking: ["How fast the striking sessions grow the fighter", "The striking sessions' quality, with Teaching", "Up to 6% more from each striking session"],
+  wrestling: ["How fast the wrestling sessions grow the fighter", "The wrestling sessions' quality, with Teaching", "Up to 6% more from each wrestling session"],
+  grappling: ["How fast the jiu-jitsu sessions grow the fighter", "The jiu-jitsu sessions' quality, with Teaching", "Up to 6% more from each jiu-jitsu session"],
+  sc: ["The strength and cardio sessions' quality", "Less fatigue from the week's work, up to 12%", "A sharper taper: more of the camp's edge on fight night"],
+  nutrition: ["The cut: the same weight off with less damage", "The walking weight moves where it should, sooner", "A fighter who sticks to the plan: fewer misses"],
+};
+
 const SPECS: Record<TeamRole, string[]> = {
+  head: ["Wrestling base", "Striking base", "Grappling base", "Game planner", "Motivator", "Old school"],
+  scout: ["Tape grinder", "Numbers analyst", "Former fighter", "Regional circuit", "Grappling eye", "Striking eye"],
   striking: ["Boxing", "Muay Thai", "Kickboxing", "Counter-striking", "Pressure boxing", "Karate distance"],
   wrestling: ["Freestyle", "Greco-Roman clinch", "Cage wrestling", "Chain wrestling", "Folkstyle", "Sambo"],
   grappling: ["Back takes", "Leg locks", "Top pressure", "Guard and sweeps", "Wrestle-grappling", "No-gi submissions"],
@@ -108,6 +123,7 @@ export function makePerson(w: World, rng: Rng, role: TeamRole, q: number, home: 
     role,
     first: name.first,
     last: name.last,
+    sex,
     country,
     born: yearOf(w.day) - age,
     rep,
@@ -117,8 +133,13 @@ export function makePerson(w: World, rng: Rng, role: TeamRole, q: number, home: 
     temper: rng.chance(0.3) ? "fiery" : "calm",
     ego: Math.round(clamp(6 + (rep - 40) / 8 + rng.range(-4, 5), 1, 20)),
     loyalty: Math.round(clamp(rng.range(4, 18), 1, 20)),
-    wage: wageFor(real, rep),
-    level: real >= 80 && rep >= 65 ? 2 : real >= 68 ? 1 : 0,
+    // A head coach takes a share of each purse, not a wage: 8% for a good one, 12% for the best.
+    wage: role === "head" || role === "scout" ? 0 : wageFor(real, rep),
+    ...(role === "head" ? { cut: Math.round(clamp(8 + (real - 60) / 9, 8, 12)) } : {}),
+    // A scout is paid by the camp: $300 for a regional freelancer, $5,000 for an elite analyst.
+    ...(role === "scout" ? { fee: Math.max(300, Math.round((300 * Math.exp(0.0852 * (real - 55))) / 50) * 50) } : {}),
+    // A head coach of your own is for a pro on a regional stage or a fighter with a following.
+    level: real >= 80 && rep >= 65 ? 2 : real >= 68 || role === "head" ? 1 : 0,
   };
 }
 
@@ -159,7 +180,9 @@ export function shownNums(w: World, p: StaffMember): ([number, number] | number)
 }
 
 const PER_ROLE = 4;
-const MARKET_SCALE = 2;
+/** Three head coaches at most: the good ones are few. */
+const PER_HEAD = 3;
+const MARKET_SCALE = 3;
 
 /** The month's market: a few people per role, from a learner to an elite name. Half move on each month. */
 export function refreshMarket(w: World, rng: Rng): void {
@@ -184,17 +207,31 @@ export function refreshMarket(w: World, rng: Rng): void {
     if (!fresh) for (const p of old!.pool) if (p.role === role && rng.chance(0.5) && !kept.some((k) => band(k.q) === band(p.q))) kept.push(p);
     pool.push(...kept);
     const filled = new Set(kept.map((p) => band(p.q)));
-    for (let i = 0; i < bands.length && pool.filter((p) => p.role === role).length < PER_ROLE; i++) {
-      if (filled.has(i)) continue;
+    const most = role === "head" ? PER_HEAD : PER_ROLE;
+    for (let i = 0; i < bands.length && pool.filter((p) => p.role === role).length < most; i++) {
+      // No learner runs a pro's camp.
+      if (filled.has(i) || (role === "head" && i === 0)) continue;
       const [a, b] = bands[i];
       // The numbers are whole, so the quality lands near the one asked: drawn again if it lands in the next band.
       let p = makePerson(w, rng, role, rng.range(a, b), home);
       for (let k = 0; k < 6 && band(p.q) !== i; k++) p = makePerson(w, rng, role, rng.range(a, b), home);
+      // Poaching the other way: a good one working with another camp, a quarter dearer to lure away.
+      if (p.q >= 66 && rng.chance(0.3)) {
+        p.lure = true;
+        if (p.wage) p.wage = Math.round((p.wage * 1.25) / 10) * 10;
+        if (p.cut) p.cut = Math.min(13, p.cut + 1);
+        if (p.fee) p.fee = Math.round((p.fee * 1.25) / 50) * 50;
+      }
       pool.push(p);
     }
   }
   pool.sort((x, y) => x.role.localeCompare(y.role) || y.q - x.q);
   c.staffMarket = { day: w.day, pool, scale: MARKET_SCALE };
+}
+
+/** A market made before its people changed (a new role, a new scale): made again on the next look. */
+export function marketStale(w: World): boolean {
+  return !w.career.staffMarket || w.career.staffMarket.scale !== MARKET_SCALE;
 }
 
 /** The market now, made on first look if the career has none yet. */

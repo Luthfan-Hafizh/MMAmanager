@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ageYears } from "../../core/time";
 import { hashString } from "../../core/rng";
-import { heightText } from "../../core/util";
+import { heightText, plainName, reachText } from "../../core/util";
 import { DIVISIONS } from "../../data/divisions";
 import { PROMOTIONS } from "../../data/promotions";
 import { ATTR_GROUPS, ATTR_INFO, GROUP_NAMES, ovr, type AttrGroup, type AttrKey } from "../../model/attributes";
@@ -81,10 +81,10 @@ export function Compare({ a, b }: { a?: string; b?: string }) {
 function Picker({ w, label, value, onPick }: { w: World; label: string; value?: Fighter; onPick: (id: string) => void }) {
   const [q, setQ] = useState("");
   const hits = useMemo(() => {
-    const t = q.trim().toLowerCase();
+    const t = plainName(q);
     if (t.length < 2) return [];
     return Object.values(w.fighters)
-      .filter((f) => fullName(f).toLowerCase().includes(t))
+      .filter((f) => plainName(fullName(f)).includes(t))
       .sort((x, y) => Number(y.status === "active") - Number(x.status === "active") || y.pop - x.pop)
       .slice(0, 8);
   }, [q, w]);
@@ -154,7 +154,7 @@ function Head({ w, A, B }: { w: World; A: Fighter; B: Fighter }) {
               <TapeRow label="Record" a={recordText(A)} b={recordText(B)} d={A.rec.w - A.rec.l - (B.rec.w - B.rec.l)} />
               <TapeRow label="Age" a={ageA} b={ageB} d={ageB - ageA} gap={yrs} title="Younger is marked" />
               <TapeRow label="Height" a={heightText(A.height)} b={heightText(B.height)} d={A.height - B.height} gap={inch} />
-              <TapeRow label="Reach" a={`${A.reach}"`} b={`${B.reach}"`} d={A.reach - B.reach} gap={inch} />
+              <TapeRow label="Reach" a={reachText(A)} b={reachText(B)} d={A.reach - B.reach} gap={inch} />
               <TapeRow label="Stance" a={cap(A.stance)} b={cap(B.stance)} />
               {STYLE_KINDS.map((k) => (
                 <TapeRow key={k} label={`${KIND_NAMES[k]} style`} a={FIGHT_STYLES[slotOf(fightStyle(A), k).id].name} b={FIGHT_STYLES[slotOf(fightStyle(B), k).id].name} />

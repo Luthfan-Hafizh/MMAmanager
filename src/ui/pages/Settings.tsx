@@ -10,7 +10,7 @@ import { downloadText } from "../download";
 import { fmtLong } from "../../core/time";
 import { canFull, setStartFull, startFull, toggleFull, useFull } from "../../state/screen";
 import { desktop } from "../../state/desktop";
-import { setTheme, theme, type Theme } from "../../state/theme";
+import { colours, setColours, setTheme, theme, type Colours, type Theme } from "../../state/theme";
 import { UpdatePanel } from "../Update";
 import { SoundPanel } from "../Sound";
 import { SavesPanel } from "../Saves";
@@ -23,6 +23,11 @@ export function Settings() {
     setShade(t);
     setTheme(t);
   };
+  const [tint, setTint] = useState<Colours>(colours);
+  const applyColours = (c: Colours) => {
+    setTint(c);
+    setColours(c);
+  };
   const full = useFull();
   const [opening, setOpening] = useState(startFull);
   const media = !!w.career.teamMedia;
@@ -34,6 +39,9 @@ export function Settings() {
           <div className="opt-list">
             <OptRow label="Appearance" help="Day is light paper; Night is easier on the eyes in a dark room.">
               <Seg value={shade} onChange={applyTheme} options={[{ v: "light", label: "Day" }, { v: "dark", label: "Night" }]} />
+            </OptRow>
+            <OptRow label="Colours" help={tint === "cb" ? "Blue is good, orange is bad, and the ratings run from orange through grey to blue." : "Green is good and red is bad. Colour-blind uses blue and orange instead."}>
+              <Seg value={tint} onChange={applyColours} options={[{ v: "usual", label: "Usual" }, { v: "cb", label: "Colour-blind" }]} />
             </OptRow>
             {canFull() && (
               <>
@@ -58,7 +66,7 @@ export function Settings() {
         </Panel>
         <Panel title="About the game">
           <div className="prose">
-            <p>MMA Manager 4 is a rebuild from zero. The real UFC roster, rankings and official statistics come from UFC.com: the official roster of 1 October 2026, brought up to 30 November 2026 with the rankings and the profiles of everyone who has fought or signed since, and Wikipedia's results and roster. The PFL's roster is of 15 November 2026. This career began on {fmtLong(w.start)}; everything after its first day is simulated.</p>
+            <p>MMA Manager 4 is a rebuild from zero. The real UFC roster, rankings and official statistics come from UFC.com: the official roster of 1 October 2026, brought up to 30 November 2026 with the rankings and the profiles of everyone who has fought or signed since, and Wikipedia's results and roster. The PFL's roster is of 15 November 2026. KSW's champions, rankings and fighters, and the fighter in the LFA, come from Wikipedia's articles, English and Polish, as of 30 November 2026; the rest of the regional scene is the game's own. This career began on {fmtLong(w.start)}; everything after its first day is simulated.</p>
             <p>The engine is calibrated to the UFC: about 30% of fights end by KO or TKO, 19% by submission and 50% go to the judges, with heavyweights finishing far more often than the women's strawweights. Pay follows the 2026 numbers: $12,000 to show and $12,000 to win for a UFC newcomer, $100,000 Fight and Performance of the Night bonuses and $25,000 for every finish.</p>
             <p className="small dim">Keyboard: Ctrl+Space continues.</p>
             <p className="small dim">An unofficial fan game, not affiliated with or endorsed by any promotion named.</p>

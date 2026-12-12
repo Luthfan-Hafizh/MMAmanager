@@ -12,7 +12,7 @@
 // game's gyms becomes a new gym, placed where the fighter fights out of when that is in
 // the same country, with no head coach named.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { loadSource } from "./snapshot.mjs";
+import { loadSource, regionalOf } from "./snapshot.mjs";
 
 const CACHE = "node_modules/.cache/wiki";
 const pages = new Map();
@@ -46,22 +46,29 @@ const CITY_LIST = (() => {
   for (const m of text.matchAll(/\bC\("([A-Z-]+)",\s*"[^"]+",\s*"[a-z]+",\s*"[a-z]+",\s*[\d.]+,\s*"([^"]*)"/g)) for (const city of m[2].split("|")) if (city.length > 3) out.push({ city, c: m[1] });
   return out;
 })();
-const deaccent = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const deaccent = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/ł/g, "l").replace(/đ/g, "d").replace(/ø/g, "o");
 const LOCAL = { warszawa: "Warsaw", moskva: "Moscow", praha: "Prague", wien: "Vienna", koln: "Cologne", munchen: "Munich", roma: "Rome", lisboa: "Lisbon" };
+/** Cities the regional scene's clubs carry in their names that the game's country list doesn't have. */
+const CLUB_CITY = { "zielona gora": ["Zielona Góra", "PL"], "bielsko biala": ["Bielsko-Biała", "PL"], rzeszow: ["Rzeszów", "PL"], tarnow: ["Tarnów", "PL"], olsztyn: ["Olsztyn", "PL"], konskie: ["Końskie", "PL"], radom: ["Radom", "PL"], radomski: ["Radom", "PL"], bytom: ["Bytom", "PL"], tychy: ["Tychy", "PL"], gdynia: ["Gdynia", "PL"], genk: ["Genk", "BE"], pula: ["Pula", "HR"], gelsenkirchen: ["Gelsenkirchen", "DE"], liberec: ["Liberec", "CZ"], winnipeg: ["Winnipeg", "CA"] };
+/** Teams whose own name says they aren't where their fighter fights out of, so no city is given: 87 is the Haute-Vienne, not Paris. */
+const ELSEWHERE = new Set(["atlantide-boxe-87"]);
 /** A city the gym's name carries ("Team 5050 Guayaquil Ecuador", "Gracie Barra Lodz", "S4 Warszawa"). */
 const cityInName = (name) => {
-  const n = ` ${deaccent(name).replace(/[^a-z ]/g, " ")} `;
+  const n = ` ${deaccent(name).replace(/[^a-z ]/g, " ").replace(/ +/g, " ")} `;
+  for (const [k, [city, c]] of Object.entries(CLUB_CITY)) if (n.includes(` ${k} `)) return { city, c };
   for (const [k, v] of Object.entries(LOCAL)) if (n.includes(` ${k} `)) return CITY_LIST.find((x) => x.city === v) ?? { city: v, c: "" };
   return CITY_LIST.find((x) => n.includes(` ${deaccent(x.city)} `)) ?? null;
 };
 const slug = (s) => deaccent(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const ALIAS = { usa: "US", us: "US", "united states of america": "US", america: "US", uk: "GB-ENG", "united kingdom": "GB-ENG", "great britain": "GB-ENG", "the netherlands": "NL", holland: "NL", czechia: "CZ", "czech republic": "CZ", "republic of ireland": "IE", dagestan: "RU", chechnya: "RU", "russian federation": "RU", brasil: "BR", mexico: "MX", uae: "AE", korea: "KR", "south korea": "KR", "people's republic of china": "CN", prc: "CN", "bosnia and herzegovina": "BA", "trinidad and tobago": "TT" };
+/** "Stockton, California": an American place with the country left out. */
+const STATES = new Set("alabama alaska arizona arkansas california colorado connecticut delaware florida hawaii idaho illinois indiana iowa kansas kentucky louisiana maine maryland massachusetts michigan minnesota mississippi missouri montana nebraska nevada ohio oklahoma oregon pennsylvania tennessee texas utah vermont virginia washington wisconsin wyoming".split(" ").concat(["new hampshire", "new jersey", "new mexico", "new york", "north carolina", "north dakota", "rhode island", "south carolina", "south dakota", "west virginia"]));
 const codeOf = (name) => {
   const k = name.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase().replace(/\./g, "").replace(/\s+/g, " ");
   return ALIAS[k] ?? COUNTRIES.get(k) ?? null;
 };
 
-const norm = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+const norm = (s) => deaccent(s).replace(/&/g, " and ").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
 const GENERIC = new Set(["mma", "mixed", "martial", "arts", "academy", "gym", "team", "training", "center", "centre", "club", "fight", "fighting", "the", "and", "of", "bjj", "fc", "sports", "combat", "&"]);
 const core = (s) => norm(s).split(" ").filter((t) => t && !GENERIC.has(t)).sort().join(" ");
 
@@ -91,7 +98,7 @@ function teams(raw) {
   const parts = s.split(/<br\s*\/?>|\n\s*\*|\n|,(?![^(]*\))|\s\/\s|\|(?![^[]*\]\])/i).map((x) => x.trim()).filter(Boolean);
   const out = [];
   for (const p of parts) {
-    const years = /\(([^)]*\d{4}[^)]*)\)/.exec(p)?.[1] ?? "";
+    const years = /\(([^)]*(?:\d{4}|former|dawniej|obecnie|current|present)[^)]*)\)/i.exec(p)?.[1] ?? "";
     const name = unlink(p)
       .replace(/\([^)]*\)/g, "")
       .replace(/\{\{[^}]*\}\}/g, "")
@@ -99,9 +106,9 @@ function teams(raw) {
       .replace(/\s+/g, " ")
       .trim();
     if (!name || name.length < 3 || /^(?:grappling|striking|wrestling|boxing|muay thai|jiu-jitsu|bjj|none|n\/a|independent|unknown)$/i.test(name)) continue;
-    const open = /present|current/i.test(years) || /\d{4}\s*[–-]\s*$/.test(years.trim());
-    const closed = !open && /\d{4}\s*[–-]\s*\d{2,4}/.test(years);
-    out.push({ name, years, open, closed });
+    const open = /present|current|obecnie|\bod\s+\d{4}/i.test(years) || /\d{4}\s*[–-]\s*$/.test(years.trim());
+    const closed = !open && (/\d{4}\s*[–-]\s*\d{2,4}|former|dawniej|\b(?:until|do)\s+\d{4}/i.test(years) || /^\d{4}$/.test(years.trim()));
+    out.push({ name, years, open, closed, mma: /\(MMA\)/.test(p) });
   }
   return out;
 }
@@ -113,7 +120,7 @@ function placeOf(raw) {
   if (!s) return null;
   const bits = s.split(",").map((x) => x.trim()).filter(Boolean);
   if (bits.length < 2) return null;
-  const c = codeOf(bits[bits.length - 1]) ?? (bits.length >= 3 ? codeOf(bits[bits.length - 2]) : null);
+  const c = codeOf(bits[bits.length - 1]) ?? (bits.length >= 3 ? codeOf(bits[bits.length - 2]) : null) ?? (STATES.has(bits[bits.length - 1].toLowerCase()) ? "US" : null);
   if (!c) return null;
   const city = bits[0].replace(/\s*\(.*\)$/, "");
   if (!city || /^\d/.test(city) || city.length > 40) return null;
@@ -177,13 +184,76 @@ for (const f of srcFighters) {
       report.unplaced++;
       continue;
     }
-    g = { id: `gym-wiki-${slug(pick.name)}`, n: pick.name, c: from.c, city: from.city, fighters: [] };
+    g = { id: `gym-wiki-${slug(pick.name)}`, n: pick.name, c: from.c, city: ELSEWHERE.has(slug(pick.name)) ? null : from.city, fighters: [] };
     added.set(key, g);
   }
   g.fighters.push(f);
   moves[f.id] = g.id;
   report.added++;
 }
+
+// The regional scene's (scripts/build-regional.mjs): the club an English article's team field or
+// a Polish one's `klub` names, read the same way. A club under several names is one gym; a
+// club's city is the one in its own name, else the one its fighters fight out of; and one
+// whose place nobody gives is put in the fighter's country with no city.
+const SAME_CLUB = {
+  "oktopus lodz": "Octopus Łódź", "octopus lodz": "Octopus Łódź",
+  "arrachion mma fighters team olsztyn": "Arrachion Olsztyn", "berkut arrachion olsztyn": "Arrachion Olsztyn",
+  "ankos mma poznan": "Ankos MMA", "uniq fight club warszawa": "Uniq Fight Club", "gracie barra lodz": "Gracie Barra Lodz",
+  "nemesis pro team skra fight club": "Nemesis Pro Team", "berserkers team bielsko biala": "Berserker's Team Bielsko-Biała", "daas berserkers team bielsko biala": "Berserker's Team Bielsko-Biała",
+  "berserker s team poland": "Berserker's Team Poland", "alemao brother s": "Alemão Brothers", "radomski klub taekwon do": "Radomski Klub Taekwon-Do",
+};
+const COUNTRY_IN_NAME = { moldova: "MD", holland: "NL", poland: "PL", polska: "PL", bahrain: "BH" };
+const regional = regionalOf(src);
+const clubs = new Map(); // core name → { name, c, city, votes, fighters }
+const reg = { placed: 0, none: 0 };
+const cityOf = new Map(); // a gym of the source's → the city an article's name for it carries
+for (const f of regional) {
+  const text = f.lang === "en" ? pages.get(f.title) ?? "" : "";
+  const from = text ? placeOf(field(text, "fighting_out_of")) ?? placeOf(field(text, "residence")) : null;
+  let list = teams(f.lang === "en" ? field(text, "team") : f.club ?? "");
+  // "Legia Fight Club, WCA Fight Team (2018-2022), Nemesis Pro Team": clubs in the order they came,
+  // so one before a club already left was left too, and the last is the one now.
+  const gone = list.findLastIndex((t) => t.closed);
+  if (gone > 0 && gone < list.length - 1 && !list.some((t) => t.open) && list.slice(0, gone).some((t) => !t.closed)) list = list.slice(-1);
+  const now = list.filter((t) => t.open);
+  const live = (now.length ? now : list.filter((t) => !t.closed)).filter((t) => !/^KSW Team$/i.test(t.name));
+  if (!live.length) {
+    reg.none++;
+    continue;
+  }
+  // The club they train MMA at, where the article says which that is ("Team Bahrain (MMA)").
+  const said = (live.find((t) => t.mma) ?? live[0]).name;
+  const name = SAME_CLUB[norm(said)] ?? said;
+  const id = gymOf(name) ?? added.get(core(name) || norm(name))?.id;
+  if (id) {
+    moves[f.id] = id;
+    reg.placed++;
+    // "Uniq Fight Club Warszawa": the article puts the club in its city.
+    const at = cityInName(said);
+    if (at && at.c === gyms.find((g) => g.id === id)?.c) cityOf.set(id, at.city);
+    continue;
+  }
+  const key = core(name) || norm(name);
+  const club = clubs.get(key) ?? clubs.set(key, { name, votes: [], fighters: [] }).get(key);
+  club.fighters.push(f);
+  if (from) club.votes.push(from);
+}
+for (const [key, club] of clubs) {
+  const home = club.fighters[0].countryCode;
+  const named = cityInName(club.name);
+  const land = Object.entries(COUNTRY_IN_NAME).find(([k]) => ` ${norm(club.name)} `.includes(` ${k} `))?.[1];
+  // Where most of its fighters fight out of, at home first.
+  const tally = new Map();
+  for (const v of club.votes) if (!land || land === v.c) tally.set(`${v.city}|${v.c}`, (tally.get(`${v.city}|${v.c}`) ?? 0) + (club.fighters.some((f) => f.countryCode === v.c) ? 2 : 1));
+  const most = [...tally].sort((x, y) => y[1] - x[1])[0]?.[0].split("|");
+  const c = named?.c || land || most?.[1] || home;
+  const city = named?.city ?? most?.[0];
+  added.set(key, { id: `gym-wiki-${slug(club.name)}`, n: club.name, c, ...(city ? { city } : {}), fighters: club.fighters.map((f) => ({ ...f, promo: f.promo })) });
+  for (const f of club.fighters) moves[f.id] = `gym-wiki-${slug(club.name)}`;
+  reg.placed += club.fighters.length;
+}
+console.log(`regional: ${regional.length} fighters, ${reg.placed} with a club (${clubs.size} new gyms), ${reg.none} with none named`);
 
 // The new gyms' levels: the source simulates its gyms' reputation, facilities and coaches,
 // and so does this, from how good the fighters who train there are.
@@ -206,6 +276,10 @@ const add = [...added.values()].map((g) => {
 const city = {};
 for (const g of gyms) {
   if (g.city) continue;
+  if (cityOf.has(g.id)) {
+    city[g.id] = cityOf.get(g.id);
+    continue;
+  }
   // A city in the gym's own name settles it.
   const named = cityInName(g.n);
   if (named && named.c === g.c) {

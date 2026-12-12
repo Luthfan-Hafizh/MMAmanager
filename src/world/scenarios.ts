@@ -73,6 +73,7 @@ export const SCENARIOS: Scenario[] = [
       f.streak = -3;
       f.dmg += 40;
       const fc = w.career.fc[f.id];
+      f.morale = 25;
       if (fc) fc.morale = 25;
       return `${fullName(f)} is 35 and on a three-fight skid.`;
     },

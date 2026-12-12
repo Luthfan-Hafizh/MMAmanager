@@ -9,6 +9,7 @@ import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fighter, World } from "../model/types";
 import { addNews, coachOf, fullName, touch, touchRoster } from "../world/core";
 import { vacate } from "../world/titles";
+import { endKind, hitsTheChin } from "../engine/sim";
 import { goatRank, legacyText } from "../world/legacy";
 import { fileAway, notify } from "./inbox";
 import { gymToAgency } from "./business";
@@ -22,7 +23,7 @@ export function retirementTalk(w: World, rng: Rng): void {
     if (!f || !fc || f.status !== "active") continue;
     const age = ageAt(f.birth, w.day);
     const last3 = f.bouts.slice(-3).map((b) => w.bouts[b]).filter((b) => b?.res);
-    const koLosses = last3.filter((b) => b.res!.winner && b.res!.winner !== (b.a === f.id ? "a" : "b") && (b.res!.method === "KO" || b.res!.method === "TKO")).length;
+    const koLosses = last3.filter((b) => b.res!.winner && b.res!.winner !== (b.a === f.id ? "a" : "b") && (hitsTheChin(b.res!.method, b.res!.detail) || endKind(b.res!.method, b.res!.detail) === "corner")).length;
     const talked = fc.goals.find((g) => g.startsWith("talk:"));
     if (talked && w.day - Number(talked.split(":")[1]) < 180) continue;
     // The ending is already settled: a farewell asked for or booked.

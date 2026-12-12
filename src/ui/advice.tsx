@@ -15,6 +15,8 @@ import { defOf, SEVERITY_TEXT } from "../data/injuries";
 import { Link } from "./router";
 import { RapportLine } from "./decline";
 import { QuickTape } from "./tape";
+import { piOffer, PI_FASTER, rehabAtPI } from "../career/rehab";
+import { changed, toast } from "../state/store";
 
 /** The adviser's verdict, the headline and the reasons for and against. */
 const ASKED: Record<NonNullable<FightOffer["asked"]>, string> = { money: "more money", catch: "a catchweight", next: "a ranked fight next", spot: "a main-card spot", bonus: "a guaranteed bonus", travel: "travel paid" };
@@ -62,7 +64,7 @@ export function FightOfferView({ w, o, f, compact }: { w: World; o: FightOffer; 
   const b = boutOfOffer(w, o);
   if (!opp || !ev) return null;
   const days = Math.max(0, o.day - w.day);
-  const limit = b ? boutLimit(b) : o.limit ?? DIVISIONS[o.div].limit;
+  const limit = boutLimit(b ?? o);
   const cut = cutCheck(f, limit, Math.max(1, days));
   const p = b && b.odds !== undefined ? (b.a === f.id ? b.odds : 1 - b.odds) : null;
   const weight = o.limit ? `${limit} lb catchweight` : `${DIVISIONS[o.div].name} · ${limit} lb`;
@@ -175,6 +177,28 @@ export function InjuryCard({ w, f }: { w: World; f: Fighter }) {
       <p className="small" style={{ marginTop: 8 }}>{d.treat}</p>
       <p className="small dim" style={{ marginTop: 4 }}>Training: {d.limits} About {Math.round(d.train * 100)}% of a normal week counts.</p>
       {decision && <p className="small" style={{ marginTop: 8 }}><Link to={`/inbox/${decision.id}`} className="textlink">Decision waiting: {decision.subject}</Link></p>}
+      <PiRehab w={w} f={f} />
+    </div>
+  );
+}
+
+/** Rehab at the UFC Performance Institute: open to a fighter under UFC contract (career/rehab.ts). */
+function PiRehab({ w, f }: { w: World; f: Fighter }) {
+  const inj = f.injury;
+  const at = inj?.pi ? w.gyms[inj.pi] : undefined;
+  if (at) return <p className="pi-rehab on small"><b>At the UFC Performance Institute</b> {at.city}: the physios, the strength coaches and the recovery, every day until fight-ready.</p>;
+  const o = piOffer(w, f);
+  if (!o) return null;
+  return (
+    <div className="pi-rehab">
+      <div>
+        <b>Rehab at the UFC Performance Institute, {o.city}</b>
+        <p className="small dim">
+          Free to the UFC's athletes: physical therapy, strength and conditioning, recovery. About {Math.round(PI_FASTER * 100)}% sooner back: fight-ready {fmtDate(o.until, { year: false })}, {o.sooner} day{o.sooner === 1 ? "" : "s"} sooner.{" "}
+          {o.local ? "It's in your gym's city: no travel." : `Travel and housing: ${money(o.cost)} for ${o.weeks} week${o.weeks === 1 ? "" : "s"}.`}
+        </p>
+      </div>
+      <button className="btn sm" onClick={() => { toast(rehabAtPI(w, f), "good"); changed(); }}>Rehab at the PI</button>
     </div>
   );
 }

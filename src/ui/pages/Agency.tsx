@@ -5,7 +5,8 @@ import { REGIONS } from "../../data/countries";
 import { DIVISIONS, DIVISION_IDS, type DivisionId } from "../../data/divisions";
 import { PROMOTIONS, TIER_NAME, type PromoId, type Tier } from "../../data/promotions";
 import { ovr } from "../../model/attributes";
-import type { Fighter, StaffRole, World } from "../../model/types";
+import type { Fighter, OfferOrder, StaffRole, World } from "../../model/types";
+import { OFFER_ORDERS, orderLabel, orderNote, orderOf, setOfferOrder } from "../../career/orders";
 import { clientCapacity, dropClient, fireRole, hireRole, pitch, pitchChance, ROLES, rolesCost, scoutAccuracy } from "../../career/agency";
 import { cantPromise, makePromise, openPromise, PROMISE, promisesOf, type PromiseKind } from "../../career/promises";
 import { ties } from "../../career/promoter";
@@ -27,13 +28,26 @@ export function Agency() {
   if (!a) return <Empty title="Not a manager career" />;
   const clients = w.career.fighters.map((id) => w.fighters[id]).filter(Boolean);
   const cols: Col<Fighter>[] = [
-    { key: "n", label: "Client", render: (f) => <FighterLink w={w} id={f.id} rank />, sort: (f) => f.surname },
-    { key: "p", label: "Promotion", render: (f) => <PromoBadge p={f.promo} /> },
-    { key: "d", label: "Division", render: (f) => DIVISIONS[f.div].short },
-    { key: "r", label: "Record", render: (f) => (f.amateur ? `${f.am.w}-${f.am.l} am` : recordText(f)), align: "r", sort: (f) => f.rec.w },
+    {
+      key: "n",
+      label: "Client",
+      render: (f) => (
+        <>
+          <FighterLink w={w} id={f.id} rank />
+          <span className="sm-only tiny dim">{f.promo ? PROMOTIONS[f.promo].short : "Free"} · {DIVISIONS[f.div].short} · {f.amateur ? `${f.am.w}-${f.am.l} am` : recordText(f)} · {ageYears(f.birth, w.day)}</span>
+        </>
+      ),
+      sort: (f) => f.surname,
+    },
+    { key: "p", label: "Promotion", wide: true, render: (f) => <PromoBadge p={f.promo} /> },
+    { key: "d", label: "Division", wide: true, render: (f) => DIVISIONS[f.div].short },
+    { key: "r", label: "Record", wide: true, render: (f) => (f.amateur ? `${f.am.w}-${f.am.l} am` : recordText(f)), align: "r", sort: (f) => f.rec.w },
     { key: "a", label: "Age", render: (f) => ageYears(f.birth, w.day), align: "r", sort: (f) => -f.birth, wide: true },
-    { key: "f", label: "Form", render: (f) => <Form w={w} f={f} /> },
-    { key: "n2", label: "Next", render: (f) => (f.booked && w.bouts[f.booked] && !w.bouts[f.booked].pending ? `vs ${w.fighters[w.bouts[f.booked].a === f.id ? w.bouts[f.booked].b : w.bouts[f.booked].a].surname}, ${weeksText(w.bouts[f.booked].day - w.day)}` : "-") },
+    { key: "f", label: "Form", wide: true, render: (f) => <Form w={w} f={f} brief /> },
+    { key: "n2", label: "Next", render: (f) => {
+      const b = f.booked ? w.bouts[f.booked] : undefined;
+      return b && !b.pending ? <span className="cl-next">{w.fighters[b.a === f.id ? b.b : b.a].surname}<span className="tiny dim">{weeksText(b.day - w.day)}</span></span> : "-";
+    } },
     {
       key: "pr",
       label: "Promise",
@@ -45,6 +59,22 @@ export function Agency() {
           <button className="btn sm ghost" onClick={(e) => { e.stopPropagation(); setPromising(f); }}>Make one</button>
         );
       },
+    },
+    {
+      key: "or",
+      label: "Offers",
+      render: (f) => (
+        <select
+          className="input orders-sel"
+          value={orderOf(w, f)}
+          title={orderNote(w, f, orderOf(w, f))}
+          aria-label={`Fight offers for ${fullName(f)}`}
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) => { toast(setOfferOrder(w, f, e.target.value as OfferOrder)); changed(); }}
+        >
+          {OFFER_ORDERS.map((o) => <option key={o} value={o}>{orderLabel(w, f, o)}</option>)}
+        </select>
+      ),
     },
     { key: "o", label: "Ovr", render: (f) => <Ovr v={ovr(f.attrs)} sm />, align: "c", sort: (f) => ovr(f.attrs) },
     { key: "x", label: "", render: (f) => <button className="btn sm danger" onClick={(e) => { e.stopPropagation(); void confirmBox({ title: "Release the client?", body: `${fullName(f)} leaves the agency: no more commission from the purses, and the contract the agency negotiated stays with the fighter.`, ok: "Release", danger: true }).then((yes) => { if (yes) { dropClient(w, f); changed(); } }); }}>Release</button> },
@@ -62,7 +92,7 @@ export function Agency() {
       </div>
       <FightWeekCard w={w} />
       <div className="c12">
-        <Panel title="Clients" acts={<><button className="btn sm" onClick={() => { toast(hireStaff(w)); changed(); }}>Hire an agent</button><button className="btn sm primary" onClick={() => go("/scouting")}>Sign fighters</button></>} flush>
+        <Panel title="Clients" className="clients-tbl" acts={<><button className="btn sm" onClick={() => { toast(hireStaff(w)); changed(); }}>Hire an agent</button><button className="btn sm primary" onClick={() => go("/scouting")}>Sign fighters</button></>} flush>
           {clients.length ? <Table cols={cols} rows={clients} rowKey={(f) => f.id} onRow={(f) => go(`/fighter/${f.id}`)} /> : <Empty title="No clients yet">Sign fighters on the Scouting page; the prospect watch lists the best amateurs anywhere.</Empty>}
         </Panel>
       </div>
@@ -256,11 +286,21 @@ export function Scouting() {
   }, [w, tab, tier, div, w.stamp]);
   if (!a) return <Empty title="Not a manager career" />;
   const cols: Col<Fighter>[] = [
-    { key: "n", label: "Fighter", render: (f) => <FighterLink w={w} id={f.id} rank />, sort: (f) => f.surname },
-    { key: "p", label: "Promotion", render: (f) => (f.promo ? <PromoBadge p={f.promo} /> : <span className="st">Free{f.freeSince !== undefined && w.day - f.freeSince <= 45 ? " · new" : ""}</span>), sort: (f) => (f.promo ? PROMOTIONS[f.promo].prestige : 0) },
+    {
+      key: "n",
+      label: "Fighter",
+      render: (f) => (
+        <>
+          <FighterLink w={w} id={f.id} rank />
+          <span className="sm-only tiny dim">{f.promo ? PROMOTIONS[f.promo].short : "Free"} · {f.amateur ? `${f.am.w}-${f.am.l} am` : recordText(f)} · {ageYears(f.birth, w.day)} years old</span>
+        </>
+      ),
+      sort: (f) => f.surname,
+    },
+    { key: "p", label: "Promotion", wide: true, render: (f) => (f.promo ? <PromoBadge p={f.promo} /> : <span className="st">Free{f.freeSince !== undefined && w.day - f.freeSince <= 45 ? " · new" : ""}</span>), sort: (f) => (f.promo ? PROMOTIONS[f.promo].prestige : 0) },
     { key: "d", label: "Div", render: (f) => DIVISIONS[f.div].short },
-    { key: "r", label: "Record", render: (f) => (f.amateur ? `${f.am.w}-${f.am.l} am` : recordText(f)), align: "r", sort: (f) => (f.amateur ? f.am.w - f.am.l : f.rec.w - f.rec.l) },
-    { key: "a", label: "Age", render: (f) => ageYears(f.birth, w.day), align: "r", sort: (f) => -f.birth },
+    { key: "r", label: "Record", wide: true, render: (f) => (f.amateur ? `${f.am.w}-${f.am.l} am` : recordText(f)), align: "r", sort: (f) => (f.amateur ? f.am.w - f.am.l : f.rec.w - f.rec.l) },
+    { key: "a", label: "Age", wide: true, render: (f) => ageYears(f.birth, w.day), align: "r", sort: (f) => -f.birth },
     {
       key: "m",
       label: tab === "watch" ? "Standing" : "Honours",

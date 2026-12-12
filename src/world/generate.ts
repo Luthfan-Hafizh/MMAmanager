@@ -101,7 +101,7 @@ export function generateFighter(rng: Rng, o: GenOptions): Fighter {
   const sex = def.sex;
   const culture = cultureFor(rng, country);
   let { first, last } = makeName(rng, culture, sex);
-  for (let k = 0; k < 8 && o.taken?.has(`${first} ${last}`); k++) ({ first, last } = makeName(rng, culture, sex));
+  for (let k = 0; k < 24 && o.taken?.has(`${first} ${last}`); k++) ({ first, last } = makeName(rng, culture, sex));
   o.taken?.add(`${first} ${last}`);
   const art = o.art ?? pickArt(rng, country);
   const artDef = ARTS[art];

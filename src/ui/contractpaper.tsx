@@ -27,7 +27,7 @@ export interface PaperTerms {
   start: number;
   end: number;
   rematch?: boolean;
-  ppv?: number;
+  headline?: number;
   outClause?: boolean;
   matchRight?: boolean;
   trial?: boolean;
@@ -39,11 +39,11 @@ export function termsOfOffer(w: World, o: ContractOffer): PaperTerms {
   const f = w.fighters[o.fighter];
   const later = !!(o.approach && f?.promo && f.promo !== o.promo && f.contract && f.contract.left > 0);
   const start = later && f?.contract ? Math.max(w.day, f.contract.end) : w.day;
-  return { promo: o.promo, fights: o.fights, show: o.show, win: o.win, escal: o.escal, signBonus: o.signBonus, champClause: o.champClause, start, end: start + o.termDays, rematch: o.rematch, ppv: o.ppv, outClause: o.outClause, matchRight: o.matchRight, trial: o.trial, later };
+  return { promo: o.promo, fights: o.fights, show: o.show, win: o.win, escal: o.escal, signBonus: o.signBonus, champClause: o.champClause, start, end: start + o.termDays, rematch: o.rematch, headline: o.headline, outClause: o.outClause, matchRight: o.matchRight, trial: o.trial, later };
 }
 
 export function termsOfContract(c: Contract): PaperTerms {
-  return { promo: c.promo, fights: c.fights, show: c.show, win: c.win, escal: c.escal, signBonus: c.signBonus, champClause: c.champClause, start: c.start, end: c.end, rematch: c.rematch, ppv: c.ppv, outClause: c.outClause, matchRight: c.matchRight, trial: c.trial };
+  return { promo: c.promo, fights: c.fights, show: c.show, win: c.win, escal: c.escal, signBonus: c.signBonus, champClause: c.champClause, start: c.start, end: c.end, rematch: c.rematch, headline: c.headline, outClause: c.outClause, matchRight: c.matchRight, trial: c.trial };
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n === 1 ? "one" : n} ${n === 1 ? one : many}`;
@@ -67,7 +67,7 @@ function clauses(w: World, f: Fighter, t: PaperTerms): { h: string; p: string }[
   if (t.trial) out.push({ h: "One bout to prove it", p: "This agreement covers a single bout. Should the Fighter win it, the Promotion's full multi-bout agreement follows on its standard terms; a loss ends the relationship." });
   if (t.champClause) out.push({ h: "Champion's clause", p: "Should the Fighter hold a championship of the Promotion when this agreement would end, it extends automatically, one bout at a time, for as long as the title is held." });
   if (t.rematch) out.push({ h: "Immediate rematch", p: "Should the Fighter lose a championship of the Promotion, the Fighter's next bout is the rematch for that title." });
-  if (t.ppv) out.push({ h: "Pay-per-view", p: `The Fighter receives ${plural(t.ppv, "point")} of the pay-per-view revenue of every card the Fighter headlines.` });
+  if (t.headline) out.push({ h: "Headliner bonus", p: `The Promotion pays the Fighter ${money(t.headline)} for every card the Fighter headlines, on top of the purse.` });
   if (t.outClause) out.push({ h: "Out clause", p: "The Ultimate Fighting Championship may sign the Fighter at any time during this agreement, which then ends without penalty." });
   if (t.matchRight) out.push({ h: "Right to match", p: "When this agreement ends, the Promotion may match any other promotion's offer to the Fighter and keep the Fighter on those terms." });
   out.push({

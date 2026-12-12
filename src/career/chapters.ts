@@ -11,9 +11,10 @@ import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS, TIER_RANK } from "../data/promotions";
 import { isFinish } from "../engine/sim";
 import type { Bout, Fact, Fighter, Message, World } from "../model/types";
-import { fullName, isChampion, rankOf, recordText, touch } from "../world/core";
+import { addLegacy, fullName, isChampion, rankOf, recordText, touch } from "../world/core";
 import { closeMessages, notify } from "./inbox";
 import { ledger } from "./money";
+import { moraleShift } from "./trust";
 
 export type GoalId = "signbig" | "belt" | "streak" | "finishes" | "rank15" | "rank5" | "bonuses" | "home" | "unbeaten" | "defend" | "twodiv" | "star";
 
@@ -389,10 +390,10 @@ function closeChapter(w: World, f: Fighter, c: Chapter, ok: boolean, how: string
   if (ok) {
     if (w.career.mode === "fighter") ledger(w, { amount: c.pay, what: `Chapter bonus: ${label}`, cat: "sponsor", fighter: f.id });
     f.pop = Math.min(100, f.pop + 3);
-    f.legacy = Math.round(((f.legacy ?? 0) + 2) * 10) / 10;
-    fc.morale = Math.min(100, (fc.morale ?? 60) + 10);
+    addLegacy(f, { goals: 2 });
+    moraleShift(w, f, 10, `Goal met: ${label}`);
   } else {
-    fc.morale = Math.max(0, (fc.morale ?? 60) - 8);
+    moraleShift(w, f, -8, `Goal missed: ${label}`);
   }
   notify(w, {
     kind: "info",

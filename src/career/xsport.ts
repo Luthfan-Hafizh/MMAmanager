@@ -23,7 +23,7 @@ import { PROMOTIONS } from "../data/promotions";
 import { CROSSOVER, INVITATIONALS, SAMBO_NATIONS, XNAMES, XSPORTS, YEARLY, type XComp, type XSport } from "../data/xsports";
 import { ATTR_INFO, type AttrKey } from "../model/attributes";
 import type { Fighter, Message, World, XMatch, XPlan } from "../model/types";
-import { addNews, fullName, rankOf, touch, withRng } from "../world/core";
+import { addLegacy, addNews, fullName, rankOf, touch, withRng } from "../world/core";
 import { notify } from "./inbox";
 import { playerInjured } from "./injury";
 import { ledger } from "./money";
@@ -31,6 +31,7 @@ import { toFreeAgency } from "./offers";
 import { adjustRapport, rapport } from "./promoter";
 import { addHeat, addMoment, addPop, heatOf, stageMul } from "./rivals";
 import { surpriseOk, surpriseSent } from "./surprise";
+import { moraleShift } from "./trust";
 
 // ---------------------------------------------------------------- how good a fighter is at it
 
@@ -504,8 +505,7 @@ function compete(w: World, rng: Rng, f: Fighter, plan: XPlan): void {
   }
   const finishedLoss = lostLast && /knockout|stoppage|choke|lock|bar|tap|by fall|technical|ippon|total/.test(recs[recs.length - 1].how);
   const mood = won ? 6 + won * 2 : finishedLoss ? -8 : -3;
-  f.morale = clamp(f.morale + mood, 0, 100);
-  fc.morale = clamp((fc.morale ?? 60) + mood, 0, 100);
+  moraleShift(w, f, mood, won ? `Won ${won} at the ${def.name.toLowerCase()} event` : `Lost at the ${def.name.toLowerCase()} event`);
 
   // Money and the name.
   const champion = medal === "gold" || (opps.length === 1 && won === 1);
@@ -518,7 +518,7 @@ function compete(w: World, rng: Rng, f: Fighter, plan: XPlan): void {
   const popGain = (plan.kind === "crossover" ? (won ? 6 : 1.5) : medal === "gold" ? (plan.kind === "worlds" ? 3 : 2) : medal ? 1 : won ? (beatStar ? 3 : 1.2) : 0.4) * stageMul(f);
   addPop(f, popGain);
   const legacy = plan.kind === "worlds" ? (medal === "gold" ? (plan.comp === "adcc" ? 4 : 3) : medal === "silver" ? 1.5 : medal === "bronze" ? 0.8 : 0) : plan.kind === "crossover" ? (won ? 2 : 0) : beatStar ? 1 : 0;
-  if (legacy) f.legacy = Math.round(((f.legacy ?? 0) + legacy) * 10) / 10;
+  if (legacy) addLegacy(f, { xsport: legacy });
 
   // Without the promotion's blessing: the bill comes now.
   const penalty = plan.ok === "defied" ? defiance(w, rng, f, plan) : "";
@@ -622,7 +622,7 @@ function worldMonthly(w: World, rng: Rng): void {
   const medal = opps.length > 1 ? (won === opps.length ? "gold" : won === opps.length - 1 ? "silver" : won === opps.length - 2 ? "bronze" : undefined) : undefined;
   if (medal) recs[recs.length - 1].medal = medal;
   (f.xrec ??= []).push(...recs);
-  if (medal === "gold" && c.kind === "worlds") f.legacy = Math.round(((f.legacy ?? 0) + 3) * 10) / 10;
+  if (medal === "gold" && c.kind === "worlds") addLegacy(f, { xsport: 3 });
   const last = recs[recs.length - 1];
   const text = medal === "gold" ? `${fullName(f)} wins ${c.name}${c.kind === "worlds" ? `: a world title in ${XSPORTS[c.sport].name.toLowerCase()} for the ${PROMOTIONS[f.promo!].short} fighter` : ""}.` : medal ? `${fullName(f)} takes ${medal} at ${c.name}.` : opps.length === 1 ? `${fullName(f)} ${last.won ? "beats" : "loses to"} ${last.opp} ${last.how} at ${c.name}.` : `${fullName(f)} goes out of ${c.name} in the ${(last.stage ?? "first round").toLowerCase()}.`;
   if (f.pop >= 35 || medal || rankOf(w, f) !== null) addNews(w, { kind: "other", promo: f.promo ?? undefined, fighters: [f.id], big: medal === "gold" && f.pop >= 50, text });

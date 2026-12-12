@@ -2,14 +2,15 @@
 // for the real fighters whose own article has no record table (or who have no article):
 // their fights at those promotions before the snapshot, added to public/data/history.json
 // with `ev` naming the promotions they came from (the fights elsewhere aren't listed).
-// The entries built from articles are left as they are.
+// The records built from articles get the fights their tables haven't caught up with.
 //   node scripts/build-events.mjs                  -> public/data/history.json (adds)
 //   node scripts/build-events.mjs --peek="UFC 300" (print a page's results wikitext)
 // Requests go through scripts/build-history.mjs (cached on disk, one every 1.2 seconds).
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { clean, contents, linkOf, namesMatch, parseDate, splitTop } from "./build-history.mjs";
-import { loadSource, SNAP, SOURCE_SNAP } from "./snapshot.mjs";
+import { layRegional } from "./lay-regional.mjs";
+import { loadSource, SNAP } from "./snapshot.mjs";
 const FROM = "2005-01-01";
 const LISTS = [
   { promo: "ufc", title: "List of UFC events" },
@@ -130,8 +131,9 @@ async function main() {
   const want = new Set(roster.map((f) => f.id).filter((id) => !hist.f[id] || hist.f[id].ev));
   console.log(`${roster.length} real fighters, ${want.size} without a record from their own article`);
   const rows = new Map();
-  // The fights since the source, for everyone: the records from articles end at its date.
+  // The fights an article's own table hasn't caught up with: after the last one it has.
   const recent = new Map();
+  const newest = new Map(Object.entries(hist.f).filter(([, h]) => !h.ev).map(([id, h]) => [id, h.h.reduce((a, r) => (String(r[4] ?? "") > a ? String(r[4]) : a), "")]));
   const seen = new Set();
   let pages = 0;
   let bouts = 0;
@@ -168,7 +170,7 @@ async function main() {
             const opp = clean(themCell).replace(/\s*\((c|ic|uc)\)\s*$/i, "");
             const row = [r, opp, x.method, got.get(e.title)?.title ?? e.title, e.date, x.round, x.time, x.notes, them ?? null];
             while (row.length && (row[row.length - 1] === null || row[row.length - 1] === "")) row.pop();
-            if (e.date > SOURCE_SNAP) (recent.get(me) ?? recent.set(me, []).get(me)).push(row);
+            if (newest.has(me) && e.date > newest.get(me)) (recent.get(me) ?? recent.set(me, []).get(me)).push(row);
             if (!want.has(me)) continue;
             const list2 = rows.get(me) ?? rows.set(me, { promos: new Set(), h: [] }).get(me);
             list2.promos.add(list.promo);
@@ -188,19 +190,20 @@ async function main() {
     added++;
     fights += v.h.length;
   }
-  // A record from an article: the fights since the source added, where it hasn't them already.
+  // Nobody fights twice within three days: a date the article gives a day out is the same fight.
   let since = 0;
+  const days = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 86400000;
   for (const [id, list] of recent) {
     const h = hist.f[id];
     if (!h || h.ev) continue;
-    const has = new Set(h.h.map((x) => `${x[4]}|${norm(String(x[1]))}`));
-    for (const row of list) {
-      if (has.has(`${row[4]}|${norm(String(row[1]))}`)) continue;
-      h.h.push(row);
+    for (const row of list.sort((p, q) => String(p[4]).localeCompare(String(q[4])))) {
+      if (h.h.some((x) => x[4] && days(x[4], row[4]) <= 3)) continue;
+      h.h.unshift(row);
       since++;
     }
-    h.h.sort((p, q) => String(q[4]).localeCompare(String(p[4])));
   }
+  const reg = layRegional(hist, src);
+  console.log(`${reg.fighters} regional records laid in (${reg.fights} fights), ${reg.linked} opponents linked`);
   writeFileSync("public/data/history.json", JSON.stringify(hist));
-  console.log(`${pages} event pages (${shared} events on shared pages left out), ${bouts} bouts read; ${added} of ${want.size} fighters given their fights there (${fights} fights); ${since} fights since ${SOURCE_SNAP} added to records from articles -> public/data/history.json`);
+  console.log(`${pages} event pages (${shared} events on shared pages left out), ${bouts} bouts read; ${added} of ${want.size} fighters given their fights there (${fights} fights); ${since} fights added that the articles' own tables don't have yet -> public/data/history.json`);
 }

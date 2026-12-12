@@ -18,6 +18,7 @@ import { vacate } from "../world/titles";
 import { notify } from "./inbox";
 import { adjustRapport } from "./promoter";
 import { plural } from "../core/util";
+import { piLine } from "./rehab";
 
 /** "Torn ACL" in a sentence: "torn ACL". */
 export function lc(name: string): string {
@@ -85,7 +86,7 @@ export function playerInjured(w: World, rng: Rng, f: Fighter, def: InjuryDef, fr
         fighter: f.id,
         from: "Team doctor",
         subject: `Out of the fight: ${lc(def.name)}`,
-        body: `${fullName(f)} suffered a ${lc(def.name)} ${where}, ${plural(days, "day")} before ${ev?.name}. ${def.treat} There's no fighting on this and no point asking to postpone: the fight is off, and the promotion will find your opponent someone else.`,
+        body: `${fullName(f)} suffered a ${lc(def.name)} ${where}, ${plural(days, "day")} before ${ev?.name}. ${def.treat} There's no fighting on this and no point asking to postpone: the fight is off, and the promotion will find your opponent someone else.${piLine(w, f)}`,
         facts: [...facts, { k: "The fight", v: `Off: ${ev?.name}, ${fmtDate(bout.day)}`, tone: "bad" }],
       });
       withdraw(w, rng, bout, f.id, lc(def.name));
@@ -102,7 +103,7 @@ export function playerInjured(w: World, rng: Rng, f: Fighter, def: InjuryDef, fr
         ref: bout.id,
         from: "Team doctor",
         subject: `Hurt in camp: ${lc(def.name)}`,
-        body: `${fullName(f)} suffered a ${lc(def.name)} ${where}, ${plural(days, "day")} before ${ev?.name}. ${def.treat} You'd be ${night}. ${canFight ? "You can fight through it, " : ""}${canPostpone ? `${canFight ? "ask" : "Ask"} the promotion to move the fight to a later date, ` : ""}or pull out.`,
+        body: `${fullName(f)} suffered a ${lc(def.name)} ${where}, ${plural(days, "day")} before ${ev?.name}. ${def.treat} You'd be ${night}. ${canFight ? "You can fight through it, " : ""}${canPostpone ? `${canFight ? "ask" : "Ask"} the promotion to move the fight to a later date, ` : ""}or pull out.${piLine(w, f)}`,
         facts: [
           ...facts,
           { k: "Fight night", v: `${ev?.name}, ${fmtDate(bout.day)} (${plural(days, "day")})` },
@@ -119,11 +120,11 @@ export function playerInjured(w: World, rng: Rng, f: Fighter, def: InjuryDef, fr
       fighter: f.id,
       from: "Team doctor",
       subject: `Injury in camp: ${lc(def.name)}`,
-      body: `${fullName(f)} picked up a ${lc(def.name)} ${where}. It will heal ${Math.round((bout.day - inj.until) / 7) || 1} week${Math.round((bout.day - inj.until) / 7) === 1 ? "" : "s"} before the fight; the camp loses some work.`,
+      body: `${fullName(f)} picked up a ${lc(def.name)} ${where}. It will heal ${Math.round((bout.day - inj.until) / 7) || 1} week${Math.round((bout.day - inj.until) / 7) === 1 ? "" : "s"} before the fight; the camp loses some work.${piLine(w, f)}`,
       facts,
     });
   } else {
-    notify(w, { kind: "injury", fighter: f.id, from: "Team doctor", subject: `Injury: ${lc(def.name)}`, body: `${fullName(f)} picked up a ${lc(def.name)} ${where}. ${def.treat}`, facts });
+    notify(w, { kind: "injury", fighter: f.id, from: "Team doctor", subject: `Injury: ${lc(def.name)}`, body: `${fullName(f)} picked up a ${lc(def.name)} ${where}. ${def.treat}${piLine(w, f)}`, facts });
   }
   if (longOut && isChampion(w, f)) champDecision(w, f, inj);
   return inj;

@@ -4,7 +4,7 @@
 // a second message weeks later that closes it.
 
 import { fmtDate } from "../core/time";
-import { clamp, money } from "../core/util";
+import { money } from "../core/util";
 import { TECHNIQUES, type TechId } from "../data/techniques";
 import { ATTR_INFO, type AttrKey } from "../model/attributes";
 import type { Fact, Fighter, FighterCareer, Message, MessageAction, World } from "../model/types";
@@ -14,6 +14,7 @@ import { ledger } from "./money";
 import { rapport, rapportLabel } from "./promoter";
 import { addPop } from "./rivals";
 import { staffName } from "./people";
+import { moraleBump } from "./trust";
 
 // ---------- before: the team's view and the odds ----------
 
@@ -167,8 +168,7 @@ interface Follow {
 }
 
 function mor(f: Fighter, fc: FighterCareer, d: number): Fact {
-  f.morale = clamp(f.morale + d, 0, 100);
-  fc.morale = clamp((fc.morale ?? 60) + d, 0, 100);
+  moraleBump(f, fc, d);
   return { k: "Morale", v: `${d > 0 ? "+" : "−"}${Math.abs(d)}`, tone: d > 0 ? "good" : "bad" };
 }
 

@@ -1,6 +1,6 @@
 import { CHALLENGES, type ChallengeId } from "../../career/modes";
 import { FIGHT_EFFECT } from "../../data/attreffect";
-import { DIFFICULTY_DESC, DIFFICULTY_NAMES, type Difficulty } from "../../career/difficulty";
+import { DIFFICULTY_DESC, DIFFICULTY_NAMES, LEVER_ROWS, type Difficulty } from "../../career/difficulty";
 import { useEffect, useMemo, useState } from "react";
 import { COUNTRY_LIST, REGIONS, countryOf } from "../../data/countries";
 import { DIVISIONS, DIVISION_IDS, typicalWalk, type DivisionId, type Sex } from "../../data/divisions";
@@ -14,19 +14,19 @@ import type { PedigreeLevel } from "../../model/types";
 import { PROMOTIONS, promoFor } from "../../data/promotions";
 import { ovr } from "../../model/attributes";
 import type { Stance, World } from "../../model/types";
-import { ABILITY, abilityAllowed, startOvr, type Ability } from "../../world/create";
+import { ABILITY, abilityAllowed, ARC, arcOf, startOvr, type Ability, type CareerArc } from "../../world/create";
 import { EDIT_LIMIT, EDIT_POOL, canEdit, createdAttrs, editsLeft, editsMoved, isInnate, type AttrEdits } from "../../world/shape";
 import { ATTR_GROUPS, GROUP_NAMES, attrBand, groupRating, ovrOf, type AttrGroup } from "../../model/attributes";
 import { createWorld, starterClients, addControlled, type CreatedFighter, type NewGameOptions, type StartLevel, type Talent } from "../../world/create";
-import { realFighter, startDayOf, type RosterFile } from "../../world/real";
+import { isRealRegional, realFighter, REAL_REGIONAL, rosterContext, startDayOf, type RosterFile } from "../../world/real";
 import { fmtLong } from "../../core/time";
 import { frameText as frameLine } from "../../career/moves";
 import { potentialText } from "../../world/development";
 import { loadRoster, newGame, setBusy, setWorld, toast } from "../../state/store";
 import { databasePack, databaseSize, readDatabase } from "../../state/database";
 import { loadPack } from "../../world/editor";
-import { saveWorld } from "../../state/persist";
-import { clamp, heightText } from "../../core/util";
+import { listSaves, saveWorld } from "../../state/persist";
+import { clamp, heightText, plainName } from "../../core/util";
 import { go } from "../router";
 import { Flag, Ovr, Panel, Seg, radioKeys, rovingTab, rowLink } from "../components";
 import { Logo } from "../icons";
@@ -345,12 +345,18 @@ export function NewGame() {
   const [draft, setDraft] = useState<World | null>(null);
   const [picks, setPicks] = useState<string[]>([]);
 
+  // The guided first camp: on for a first career in this browser, off once there's one to open.
+  const [guide, setGuide] = useState(true);
+
   useEffect(() => {
     loadRoster().then(setRoster).catch((e) => toast(String(e), "bad"));
+    const first = listSaves().then((s) => !s.length).catch(() => true);
+    void first.then(setGuide);
     // Quick start from the title screen: a random prospect, straight into the career.
     if (newQuery().get("quick")) {
       const r = randomCreated();
-      void newGame({ name: "Career", seed: Math.floor(Math.random() * 2 ** 31), mode: "fighter", difficulty: "normal", created: finishCreated(r) }, databasePack())
+      void first
+        .then((g) => newGame({ name: "Career", seed: Math.floor(Math.random() * 2 ** 31), mode: "fighter", difficulty: "normal", created: finishCreated(r), guide: g }, databasePack()))
         .then((w) => {
           go("/home");
           toast(`Meet ${fullName(w.fighters[w.career.fighters[0]])}: a pro debut is next.`, "good");
@@ -391,7 +397,7 @@ export function NewGame() {
   const start = async () => {
     if (mode === "fighter") {
       if (takeover) {
-        await newGame({ name: "Career", seed, mode, difficulty, takeover }, pack());
+        await newGame({ name: "Career", seed, mode, difficulty, takeover, guide }, pack());
       } else {
         if (!cf.first.trim() || !cf.surname.trim()) {
           toast("Give your fighter a name.", "bad");
@@ -399,7 +405,7 @@ export function NewGame() {
           setPart(0);
           return;
         }
-        await newGame({ name: "Career", seed, mode, difficulty, created: finishCreated(cf), challenge }, pack());
+        await newGame({ name: "Career", seed, mode, difficulty, created: finishCreated(cf), challenge, guide }, pack());
       }
       go("/home");
     } else if (draft) {
@@ -474,6 +480,7 @@ export function NewGame() {
             <Seg value={difficulty} onChange={setDifficulty} options={[{ v: "easy", label: "Easy" }, { v: "normal", label: "Normal" }, { v: "hard", label: "Hard" }, { v: "veryhard", label: "Very hard" }]} />
           </div>
           <p className="small dim diff-desc">{DIFFICULTY_DESC[difficulty]}</p>
+          <DifficultyTable pick={difficulty} />
           {mode === "fighter" && (
             <div className="ng-origin">
               <div className="label">Your fighter</div>
@@ -484,10 +491,16 @@ export function NewGame() {
                 </button>
                 <button role="radio" aria-checked={origin === "real"} className={`choice${origin === "real" ? " on" : ""}`} onClick={() => setOrigin("real")}>
                   <b>Take over a real fighter</b>
-                  <span>Any fighter on the UFC or PFL roster of autumn 2026: their record, ranking, contract and rivals.</span>
+                  <span>Any fighter on the UFC or PFL roster of autumn 2026, or a champion or contender in KSW: their record, ranking, contract and rivals.</span>
                 </button>
               </div>
             </div>
+          )}
+          {mode === "fighter" && (
+            <label className="switch ng-guide">
+              <input type="checkbox" checked={guide} onChange={(e) => setGuide(e.target.checked)} />
+              <span><b>Guided first camp.</b> A first fight is offered on day one, and your coach walks you through it on the pages themselves: the offer, the camp, the night, the purse. Skip it whenever you like.</span>
+            </label>
           )}
           {hasDb && (
             <>
@@ -539,7 +552,7 @@ export function NewGame() {
           <div className="prose" style={{ maxWidth: 760 }}>
             {takeover && roster ? (
               <p>
-                You take over <b>{roster.fighters.find((f) => f.id === takeover)?.n}</b> on the {roster.fighters.find((f) => f.id === takeover)?.p.toUpperCase()} roster, on {fmtLong(startDayOf(roster))}.
+                You take over <b>{roster.fighters.find((f) => f.id === takeover)?.n}</b> on the {PROMOTIONS[roster.fighters.find((f) => f.id === takeover)?.p ?? "ufc"].short} roster, on {fmtLong(startDayOf(roster))}.
               </p>
             ) : (
               <p>
@@ -691,7 +704,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
     window.scrollTo({ top: 0 });
   }, [part]);
   const ability = cf.ability && abilityAllowed(cf.ability, cf.talent) ? cf.ability : "standard";
-  const early = !!cf.early && cf.talent !== "average";
+  const arc = arcOf(cf);
   return (
     <div className="create">
       <div className={`cr-layout cr-p${part}`}>
@@ -766,7 +779,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
               <details className="cr-more panel">
                 <summary>
                   <span className="cr-more-t">More options</span>
-                  <span className="cr-more-v">Ability now: <b>{ABILITY[ability].label}</b> · Development: <b>{early ? "Early developer" : "Steady"}</b></span>
+                  <span className="cr-more-v">Ability now: <b>{ABILITY[ability].label}</b> · Development: <b>{ARC[arc].label}</b></span>
                 </summary>
                 <div className="grid create-cols cr-more-b">
                   <div className="c6">
@@ -781,16 +794,13 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
                   </div>
                   <div className="c6">
                     <div className="label">Development</div>
-                    <Tiles<"steady" | "early">
+                    <Tiles<CareerArc>
                       label="Development"
-                      value={early ? "early" : "steady"}
-                      onChange={(v) => { if (v === "steady" || cf.talent !== "average") setCf({ ...cf, early: v === "early" }); }}
-                      options={[
-                        { v: "steady", label: "Steady", sub: "Best around 29 to 31", title: "The usual climb: better every year through the twenties." },
-                        { v: "early", label: "Early developer", sub: cf.talent === "average" ? "Needs Prospect or Phenom" : "Near the top by about 25", title: "Like Ian Garry or Navajo Stirling: good years ahead of the usual." },
-                      ]}
+                      value={arc}
+                      onChange={(v) => { if (!ARC[v].needs || ARC[v].needs!.includes(cf.talent)) setCf({ ...cf, arc: v, early: v === "early" || v === "prodigy" }); }}
+                      options={(Object.keys(ARC) as CareerArc[]).map((k) => ({ v: k, label: ARC[k].label, sub: !ARC[k].needs || ARC[k].needs!.includes(cf.talent) ? ARC[k].sub : `Needs ${ARC[k].needs!.map((t) => TALENT.find((x) => x.v === t)!.label).join(" or ")}`, title: ARC[k].title }))}
                     />
-                    <p className="tile-desc">{early ? "Most of the growth comes by about 25; the ceiling is the same, the fade at the usual age." : "Better every year through the twenties, at the best around 29 to 31."}</p>
+                    <p className="tile-desc">{ARC[arc].desc}</p>
                   </div>
                 </div>
               </details>
@@ -944,7 +954,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
               {part !== 1 && <div><span>Background</span><b>{ARTS[cf.art].name}</b></div>}
               {part !== 1 && <div><span>Start</span><b>{start.label} · {startPromo(cf).short}</b></div>}
               {part === 2 && <div className="cr-wide"><span>Styles</span><b>{stylesLine(cf)}</b></div>}
-              {part === 2 && <div><span>Development</span><b>{early ? "Early developer" : "Steady"}</b></div>}
+              {part === 2 && <div><span>Development</span><b>{ARC[arc].label}</b></div>}
               {part === 2 && <div><span>Ability now</span><b>{ABILITY[ability].label}</b></div>}
               <div className="cr-wide cr-ovr"><span>Overall · potential</span><b>{ovrNow} <i>→</i> about {talent.pot}</b></div>
             </div>
@@ -1073,30 +1083,25 @@ function AttrEditor({ cf, setCf, shaped, final, target, picks, locked }: { cf: C
 
 
 function RealPicker({ roster, seed, value, onPick, onBack, onNext }: { roster: RosterFile; seed: number; value: string | null; onPick: (id: string) => void; onBack: () => void; onNext: () => void }) {
-  const [promo, setPromo] = useState<"ufc" | "pfl">("ufc");
+  const [from, setFrom] = useState<"ufc" | "pfl" | "regional">("ufc");
   const [div, setDiv] = useState<DivisionId | "all">("all");
   const [q, setQ] = useState("");
+  const ctx = useMemo(() => rosterContext(roster), [roster]);
+  const interim = useMemo(() => new Set(Object.values(roster.pfl.interim)), [roster]);
+  // The regional scene's real names, by the promotions that have any (KSW, and the LFA's one).
+  const scene = useMemo(() => REAL_REGIONAL.filter((p) => roster.fighters.some((f) => f.p === p)), [roster]);
   const rows = useMemo(() => {
-    const rank = new Map<string, number>();
-    for (const r of Object.values(roster.ufc.ranks)) {
-      if (!r) continue;
-      if (r.c) rank.set(r.c, 0);
-      r.e.forEach((id, i) => rank.set(id, i + 1));
-    }
-    for (const id of Object.values(roster.pfl.champs)) if (id) rank.set(id, 0);
-    for (const l of Object.values(roster.pfl.ranks)) l?.forEach((id, i) => rank.set(id, i + 1));
-    const p4p = new Map(roster.ufc.p4p.map((id, i) => [id, i + 1] as const));
-    const ctx = { rankOf: (id: string) => rank.get(id) ?? null, p4p: (id: string) => p4p.get(id) ?? null, day: startDayOf(roster) };
     // Fighters released or retired since the source aren't on a roster to take over.
+    const named = plainName(q);
     return roster.fighters
-      .filter((f) => f.p === promo && !f.rel && !f.ret && (div === "all" || f.d === div) && (!q || f.n.toLowerCase().includes(q.toLowerCase())))
-      .map((rf) => ({ rf, f: realFighter(rf, ctx, seed), rank: rank.get(rf.id) ?? null }))
-      .sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || ovr(b.f.attrs) - ovr(a.f.attrs));
-  }, [roster, seed, promo, div, q]);
+      .filter((f) => (from === "regional" ? isRealRegional(f.p) : f.p === from) && !f.rel && !f.ret && (div === "all" || f.d === div) && (!named || plainName(f.n).includes(named)))
+      .map((rf) => ({ rf, f: realFighter(rf, ctx, seed), rank: ctx.rankOf(rf.id), interim: interim.has(rf.id) || !!ctx.interim?.(rf.id) }))
+      .sort((a, b) => (a.interim ? 0.5 : a.rank ?? 99) - (b.interim ? 0.5 : b.rank ?? 99) || ovr(b.f.attrs) - ovr(a.f.attrs));
+  }, [roster, ctx, interim, seed, from, div, q]);
   return (
     <Panel title="Pick a real fighter" hint={`${rows.length} fighters`} acts={<button className="btn sm" onClick={onBack}>Back</button>}>
       <div className="row" style={{ marginBottom: 12 }}>
-        <Seg value={promo} onChange={setPromo} options={[{ v: "ufc", label: "UFC" }, { v: "pfl", label: "PFL" }]} />
+        <Seg value={from} onChange={setFrom} options={[{ v: "ufc", label: "UFC" }, { v: "pfl", label: "PFL" }, ...(scene.length ? [{ v: "regional" as const, label: scene.map((p) => PROMOTIONS[p].short).join(", ") }] : [])]} />
         <select className="input" value={div} onChange={(e) => setDiv(e.target.value as DivisionId | "all")}>
           <option value="all">All weight classes</option>
           {DIVISION_IDS.map((d) => <option key={d} value={d}>{DIVISIONS[d].name}</option>)}
@@ -1111,11 +1116,11 @@ function RealPicker({ roster, seed, value, onPick, onBack, onNext }: { roster: R
             <tr><th>Rank</th><th>Fighter</th><th>Division</th><th className="r">Record</th><th className="r">Age</th><th className="c">Overall</th><th>Outlook</th></tr>
           </thead>
           <tbody>
-            {rows.slice(0, 300).map(({ rf, f, rank }) => (
+            {rows.slice(0, 300).map(({ rf, f, rank, interim }) => (
               <tr key={rf.id} className={`click${value === rf.id ? " me" : ""}`} {...rowLink(() => onPick(rf.id))}>
-                <td>{rank === 0 ? <span className="rank c">C</span> : rank ? <span className="rank">{rank}</span> : <span className="dim">-</span>}</td>
+                <td>{interim ? <span className="rank ic" title="Interim champion">IC</span> : rank === 0 ? <span className="rank c">C</span> : rank ? <span className="rank">{rank}</span> : <span className="dim">-</span>}</td>
                 <td><span className="row tight"><Flag code={rf.c} /> <b>{rf.n}</b>{rf.k && <span className="dim small">"{rf.k}"</span>}</span></td>
-                <td>{DIVISIONS[rf.d].name}</td>
+                <td>{DIVISIONS[rf.d].name}{from === "regional" && scene.length > 1 ? <span className="dim small"> · {PROMOTIONS[rf.p].short}</span> : null}</td>
                 <td className="r">{rf.r[0]}-{rf.r[1]}{rf.r[2] ? `-${rf.r[2]}` : ""}</td>
                 <td className="r">{rf.a}</td>
                 <td className="c"><Ovr v={ovr(f.attrs)} sm /></td>
@@ -1152,5 +1157,32 @@ function ClientPicker({ w, picks, setPicks }: { w: World; picks: string[]; setPi
         ))}
       </tbody>
     </table>
+  );
+}
+
+const DIFFS: Difficulty[] = ["easy", "normal", "hard", "veryhard"];
+
+/** What each difficulty changes in the career, side by side; the chosen one marked. */
+function DifficultyTable({ pick }: { pick: Difficulty }) {
+  return (
+    <div className="diff-table-wrap">
+      <table className="tbl compact diff-table" aria-label="What each difficulty changes">
+        <thead>
+          <tr>
+            <th />
+            {DIFFS.map((d) => <th key={d} className={d === pick ? "on" : undefined} aria-current={d === pick ? "true" : undefined}>{DIFFICULTY_NAMES[d]}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {LEVER_ROWS.map((r) => (
+            <tr key={r.k} className={r.v[pick] === r.v.normal ? "same" : undefined}>
+              <th scope="row">{r.k}</th>
+              {DIFFS.map((d) => <td key={d} className={d === pick ? "on" : undefined}>{r.v[d]}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="tiny dim">Change it later in Settings: it counts from the next camp. Close decisions are judged fairly on every difficulty.</p>
+    </div>
   );
 }

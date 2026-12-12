@@ -9,7 +9,7 @@ import type { Reign, World } from "../../model/types";
 import { fullName } from "../../world/core";
 import { isBeltFight, stripDeadline } from "../../world/belts";
 import { useWorld } from "../../state/store";
-import { pastDate, useLineage, type PastReign, type Season } from "../../state/lineage";
+import { LINEAGES, pastDate, pastOf, useLineage, type PastReign, type Season } from "../../state/lineage";
 import { go, Link } from "../router";
 import { Empty, ScrollRow } from "../components";
 import { Band } from "../art";
@@ -31,7 +31,7 @@ export function Titles({ promo, div }: { promo?: string; div?: string }) {
       <Band
         eyebrow="Lineage"
         title="Title history"
-        sub={`Every reign since the first champion: the real lineage up to ${fmtMonth(w.start)}, then this world's. How each began and ended, interim belts and their defences, unifications and strippings.`}
+        sub={`${hasPast(w, pid) ? `Every reign since the first champion: the real lineage up to ${fmtMonth(w.start)}, then this world's.` : "Every reign in this world."} How each began and ended, interim belts and their defences, unifications and strippings.`}
         tabs={
           <ScrollRow className="tabs" active={pid} label="Promotions">
             {ranked.map((x) => (
@@ -52,6 +52,14 @@ export function Titles({ promo, div }: { promo?: string; div?: string }) {
     </>
   );
 }
+
+/**
+ * Whether the real reigns before the world belong on this belt's page: the UFC's and the PFL's
+ * always, KSW's where the world began with its real champions (a career from before they were
+ * in the game has champions of its own there, and the real list would contradict them).
+ */
+const hasPast = (w: World, promo: PromoId): boolean =>
+  promo === "ufc" || promo === "pfl" || ((LINEAGES as readonly string[]).includes(promo) && w.promos[promo].reigns.some((r) => r.fighter.startsWith(`${promo}-`)));
 
 /** How a reign began, naming who was beaten for it where that is known. */
 function howText(how: string, beat: string | undefined): string {
@@ -157,7 +165,7 @@ function Seasons({ w, list }: { w: World; list: Season[] }) {
 function Lineage({ w, promo, d }: { w: World; promo: PromoId; d: DivisionId }) {
   const ps = w.promos[promo];
   const lin = useLineage();
-  const past: PastReign[] = (promo === "ufc" || promo === "pfl" ? lin?.[promo]?.[d] : undefined) ?? [];
+  const past: PastReign[] = hasPast(w, promo) ? pastOf(lin, promo, d) : [];
   const seasons = promo === "pfl" ? lin?.seasons?.[d] ?? [] : [];
   const [all, setAll] = useState(false);
   const shown = all ? past : past.slice(0, PAST_SHOWN);
@@ -219,7 +227,7 @@ function Lineage({ w, promo, d }: { w: World; promo: PromoId; d: DivisionId }) {
                   <tr className="era">
                     <td colSpan={7}>
                       <b>Before this world</b>
-                      <span>The real {PROMOTIONS[promo].short} lineage to {fmtMonth(w.start)}, from Wikipedia&apos;s list of {PROMOTIONS[promo].short} champions</span>
+                      <span>The real {PROMOTIONS[promo].short} lineage to {fmtMonth(w.start)}, from Wikipedia&apos;s {promo === "ksw" ? "article on KSW" : `list of ${PROMOTIONS[promo].short} champions`}</span>
                     </td>
                   </tr>
                 ) : null}

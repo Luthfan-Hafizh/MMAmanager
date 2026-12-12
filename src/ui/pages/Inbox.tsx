@@ -1,9 +1,9 @@
 import { choiceOdds, situation, teamView } from "../../career/eventstory";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fmtDate } from "../../core/time";
 import type { Message } from "../../model/types";
 import { answer } from "../../career/actions";
-import { blocking } from "../../career/inbox";
+import { deadlineOf, deadlineText, decisions } from "../../career/waiting";
 import { openSession, sessionById } from "../../career/media";
 import { adviseContract, adviseInjury } from "../../career/advisor";
 import { AdviceCard, FightOfferView } from "../advice";
@@ -14,53 +14,34 @@ import { fullName } from "../../world/core";
 import { go, Link } from "../router";
 import { Empty, Facts, Seg } from "../components";
 import { Icons } from "../icons";
+import { MSG_ICON, MSG_KIND, MSG_TONE } from "../messages";
 import { SignDialog } from "../contractpaper";
 import type { ContractOffer } from "../../model/types";
+import { markOf } from "../../career/guide";
+import { GuideMark } from "../guide";
 
-const ICON: Record<Message["kind"], () => JSX.Element> = {
-  offer: Icons.glove,
-  contract: Icons.contract,
-  info: Icons.inbox,
-  result: Icons.trophy,
-  injury: Icons.medkit,
-  training: Icons.training,
-  sponsor: Icons.money,
-  news: Icons.news,
-  camp: Icons.glove,
-  money: Icons.money,
-  client: Icons.users,
-  weighin: Icons.scale,
-  ranking: Icons.trophy,
-  life: Icons.bolt,
-  media: Icons.mic,
-  title: Icons.trophy,
-};
-
-const KIND: Record<Message["kind"], string> = {
-  offer: "Fight offer", contract: "Contract", info: "Message", result: "Result", injury: "Medical", training: "Training", sponsor: "Sponsor",
-  news: "News", camp: "Camp", money: "Money", client: "Client", weighin: "Weigh-in", ranking: "Rankings", life: "Life", media: "Media", title: "Title",
-};
-
-/** The colour family of a message: the banner over it and the bar beside it in the list. */
-const TONE: Record<Message["kind"], "gold" | "red" | "green" | "blue" | "amber"> = {
-  title: "gold", ranking: "gold", result: "red", offer: "red", camp: "red", weighin: "red", contract: "red",
-  money: "green", sponsor: "green", media: "blue", news: "blue", info: "blue", client: "blue",
-  injury: "amber", life: "amber", training: "amber",
-};
+/** The answers to a decision, with the guide's ring when it's the step under way. */
+function MarkRow({ at, children }: { at: ReturnType<typeof markOf>; children: ReactNode }) {
+  const row = <div className="row">{children}</div>;
+  return <div style={{ marginTop: 18 }}>{at ? <GuideMark at={at}>{row}</GuideMark> : row}</div>;
+}
 
 /** A big moment gets the full banner: belts, results, life, injuries, and anything the game flagged with facts. */
 const big = (m: Message) => m.kind === "title" || (m.kind === "result" && !!m.ref) || m.kind === "life" || m.kind === "injury" || (!!m.needs && !m.done && !!m.facts?.length);
 
-/** Within a day, the fight comes first: the result, then the belt, then decisions, then the rest as they came. */
+/** Messages drawn in the list at a time. */
+const LIST_PAGE = 50;
+
+/** Within a day, the fight comes first: the result, then the belt, then the rest as they came. */
 function inOrder(list: Message[]): Message[] {
   const at = new Map(list.map((m, i) => [m, i]));
-  const rank = (m: Message) => (m.kind === "result" && m.ref ? 0 : m.kind === "title" ? 1 : m.needs && !m.done ? 2 : 3);
+  const rank = (m: Message) => (m.kind === "result" && m.ref ? 0 : m.kind === "title" ? 1 : 2);
   return [...list].sort((a, b) => b.day - a.day || rank(a) - rank(b) || at.get(a)! - at.get(b)!);
 }
 
 export function Inbox({ id }: { id?: string }) {
   const w = useWorld();
-  const [filter, setFilter] = useState<"all" | "decide" | "unread" | "past">("all");
+  const [filter, setFilter] = useState<"all" | "unread" | "past">("all");
   // Earlier careers in this world: filed apart, under their own tab.
   const past = w.inbox.filter((m) => m.past).length;
   // The reasons for turning a fight down, open for this message.
@@ -74,8 +55,18 @@ export function Inbox({ id }: { id?: string }) {
   useEffect(() => {
     if (id && bodyRef.current && window.matchMedia("(max-width: 860px)").matches) bodyRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [id]);
-  const list = inOrder(w.inbox.filter((m) => (filter === "past" ? !!m.past : !m.past && (filter === "decide" ? m.needs && !m.done : filter === "unread" ? !m.read : true))));
-  const cur = w.inbox.find((m) => m.id === id) ?? list[0];
+  // What needs you stays on top until it's answered, the one that runs out soonest first, whatever
+  // the filter; the rest is for your information. One just opened stays among the unread.
+  const waiting = decisions(w);
+  const wait = filter === "past" ? [] : waiting;
+  const rest = inOrder(w.inbox.filter((m) => (filter === "past" ? !!m.past : !m.past && !waiting.includes(m) && (filter === "unread" ? !m.read || m.id === id : true))));
+  const cur = w.inbox.find((m) => m.id === id) ?? wait[0] ?? rest[0];
+  // The newest 50 drawn, 50 more at a time: years of messages made the page slow to open. The
+  // one open is always in the list.
+  const [pages, setPages] = useState(1);
+  useEffect(() => setPages(1), [filter]);
+  const shownTo = Math.max(pages * LIST_PAGE, (cur ? rest.indexOf(cur) : -1) + 1);
+  const older = rest.length - shownTo;
   useEffect(() => {
     if (cur && !cur.read) {
       cur.read = true;
@@ -114,8 +105,10 @@ export function Inbox({ id }: { id?: string }) {
     if (text) toast(text, a.startsWith("decline") || a === "reject" || a === "pull-out" ? "info" : "good");
     changed();
   };
+  // The guided first camp marks the message it's at (career/guide.ts).
+  const mark = cur ? markOf(w, cur) : null;
   // The decision answered, the next one waiting: one button away.
-  const nextUp = blocking(w).filter((m) => !m.past && m.id !== cur?.id);
+  const nextUp = waiting.filter((m) => m.id !== cur?.id);
   // Keys 1 to 9 answer the open decision (not while typing, not with a modifier).
   const pick = (a: { id: string }) => (cur?.kind === "offer" && a.id === "decline" ? (setAsking(null), setPicking(cur.id)) : act(a.id));
   useEffect(() => {
@@ -139,43 +132,54 @@ export function Inbox({ id }: { id?: string }) {
     for (const m of w.inbox) m.read = true;
     changed();
   };
+  const row = (m: Message) => {
+    const Ic = MSG_ICON[m.kind] ?? Icons.inbox;
+    const need = m.needs && !m.done;
+    const by = deadlineOf(w, m);
+    return (
+      <div key={m.id} className={`msg tone-${MSG_TONE[m.kind] ?? "blue"}${cur?.id === m.id ? " on" : ""}${m.read ? "" : " unread"}${need ? " need" : ""}`} onClick={() => go(`/inbox/${m.id}`)}>
+        <div className="k"><Ic /> {MSG_KIND[m.kind]}</div>
+        <div style={{ minWidth: 0 }}>
+          <div className="s">{m.subject}</div>
+          <div className="f ellip">{m.from}</div>
+        </div>
+        {by !== undefined ? <div className={`d by${by - w.day <= 1 ? " soon" : ""}`}>Answer {deadlineText(w, by)}</div> : <div className="d">{fmtDate(m.day, { year: false })}</div>}
+      </div>
+    );
+  };
   return (
     <div className="panel">
       {signing && w.fighters[signing.o.fighter] && (
         <SignDialog w={w} f={w.fighters[signing.o.fighter]} offer={signing.o} sign={() => answer(w, signing.msg, "sign") ?? ""} onClose={() => { setSigning(null); changed(); }} />
       )}
       <div className="panel-h">
-        <Seg value={filter} onChange={setFilter} options={[{ v: "all", label: "All" }, { v: "decide", label: "Decisions" }, { v: "unread", label: "Unread" }, ...(past ? [{ v: "past" as const, label: `Earlier careers (${past})` }] : [])]} />
+        <Seg value={filter} onChange={setFilter} options={[{ v: "all", label: "All" }, { v: "unread", label: "Unread" }, ...(past ? [{ v: "past" as const, label: `Earlier careers (${past})` }] : [])]} />
         <div className="acts">
           <button className="btn sm ghost" onClick={markAll}>Mark all read</button>
         </div>
       </div>
       <div className="inbox">
         <div className="inbox-list">
-          {list.length === 0 && <Empty title="Nothing here" />}
-          {list.map((m) => {
-            const Ic = ICON[m.kind] ?? Icons.inbox;
-            return (
-              <div key={m.id} className={`msg tone-${TONE[m.kind] ?? "blue"}${cur?.id === m.id ? " on" : ""}${m.read ? "" : " unread"}${m.needs && !m.done ? " need" : ""}`} onClick={() => go(`/inbox/${m.id}`)}>
-                <div className="k"><Ic /> {m.needs && !m.done ? "Decision" : KIND[m.kind]}</div>
-                <div style={{ minWidth: 0 }}>
-                  <div className="s">{m.subject}</div>
-                  <div className="f ellip">{m.from}</div>
-                </div>
-                <div className="d">{fmtDate(m.day, { year: false })}</div>
-              </div>
-            );
-          })}
+          {wait.length > 0 && <div className="inbox-g wait">Needs you <b>{wait.length}</b></div>}
+          {wait.map(row)}
+          {wait.length > 0 && rest.length > 0 && <div className="inbox-g">For your information</div>}
+          {rest.length === 0 && <Empty title={filter === "unread" ? "Nothing unread" : "Nothing here"} />}
+          {rest.slice(0, shownTo).map(row)}
+          {older > 0 && (
+            <button className="btn sm ghost inbox-more" onClick={() => setPages(Math.ceil(shownTo / LIST_PAGE) + 1)}>
+              {older > LIST_PAGE ? <>Show {LIST_PAGE} more <span className="muted">· {older} older</span></> : `Show ${older} older message${older === 1 ? "" : "s"}`}
+            </button>
+          )}
         </div>
         <div className="msg-body" ref={bodyRef}>
           {cur ? (
             <>
               {(() => {
-                const Ic = ICON[cur.kind] ?? Icons.inbox;
+                const Ic = MSG_ICON[cur.kind] ?? Icons.inbox;
                 return (
-                  <div key={cur.id} className={`msg-banner tone-${TONE[cur.kind] ?? "blue"}${big(cur) ? " big" : ""}`}>
+                  <div key={cur.id} className={`msg-banner tone-${MSG_TONE[cur.kind] ?? "blue"}${big(cur) ? " big" : ""}`}>
                     <span className="msg-banner-i"><Ic /></span>
-                    <span className="msg-banner-k">{cur.needs && !cur.done ? `Decision · ${KIND[cur.kind]}` : KIND[cur.kind]}</span>
+                    <span className="msg-banner-k">{cur.needs && !cur.done ? `Decision · ${MSG_KIND[cur.kind]}` : MSG_KIND[cur.kind]}</span>
                     {cur.needs && !cur.done && cur.actions && cur.actions.length > 1 && <span className="msg-banner-keys">Keys 1–{Math.min(9, cur.actions.length)} answer</span>}
                   </div>
                 );
@@ -184,6 +188,8 @@ export function Inbox({ id }: { id?: string }) {
               <div className="from">
                 {cur.past && <span className="badge" style={{ marginRight: 8 }}>{cur.past}</span>}
                 {cur.from} · {fmtDate(cur.day, { dow: true })}
+                {deadlineOf(w, cur) !== undefined && " "}
+                {deadlineOf(w, cur) !== undefined && <b className="msg-by">Answer {deadlineText(w, deadlineOf(w, cur)!)}</b>}
                 {cur.fighter && w.fighters[cur.fighter] && (
                   <>
                     {" · "}
@@ -192,7 +198,7 @@ export function Inbox({ id }: { id?: string }) {
                 )}
               </div>
               {cur.data?.why && <p className="msg-why"><b>Why now</b>{String(cur.data.why)}</p>}
-              {cur.facts && cur.facts.length > 0 && <Facts facts={cur.facts} />}
+              {cur.facts && cur.facts.length > 0 && (mark === "purse" ? <GuideMark at="purse"><Facts facts={cur.facts} /></GuideMark> : <Facts facts={cur.facts} />)}
               <div className="text">{cur.body}</div>
               {cur.kind === "life" && cur.needs && !cur.done && cur.fighter && w.fighters[cur.fighter] && (
                 <div className="msg-sit" aria-label="Where you stand">
@@ -271,7 +277,7 @@ export function Inbox({ id }: { id?: string }) {
                 );
               })()}
               {cur.actions && !cur.done && picking !== cur.id && (
-                <div className="row" style={{ marginTop: 18 }}>
+                <MarkRow at={mark}>
                   {cur.actions.map((a, i) => (
                     <button key={a.id} className={`btn${a.primary ? " primary" : a.danger ? " danger" : ""}`} onClick={() => pick(a)}>
                       {i < 9 && cur.actions!.length > 1 && <kbd className="key-hint">{i + 1}</kbd>}
@@ -286,7 +292,7 @@ export function Inbox({ id }: { id?: string }) {
                     const o = w.career.fightOffers.find((x) => x.id === cur.ref);
                     return o ? <Link to={`/fighter/${o.opp}`} className="btn ghost">Scout the opponent</Link> : null;
                   })()}
-                </div>
+                </MarkRow>
               )}
               {cur.outcome && (
                 <div className="msg-outcome">

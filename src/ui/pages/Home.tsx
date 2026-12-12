@@ -1,32 +1,24 @@
-import { fmtDate, weeksText, ageYears, DOW, MONTHS, ymd } from "../../core/time";
-import { SpotlightPanel } from "./Media";
-import { styleNames } from "../../world/fightstyle";
+import { ageYears, fmtDate, MONTHS, ymd } from "../../core/time";
 import { money } from "../../core/util";
 import { DIVISIONS } from "../../data/divisions";
 import { PROMOTIONS } from "../../data/promotions";
-import { countryOf } from "../../data/countries";
 import { ovr } from "../../model/attributes";
-import type { Fighter, News, World } from "../../model/types";
-import { blocking, unread } from "../../career/inbox";
+import type { Fighter, World } from "../../model/types";
 import { answer } from "../../career/actions";
 import { askForFight } from "../../career/offers";
-import { upcomingOf } from "../../world/calendar";
-import { isDoubleChamp, fullName, isChampion, otherRanks, p4pRank, rankLabel, rankNumber, recordText, nameLines } from "../../world/core";
+import { planLabel, planOf } from "../../career/reign";
+import { formOf, isDoubleChamp, fullName, isChampion, otherRanks, p4pRank, rankLabel, recordText, nameLines } from "../../world/core";
 import { billNo } from "../../world/stories";
 import { changed, toast, useWorld } from "../../state/store";
 import { Link, go } from "../router";
-import { qualifyLine } from "../../world/championships";
 import { cardStanding } from "../../world/amateur";
-import { BalancedCols, Bar, Empty, FighterLink, Flag, Form, NEWS_KIND, Ovr, Panel, RankBadge, Spark, Tile, rowLink } from "../components";
+import { Bar, Empty, FighterLink, Form, Ovr, Panel, RankBadge, Spark, rowLink } from "../components";
 import { Band, Mark } from "../art";
 import { goatRank, legacyText } from "../../world/legacy";
 import { prepText, campPrep } from "../../career/camp";
-import { runwayMonths } from "../../career/money";
-import { sponsorIncomeFor } from "../../career/sponsors";
 import { primeText } from "../../world/development";
-import { fatigueLabel, planName } from "../../career/training";
-import { currentWeek } from "../../career/coachweek";
-import { TECHNIQUES } from "../../data/techniques";
+import { fatigueLabel } from "../../career/training";
+import { campOf, needsYou } from "../../career/waiting";
 import { lazy, Suspense, useState } from "react";
 import { Loading } from "../components";
 
@@ -39,6 +31,8 @@ import { FightOfferView, InjuryCard } from "../advice";
 import { heldBelt, isBeltFight, reignLine, stakeFor } from "../../world/belts";
 import { exportWorld } from "../../state/persist";
 import { ChapterPanel } from "../chapter";
+import { classLimit } from "../../career/shortnotice";
+import { Around, ComingCards, DivisionTop, NeedsYou, ReadyLine, storiesFor, TopStories, WeekCard } from "../homeparts";
 
 export function Home() {
   const w = useWorld();
@@ -99,8 +93,11 @@ function AfterFighting({ w }: { w: World }) {
   );
 }
 
-/** The next fight as a broadcast graphic: red corner, blue corner, the countdown. */
-export function NextFightCard({ w, f }: { w: World; f: Fighter }) {
+/**
+ * The next fight as a broadcast graphic: red corner, blue corner, the countdown. On Home the camp's
+ * readiness runs under it, and an offer stays in the band above (homeparts.tsx NeedsYou).
+ */
+export function NextFightCard({ w, f, home }: { w: World; f: Fighter; home?: boolean }) {
   const b = f.booked ? w.bouts[f.booked] : null;
   const offer = w.career.fightOffers.find((o) => o.fighter === f.id && o.status === "open");
   const [picking, setPicking] = useState<string | null>(null);
@@ -111,6 +108,8 @@ export function NextFightCard({ w, f }: { w: World; f: Fighter }) {
     const title = isBeltFight(b);
     const me = cardStanding(w, f, ev?.promo);
     const them = cardStanding(w, opp, ev?.promo);
+    const at = home ? campOf(w, f) : null;
+    const camp = w.career.fc[f.id]?.camp;
     return (
       <section className="broadcast" aria-label="Next fight">
         <div className="scorebug">
@@ -130,17 +129,18 @@ export function NextFightCard({ w, f }: { w: World; f: Fighter }) {
             <span className="rec">{opp.first}</span>
           </div>
         </div>
+        {at && camp && <ReadyLine w={w} f={f} b={b} camp={camp} line={at.line} />}
         <div className="bc-ctrl" style={{ justifyContent: "space-between" }}>
           <span className="small" style={{ color: "var(--band-ink-2)" }}>
             <b style={{ color: "var(--band-ink)" }}>{ev?.name}</b> · {fmtDate(b.day, { dow: true })} · {ev?.venue}, {ev?.city}
-            {w.career.fc[f.id]?.camp ? ` · Preparation: ${prepText(campPrep(w, f, b))}` : ""}
+            {camp && !at ? ` · Preparation: ${prepText(campPrep(w, f, b))}` : ""}
           </span>
           {days <= 0 ? <Link to="/fightnight" className="btn primary sm">Fight night</Link> : <Link to={`/fight/${f.id}`} className="btn primary sm">Fight camp</Link>}
         </div>
       </section>
     );
   }
-  if (offer) {
+  if (offer && !home) {
     const opp = w.fighters[offer.opp];
     const msg = w.inbox.find((m) => m.ref === offer.id && m.needs);
     const yes = msg?.actions?.find((a) => a.id === "accept")?.label ?? "Accept";
@@ -195,9 +195,15 @@ export function NextFightCard({ w, f }: { w: World; f: Fighter }) {
   return (
     <Panel title="Next fight">
       <Empty title="No fight booked">
-        {f.injury && f.injury.until > w.day ? `Injured until ${fmtDate(f.injury.until)}.` : f.susp > w.day ? `${f.suspWhy ? "Suspended" : "Medically suspended"} until ${fmtDate(f.susp)}${f.suspWhy ? ` for ${f.suspWhy}` : ""}.` : waiting ?? (fc?.asked ? "The matchmaker knows you want a fight." : "Offers come when the next cards are made.")}
+        {f.injury && f.injury.until > w.day ? (home ? "None until the injury heals." : `Injured until ${fmtDate(f.injury.until)}.`) : f.susp > w.day ? `${f.suspWhy ? "Suspended" : "Medically suspended"} until ${fmtDate(f.susp)}${f.suspWhy ? ` for ${f.suspWhy}` : ""}.` : offer ? `The ${PROMOTIONS[offer.promo].short} offer waits for your answer.` : waiting ?? (!f.promo ? "No contract: offers arrive at the start of each month." : fc?.asked ? "The matchmaker knows you want a fight." : "Offers come when the next cards are made.")}
       </Empty>
-      {!fc?.asked && f.promo && !(f.injury && f.injury.until > w.day) && f.susp <= w.day && (
+      {f.status === "active" && (rankLabel(w, f) === "C" || rankLabel(w, f) === "IC") && (
+        <p className="small dim center">
+          Champion's plan: {planLabel(f, planOf(w, f) ?? "usual")}
+          {!planOf(w, f) && fc?.defPace ? ` (${fc.defPace} a year)` : ""} · <Link to={`/fighter/${f.id}`} className="textlink">Change</Link>
+        </p>
+      )}
+      {!offer && !fc?.asked && f.promo && !(f.injury && f.injury.until > w.day) && f.susp <= w.day && (
         <div className="center" style={{ paddingBottom: 8 }}>
           <button className="btn" onClick={() => { toast(askForFight(w, f)); changed(); }}>Ask the matchmaker for a fight</button>
         </div>
@@ -206,12 +212,15 @@ export function NextFightCard({ w, f }: { w: World; f: Fighter }) {
   );
 }
 
-export function ConditionPanel({ w, f }: { w: World; f: Fighter }) {
-  const limit = DIVISIONS[f.div].limit;
+/** `home`: with no fight booked, the card beside it gives the suspension (NextFightCard). */
+export function ConditionPanel({ w, f, home }: { w: World; f: Fighter; home?: boolean }) {
+  const limit = classLimit(f.promo, f.div);
   const over = f.walk - limit;
-  const row = (k: string, v: number, kind?: "red" | "gold" | "info" | "warn", note?: string) => (
+  const wk = w.career.fc[f.id]?.week;
+  const moved = wk?.from !== undefined ? Math.round(wk.fatigue) - wk.from : 0;
+  const row = (k: string, v: number, kind?: "red" | "gold" | "info" | "warn", note?: string, chg = 0) => (
     <div>
-      <div className="spread"><span className="label">{k}</span><b className="num" style={{ fontSize: 20 }}>{v}</b></div>
+      <div className="spread"><span className="label">{k}</span><span>{chg !== 0 && <span className="tiny dim" style={{ marginRight: 8 }}>{chg > 0 ? "+" : "−"}{Math.abs(chg)} over the week</span>}<b className="num" style={{ fontSize: 20 }}>{v}</b></span></div>
       <Bar v={v} kind={kind} thin />
       {note && <div className="tiny dim" style={{ marginTop: 3 }}>{note}</div>}
     </div>
@@ -219,82 +228,33 @@ export function ConditionPanel({ w, f }: { w: World; f: Fighter }) {
   return (
     <Panel title="Condition">
       <div className="stack" style={{ gap: 12 }}>
-        {row("Fatigue", f.fatigue, f.fatigue > 70 ? "red" : f.fatigue > 55 ? "warn" : undefined, f.fatigue > 70 ? `${fatigueLabel(f.fatigue).text}: growth slows, injuries come` : f.fatigue > 55 ? "Tired: growth slows a little" : undefined)}
+        {row("Fatigue", f.fatigue, f.fatigue > 70 ? "red" : f.fatigue > 55 ? "warn" : undefined, f.fatigue > 70 ? `${fatigueLabel(f.fatigue).text}: growth slows, injuries come` : f.fatigue > 55 ? "Tired: growth slows a little" : undefined, moved)}
         {row("Sharpness", f.sharp, "info")}
-        {row("Morale", f.morale, "gold")}
+        {row("Morale", f.morale, "gold", (() => {
+          const last = w.career.fc[f.id]?.moraleLog?.slice(-1)[0];
+          return last ? `Last: ${last.d > 0 ? "+" : ""}${last.d}, ${last.why.charAt(0).toLowerCase()}${last.why.slice(1)}` : undefined;
+        })())}
         <div className="spread small"><span className="label">Walking weight</span><b>{f.walk} lb <span className="dim">({over > 0 ? `${over} over` : "on"} {limit})</span></b></div>
         {f.injury && f.injury.until > w.day && <InjuryCard w={w} f={f} />}
-        {f.susp > w.day && <div className="notice warn small">{f.suspWhy ? `Suspended for ${f.suspWhy}` : "Medical suspension"} until {fmtDate(f.susp)}</div>}
+        {f.susp > w.day && !(home && !f.booked) && <div className="notice warn small">{f.suspWhy ? `Suspended for ${f.suspWhy}` : "Medical suspension"} until {fmtDate(f.susp)}</div>}
       </div>
     </Panel>
   );
 }
 
-export function TopStories({ w, items, title = "Top stories" }: { w: World; items: News[]; title?: string }) {
-  return (
-    <div className="stories">
-      <h3>{title}</h3>
-      {items.length === 0 && <p className="small" style={{ color: "var(--band-ink-3)" }}>Nothing yet.</p>}
-      {items.map((n, i) => (
-        <div key={n.id} className="story">
-          <div className="no">{i + 1}</div>
-          <div>
-            <div className="k">{n.promo ? PROMOTIONS[n.promo].short : "MMA"} · {NEWS_KIND[n.kind] ?? n.kind} · {fmtDate(n.day, { year: false })}</div>
-            <div className="t">{n.ev ? <Link to={`/event/${n.ev}`}>{n.text}</Link> : n.text}</div>
-          </div>
-        </div>
-      ))}
-      <div style={{ padding: "8px 0 12px" }}><Link to="/news" className="textlink">All news</Link></div>
-    </div>
-  );
-}
-
-/** An amateur's own circuit at their weight: where the championship places stand and who holds them. */
-function AmateurScene({ w, f }: { w: World; f: Fighter }) {
-  const list = f.promo ? w.amRanks?.[f.promo]?.[f.div] ?? [] : [];
-  return (
-    <Panel
-      title={`${f.promo ? PROMOTIONS[f.promo].short : "Amateur"} ${DIVISIONS[f.div].name}`}
-      hint="Amateur"
-      acts={<Link to={`/amateur/rankings/${f.promo ?? ""}`} className="textlink">The amateur scene</Link>}
-      flush
-    >
-      <p className="small am-home-q">{qualifyLine(w, f) ?? "A fight on the circuit puts you on its rankings: the top four go to its championship."}</p>
-      {list.length > 0 && (
-        <div className="rk-list">
-          {list.slice(0, 8).map((id, i) => (
-            <div key={id} className={`rk-item${w.fighters[id]?.ctrl ? " me" : ""}${i === 3 && list.length > 4 ? " cut" : ""}`}>
-              <span className="n">{i + 1}</span>
-              <FighterLink w={w} id={id} />
-              {i === 3 && list.length > 4 ? <span className="tiny dim">Top four qualify</span> : <span />}
-            </div>
-          ))}
-        </div>
-      )}
-    </Panel>
-  );
-}
-
-function storiesFor(w: World, n = 6): News[] {
-  const mine = new Set(w.career.fighters);
-  const score = (x: News) => (x.fighters?.some((id) => mine.has(id)) ? 3 : 0) + (x.promo === "ufc" ? 2 : x.promo === "pfl" ? 1 : 0) + (x.big ? 1 : 0) - (w.day - x.day) / 14;
-  return w.news.slice(0, 120).filter((x) => score(x) > -1).sort((a, b) => score(b) - score(a)).slice(0, n);
-}
-
+/** Home in three bands: what needs you, your fight and your week, and what goes on around you. */
 function FighterHome({ w, f }: { w: World; f: Fighter }) {
   if (!f) return <Empty title="No fighter">Start a new career from Settings.</Empty>;
   const fc = w.career.fc[f.id];
   const o = ovr(f.attrs);
-  const ps = f.promo ? w.promos[f.promo] : null;
-  const champ = ps?.champs[f.div];
-  const ranks = ps?.ranks[f.div] ?? [];
-  const events = f.promo ? upcomingOf(w, f.promo, 4) : [];
-  const age = ageYears(f.birth, w.day);
   const rl = rankLabel(w, f);
   const r = f.amateur ? f.am : f.rec;
+  const belt = heldBelt(w, f);
+  const goat = goatRank(w, f);
   // Ranked at another weight too; the big number shows it when there's no rank at home.
   const others = otherRanks(w, f);
   const alt = !rl ? others[0] : undefined;
+  const track = (fc?.progress ?? []).map((p) => p.ovr);
   return (
     <>
       <Band
@@ -314,143 +274,63 @@ function FighterHome({ w, f }: { w: World; f: Fighter }) {
         first={<>{f.nick && f.nickAt === "front" && <span style={{ color: "var(--band-ink-3)" }}>"{f.nick}"{nameLines(f).first ? " · " : ""}</span>}{nameLines(f).first ?? ""}{f.nick && f.nickAt !== "front" ? <span style={{ color: "var(--band-ink-3)" }}>{nameLines(f).first ? " · " : ""}"{f.nick}"</span> : null}</>}
         title={nameLines(f).last}
         word={f.surname}
-        size="sm"
+        size="xs"
         right={
           <Mark
             gold={rl === "C"}
             label={rl === "C" ? `${PROMOTIONS[f.promo!].short} champion` : rl === "IC" ? "Interim champion" : rl ? `${DIVISIONS[f.div].name} rank` : alt ? `${DIVISIONS[alt.div].name} rank` : "Overall rating"}
-            sub={
-              heldBelt(w, f) ? (
-                <>
-                  <div>{reignLine(heldBelt(w, f)!.reign, heldBelt(w, f)!.interim)}</div>
-                  <div>Overall {o} · {legacyText(f.legacy ?? 0)}</div>
-                </>
-              ) : rl || alt ? (
-                `Overall ${o} · ${legacyText(f.legacy ?? 0)}`
-              ) : (
-                `${legacyText(f.legacy ?? 0)}${goatRank(w, f) ? ` · #${goatRank(w, f)} all-time` : ""}`
-              )
-            }
+            sub={belt ? reignLine(belt.reign, belt.interim) : `${legacyText(f.legacy ?? 0)}${goat ? ` · #${goat} all-time` : ""}`}
           >
             {rl === "C" ? "C" : rl || (alt ? `#${alt.rank}` : o)}
           </Mark>
         }
       >
-        <div className="factgrid">
-          <div><div className="k">From</div><div className="v row tight" title={`${f.hometown}, ${countryOf(f.country).name}`}><Flag code={f.country} /> <span className="ellip">{f.hometown}, {countryOf(f.country).name}</span></div></div>
-          <div><div className="k">Age</div><div className="v">{age} · {primeText(f, w.day).toLowerCase()}</div></div>
-          <div><div className="k">Styles</div><div className="v v-lines">{styleNames(f).map((n, i) => <span key={i}>{n}</span>)}</div></div>
-          <div><div className="k">Team</div><div className="v ellip">{w.gyms[f.gym]?.name}</div></div>
-          <div><div className="k">Form</div><div className="v"><Form w={w} f={f} n={6} /></div></div>
-          <div><div className="k">Overall</div><div className="v row tight">{o} <Spark points={(fc?.progress ?? []).map((p) => p.ovr)} w={90} h={20} color="#ea2e2c" /></div></div>
-        </div>
-        <div className="bignums">
+        <div className="hfacts">
           <div>
-            <div className="n">{r.w}-{r.l}{r.d ? `-${r.d}` : ""}</div>
-            <div className="k">{f.amateur ? "Amateur record" : "Pro record"}</div>
-            {!f.amateur && f.am.w + f.am.l + f.am.d > 0 && <div className="k-sub">Amateur {f.am.w}-{f.am.l}{f.am.d ? `-${f.am.d}` : ""}</div>}
+            <b>{r.w}-{r.l}{r.d ? `-${r.d}` : ""}</b>
+            <span>{f.amateur ? "Amateur record" : "Pro record"}</span>
+            {!f.amateur && f.am.w + f.am.l + f.am.d > 0 && <small>Amateur {f.am.w}-{f.am.l}{f.am.d ? `-${f.am.d}` : ""}</small>}
           </div>
-          <div><div className="n">{r.koW}</div><div className="k">Wins by knockout</div></div>
-          <div><div className="n">{r.subW}</div><div className="k">Wins by submission</div></div>
+          {formOf(w, f, 1).length > 0 && <div><Form w={w} f={f} n={6} /><span>Form</span></div>}
+          {/* The mark is the rating until there's a rank: said once, except on a phone, where the mark is left out. */}
+          <div className={rl || alt ? "" : "said"}><b>{o}{track.length > 2 && <> <Spark points={track} w={72} h={18} color="#ea2e2c" /></>}</b><span>Overall</span></div>
+          <div><b>{ageYears(f.birth, w.day)}</b><span>{primeText(f, w.day)}</span></div>
         </div>
       </Band>
-      <div className="wrap page-body">
+      <div className="wrap page-body home">
+        <NeedsYou w={w} needs={needsYou(w)} />
         <HomeNotes w={w} />
-        <HomeCards w={w} />
-        <BalancedCols
-          left={
-            <>
-            <NextFightCard w={w} f={f} />
-            <ChapterPanel w={w} f={f} />
-            {/* The condition and the deal side by side at one height, the week under them: no hole beside a short panel. */}
-            <div className="grid pair-grid">
-              <div className="c6">
-                <ConditionPanel w={w} f={f} />
-              </div>
-              <div className="c6">
-                <Panel title="Deal" acts={<Link to="/contracts" className="textlink">Contracts</Link>}>
-                  {f.contract && f.promo ? (
-                    <dl className="kv">
-                      <dt>Promotion</dt><dd>{PROMOTIONS[f.promo].short}</dd>
-                      {PROMOTIONS[f.promo].tier !== "amateur" && (
-                        <>
-                          <dt>Fights left</dt><dd>{f.contract.left} of {f.contract.fights}</dd>
-                          <dt>Purse</dt><dd>{money(f.contract.show)}{f.contract.win ? ` + ${money(f.contract.win)}` : " flat"}</dd>
-                        </>
-                      )}
-                      <dt>Sponsors</dt><dd>{money(sponsorIncomeFor(w, f.id))}/mo</dd>
-                      <dt>Runway</dt><dd className={w.career.money < 0 ? "bad" : ""}>{runwayMonths(w) > 60 ? "Years" : `${Math.max(0, Math.floor(runwayMonths(w)))} months`}</dd>
-                    </dl>
-                  ) : (
-                    <Empty title="No contract">Offers arrive at the start of each month.</Empty>
-                  )}
-                </Panel>
-              </div>
-              <div className="c12">
-                <Panel title="This week" acts={<Link to="/training" className="textlink">Training</Link>}>
-                  {fc && (
-                    <div className="small">
-                      <p>
-                        <b>{planName(currentWeek(w, f, fc.plan))}</b> at {["light", "normal", "hard"][currentWeek(w, f, fc.plan).intensity]} intensity{fc.plan.custom ? "" : ", built by the coach"}{fc.dayJob ? ", around a day job" : ""}.{fc.plan.drill ? ` Drilling the ${TECHNIQUES[fc.plan.drill].name.toLowerCase()}.` : ""}
-                      </p>
-                      {fc.week && <p className="muted">Last week: +{Object.values(fc.week.growth).reduce((a, b) => a + (b ?? 0), 0).toFixed(2)} attribute points, fatigue {Math.round(fc.week.fatigue)}.{fc.week.injury ? ` Injury: ${fc.week.injury}.` : ""}</p>}
-                    </div>
-                  )}
-                </Panel>
-              </div>
-            </div>
-            <Panel title="Inbox" acts={<Link to="/inbox" className="textlink">All messages</Link>} flush>
-              {w.inbox.filter((m) => !m.past).slice(0, 5).map((m) => (
-                <div key={m.id} className="list-row" onClick={() => go(`/inbox/${m.id}`)} style={{ cursor: "pointer" }}>
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div className="ellip" style={{ fontWeight: m.read ? 500 : 800 }}>{m.subject}</div>
-                    <div className="tiny dim">{m.from} · {fmtDate(m.day)}</div>
-                  </div>
-                  {m.needs && !m.done && <span className="badge gold">Decide</span>}
-                </div>
-              ))}
-            </Panel>
-            </>
-          }
-          right={
-            <>
-            {f.status === "active" && <SpotlightPanel w={w} f={f} />}
-            {f.amateur && f.status === "active" && <AmateurScene w={w} f={f} />}
-            {ps && f.promo && PROMOTIONS[f.promo].rankSize > 0 && (
-              <Panel title={`${PROMOTIONS[f.promo].short} ${DIVISIONS[f.div].name}`} acts={<Link to={`/rankings/${f.promo}`} className="textlink">Rankings</Link>} flush>
-                <div className="rk-list">
-                  {champ && (
-                    <div className={`rk-item${w.fighters[champ]?.ctrl ? " me" : ""}`}><span className="rank c">C</span><FighterLink w={w} id={champ} /><span className="tiny dim">{w.fighters[champ] ? recordText(w.fighters[champ]) : ""}</span></div>
-                  )}
-                  {ranks.slice(0, 10).map((id, i) => (
-                    <div key={id} className={`rk-item${w.fighters[id]?.ctrl ? " me" : ""}`}>{ps.interim[f.div] === id ? <span className="rank ic">IC</span> : <span className="n">{rankNumber(ranks, ps.interim[f.div] ?? null, i)}</span>}<FighterLink w={w} id={id} /></div>
-                  ))}
-                </div>
-              </Panel>
-            )}
-            <TopStories w={w} items={storiesFor(w)} />
-            </>
-          }
-          float={
-            <Panel title="Coming up" flush>
-              {events.map((e) => {
-                const t = ymd(e.day);
-                return (
-                  <div className="list-row" key={e.id} onClick={() => go(`/event/${e.id}`)} style={{ cursor: "pointer" }}>
-                    <div className="date"><b>{t.d}</b><span>{MONTHS[t.m]}</span></div>
-                    <div style={{ minWidth: 0 }}>
-                      <div className="disp up" style={{ fontSize: 17 }}>{e.name}</div>
-                      <div className="tiny dim">{DOW[t.dow]} · {e.city}</div>
-                    </div>
-                  </div>
-                );
-              })}
-            </Panel>
-          }
-        />
+        <div className="grid">
+          <div className="c8 stack">
+            <NextFightCard w={w} f={f} home />
+            <WeekCard w={w} f={f} />
+          </div>
+          <div className="c4 stack">
+            <ConditionPanel w={w} f={f} home />
+            <ChapterPanel w={w} f={f} home />
+          </div>
+        </div>
+        <Around sum="Division, cards, news">
+          <div className="c4"><DivisionTop w={w} f={f} /></div>
+          <div className="c4"><ComingCards w={w} promos={f.promo ? [f.promo] : []} /></div>
+          <div className="c4"><TopStories w={w} items={storiesFor(w)} /></div>
+        </Around>
       </div>
     </>
   );
+}
+
+/** What a client is up to: who and when they fight is beside it (Next fights). */
+function StateNow({ w, f }: { w: World; f: Fighter }) {
+  if (f.injury && f.injury.until > w.day) return <><span className="badge bad">Injured</span> <span className="dim">until {fmtDate(f.injury.until, { year: false })}</span></>;
+  if (w.career.fightOffers.some((o) => o.fighter === f.id && o.status === "open")) return <span className="badge gold">Offer</span>;
+  const weeks = campOf(w, f)?.line.weeks;
+  const now = weeks?.find((c) => c.state === "now");
+  if (weeks && now) return <>In camp, week {now.n} of {weeks.length}</>;
+  const b = f.booked ? w.bouts[f.booked] : undefined;
+  if (b && b.status === "booked" && !b.pending) return <>Fight booked</>;
+  if (f.susp > w.day) return <span className="dim">Suspended until {fmtDate(f.susp, { year: false })}</span>;
+  return <span className="dim">No fight</span>;
 }
 
 function ManagerHome({ w }: { w: World }) {
@@ -462,133 +342,82 @@ function ManagerHome({ w }: { w: World }) {
     .sort((x, y) => x.b.day - y.b.day);
   const champs = clients.filter((f) => isChampion(w, f)).length;
   const ranked = clients.filter((f) => rankLabel(w, f)).length;
+  const free = clients.filter((f) => f.status === "active" && !f.booked && !(f.injury && f.injury.until > w.day) && !w.career.fightOffers.some((o) => o.fighter === f.id && o.status === "open")).length;
   return (
     <>
-      <Band size="sm" eyebrow="MMA management" title={a.name} sub={`${w.career.name} runs the stable. ${a.cut}% of purses, 20% of sponsorship.`}>
-        <div className="bignums">
-          <div><div className="n">{clients.length}</div><div className="k">Clients</div></div>
-          <div><div className="n">{champs}</div><div className="k">Champions</div></div>
-          <div><div className="n">{ranked}</div><div className="k">Ranked</div></div>
-          <div><div className="n">{Math.round(a.rep)}</div><div className="k">Reputation</div></div>
+      <Band size="xs" eyebrow="MMA management" title={a.name} sub={`${w.career.name} runs the stable. ${a.cut}% of purses, 20% of sponsorship.`}>
+        <div className="hfacts">
+          <div><b>{clients.length}</b><span>{clients.length === 1 ? "Client" : "Clients"}</span></div>
+          <div><b>{champs}</b><span>{champs === 1 ? "Champion" : "Champions"}</span></div>
+          <div><b>{ranked}</b><span>Ranked</span></div>
+          <div><b>{Math.round(a.rep)}</b><span>Reputation</span></div>
         </div>
       </Band>
-      <div className="wrap page-body">
+      <div className="wrap page-body home">
+        <NeedsYou w={w} needs={needsYou(w)} />
         <HomeNotes w={w} />
-        <HomeCards w={w} />
         <div className="grid">
           <div className="c8 stack">
-            <section className="sec">
-              <div className="sec-h"><h2>The stable</h2><div className="acts"><Link to="/scouting" className="btn primary sm">Sign fighters</Link></div></div>
-              <div className="panel">
-                {clients.length === 0 ? (
-                  <Empty title="No clients">Sign fighters from Scouting.</Empty>
-                ) : (
+            <Panel title="The stable" hint={free ? `${free} fit and without a fight` : undefined} acts={<Link to="/scouting" className="btn sm">Sign fighters</Link>} flush>
+              {clients.length === 0 ? (
+                <Empty title="No clients">Sign fighters from Scouting.</Empty>
+              ) : (
+                <div className="tbl-wrap">
                   <table className="tbl">
-                    <thead><tr><th>Fighter</th><th>Promotion</th><th className="r">Record</th><th className="c">Ovr</th><th>Form</th><th>Next</th></tr></thead>
+                    <thead><tr><th>Fighter</th><th>Promotion</th><th className="r">Record</th><th className="c">Ovr</th><th>Form</th><th>Now</th></tr></thead>
                     <tbody>
                       {clients.map((f) => {
-                        const b = f.booked ? w.bouts[f.booked] : null;
-                        const offer = w.career.fightOffers.find((o) => o.fighter === f.id && o.status === "open");
                         return (
                           <tr key={f.id} className="click" {...rowLink(() => go(`/fighter/${f.id}`))}>
                             <td><span className="row tight"><RankBadge w={w} f={f} /><FighterLink w={w} id={f.id} /></span><div className="tiny dim">{DIVISIONS[f.div].name}</div></td>
                             <td>{f.promo ? PROMOTIONS[f.promo].short : "Free agent"}</td>
                             <td className="r">{f.amateur ? `${f.am.w}-${f.am.l} am` : recordText(f)}</td>
                             <td className="c"><Ovr v={ovr(f.attrs)} sm /></td>
-                            <td><Form w={w} f={f} /></td>
-                            <td className="small">{b && !b.pending ? <>vs <b>{w.fighters[b.a === f.id ? b.b : b.a].surname}</b>, {weeksText(b.day - w.day)}</> : offer ? <span className="badge gold">Offer</span> : f.injury && f.injury.until > w.day ? <span className="badge bad">Injured</span> : <span className="dim">-</span>}</td>
+                            <td><Form w={w} f={f} brief /></td>
+                            <td className="small nowrap"><StateNow w={w} f={f} /></td>
                           </tr>
                         );
                       })}
                     </tbody>
                   </table>
-                )}
-              </div>
-            </section>
-            <Panel title="Inbox" acts={<Link to="/inbox" className="textlink">All messages</Link>} flush>
-              {w.inbox.filter((m) => !m.past).slice(0, 6).map((m) => (
-                <div key={m.id} className="list-row" onClick={() => go(`/inbox/${m.id}`)} style={{ cursor: "pointer" }}>
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div className="ellip" style={{ fontWeight: m.read ? 500 : 800 }}>{m.subject}</div>
-                    <div className="tiny dim">{m.from} · {fmtDate(m.day)}</div>
-                  </div>
-                  {m.needs && !m.done && <span className="badge gold">Decide</span>}
                 </div>
-              ))}
+              )}
             </Panel>
           </div>
           <div className="c4 stack">
-            {/* The clients' fights in date order: the side column carries what is coming, not only the news. */}
+            {/* The clients' fights in date order. */}
             <Panel title="Next fights" acts={<Link to="/fight" className="textlink">Fights</Link>} flush>
               {nextFights.length === 0 ? (
                 <Empty title="No fights booked">Fight offers for your clients arrive in the inbox.</Empty>
               ) : (
-                nextFights.map(({ f, b }) => {
+                nextFights.slice(0, 6).map(({ f, b }) => {
                   const t = ymd(b.day);
                   const opp = w.fighters[b.a === f.id ? b.b : b.a];
                   const ev = w.events[b.ev];
                   return (
-                    <div className="list-row" key={f.id} onClick={() => go(`/fight/${f.id}`)} style={{ cursor: "pointer" }}>
+                    <Link className="list-row" key={f.id} to={`/fight/${f.id}`}>
                       <div className="date"><b>{t.d}</b><span>{MONTHS[t.m]}</span></div>
                       <div style={{ minWidth: 0 }}>
                         <div className="disp up" style={{ fontSize: 17 }}>{f.surname} vs {opp?.surname}{billNo(w, b)}</div>
                         <div className="tiny dim">{ev?.name}{ev ? ` · ${ev.city}` : ""}</div>
                       </div>
-                    </div>
+                    </Link>
                   );
                 })
               )}
             </Panel>
-            <TopStories w={w} items={storiesFor(w, 7)} />
           </div>
         </div>
+        <Around sum="Cards and news">
+          <div className="c5"><ComingCards w={w} promos={[...new Set(clients.map((f) => f.promo).filter((p): p is NonNullable<typeof p> => !!p))]} /></div>
+          <div className="c7"><TopStories w={w} items={storiesFor(w)} /></div>
+        </Around>
       </div>
     </>
   );
 }
 
 export { fullName };
-
-/**
- * What wants doing, as cards a click from where it gets done: the decisions waiting, the
- * training week or the camp, the body, the money, the mail. Each one a number first.
- */
-function HomeCards({ w }: { w: World }) {
-  const decisions = blocking(w);
-  const mail = Math.max(0, unread(w) - decisions.length);
-  const runway = runwayMonths(w);
-  const cards: JSX.Element[] = [];
-  if (decisions.length > 0) {
-    cards.push(<Tile key="dec" k="Decisions" v={decisions.length} tone="red" s={decisions[0].subject} to={`/inbox/${decisions[0].id}`} title="Answer it before the week moves on" />);
-  }
-  if (w.career.mode === "manager") {
-    const clients = w.career.fighters.map((id) => w.fighters[id]).filter(Boolean);
-    const free = clients.filter((f) => f.status === "active" && !f.booked && !(f.injury && f.injury.until > w.day));
-    const hurt = clients.filter((f) => f.injury && f.injury.until > w.day);
-    cards.push(<Tile key="free" k="Without a fight" v={free.length} tone={free.length ? "warn" : "good"} s={free.length ? free.slice(0, 3).map((f) => f.surname).join(", ") : "every fit client is booked"} to="/fight" />);
-    if (hurt.length) cards.push(<Tile key="hurt" k="Injured" v={hurt.length} tone="bad" s={hurt.slice(0, 3).map((f) => f.surname).join(", ")} to="/fight" />);
-  } else {
-    const f = w.fighters[w.career.fighters[0]];
-    const fc = f ? w.career.fc[f.id] : undefined;
-    if (f && fc) {
-      const b = f.booked ? w.bouts[f.booked] : undefined;
-      const camp = fc.camp && b && fc.camp.bout === b.id && w.day >= fc.camp.start ? fc.camp : undefined;
-      const wk = camp ? Math.min(camp.weeks, Math.floor((w.day - camp.start) / 7) + 1) : 0;
-      const tw = currentWeek(w, f, fc.plan);
-      cards.push(
-        camp ? (
-          <Tile key="tr" k="Fight camp" v={`Week ${wk} of ${camp.weeks}`} s={`${planName(tw)}, ${["light", "normal", "hard"][tw.intensity]}`} to="/training" />
-        ) : (
-          <Tile key="tr" k="Training" v={planName(tw)} s={`${["light", "normal", "hard"][tw.intensity]} intensity${fc.week ? ` · +${Object.values(fc.week.growth).reduce((a, x) => a + (x ?? 0), 0).toFixed(2)} last week` : ""}`} to="/training" />
-        ),
-      );
-      cards.push(<Tile key="fat" k="Fatigue" v={Math.round(f.fatigue)} tone={f.fatigue > 70 ? "bad" : f.fatigue > 55 ? "warn" : "good"} s={f.fatigue > 70 ? "ease off: injuries come" : f.fatigue > 55 ? "tired: growth slows" : `sharp ${Math.round(f.sharp)} · morale ${Math.round(f.morale)}`} to="/training" />);
-    }
-  }
-  cards.push(<Tile key="bank" k="Bank" v={money(w.career.money)} tone={w.career.money < 0 ? "bad" : runway < 3 ? "warn" : undefined} s={runway > 60 ? "years of living costs" : `${Math.max(0, Math.floor(runway))} months of living costs`} to="/finances" />);
-  cards.push(<Tile key="mail" k="Inbox" v={mail ? `${mail} new` : "Read"} s={mail ? "messages, news, offers" : "nothing new"} to="/inbox" />);
-  return <div className="tiles home-cards" aria-label="What wants doing">{cards}</div>;
-}
 
 /** A new career: where to start. Later on: a nudge to keep a copy outside the browser. */
 function HomeNotes({ w }: { w: World }) {
@@ -600,7 +429,8 @@ function HomeNotes({ w }: { w: World }) {
       return false;
     }
   });
-  const fresh = w.day - w.start < 60 && !hidden;
+  // A fighter's first camp is guided step by step (career/guide.ts); an agency gets its list here.
+  const fresh = w.career.mode === "manager" && w.day - w.start < 60 && !hidden;
   const remind = !fresh && w.day - w.start > 120 && w.day - (w.career.lastExport ?? w.start) > 240;
   if (fresh) {
     const hide = () => {
@@ -611,7 +441,6 @@ function HomeNotes({ w }: { w: World }) {
       }
       setHidden(true);
     };
-    const manager = w.career.mode === "manager";
     return (
       <div className="panel guide-card">
         <div className="panel-b">
@@ -620,11 +449,7 @@ function HomeNotes({ w }: { w: World }) {
             <button className="btn ghost sm" onClick={hide}>Hide</button>
           </div>
           <ol className="guide-steps">
-            {manager ? (
-              <li><Link to="/scouting">Scout and pitch fighters</Link>: an agency is its clients.</li>
-            ) : (
-              <li><Link to="/training">Look over the training week</Link>: agree a focus with the coach, the intensity, a technique to drill.</li>
-            )}
+            <li><Link to="/scouting">Scout and pitch fighters</Link>: an agency is its clients.</li>
             <li><Link to="/inbox">Read the inbox</Link>: offers and decisions wait there.</li>
             <li>When a fight is signed, <Link to="/fight">set the fight plan</Link>.</li>
             <li>Press Continue (or Ctrl+Space) to move the week on.</li>

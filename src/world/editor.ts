@@ -114,7 +114,11 @@ function setFighter(f: Fighter, key: string, v: EditValue): void {
   } else if (key === "nick") {
     if (v) f.nick = v as string;
     else delete f.nick;
-  } else (f as unknown as Record<string, EditValue>)[key] = v;
+  } else {
+    (f as unknown as Record<string, EditValue>)[key] = v;
+    // A reach set by hand is the reach.
+    if (key === "reach") delete f.reachGuess;
+  }
 }
 
 function setGym(g: Gym, key: string, v: EditValue): void {

@@ -1,14 +1,14 @@
 // Bad blood and hype. Every call-out, press conference, face-off and comment
 // leaves heat between the player's fighter and someone else, and heat sells a
-// fight: the matchmaker wants to make it, it goes higher on the card, it pays
-// more, and the stars of a UFC main event take a share of the pay-per-view.
+// fight: the matchmaker wants to make it, it goes higher on the card and it pays
+// more (grudgeBonus).
 // Heat fades when nobody keeps it going. Followers are popularity in the units
 // the fans count them in.
 
 import { clamp } from "../core/util";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fighter, FighterCareer, Moment, Rivalry, World } from "../model/types";
-import { isChampion, rankOf } from "../world/core";
+import { rankOf } from "../world/core";
 
 const MAX_NOTES = 12;
 /** A rivalry that once burned this hot is kept as history after it cools. */
@@ -174,16 +174,3 @@ export function grudgeBonus(w: World, f: Fighter, opp: Fighter, show: number, wi
   return Math.round(((show + win) * (h / 260)) / 500) * 500;
 }
 
-/** The stars of a UFC numbered event's main event take a share of the pay-per-view. */
-export function ppvShare(w: World, f: Fighter, b: Bout): number {
-  if (b.promo !== "ufc") return 0;
-  const ev = w.events[b.ev];
-  if (!ev || ev.kind !== "numbered" || b.order !== 0) return 0;
-  const champ = isChampion(w, f) || w.promos.ufc?.bmf?.holder === f.id;
-  if (!champ && f.pop < 60) return 0;
-  const hype = fightHype(w, b);
-  if (hype <= 50) return 0;
-  // Points of the pay-per-view won at the table add a quarter each.
-  const points = 1 + 0.25 * (f.contract?.promo === "ufc" ? f.contract.ppv ?? 0 : 0);
-  return Math.round(((hype - 50) * 14000 * (champ ? 1.5 : 1) * (0.6 + f.pop / 250) * points) / 1000) * 1000;
-}

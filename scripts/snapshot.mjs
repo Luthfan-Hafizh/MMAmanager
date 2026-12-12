@@ -11,6 +11,8 @@ export const SOURCE = "data-src/roster-2026-10.json";
 export const SOURCE_SNAP = "2026-10-01";
 /** The update laid over it (absent: the source alone). */
 export const UPDATE = "data-src/update-2026-11-30.json";
+/** The regional scene's real fighters, champions and rankings (scripts/build-regional.mjs). */
+export const REGIONAL = "data-src/regional-2026-11-30.json";
 /** The date the real world is taken at: the real records end here. */
 export const SNAP = "2026-11-30";
 /** The world's first day, a Monday (the game's weeks run Monday to Sunday). */
@@ -18,12 +20,17 @@ export const START = "2026-11-30";
 /** The last day before the world. */
 export const LAST = "2026-11-29";
 
-/** The source with the update laid over it. */
+/** The source with the update laid over it, and the regional scene's real fighters beside it (`regional`). */
 export function loadSource() {
   const src = JSON.parse(readFileSync(SOURCE, "utf8"));
-  if (!existsSync(UPDATE)) return src;
-  return applyUpdate(src, JSON.parse(readFileSync(UPDATE, "utf8")));
+  const out = existsSync(UPDATE) ? applyUpdate(src, JSON.parse(readFileSync(UPDATE, "utf8"))) : src;
+  if (existsSync(REGIONAL)) out.regional = JSON.parse(readFileSync(REGIONAL, "utf8"));
+  return out;
 }
+
+/** The regional promotions with real fighters, and every one of those fighters with their promotion. */
+export const REGIONAL_PROMOS = ["ksw", "cw", "lfa"];
+export const regionalOf = (src) => REGIONAL_PROMOS.flatMap((p) => (src.regional?.[p]?.fighters ?? []).map((f) => ({ ...f, promo: p })));
 
 /**
  * The update over the source: the UFC's rankings and pound-for-pound list replaced, each
@@ -46,6 +53,8 @@ export function applyUpdate(src, up) {
   });
   const have = new Set(out.fighters.map((f) => f.id));
   for (const f of up.added ?? []) if (!have.has(f.id)) out.fighters.push(f);
+  // The roster page's records: id -> { mma, ufc }, each [wins, losses, draws].
+  out.listed = up.records ?? {};
   // Names Wikipedia writes another way ("Osman Diaz" for the source's "Ozzy Diaz"): name -> id.
   out.aliases = up.aliases ?? {};
   return out;

@@ -18,6 +18,7 @@ import { DIVISIONS } from "../data/divisions";
 import { fightStyle } from "../world/fightstyle";
 import { SESSIONS } from "../career/training";
 import { fmtDate } from "../core/time";
+import { useJumpProps } from "./jump";
 import { attrRange, fogWidth } from "../career/intel";
 
 const GROUPS = Object.keys(ATTR_GROUPS) as AttrGroup[];
@@ -74,6 +75,7 @@ function writePref(on: boolean): void {
 }
 
 export function AttrPanel({ w, f }: { w: World; f: Fighter }) {
+  const jump = useJumpProps("Attributes");
   const [open, setOpen] = useState<AttrKey | null>(null);
   const [tab, setTab] = useState<AttrGroup>("striking");
   const [cmp, setCmp] = useState(readPref);
@@ -94,7 +96,7 @@ export function AttrPanel({ w, f }: { w: World; f: Fighter }) {
     setCmp(!cmp);
   };
   return (
-    <section className="sec attr-sec">
+    <section {...jump} className="sec attr-sec">
       <div className="sec-h attr-h">
         <h2>Attributes</h2>
         <div className="attr-key" aria-label="What the colours mean">

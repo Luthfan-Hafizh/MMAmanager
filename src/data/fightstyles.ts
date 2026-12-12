@@ -234,7 +234,7 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     desc: "Constant output to every level: wins rounds on numbers and never lets the opponent settle.",
     how: ["Very high output", "Mixes head, body and legs", "Wins rounds on volume"],
     keys: ["workRate", "cardio", "boxing", "kicks"], tech: ["jab", "calfKick", "bodyKick"], plan: "pressure",
-    t: { volume: 0.85, mix: 0.6 },
+    t: { volume: 1.15, mix: 0.4 },
   }),
   brawler: D({
     id: "brawler", kind: "strike", group: "MMA", name: "Brawler", from: "Street fighting", arts: ["brawler"],
@@ -411,7 +411,7 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     desc: "Conor McGregor's left hand, or an orthodox fighter's right: wins the fight for the lead foot and fires the straight down the middle first. Against the opposite stance it's twice as dangerous.",
     how: ["Wins the lead-foot battle", "The straight down the middle, thrown first", "Deadliest against the opposite stance"],
     keys: ["boxing", "speed", "power", "footwork"], tech: ["counterRight", "jab"], plan: "outfighter",
-    t: { straight: 0.85, range: 0.35, counter: 0.1 },
+    t: { straight: 0.85, range: 0.35, jab: 0.3, counter: 0.1 },
   }),
   powerCounter: D({
     id: "powerCounter", kind: "strike", group: "Kickboxing", name: "Power counter-striker", from: "Kickboxing", arts: ["kickboxing", "boxing", "muaythai"],
@@ -553,7 +553,7 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     desc: "No interest in wrestling: sprawls on the shot, stays off the fence and keeps the fight standing.",
     how: ["Sprawls on every shot", "Stays off the fence", "Keeps the fight standing"],
     keys: ["tdd", "footwork", "strength", "scrambles"], tech: ["sprawl", "wallWalk"], plan: "balanced",
-    t: { sprawl: 0.85 },
+    t: { sprawl: 0.85, getup: 0.3 },
   }),
 
   kneeShot: D({
@@ -689,7 +689,7 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     desc: "No interest in the mat: survives underneath, defends the neck, wall-walks and is back on the feet before the damage is done.",
     how: ["Wall-walks and stands back up", "Defends first, attacks never", "Hard to hold down for long"],
     keys: ["bottomGame", "subDef", "scrambles", "strength"], tech: ["wallWalk"], plan: "balanced",
-    t: { getup: 0.9 },
+    t: { getup: 0.9, scramble: 0.3 },
   }),
 };
 
@@ -774,17 +774,32 @@ export const STYLE_COMBOS: StyleCombo[] = [
 ];
 
 /** The combinations a fighter's styles make. */
+const comboMemo = new Map<string, StyleCombo[]>();
+
+/** The combinations a fighter's three styles make (the same list, kept, for the same three). */
 export function combosOf(st: { s: StyleId; w: StyleId; g: StyleId }): StyleCombo[] {
-  const have = [st.s, st.w, st.g];
-  return STYLE_COMBOS.filter((c) => have.includes(c.a) && have.includes(c.b));
+  const key = `${st.s}|${st.w}|${st.g}`;
+  let out = comboMemo.get(key);
+  if (!out) {
+    const have = [st.s, st.w, st.g];
+    out = STYLE_COMBOS.filter((c) => have.includes(c.a) && have.includes(c.b));
+    comboMemo.set(key, out);
+  }
+  return out;
 }
 
+const traitMemo = new Map<StyleId, { b: number; t: Partial<Traits> }>();
+
+/** A style's traits after the balance (data/stylebalance.ts). Kept, and read again if the balance changes (the tuning scripts). Never changed by the caller. */
 export function styleTraits(id: StyleId): Partial<Traits> {
   const b = STYLE_BALANCE[id] ?? 1;
   const t = FIGHT_STYLES[id].t;
   if (b === 1) return t;
+  const m = traitMemo.get(id);
+  if (m && m.b === b) return m.t;
   const out: Partial<Traits> = {};
   for (const k of Object.keys(t) as TraitKey[]) out[k] = Math.round((t[k] ?? 0) * b * 1000) / 1000;
+  traitMemo.set(id, { b, t: out });
   return out;
 }
 
@@ -796,11 +811,21 @@ export function fitMul(fit: number): number {
   return 0.85 + 0.3 * Math.max(0, Math.min(100, fit)) / 100;
 }
 
-export function styleFit(attrs: Record<AttrKey, number>, id: StyleId): number {
+/** The average of all the attributes, as styleFit reads it (summed in the object's own order). */
+export function attrMean(attrs: Record<AttrKey, number>): number {
+  let s = 0;
+  let n = 0;
+  for (const k in attrs) {
+    s += attrs[k as AttrKey];
+    n++;
+  }
+  return s / n;
+}
+
+/** `all`: the attribute average, when the caller has it already. */
+export function styleFit(attrs: Record<AttrKey, number>, id: StyleId, all = attrMean(attrs)): number {
   const st = FIGHT_STYLES[id];
   const keys = st.keys.reduce((a, k) => a + attrs[k], 0) / st.keys.length;
-  const vals = Object.values(attrs);
-  const all = vals.reduce((a, v) => a + v, 0) / vals.length;
   return Math.round(Math.max(0, Math.min(100, 50 + (keys - all) * 10 + (keys - 12) * 2)));
 }
 

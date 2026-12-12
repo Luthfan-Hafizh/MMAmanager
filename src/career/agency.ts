@@ -3,7 +3,7 @@
 // reputation that lands better deals and better clients.
 
 import type { Rng } from "../core/rng";
-import { clamp } from "../core/util";
+import { aAn, clamp } from "../core/util";
 import { ageAt } from "../core/time";
 import { PROMOTIONS, TIER_RANK } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
@@ -95,7 +95,7 @@ export function pitchChance(w: World, f: Fighter, cut: number, promise?: Promise
   }
   if (f.pers.greed > 14 && cut > 12) {
     p -= 0.08;
-    add(`Wants more of the purse than a ${cut}% cut leaves`, "bad");
+    add(`Wants more of the purse than ${aAn(cut)} ${cut}% cut leaves`, "bad");
   }
   // Another agency: the one that manages them, or one calling too.
   const rival = rivalFor(w, f);

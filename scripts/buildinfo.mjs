@@ -11,11 +11,12 @@ export function buildInfo(root = ".") {
   const cards = read("src/data/real-cards.json");
   const name = new Map(roster.fighters.map((f) => [f.id, f.n]));
   const champs = [];
-  for (const promo of ["ufc", "pfl"]) {
-    const src = promo === "ufc" ? Object.fromEntries(Object.entries(roster.ufc.ranks).map(([d, r]) => [d, r.c])) : roster.pfl.champs;
+  for (const promo of ["ufc", "pfl", "ksw"]) {
+    const src = promo === "ufc" ? Object.fromEntries(Object.entries(roster.ufc.ranks).map(([d, r]) => [d, r.c])) : promo === "pfl" ? roster.pfl.champs : roster.regional?.[promo]?.champs ?? {};
     for (const [div, id] of Object.entries(src)) if (id && name.has(id)) champs.push([promo, div, name.get(id)]);
   }
-  const ahead = cards.events.slice(0, 8).filter((e) => e.bouts.length).map((e) => [e.promo, e.name, e.date, e.city, name.get(e.bouts[0].a) ?? "", name.get(e.bouts[0].b) ?? ""]);
+  // The next real cards, whoever puts them on.
+  const ahead = cards.events.filter((e) => e.bouts.length).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).slice(0, 8).map((e) => [e.promo, e.name, e.date, e.city, name.get(e.bouts[0].a) ?? "", name.get(e.bouts[0].b) ?? ""]);
   return { version: pkg.version, date: new Date().toISOString().slice(0, 10), roster: roster.fighters.length, rosterDate: roster.date, champs, ahead };
 }
 

@@ -31,7 +31,7 @@ export function Amateur({ tab, sel }: { tab?: string; sel?: string }) {
         tabs={
           <ScrollRow className="tabs" active={t} label="Amateur">
             {(["rankings", "championships", "medals"] as Tab[]).map((x) => (
-              <button key={x} className={x === t ? "on" : ""} onClick={() => go(`/amateur/${x}`)}>{x === "rankings" ? "Rankings" : x === "championships" ? "Championships" : "Medal tables"}</button>
+              <button key={x} className={x === t ? "on" : ""} onClick={() => go(`/amateur/${x}`)}>{x === "rankings" ? "Circuit rankings" : x === "championships" ? "Championships" : "Medal tables"}</button>
             ))}
           </ScrollRow>
         }

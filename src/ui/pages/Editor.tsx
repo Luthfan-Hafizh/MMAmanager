@@ -4,6 +4,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { ageYears } from "../../core/time";
+import { plainName } from "../../core/util";
 import { COUNTRY_LIST, countryOf } from "../../data/countries";
 import { ATTR_GROUPS, ATTR_INFO, GROUP_NAMES, ovr, type AttrGroup, type AttrKey } from "../../model/attributes";
 import type { Fighter, Gym } from "../../model/types";
@@ -93,10 +94,10 @@ function FighterEditor({ id, db }: { id?: string; db: boolean }) {
   const w = useWorld();
   const [q, setQ] = useState("");
   const hits = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const s = plainName(q);
     if (s.length < 2) return [];
     return Object.values(w.fighters)
-      .filter((f) => (!db || f.real) && `${fullName(f)} ${f.nick ?? ""}`.toLowerCase().includes(s))
+      .filter((f) => (!db || f.real) && plainName(`${fullName(f)} ${f.nick ?? ""}`).includes(s))
       .sort((a, b) => Number(b.status === "active") - Number(a.status === "active") || b.pop - a.pop)
       .slice(0, 12);
   }, [q, w, w.stamp, db]);
@@ -205,10 +206,10 @@ function GymEditor({ id, db }: { id?: string; db: boolean }) {
   const w = useWorld();
   const [q, setQ] = useState("");
   const hits = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const s = plainName(q);
     if (s.length < 2) return [];
     return Object.values(w.gyms)
-      .filter((g) => (!db || g.real) && `${g.name} ${g.city}`.toLowerCase().includes(s))
+      .filter((g) => (!db || g.real) && plainName(`${g.name} ${g.city}`).includes(s))
       .sort((a, b) => Number(!!b.real) - Number(!!a.real) || b.rep - a.rep)
       .slice(0, 12);
   }, [q, w, w.stamp, db]);

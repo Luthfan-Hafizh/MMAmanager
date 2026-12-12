@@ -9,7 +9,9 @@ import type { Fighter, World } from "../model/types";
 import { adviserOf, ask, QUESTIONS } from "../career/advisor";
 import { fireManager, hireManager, valueOf } from "../career/offers";
 import { changed, toast } from "../state/store";
-import { confirmBox } from "./components";
+import { OFFER_ORDERS, orderLabel, orderNote, orderOf, setOfferOrder } from "../career/orders";
+import type { OfferOrder } from "../model/types";
+import { confirmBox, Seg } from "./components";
 
 const STYLE_TEXT = { bold: "Likes a gamble", careful: "Protects the record", steady: "Plays it straight" } as const;
 
@@ -86,6 +88,29 @@ export function TeamPanel({ w, f }: { w: World; f: Fighter }) {
             </div>
           ))}
 
+        {fc && (
+          <div className="team-sec">
+            <div className="label">Standing orders</div>
+            <div className="orders-row">
+              <span className="orders-k">Fight offers</span>
+              <Seg<OfferOrder>
+                value={orderOf(w, f)}
+                options={OFFER_ORDERS.map((o) => ({ v: o, label: orderLabel(w, f, o) }))}
+                onChange={(o) => { toast(setOfferOrder(w, f, o)); changed(); }}
+              />
+              <p className="small pace-note">{orderNote(w, f, orderOf(w, f))} Short-notice calls, other weights and teammates always come to {w.career.mode === "manager" ? "the agency" : "you"}.</p>
+            </div>
+            <label className="toggle">
+              <input type="checkbox" role="switch" checked={!!fc.shortNotice} onChange={(e) => { fc.shortNotice = e.target.checked; changed(); }} />
+              <span className="toggle-ui" aria-hidden="true" />
+              <span className="toggle-t">
+                <b>Short-notice calls</b>
+                <span>The matchmakers can ring when someone pulls out, from three weeks to the day before, at the weight or a division up.</span>
+              </span>
+            </label>
+          </div>
+        )}
+
         <div className="team-sec">
           <div className="label">What promotions would pay, to show</div>
           <div className="worth-grid">
@@ -124,19 +149,6 @@ export function TeamPanel({ w, f }: { w: World; f: Fighter }) {
           )}
         </div>
 
-        {fc && (
-          <div className="team-sec">
-            <div className="label">Standing orders</div>
-            <label className="toggle">
-              <input type="checkbox" role="switch" checked={!!fc.shortNotice} onChange={(e) => { fc.shortNotice = e.target.checked; changed(); }} />
-              <span className="toggle-ui" aria-hidden="true" />
-              <span className="toggle-t">
-                <b>Short-notice calls</b>
-                <span>The matchmakers can ring when someone pulls out, from three weeks to the day before, at the weight or a division up.</span>
-              </span>
-            </label>
-          </div>
-        )}
       </div>
     </section>
   );

@@ -1,6 +1,6 @@
-// The real UFC and PFL fighters of the snapshot, turned into the game's
-// attributes. Records, physicals, rankings and the official statistics are
-// sourced; the 1-20 attributes are derived from them and the snapshot's
+// The real fighters of the snapshot (the UFC, the PFL, and the regional scene: KSW and
+// LFA), turned into the game's attributes. Records, physicals, rankings and the official
+// statistics are sourced; the 1-20 attributes are derived from them and the snapshot's
 // ratings and tendencies.
 
 import { Rng, hashString } from "../core/rng";
@@ -8,8 +8,10 @@ import { clamp } from "../core/util";
 import { dayOf } from "../core/time";
 import { countryOf } from "../data/countries";
 import { DIVISIONS, typicalWalk, type DivisionId } from "../data/divisions";
-import type { PromoId } from "../data/promotions";
-import type { BaseArt } from "../data/styles";
+import { levelOf, type PromoId } from "../data/promotions";
+import { ARTS, type BaseArt } from "../data/styles";
+import type { TechId } from "../data/techniques";
+import { provenLevel, provenOf } from "../engine/ways";
 import { ATTRS, ovrOf, type AttrKey } from "../model/attributes";
 import type { AgingType, Attrs, Fighter, Gym, Stance } from "../model/types";
 import { blankRecord, blankTotals, makeTechniques } from "./generate";
@@ -28,6 +30,15 @@ export function familyFirst(id: string): boolean {
   return FAMILY_FIRST.has(id);
 }
 
+/**
+ * The regional promotions whose real rosters the game follows (scripts/build-regional.mjs). Most
+ * of their fighters have no article to take a record and a height from, so the world fills the
+ * rest of each division with its own (world/create.ts populate).
+ */
+export const REAL_REGIONAL = ["ksw", "cw", "lfa"] as const;
+export type RealRegional = (typeof REAL_REGIONAL)[number];
+export const isRealRegional = (p: string | null | undefined): p is RealRegional => (REAL_REGIONAL as readonly string[]).includes(p ?? "");
+
 export interface RealFighter {
   id: string;
   n: string;
@@ -40,11 +51,15 @@ export interface RealFighter {
   bd?: string;
   ht: number;
   rc: number;
+  /** No published reach: the usual one for the height at the weight stands in (regional fighters). */
+  er?: 1;
+  /** Fought in the UFC before (regional fighters): no Contender Series for them. */
+  al?: 1;
   b: string;
   /** The background the snapshot names: an art, or just "striker" / "grappler". */
   ba?: string;
   d: DivisionId;
-  p: "ufc" | "pfl";
+  p: "ufc" | "pfl" | RealRegional;
   lg?: string;
   r: [number, number, number];
   m: [number, number, number, number, number, number];
@@ -52,7 +67,7 @@ export interface RealFighter {
   ls: number;
   /** Best win streak. */
   bs?: number;
-  /** Record on this stage (the UFC, or the PFL league). */
+  /** Record on this stage (the UFC, the PFL league, or the regional promotion). */
   pr?: [number, number, number];
   rt: [number, number, number, number, number, number];
   t: number[];
@@ -91,6 +106,11 @@ export interface RosterFile {
   gyms: RealGym[];
   ufc: { ranks: Partial<Record<DivisionId, { c: string | null; e: string[] }>>; p4p: string[] };
   pfl: { champs: Partial<Record<DivisionId, string>>; interim: Partial<Record<DivisionId, string>>; ranks: Partial<Record<DivisionId, string[]>> };
+  /**
+   * The regional promotions' belts and rankings, the fighters in the game only: `vacant` are the
+   * belts nobody holds; a belt in neither list has a real holder who isn't in the game.
+   */
+  regional?: Partial<Record<RealRegional, { champs: Partial<Record<DivisionId, string>>; interim: Partial<Record<DivisionId, string>>; vacant: DivisionId[]; ranks: Partial<Record<DivisionId, string[]>> }>>;
   /**
    * Champions' real reigns: the date the belt was won, defences before the world, 1 for an
    * interim belt, and how it began (from the champions lists: "won", "vacant", "promoted",
@@ -202,14 +222,14 @@ export function prospectRoom(v: ScoutView, cur: number, noise: number): number {
 }
 
 /**
- * The current streak. The snapshot's own streak is missing for most fighters,
- * so it is read from the record: an unbeaten fighter's every win counts, and
- * so do the wins of a fighter still unbeaten on this stage.
+ * The current streak: the one the real fights show (scripts/records.mjs). Where only some of them
+ * are known, the record says more: an unbeaten fighter's every win counts, and so do the wins of a
+ * fighter still unbeaten on this stage.
  */
 export function currentStreak(rf: RealFighter): number {
-  if (rf.r[1] === 0) return rf.r[0];
   if (rf.ls > 0) return -rf.ls;
-  return Math.max(rf.ws, rf.pr && rf.pr[1] === 0 ? rf.pr[0] : 0);
+  if (rf.r[1] === 0 && !rf.r[2]) return rf.r[0];
+  return Math.max(rf.ws, rf.pr && rf.pr[1] === 0 && !rf.pr[2] ? rf.pr[0] : 0);
 }
 
 /** The scout's margin of error for one fighter in one world: the same on every load. */
@@ -219,10 +239,42 @@ export function potentialNoise(id: string, seed: number): number {
 
 export interface RealContext {
   rankOf: (id: string) => number | null; // 0 champion
+  /** An interim champion on the regional scene (counted as number one, and a little more). */
+  interim?: (id: string) => boolean;
   p4p: (id: string) => number | null;
   day: number;
   /** How the PFL's ratings lean against the UFC's, by attribute (leagueBalance). */
   balance?: Partial<Record<AttrKey, number>>;
+}
+
+/** Where everyone stood as the world began, and what the level is set by: the one reading of the roster's lists. */
+export function rosterContext(roster: RosterFile): RealContext {
+  const at = new Map<string, number>();
+  const interim = new Set<string>();
+  for (const r of Object.values(roster.ufc.ranks)) {
+    if (!r) continue;
+    if (r.c) at.set(r.c, 0);
+    r.e.forEach((id, i) => at.set(id, i + 1));
+  }
+  for (const id of Object.values(roster.pfl.champs)) if (id) at.set(id, 0);
+  for (const list of Object.values(roster.pfl.ranks)) list?.forEach((id, i) => at.set(id, i + 1));
+  for (const x of Object.values(roster.regional ?? {})) {
+    for (const list of Object.values(x.ranks)) list?.forEach((id, i) => at.set(id, i + 1));
+    for (const id of Object.values(x.champs)) if (id) at.set(id, 0);
+    for (const id of Object.values(x.interim)) {
+      if (!id) continue;
+      at.set(id, 1);
+      interim.add(id);
+    }
+  }
+  const p4p = new Map(roster.ufc.p4p.map((id, i) => [id, i + 1] as const));
+  return {
+    rankOf: (id) => at.get(id) ?? null,
+    interim: (id) => interim.has(id),
+    p4p: (id) => p4p.get(id) ?? null,
+    day: startDayOf(roster),
+    balance: leagueBalance(roster.fighters),
+  };
 }
 
 /** The attributes the snapshot's ratings, tendencies, record and statistics point to, before the level is set. */
@@ -305,13 +357,58 @@ export function leagueBalance(fighters: RealFighter[]): Partial<Record<AttrKey, 
     return { mean, all };
   };
   const ufc = fighters.filter((f) => f.p === "ufc");
-  const pfl = fighters.filter((f) => f.p !== "ufc");
+  const pfl = fighters.filter((f) => f.p === "pfl");
   if (!ufc.length || !pfl.length) return {};
   const u = profile(ufc);
   const p = profile(pfl);
   const out: Partial<Record<AttrKey, number>> = {};
   for (const k of ATTRS) out[k] = Math.round((u.mean[k] - u.all - (p.mean[k] - p.all)) * 100) / 100;
   return out;
+}
+
+/** How far the ranked stand above or below the promotion's usual fighter, from number one to number ten. */
+const REGIONAL_STEPS = [5.8, 4.3, 3.2, 2.2, 1.4, 0.6, -0.1, -0.8, -1.6, -2.4];
+
+/**
+ * A real fighter's level on the regional scene. Nobody publishes ratings for it, so it goes by
+ * where they stand there, on the scale of the promotion's made-up fighters (data/promotions.ts
+ * levelOf: the usual KSW fighter about 63, the best of thirteen about 71). The champion is the
+ * best of the division, up to three points more for a long reign (Phil De Fries and his
+ * fourteen defences); an interim champion is just under; then the rankings in their real
+ * order. The unranked go by the record and the run they're on.
+ */
+function regionalLevel(rf: RealFighter, rank: number | null, interim: boolean): number {
+  const usual = levelOf(rf.p as PromoId)?.[0] ?? 62;
+  const reign = Math.min(3, rf.td * 0.4);
+  if (rank === 0) return usual + 8.3 + reign;
+  if (interim) return usual + 7 + reign / 2;
+  if (rank !== null) return usual + (REGIONAL_STEPS[rank - 1] ?? -3);
+  const [won, lost] = rf.r;
+  return usual - 1.7 + clamp((won / Math.max(1, won + lost) - 0.65) * 10, -2.5, 2.5) + clamp(currentStreak(rf), -2, 3) * 0.5;
+}
+
+/**
+ * The techniques a real record proves (its finishes, engine/ways.ts), at the level the wins by
+ * them show. They take the place of the drawn ones, the weakest first, so knowing their own
+ * doesn't make a fighter better than the rating says; the art's own techniques stay.
+ */
+function withProven(drawn: Partial<Record<TechId, number>>, proven: Partial<Record<TechId, number>>, art: BaseArt): Partial<Record<TechId, number>> {
+  const tech = { ...drawn };
+  let over = 0;
+  for (const [id, wins] of Object.entries(proven) as [TechId, number][]) {
+    const lvl = Math.max(tech[id] ?? 0, provenLevel(wins));
+    over += lvl - (tech[id] ?? 0);
+    tech[id] = lvl;
+  }
+  const room = (Object.keys(tech) as TechId[]).filter((t) => !proven[t] && !ARTS[art].tech[t]).sort((x, y) => tech[x]! - tech[y]!);
+  for (const t of room) {
+    while (over > 0 && tech[t]! > 0) {
+      tech[t] = tech[t]! - 1;
+      over--;
+    }
+    if (!tech[t]) delete tech[t];
+  }
+  return tech;
 }
 
 export function realFighter(rf: RealFighter, ctx: RealContext, seed: number): Fighter {
@@ -330,11 +427,12 @@ export function realFighter(rf: RealFighter, ctx: RealContext, seed: number): Fi
   const build = rf.b;
   // The PFL's fighters take the UFC's shape before the level is set (leagueBalance).
   const a = rawAttrs(rf, () => rng.normal(0, 0.55));
-  if (rf.p !== "ufc" && ctx.balance) for (const k of ATTRS) a[k] += ctx.balance[k] ?? 0;
+  if (rf.p === "pfl" && ctx.balance) for (const k of ATTRS) a[k] += ctx.balance[k] ?? 0;
   for (const k of ATTRS) a[k] = clamp(a[k], 1, 20);
 
   // Quality on the day of the snapshot, from where the fighter stands.
   const derived = ovrOf(a);
+  const regional = isRealRegional(rf.p);
   const rank = ctx.rankOf(rf.id);
   const p4p = ctx.p4p(rf.id);
   let target: number;
@@ -345,6 +443,8 @@ export function realFighter(rf: RealFighter, ctx: RealContext, seed: number): Fi
     // at it, which stood four in ten of the roster on the same 66.0.
     else target = derived >= 66 ? Math.min(derived, 79) : clamp(66 - (66 - derived) * 0.5, 62, 66);
     if (rank !== null) target = 0.3 * clamp(derived, target - 6, target + 6) + 0.7 * target;
+  } else if (regional) {
+    target = regionalLevel(rf, rank, ctx.interim?.(rf.id) ?? false);
   } else {
     const main = rf.lg !== "africa" && rf.lg !== "mena";
     if (rank === 0) target = main ? 84 : 72;
@@ -372,7 +472,7 @@ export function realFighter(rf: RealFighter, ctx: RealContext, seed: number): Fi
   const stance: Stance = realStance(rf.id) ?? rolled ?? "orthodox";
   const decline = rf.dv[2];
   const aging: AgingType = realClock(rf.a, rank, decline);
-  const view: ScoutView = { age: rf.a, w: rf.r[0], l: rf.r[1], d: rf.r[2], finishes: koW + subW, pop: rf.pop, rank, top: rf.p === "ufc" || (rf.lg !== "africa" && rf.lg !== "mena"), growth: rf.dv[1] };
+  const view: ScoutView = { age: rf.a, w: rf.r[0], l: rf.r[1], d: rf.r[2], finishes: koW + subW, pop: rf.pop, rank, top: rf.p === "ufc" || (rf.p === "pfl" && rf.lg !== "africa" && rf.lg !== "mena"), growth: rf.dv[1] };
   // The snapshot's own estimate is the floor.
   const pot = Math.round(clamp(Math.max(cur + prospectRoom(view, cur, potentialNoise(rf.id, seed)), rf.pot ?? 0), cur, 94));
   const ps = rf.ps;
@@ -396,6 +496,7 @@ export function realFighter(rf: RealFighter, ctx: RealContext, seed: number): Fi
     div: rf.d,
     height: rf.ht,
     reach: rf.rc || rf.ht,
+    ...(rf.er ? { reachGuess: true } : {}),
     stance,
     walk: Math.round(typicalWalk(rf.d) + rng.normal(0, def0.limit * 0.02) + (build === "stocky" ? 3 : 0)),
     attrs: a,
@@ -416,7 +517,7 @@ export function realFighter(rf: RealFighter, ctx: RealContext, seed: number): Fi
       greed: Math.round(clamp(ps[5] / 5, 1, 20)),
     },
     base: art,
-    tech: makeTechniques(rng, art, a, cur),
+    tech: withProven(makeTechniques(rng, art, a, cur), provenOf(rf.id), art),
     rec,
     am: realAmateur(rf.id).am ?? blankRecord(),
     amateur: false,
@@ -432,7 +533,8 @@ export function realFighter(rf: RealFighter, ctx: RealContext, seed: number): Fi
     susp: 0,
     booked: null,
     status: "active",
-    reigns: rf.tr,
+    // Titles at the UFC, the PFL and ONE are what this counts; a regional belt is on the promotion's own list.
+    reigns: regional ? 0 : rf.tr,
     dmg: clamp(koL * 10 + fights * 1.2 + Math.max(0, rf.a - 30) * 2, 0, 130),
     stats: blankTotals(),
     official: s ? { slpm, sapm, acc, def, td, tdDef, sub, kd, head: s[8], body: s[9], leg: s[10], stand: s[11], clinch: s[12], ground: s[13] } : undefined,
@@ -446,7 +548,9 @@ export function realFighter(rf: RealFighter, ctx: RealContext, seed: number): Fi
   };
   const known = KNOWN_TITLES[rf.id];
   if (known) f.reigns = Math.max(f.reigns, known[0]);
-  f.legacy = startingLegacy(f, known ? known[1] : rf.td);
+  f.legacy = startingLegacy(f, known ? known[1] : rf.td, regional ? rf.tr : undefined);
+  if (f.legacy) f.legacyBy = { past: f.legacy };
+  if (rf.al) f.tags = ["ufc-alum"];
   f.bestStreak = Math.max(rf.bs ?? 0, f.streak, 0);
   // How they really fight: the styles come from the tendencies and the official numbers.
   f.style = pickStyles(f, rng, realSignals(rf), cur);
@@ -456,6 +560,19 @@ export function realFighter(rf: RealFighter, ctx: RealContext, seed: number): Fi
 }
 
 /** The snapshot's tendencies and official statistics, for picking a real fighter's styles. */
+/**
+ * What a real career was worth on the world's first day, from the roster alone: the sum
+ * realFighter makes (the record, the belts and defences before the world), for an older save's
+ * legacy by reason (world/legacy.ts estimateLegacy).
+ */
+export function realStartLegacy(rf: RealFighter): number {
+  const known = KNOWN_TITLES[rf.id];
+  const regional = isRealRegional(rf.p);
+  const reigns = Math.max(regional ? 0 : rf.tr, known ? known[0] : 0);
+  const start = { promo: rf.p, reigns, rec: { w: rf.r[0], koW: rf.m[0], subW: rf.m[1] } } as unknown as Fighter;
+  return startingLegacy(start, known ? known[1] : rf.td, regional ? rf.tr : undefined);
+}
+
 export function realSignals(rf: RealFighter): RealSignals {
   const t = rf.t;
   const s = rf.s;

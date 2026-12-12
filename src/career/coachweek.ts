@@ -17,6 +17,7 @@ import { fightStyle } from "../world/fightstyle";
 import { drillFor } from "./camp";
 import { coachFor } from "./staff";
 import { coachQuality, SESSIONS, styleSessions, TEMPLATES } from "./training";
+import { JOBS, jobOf } from "./grind";
 
 export const FOCUS_IDS: TrainingFocus[] = ["balanced", "striking", "wrestling", "grappling", "conditioning"];
 
@@ -219,11 +220,18 @@ export function coachWeek(w: World, f: Fighter, plan: TrainingPlan): CoachWeek {
     }
   }
 
-  // The day job takes Thursday and Friday: the key sessions go first in the week.
-  if (fc?.dayJob) {
+  // A job takes its sessions (career/grind.ts): the key sessions go to the days that are free.
+  const job = JOBS[jobOf(fc)];
+  if (job.slots.length) {
     const rank = (s: SessionId) => (s === "rest" ? 0 : s === "recovery" ? 1 : s === "film" ? 2 : s === "sparring" && cb ? 9 : SESSIONS[s].area === "sc" ? 4 : 6);
-    week = week.map((s, i) => ({ s, i })).sort((a, b) => rank(b.s) - rank(a.s) || a.i - b.i).map((x) => x.s);
-    why.push("Thursday and Friday go to the day job: the key sessions are Monday to Wednesday.");
+    const sorted = week.map((s, i) => ({ s, i })).sort((a, b) => rank(b.s) - rank(a.s) || a.i - b.i).map((x) => x.s);
+    const free = week.map((_, i) => i).filter((i) => !job.slots.includes(i));
+    const out = [...week];
+    let n = 0;
+    for (const i of free) out[i] = sorted[n++];
+    for (const i of job.slots) out[i] = sorted[n++];
+    week = out;
+    why.push(`${job.name}: ${job.note.replace(/.$/, "")}. The key sessions go to the days that are free.`);
   }
 
   // A plain week, said plainly.

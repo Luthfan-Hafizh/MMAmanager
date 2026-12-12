@@ -16,7 +16,7 @@ import type { FightPlan } from "../engine/plan";
 import { IQ_STYLES } from "../data/iqstyles";
 import { REAL_STYLES } from "../data/realstyles";
 import {
-  FIGHT_STYLES, combosOf, GRAPPLE_STYLES, STRIKE_STYLES, WRESTLE_STYLES, STYLE_KINDS, fitMul, setSlot, slotOf, styleFit, styleTraits, thinkingStyle,
+  FIGHT_STYLES, combosOf, GRAPPLE_STYLES, STRIKE_STYLES, WRESTLE_STYLES, STYLE_KINDS, fitMul, setSlot, slotOf, styleFit, attrMean, styleTraits, thinkingStyle,
   type FighterStyle, type GrappleStyle, type StrikeStyle, type StyleGroup, type StyleId, type StyleKind, type TraitKey, type Traits, type WrestleStyle,
 } from "../data/fightstyles";
 
@@ -172,10 +172,13 @@ export function pickStyles(f: Fighter, rng: Rng, real: RealSignals | null, level
   const grapple = avg(a, ["subs", "bottomGame", "passing", "subDef"]);
   const ground = (wrestle + grapple) / 2;
   const noise = real ? 3 : 9;
+  // The attributes don't change while the styles are picked: their average and the overall, once.
+  const all = attrMean(a);
+  const ov = ovrOf(a);
   const score = (id: StyleId): number => {
     // The thinking styles take no draw: the other styles' draws stay what they were before these were added, so nobody's styles moved.
     const think = thinkingStyle(id);
-    let v = styleFit(a, id) * 0.6 + artBonus(f, id) + (think ? 0 : rng.normal(0, noise));
+    let v = styleFit(a, id, all) * 0.6 + artBonus(f, id) + (think ? 0 : rng.normal(0, noise));
     if (real) v += clamp(realBonus(id, real), -35, 40);
     // Who reaches for what.
     if (id === "basic") v += ground > strike + 1.5 ? 12 : GRAPPLER_ARTS.has(f.base) ? 2 : -30;
@@ -199,7 +202,7 @@ export function pickStyles(f: Fighter, rng: Rng, real: RealSignals | null, level
     if (id === "feint") v -= 8;
     const niche = NICHE[id];
     if (niche) v -= real ? niche[0] : niche[1];
-    if (GENERIC.has(id)) v += clamp((52 - ovrOf(a)) * 0.35, -6, 6);
+    if (GENERIC.has(id)) v += clamp((52 - ov) * 0.35, -6, 6);
     if (id === "shell" && f.base !== "boxing") v -= 12;
     if (id === "catchWrestler") v -= f.base !== "wrestling" && f.base !== "sambo" ? 26 : 6;
     // The thinking styles are a smart fighter's: fight IQ picks them. A real fighter has one when known for it (data/iqstyles.ts).
@@ -228,10 +231,10 @@ export function pickStyles(f: Fighter, rng: Rng, real: RealSignals | null, level
   const s = best(STRIKE_STYLES) as StrikeStyle;
   const w = best(WRESTLE_STYLES) as WrestleStyle;
   const g = best(GRAPPLE_STYLES) as GrappleStyle;
-  const lvl = level ?? ovrOf(a);
+  const lvl = level ?? ov;
   const fights = f.rec.w + f.rec.l + f.rec.d + (f.am.w + f.am.l) * 0.4;
   const mastery = (id: StyleId): number => {
-    const fit = styleFit(a, id);
+    const fit = styleFit(a, id, all);
     const base = 18 + (lvl - 45) * 1.15 + Math.min(fights, 30) * 0.7 + rng.normal(0, 6);
     return Math.round(clamp(base * (0.62 + 0.38 * (fit / 100)), 8, 96));
   };
@@ -344,14 +347,19 @@ const curve = masteryCurve;
  */
 export function traitsOf(f: Fighter, balanced = true): Traits {
   const st = fightStyle(f);
-  const t = {} as Traits;
   const S = balanced ? styleTraits(st.s) : FIGHT_STYLES[st.s].t;
   const W = balanced ? styleTraits(st.w) : FIGHT_STYLES[st.w].t;
   const G = balanced ? styleTraits(st.g) : FIGHT_STYLES[st.g].t;
   // Mastery, and how well the attributes fit the style: a style is only as good as what it's built on.
-  const ms = curve(st.sm) * fitMul(styleFit(f.attrs, st.s));
-  const mw = curve(st.wm) * fitMul(styleFit(f.attrs, st.w));
-  const mg = curve(st.gm) * fitMul(styleFit(f.attrs, st.g));
+  const all = attrMean(f.attrs);
+  const ms = curve(st.sm) * fitMul(styleFit(f.attrs, st.s, all));
+  const mw = curve(st.wm) * fitMul(styleFit(f.attrs, st.w, all));
+  const mg = curve(st.gm) * fitMul(styleFit(f.attrs, st.g, all));
+  const iq = iqTwist(f);
+  // The same styles, masteries, fit and fight IQ as last time: the same traits (never changed by a caller).
+  const memo = (balanced ? traitsMemo : rawMemo).get(f);
+  if (memo && memo.S === S && memo.W === W && memo.G === G && memo.ms === ms && memo.mw === mw && memo.mg === mg && memo.sm === st.sm && memo.wm === st.wm && memo.gm === st.gm && memo.iq === iq) return memo.t;
+  const t = {} as Traits;
   for (const k of TRAIT_KEYS) t[k] = (S[k] ?? 0) * ms + (W[k] ?? 0) * mw + (G[k] ?? 0) * mg;
   // Two styles that work together give the extra, as far as the lesser of the two is known.
   for (const c of combosOf(st)) {
@@ -359,9 +367,27 @@ export function traitsOf(f: Fighter, balanced = true): Traits {
     for (const [k, v] of Object.entries(c.t) as [TraitKey, number][]) t[k] += v * curve(m);
   }
   // A Fight IQ twist: a smart fighter brings the reads to any style.
-  t.solve += iqTwist(f) * 0.35;
+  t.solve += iq * 0.35;
+  (balanced ? traitsMemo : rawMemo).set(f, { S, W, G, ms, mw, mg, sm: st.sm, wm: st.wm, gm: st.gm, iq, t });
   return t;
 }
+
+interface TraitsMemo {
+  S: Partial<Traits>;
+  W: Partial<Traits>;
+  G: Partial<Traits>;
+  ms: number;
+  mw: number;
+  mg: number;
+  sm: number;
+  wm: number;
+  gm: number;
+  iq: number;
+  t: Traits;
+}
+/** Each fighter's traits as last worked out, balanced and raw: the booking reads them hundreds of times a day. */
+const traitsMemo = new WeakMap<Fighter, TraitsMemo>();
+const rawMemo = new WeakMap<Fighter, TraitsMemo>();
 
 /**
  * How much of a "Fight IQ twist" a fighter brings to styles that aren't thinking ones (0..1):

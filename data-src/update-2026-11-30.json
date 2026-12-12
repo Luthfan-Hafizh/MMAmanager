@@ -11850,8 +11850,8 @@
    "stance": "orthodox",
    "divisionId": "welterweight",
    "record": {
-    "w": 1,
-    "l": 0,
+    "w": 8,
+    "l": 1,
     "d": 0
    },
    "majorRecord": {
@@ -11860,12 +11860,12 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 3,
+    "subWins": 2,
+    "decWins": 3,
     "koLosses": 0,
     "subLosses": 0,
-    "decLosses": 0
+    "decLosses": 1
    },
    "lossesEstimated": true,
    "winStreak": 0,
@@ -11906,27 +11906,27 @@
     "striking": 72,
     "grappling": 67,
     "wrestling": 68,
-    "submissions": 69,
-    "cardio": 71,
+    "submissions": 68,
+    "cardio": 70,
     "durability": 66
    },
    "tendencies": {
     "pressure": 0.54,
     "counter": 0.57,
-    "range": 0.64,
-    "pocket": 0.58,
+    "range": 0.65,
+    "pocket": 0.56,
     "kicking": 0.42,
-    "clinch": 0.37,
-    "takedownEntry": 0.34,
-    "topControl": 0.35,
-    "submissionHunt": 0.3,
-    "scramble": 0.67,
-    "pace": 0.88,
+    "clinch": 0.42,
+    "takedownEntry": 0.31,
+    "topControl": 0.4,
+    "submissionHunt": 0.23,
+    "scramble": 0.65,
+    "pace": 0.87,
     "starterSpeed": 0.53,
-    "riskTolerance": 0.39,
-    "finishSeeking": 0.58,
+    "riskTolerance": 0.4,
+    "finishSeeking": 0.71,
     "chinTucking": 0.67,
-    "legKickDefense": 0.52
+    "legKickDefense": 0.51
    },
    "personality": {
     "discipline": 47,
@@ -11938,17 +11938,17 @@
     "loyalty": 45
    },
    "development": {
-    "peakAge": 28.28,
-    "growth": 0.99,
-    "decline": 0.95,
-    "coachability": 0.96
+    "peakAge": 29.06,
+    "growth": 0.98,
+    "decline": 1.02,
+    "coachability": 0.97
    },
    "potential": 70,
-   "popularity": 39,
+   "popularity": 40,
    "near": [
-    "ufc-ty-miller",
+    "ufc-bruce-whitehead",
     "ufc-islam-dulatov",
-    "ufc-bruce-whitehead"
+    "ufc-ty-miller"
    ]
   },
   {
@@ -11966,7 +11966,7 @@
    "stance": "orthodox",
    "divisionId": "lightweight",
    "record": {
-    "w": 1,
+    "w": 8,
     "l": 1,
     "d": 0
    },
@@ -11976,9 +11976,9 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 3,
+    "subWins": 2,
+    "decWins": 3,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 1
@@ -12019,30 +12019,30 @@
    "joined": true,
    "build": "stocky",
    "ratings": {
-    "striking": 65,
-    "grappling": 65,
-    "wrestling": 66,
+    "striking": 66,
+    "grappling": 64,
+    "wrestling": 65,
     "submissions": 65,
-    "cardio": 67,
-    "durability": 63
+    "cardio": 66,
+    "durability": 65
    },
    "tendencies": {
-    "pressure": 0.42,
-    "counter": 0.23,
-    "range": 0.21,
-    "pocket": 0.93,
-    "kicking": 0.57,
-    "clinch": 0.52,
-    "takedownEntry": 0.36,
-    "topControl": 0.31,
-    "submissionHunt": 0.2,
-    "scramble": 0.56,
-    "pace": 0.56,
-    "starterSpeed": 0.6,
-    "riskTolerance": 0.44,
-    "finishSeeking": 0.43,
-    "chinTucking": 0.65,
-    "legKickDefense": 0.58
+    "pressure": 0.49,
+    "counter": 0.24,
+    "range": 0.24,
+    "pocket": 0.92,
+    "kicking": 0.59,
+    "clinch": 0.38,
+    "takedownEntry": 0.31,
+    "topControl": 0.27,
+    "submissionHunt": 0.19,
+    "scramble": 0.6,
+    "pace": 0.54,
+    "starterSpeed": 0.57,
+    "riskTolerance": 0.46,
+    "finishSeeking": 0.41,
+    "chinTucking": 0.66,
+    "legKickDefense": 0.48
    },
    "personality": {
     "discipline": 49,
@@ -12054,17 +12054,17 @@
     "loyalty": 67
    },
    "development": {
-    "peakAge": 28.52,
-    "growth": 0.96,
-    "decline": 1.05,
-    "coachability": 0.96
+    "peakAge": 28.68,
+    "growth": 0.97,
+    "decline": 1.02,
+    "coachability": 1.03
    },
-   "potential": 68,
-   "popularity": 36,
+   "potential": 69,
+   "popularity": 38,
    "near": [
-    "ufc-cristian-perez-gonzalez",
-    "ufc-dom-mar-fan",
-    "ufc-gauge-young"
+    "ufc-axel-sola",
+    "ufc-jefferson-nascimento",
+    "ufc-damian-rzepecki"
    ]
   },
   {
@@ -12082,8 +12082,8 @@
    "stance": "orthodox",
    "divisionId": "heavyweight",
    "record": {
-    "w": 1,
-    "l": 0,
+    "w": 7,
+    "l": 1,
     "d": 0
    },
    "majorRecord": {
@@ -12092,12 +12092,12 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 3,
+    "subWins": 2,
+    "decWins": 2,
     "koLosses": 0,
     "subLosses": 0,
-    "decLosses": 0
+    "decLosses": 1
    },
    "lossesEstimated": true,
    "winStreak": 0,
@@ -12136,29 +12136,29 @@
    "build": "compact",
    "ratings": {
     "striking": 72,
-    "grappling": 71,
-    "wrestling": 72,
-    "submissions": 70,
-    "cardio": 72,
-    "durability": 69
+    "grappling": 69,
+    "wrestling": 69,
+    "submissions": 69,
+    "cardio": 70,
+    "durability": 67
    },
    "tendencies": {
-    "pressure": 0.41,
-    "counter": 0.41,
+    "pressure": 0.51,
+    "counter": 0.38,
     "range": 0.42,
-    "pocket": 0.79,
+    "pocket": 0.75,
     "kicking": 0.58,
-    "clinch": 0.43,
-    "takedownEntry": 0.33,
-    "topControl": 0.52,
-    "submissionHunt": 0.15,
-    "scramble": 0.62,
-    "pace": 0.66,
-    "starterSpeed": 0.48,
-    "riskTolerance": 0.52,
-    "finishSeeking": 0.55,
-    "chinTucking": 0.68,
-    "legKickDefense": 0.69
+    "clinch": 0.45,
+    "takedownEntry": 0.28,
+    "topControl": 0.41,
+    "submissionHunt": 0.18,
+    "scramble": 0.57,
+    "pace": 0.72,
+    "starterSpeed": 0.49,
+    "riskTolerance": 0.46,
+    "finishSeeking": 0.57,
+    "chinTucking": 0.67,
+    "legKickDefense": 0.6
    },
    "personality": {
     "discipline": 49,
@@ -12170,17 +12170,17 @@
     "loyalty": 67
    },
    "development": {
-    "peakAge": 29.97,
-    "growth": 0.94,
-    "decline": 1.07,
+    "peakAge": 29.72,
+    "growth": 1.08,
+    "decline": 1.12,
     "coachability": 0.99
    },
-   "potential": 71,
+   "potential": 69,
    "popularity": 41,
    "near": [
     "ufc-josh-hokit",
-    "ufc-denzel-freeman",
-    "ufc-cody-chovancek"
+    "ufc-bruce-whitehead",
+    "ufc-denzel-freeman"
    ]
   },
   {
@@ -12406,8 +12406,8 @@
    "stance": "orthodox",
    "divisionId": "womens-bantamweight",
    "record": {
-    "w": 1,
-    "l": 0,
+    "w": 4,
+    "l": 1,
     "d": 0
    },
    "majorRecord": {
@@ -12416,12 +12416,12 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 2,
+    "subWins": 1,
+    "decWins": 1,
     "koLosses": 0,
     "subLosses": 0,
-    "decLosses": 0
+    "decLosses": 1
    },
    "lossesEstimated": true,
    "winStreak": 0,
@@ -12457,32 +12457,32 @@
    },
    "trainsAt": null,
    "joined": true,
-   "build": "balanced",
+   "build": "long",
    "ratings": {
-    "striking": 76,
-    "grappling": 72,
-    "wrestling": 72,
-    "submissions": 72,
-    "cardio": 74,
-    "durability": 74
+    "striking": 74,
+    "grappling": 71,
+    "wrestling": 71,
+    "submissions": 70,
+    "cardio": 72,
+    "durability": 73
    },
    "tendencies": {
-    "pressure": 0.39,
-    "counter": 0.49,
-    "range": 0.53,
-    "pocket": 0.7,
-    "kicking": 0.47,
-    "clinch": 0.44,
-    "takedownEntry": 0.33,
-    "topControl": 0.44,
-    "submissionHunt": 0.18,
-    "scramble": 0.68,
-    "pace": 0.65,
-    "starterSpeed": 0.46,
-    "riskTolerance": 0.49,
-    "finishSeeking": 0.37,
+    "pressure": 0.45,
+    "counter": 0.47,
+    "range": 0.51,
+    "pocket": 0.72,
+    "kicking": 0.43,
+    "clinch": 0.48,
+    "takedownEntry": 0.31,
+    "topControl": 0.42,
+    "submissionHunt": 0.17,
+    "scramble": 0.65,
+    "pace": 0.62,
+    "starterSpeed": 0.47,
+    "riskTolerance": 0.44,
+    "finishSeeking": 0.4,
     "chinTucking": 0.71,
-    "legKickDefense": 0.42
+    "legKickDefense": 0.44
    },
    "personality": {
     "discipline": 71,
@@ -12494,17 +12494,17 @@
     "loyalty": 59
    },
    "development": {
-    "peakAge": 29.82,
-    "growth": 1.12,
-    "decline": 1.01,
-    "coachability": 1.04
+    "peakAge": 29.58,
+    "growth": 1.13,
+    "decline": 1.02,
+    "coachability": 1.05
    },
-   "potential": 72,
-   "popularity": 45,
+   "potential": 71,
+   "popularity": 44,
    "near": [
+    "ufc-melissa-croden",
     "ufc-nina-milosevic",
-    "ufc-klaudia-sygula",
-    "ufc-melissa-croden"
+    "ufc-klaudia-sygula"
    ]
   },
   {
@@ -12639,7 +12639,7 @@
    "stance": "orthodox",
    "divisionId": "welterweight",
    "record": {
-    "w": 1,
+    "w": 10,
     "l": 0,
     "d": 0
    },
@@ -12649,9 +12649,9 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 4,
+    "subWins": 3,
+    "decWins": 3,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 0
@@ -12693,29 +12693,29 @@
    "build": "long",
    "ratings": {
     "striking": 66,
-    "grappling": 66,
+    "grappling": 67,
     "wrestling": 68,
-    "submissions": 66,
-    "cardio": 68,
+    "submissions": 68,
+    "cardio": 67,
     "durability": 65
    },
    "tendencies": {
-    "pressure": 0.43,
-    "counter": 0.38,
-    "range": 0.4,
-    "pocket": 0.83,
-    "kicking": 0.48,
-    "clinch": 0.41,
-    "takedownEntry": 0.35,
-    "topControl": 0.39,
-    "submissionHunt": 0.19,
-    "scramble": 0.66,
-    "pace": 0.67,
-    "starterSpeed": 0.5,
-    "riskTolerance": 0.49,
-    "finishSeeking": 0.5,
+    "pressure": 0.48,
+    "counter": 0.41,
+    "range": 0.44,
+    "pocket": 0.76,
+    "kicking": 0.43,
+    "clinch": 0.43,
+    "takedownEntry": 0.43,
+    "topControl": 0.48,
+    "submissionHunt": 0.27,
+    "scramble": 0.59,
+    "pace": 0.63,
+    "starterSpeed": 0.54,
+    "riskTolerance": 0.41,
+    "finishSeeking": 0.43,
     "chinTucking": 0.66,
-    "legKickDefense": 0.48
+    "legKickDefense": 0.38
    },
    "personality": {
     "discipline": 71,
@@ -12727,17 +12727,17 @@
     "loyalty": 65
    },
    "development": {
-    "peakAge": 29.74,
-    "growth": 1.07,
-    "decline": 1.1,
+    "peakAge": 28.83,
+    "growth": 0.99,
+    "decline": 1.02,
     "coachability": 1.01
    },
-   "potential": 71,
-   "popularity": 35,
+   "potential": 70,
+   "popularity": 37,
    "near": [
     "ufc-jonathan-micallef",
-    "ufc-ty-miller",
-    "ufc-jose-henrique"
+    "ufc-jose-henrique",
+    "ufc-islam-dulatov"
    ]
   },
   {
@@ -12963,7 +12963,7 @@
    "stance": "orthodox",
    "divisionId": "lightweight",
    "record": {
-    "w": 0,
+    "w": 8,
     "l": 1,
     "d": 0
    },
@@ -12973,9 +12973,9 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 3,
+    "subWins": 2,
+    "decWins": 3,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 1
@@ -13016,30 +13016,30 @@
    "joined": true,
    "build": "stocky",
    "ratings": {
-    "striking": 65,
-    "grappling": 65,
+    "striking": 67,
+    "grappling": 66,
     "wrestling": 66,
-    "submissions": 66,
-    "cardio": 68,
-    "durability": 61
+    "submissions": 67,
+    "cardio": 69,
+    "durability": 63
    },
    "tendencies": {
-    "pressure": 0.49,
-    "counter": 0.32,
-    "range": 0.37,
-    "pocket": 0.8,
-    "kicking": 0.56,
-    "clinch": 0.58,
-    "takedownEntry": 0.33,
-    "topControl": 0.3,
-    "submissionHunt": 0.26,
-    "scramble": 0.59,
-    "pace": 0.75,
-    "starterSpeed": 0.53,
+    "pressure": 0.61,
+    "counter": 0.43,
+    "range": 0.48,
+    "pocket": 0.6,
+    "kicking": 0.41,
+    "clinch": 0.6,
+    "takedownEntry": 0.38,
+    "topControl": 0.38,
+    "submissionHunt": 0.3,
+    "scramble": 0.64,
+    "pace": 0.82,
+    "starterSpeed": 0.49,
     "riskTolerance": 0.47,
-    "finishSeeking": 0.37,
-    "chinTucking": 0.64,
-    "legKickDefense": 0.51
+    "finishSeeking": 0.49,
+    "chinTucking": 0.65,
+    "legKickDefense": 0.54
    },
    "personality": {
     "discipline": 67,
@@ -13051,17 +13051,17 @@
     "loyalty": 67
    },
    "development": {
-    "peakAge": 27.72,
-    "growth": 0.95,
-    "decline": 1.03,
-    "coachability": 0.92
+    "peakAge": 29.12,
+    "growth": 0.99,
+    "decline": 1.06,
+    "coachability": 0.94
    },
    "potential": 69,
    "popularity": 36,
    "near": [
-    "ufc-javad-mahjoub",
-    "ufc-cristian-perez-gonzalez",
-    "ufc-gauge-young"
+    "ufc-bruce-whitehead",
+    "ufc-anthony-romero-0",
+    "ufc-lucas-armand"
    ]
   },
   {
@@ -13196,7 +13196,7 @@
    "stance": "orthodox",
    "divisionId": "flyweight",
    "record": {
-    "w": 1,
+    "w": 10,
     "l": 0,
     "d": 0
    },
@@ -13206,9 +13206,9 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 4,
+    "subWins": 3,
+    "decWins": 3,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 0
@@ -13249,29 +13249,29 @@
    "joined": true,
    "build": "long",
    "ratings": {
-    "striking": 73,
-    "grappling": 66,
-    "wrestling": 65,
-    "submissions": 65,
+    "striking": 75,
+    "grappling": 68,
+    "wrestling": 66,
+    "submissions": 68,
     "cardio": 68,
     "durability": 67
    },
    "tendencies": {
-    "pressure": 0.48,
+    "pressure": 0.52,
     "counter": 0.49,
-    "range": 0.55,
-    "pocket": 0.65,
-    "kicking": 0.51,
+    "range": 0.57,
+    "pocket": 0.58,
+    "kicking": 0.53,
     "clinch": 0.41,
-    "takedownEntry": 0.21,
-    "topControl": 0.65,
-    "submissionHunt": 0.17,
-    "scramble": 0.62,
-    "pace": 0.79,
-    "starterSpeed": 0.45,
-    "riskTolerance": 0.49,
-    "finishSeeking": 0.74,
-    "chinTucking": 0.67,
+    "takedownEntry": 0.28,
+    "topControl": 0.63,
+    "submissionHunt": 0.24,
+    "scramble": 0.59,
+    "pace": 0.8,
+    "starterSpeed": 0.52,
+    "riskTolerance": 0.48,
+    "finishSeeking": 0.82,
+    "chinTucking": 0.68,
     "legKickDefense": 0.49
    },
    "personality": {
@@ -13284,15 +13284,15 @@
     "loyalty": 59
    },
    "development": {
-    "peakAge": 30.33,
-    "growth": 1.02,
-    "decline": 1.07,
-    "coachability": 0.93
+    "peakAge": 29.27,
+    "growth": 1.07,
+    "decline": 1.15,
+    "coachability": 0.98
    },
    "potential": 69,
-   "popularity": 38,
+   "popularity": 40,
    "near": [
-    "ufc-gabriel-lorenco",
+    "ufc-bruce-whitehead",
     "ufc-rj-harris",
     "ufc-imanol-rodriguez"
    ]
@@ -13312,8 +13312,8 @@
    "stance": "orthodox",
    "divisionId": "welterweight",
    "record": {
-    "w": 1,
-    "l": 0,
+    "w": 7,
+    "l": 1,
     "d": 0
    },
    "majorRecord": {
@@ -13322,12 +13322,12 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 3,
+    "subWins": 2,
+    "decWins": 2,
     "koLosses": 0,
     "subLosses": 0,
-    "decLosses": 0
+    "decLosses": 1
    },
    "lossesEstimated": true,
    "winStreak": 0,
@@ -13365,30 +13365,30 @@
    "joined": true,
    "build": "long",
    "ratings": {
-    "striking": 68,
+    "striking": 69,
     "grappling": 67,
-    "wrestling": 68,
-    "submissions": 67,
+    "wrestling": 67,
+    "submissions": 68,
     "cardio": 67,
-    "durability": 67
+    "durability": 66
    },
    "tendencies": {
-    "pressure": 0.51,
-    "counter": 0.51,
-    "range": 0.57,
-    "pocket": 0.65,
-    "kicking": 0.46,
-    "clinch": 0.34,
-    "takedownEntry": 0.35,
-    "topControl": 0.63,
-    "submissionHunt": 0.27,
-    "scramble": 0.59,
-    "pace": 0.72,
-    "starterSpeed": 0.5,
-    "riskTolerance": 0.45,
-    "finishSeeking": 0.66,
+    "pressure": 0.52,
+    "counter": 0.53,
+    "range": 0.6,
+    "pocket": 0.61,
+    "kicking": 0.49,
+    "clinch": 0.37,
+    "takedownEntry": 0.38,
+    "topControl": 0.55,
+    "submissionHunt": 0.28,
+    "scramble": 0.54,
+    "pace": 0.76,
+    "starterSpeed": 0.52,
+    "riskTolerance": 0.39,
+    "finishSeeking": 0.64,
     "chinTucking": 0.67,
-    "legKickDefense": 0.52
+    "legKickDefense": 0.53
    },
    "personality": {
     "discipline": 57,
@@ -13400,16 +13400,16 @@
     "loyalty": 65
    },
    "development": {
-    "peakAge": 29.93,
-    "growth": 1.14,
+    "peakAge": 29.46,
+    "growth": 1.15,
     "decline": 1.08,
-    "coachability": 0.99
+    "coachability": 1
    },
    "potential": 68,
-   "popularity": 36,
+   "popularity": 37,
    "near": [
-    "ufc-ty-miller",
-    "ufc-cody-chovancek",
+    "ufc-bruce-whitehead",
+    "ufc-islam-dulatov",
     "ufc-cam-nelson"
    ]
   },
@@ -13636,8 +13636,8 @@
    "stance": "orthodox",
    "divisionId": "light-heavyweight",
    "record": {
-    "w": 1,
-    "l": 0,
+    "w": 12,
+    "l": 4,
     "d": 0
    },
    "majorRecord": {
@@ -13646,12 +13646,12 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
-    "koLosses": 0,
-    "subLosses": 0,
-    "decLosses": 0
+    "koWins": 5,
+    "subWins": 3,
+    "decWins": 4,
+    "koLosses": 1,
+    "subLosses": 1,
+    "decLosses": 2
    },
    "lossesEstimated": true,
    "winStreak": 0,
@@ -13687,32 +13687,32 @@
    },
    "trainsAt": null,
    "joined": true,
-   "build": "balanced",
+   "build": "long",
    "ratings": {
     "striking": 71,
     "grappling": 67,
     "wrestling": 67,
     "submissions": 67,
     "cardio": 68,
-    "durability": 66
+    "durability": 67
    },
    "tendencies": {
-    "pressure": 0.45,
-    "counter": 0.43,
+    "pressure": 0.51,
+    "counter": 0.45,
     "range": 0.47,
-    "pocket": 0.74,
-    "kicking": 0.66,
-    "clinch": 0.36,
-    "takedownEntry": 0.19,
-    "topControl": 0.54,
-    "submissionHunt": 0.2,
-    "scramble": 0.67,
-    "pace": 0.76,
-    "starterSpeed": 0.53,
-    "riskTolerance": 0.44,
-    "finishSeeking": 0.79,
+    "pocket": 0.76,
+    "kicking": 0.67,
+    "clinch": 0.49,
+    "takedownEntry": 0.31,
+    "topControl": 0.46,
+    "submissionHunt": 0.17,
+    "scramble": 0.64,
+    "pace": 0.69,
+    "starterSpeed": 0.52,
+    "riskTolerance": 0.38,
+    "finishSeeking": 0.64,
     "chinTucking": 0.67,
-    "legKickDefense": 0.52
+    "legKickDefense": 0.55
    },
    "personality": {
     "discipline": 69,
@@ -13724,17 +13724,17 @@
     "loyalty": 69
    },
    "development": {
-    "peakAge": 32.07,
-    "growth": 0.99,
-    "decline": 1.02,
-    "coachability": 1
+    "peakAge": 31.39,
+    "growth": 1.02,
+    "decline": 1.03,
+    "coachability": 0.98
    },
    "potential": 69,
    "popularity": 39,
    "near": [
-    "ufc-muhammad-said",
-    "ufc-navajo-stirling",
-    "ufc-billy-elekana"
+    "ufc-lucas-fernando",
+    "ufc-iwo-baraniewski",
+    "ufc-christian-edwards"
    ]
   },
   {
@@ -13752,7 +13752,7 @@
    "stance": "orthodox",
    "divisionId": "middleweight",
    "record": {
-    "w": 1,
+    "w": 7,
     "l": 0,
     "d": 0
    },
@@ -13762,9 +13762,9 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 3,
+    "subWins": 2,
+    "decWins": 2,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 0
@@ -13803,32 +13803,32 @@
    },
    "trainsAt": null,
    "joined": true,
-   "build": "stocky",
+   "build": "long",
    "ratings": {
     "striking": 69,
     "grappling": 65,
-    "wrestling": 66,
+    "wrestling": 65,
     "submissions": 67,
     "cardio": 68,
     "durability": 63
    },
    "tendencies": {
-    "pressure": 0.46,
-    "counter": 0.48,
-    "range": 0.52,
-    "pocket": 0.71,
-    "kicking": 0.58,
-    "clinch": 0.4,
-    "takedownEntry": 0.26,
-    "topControl": 0.33,
-    "submissionHunt": 0.31,
-    "scramble": 0.61,
-    "pace": 0.8,
-    "starterSpeed": 0.49,
-    "riskTolerance": 0.39,
-    "finishSeeking": 0.52,
+    "pressure": 0.53,
+    "counter": 0.49,
+    "range": 0.55,
+    "pocket": 0.65,
+    "kicking": 0.5,
+    "clinch": 0.47,
+    "takedownEntry": 0.27,
+    "topControl": 0.41,
+    "submissionHunt": 0.23,
+    "scramble": 0.57,
+    "pace": 0.82,
+    "starterSpeed": 0.53,
+    "riskTolerance": 0.43,
+    "finishSeeking": 0.61,
     "chinTucking": 0.65,
-    "legKickDefense": 0.52
+    "legKickDefense": 0.48
    },
    "personality": {
     "discipline": 63,
@@ -13840,17 +13840,17 @@
     "loyalty": 45
    },
    "development": {
-    "peakAge": 30.28,
-    "growth": 1.12,
+    "peakAge": 30.24,
+    "growth": 1.08,
     "decline": 1.13,
-    "coachability": 0.99
+    "coachability": 1
    },
-   "potential": 69,
-   "popularity": 36,
+   "potential": 68,
+   "popularity": 37,
    "near": [
-    "ufc-joseph-kropschot",
-    "ufc-djorden-santos",
-    "ufc-stan-dorsainvil"
+    "ufc-bilal-hasan",
+    "ufc-jackson-mcvey",
+    "ufc-marco-tulio"
    ]
   },
   {
@@ -13959,7 +13959,7 @@
    "stance": "orthodox",
    "divisionId": "lightweight",
    "record": {
-    "w": 1,
+    "w": 9,
     "l": 0,
     "d": 0
    },
@@ -13969,9 +13969,9 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 4,
+    "subWins": 2,
+    "decWins": 3,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 0
@@ -14010,32 +14010,32 @@
    },
    "trainsAt": null,
    "joined": true,
-   "build": "long",
+   "build": "stocky",
    "ratings": {
     "striking": 70,
     "grappling": 67,
-    "wrestling": 68,
+    "wrestling": 67,
     "submissions": 67,
     "cardio": 66,
     "durability": 67
    },
    "tendencies": {
-    "pressure": 0.58,
-    "counter": 0.49,
+    "pressure": 0.59,
+    "counter": 0.48,
     "range": 0.6,
-    "pocket": 0.42,
-    "kicking": 0.36,
-    "clinch": 0.44,
-    "takedownEntry": 0.63,
+    "pocket": 0.41,
+    "kicking": 0.35,
+    "clinch": 0.45,
+    "takedownEntry": 0.61,
     "topControl": 0.6,
-    "submissionHunt": 0.49,
+    "submissionHunt": 0.5,
     "scramble": 0.56,
     "pace": 0.63,
-    "starterSpeed": 0.45,
+    "starterSpeed": 0.44,
     "riskTolerance": 0.56,
-    "finishSeeking": 0.46,
+    "finishSeeking": 0.48,
     "chinTucking": 0.68,
-    "legKickDefense": 0.41
+    "legKickDefense": 0.42
    },
    "personality": {
     "discipline": 65,
@@ -14050,7 +14050,7 @@
     "peakAge": 29.33,
     "growth": 0.92,
     "decline": 1.11,
-    "coachability": 1.08
+    "coachability": 1.09
    },
    "potential": 71,
    "popularity": 38,
@@ -14075,8 +14075,8 @@
    "stance": "orthodox",
    "divisionId": "lightweight",
    "record": {
-    "w": 1,
-    "l": 0,
+    "w": 9,
+    "l": 1,
     "d": 0
    },
    "majorRecord": {
@@ -14085,12 +14085,12 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 4,
+    "subWins": 2,
+    "decWins": 3,
     "koLosses": 0,
     "subLosses": 0,
-    "decLosses": 0
+    "decLosses": 1
    },
    "lossesEstimated": true,
    "winStreak": 0,
@@ -14128,30 +14128,30 @@
    "joined": true,
    "build": "stocky",
    "ratings": {
-    "striking": 67,
-    "grappling": 65,
-    "wrestling": 67,
-    "submissions": 66,
-    "cardio": 69,
-    "durability": 62
+    "striking": 71,
+    "grappling": 67,
+    "wrestling": 69,
+    "submissions": 67,
+    "cardio": 71,
+    "durability": 64
    },
    "tendencies": {
-    "pressure": 0.57,
-    "counter": 0.35,
-    "range": 0.37,
-    "pocket": 0.82,
-    "kicking": 0.59,
-    "clinch": 0.49,
-    "takedownEntry": 0.32,
-    "topControl": 0.23,
-    "submissionHunt": 0.17,
-    "scramble": 0.7,
-    "pace": 0.78,
-    "starterSpeed": 0.5,
-    "riskTolerance": 0.42,
-    "finishSeeking": 0.49,
-    "chinTucking": 0.64,
-    "legKickDefense": 0.43
+    "pressure": 0.54,
+    "counter": 0.45,
+    "range": 0.48,
+    "pocket": 0.75,
+    "kicking": 0.68,
+    "clinch": 0.52,
+    "takedownEntry": 0.34,
+    "topControl": 0.29,
+    "submissionHunt": 0.18,
+    "scramble": 0.67,
+    "pace": 0.85,
+    "starterSpeed": 0.52,
+    "riskTolerance": 0.46,
+    "finishSeeking": 0.54,
+    "chinTucking": 0.65,
+    "legKickDefense": 0.48
    },
    "personality": {
     "discipline": 65,
@@ -14163,17 +14163,17 @@
     "loyalty": 59
    },
    "development": {
-    "peakAge": 28.24,
-    "growth": 0.89,
-    "decline": 0.91,
-    "coachability": 0.88
+    "peakAge": 27.8,
+    "growth": 0.83,
+    "decline": 0.92,
+    "coachability": 0.95
    },
-   "potential": 63,
-   "popularity": 37,
+   "potential": 65,
+   "popularity": 40,
    "near": [
     "ufc-magomed-zaynukov",
-    "ufc-stan-dorsainvil",
-    "ufc-dakota-hope"
+    "ufc-mandel-nallo",
+    "ufc-gauge-young"
    ]
   },
   {
@@ -14191,8 +14191,8 @@
    "stance": "orthodox",
    "divisionId": "heavyweight",
    "record": {
-    "w": 1,
-    "l": 1,
+    "w": 8,
+    "l": 2,
     "d": 0
    },
    "majorRecord": {
@@ -14201,12 +14201,12 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
-    "koLosses": 0,
-    "subLosses": 0,
-    "decLosses": 1
+    "koWins": 3,
+    "subWins": 2,
+    "decWins": 3,
+    "koLosses": 1,
+    "subLosses": 1,
+    "decLosses": 0
    },
    "lossesEstimated": true,
    "winStreak": 0,
@@ -14242,32 +14242,32 @@
    },
    "trainsAt": null,
    "joined": true,
-   "build": "stocky",
+   "build": "long",
    "ratings": {
-    "striking": 66,
+    "striking": 67,
     "grappling": 68,
-    "wrestling": 67,
+    "wrestling": 66,
     "submissions": 71,
-    "cardio": 66,
+    "cardio": 65,
     "durability": 65
    },
    "tendencies": {
-    "pressure": 0.51,
-    "counter": 0.16,
-    "range": 0.14,
-    "pocket": 0.93,
-    "kicking": 0.68,
-    "clinch": 0.52,
-    "takedownEntry": 0.42,
-    "topControl": 0.29,
-    "submissionHunt": 0.6,
-    "scramble": 0.52,
-    "pace": 0.45,
-    "starterSpeed": 0.51,
-    "riskTolerance": 0.48,
-    "finishSeeking": 0.31,
+    "pressure": 0.57,
+    "counter": 0.26,
+    "range": 0.3,
+    "pocket": 0.75,
+    "kicking": 0.52,
+    "clinch": 0.48,
+    "takedownEntry": 0.38,
+    "topControl": 0.38,
+    "submissionHunt": 0.67,
+    "scramble": 0.54,
+    "pace": 0.53,
+    "starterSpeed": 0.41,
+    "riskTolerance": 0.47,
+    "finishSeeking": 0.38,
     "chinTucking": 0.66,
-    "legKickDefense": 0.62
+    "legKickDefense": 0.59
    },
    "personality": {
     "discipline": 55,
@@ -14279,17 +14279,17 @@
     "loyalty": 49
    },
    "development": {
-    "peakAge": 28.89,
-    "growth": 0.96,
-    "decline": 0.99,
-    "coachability": 1.08
+    "peakAge": 28.94,
+    "growth": 0.99,
+    "decline": 1.05,
+    "coachability": 1.12
    },
    "potential": 68,
    "popularity": 37,
    "near": [
-    "ufc-terrance-chatman",
-    "ufc-cristian-perez-gonzalez",
-    "ufc-nick-klein"
+    "ufc-bruce-whitehead",
+    "ufc-anthony-romero-0",
+    "ufc-terrance-chatman"
    ]
   },
   {
@@ -14307,7 +14307,7 @@
    "stance": "orthodox",
    "divisionId": "featherweight",
    "record": {
-    "w": 1,
+    "w": 8,
     "l": 0,
     "d": 0
    },
@@ -14317,9 +14317,9 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 3,
+    "subWins": 2,
+    "decWins": 3,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 0
@@ -14363,27 +14363,27 @@
     "striking": 71,
     "grappling": 66,
     "wrestling": 66,
-    "submissions": 65,
+    "submissions": 66,
     "cardio": 65,
     "durability": 66
    },
    "tendencies": {
-    "pressure": 0.63,
-    "counter": 0.52,
+    "pressure": 0.62,
+    "counter": 0.54,
     "range": 0.64,
-    "pocket": 0.37,
-    "kicking": 0.41,
-    "clinch": 0.43,
-    "takedownEntry": 0.55,
-    "topControl": 0.63,
-    "submissionHunt": 0.47,
+    "pocket": 0.36,
+    "kicking": 0.4,
+    "clinch": 0.42,
+    "takedownEntry": 0.58,
+    "topControl": 0.66,
+    "submissionHunt": 0.49,
     "scramble": 0.58,
-    "pace": 0.7,
-    "starterSpeed": 0.42,
-    "riskTolerance": 0.55,
-    "finishSeeking": 0.56,
+    "pace": 0.72,
+    "starterSpeed": 0.43,
+    "riskTolerance": 0.53,
+    "finishSeeking": 0.62,
     "chinTucking": 0.67,
-    "legKickDefense": 0.42
+    "legKickDefense": 0.44
    },
    "personality": {
     "discipline": 59,
@@ -14395,9 +14395,9 @@
     "loyalty": 65
    },
    "development": {
-    "peakAge": 29.44,
-    "growth": 0.96,
-    "decline": 1.09,
+    "peakAge": 29.83,
+    "growth": 0.95,
+    "decline": 1.08,
     "coachability": 1.07
    },
    "potential": 66,
@@ -14423,8 +14423,8 @@
    "stance": "orthodox",
    "divisionId": "middleweight",
    "record": {
-    "w": 1,
-    "l": 1,
+    "w": 14,
+    "l": 2,
     "d": 0
    },
    "majorRecord": {
@@ -14433,12 +14433,12 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
-    "koLosses": 0,
-    "subLosses": 0,
-    "decLosses": 1
+    "koWins": 6,
+    "subWins": 4,
+    "decWins": 4,
+    "koLosses": 1,
+    "subLosses": 1,
+    "decLosses": 0
    },
    "lossesEstimated": true,
    "winStreak": 0,
@@ -14476,30 +14476,30 @@
    "joined": true,
    "build": "stocky",
    "ratings": {
-    "striking": 65,
+    "striking": 66,
     "grappling": 66,
     "wrestling": 65,
     "submissions": 66,
     "cardio": 66,
-    "durability": 64
+    "durability": 62
    },
    "tendencies": {
-    "pressure": 0.48,
-    "counter": 0.28,
-    "range": 0.27,
-    "pocket": 0.89,
-    "kicking": 0.53,
-    "clinch": 0.55,
-    "takedownEntry": 0.42,
-    "topControl": 0.47,
-    "submissionHunt": 0.26,
-    "scramble": 0.47,
-    "pace": 0.53,
-    "starterSpeed": 0.63,
+    "pressure": 0.57,
+    "counter": 0.34,
+    "range": 0.35,
+    "pocket": 0.82,
+    "kicking": 0.58,
+    "clinch": 0.38,
+    "takedownEntry": 0.4,
+    "topControl": 0.52,
+    "submissionHunt": 0.19,
+    "scramble": 0.52,
+    "pace": 0.62,
+    "starterSpeed": 0.53,
     "riskTolerance": 0.5,
-    "finishSeeking": 0.27,
-    "chinTucking": 0.65,
-    "legKickDefense": 0.63
+    "finishSeeking": 0.49,
+    "chinTucking": 0.64,
+    "legKickDefense": 0.47
    },
    "personality": {
     "discipline": 47,
@@ -14511,17 +14511,17 @@
     "loyalty": 45
    },
    "development": {
-    "peakAge": 28.65,
-    "growth": 0.98,
-    "decline": 0.92,
-    "coachability": 0.91
+    "peakAge": 29.35,
+    "growth": 1.11,
+    "decline": 0.98,
+    "coachability": 0.9
    },
    "potential": 66,
-   "popularity": 36,
+   "popularity": 39,
    "near": [
-    "ufc-cristian-perez-gonzalez",
-    "ufc-djorden-santos",
-    "ufc-eric-mcconico"
+    "ufc-luis-felipe-dias",
+    "ufc-jose-miguel-delgado",
+    "ufc-marco-tulio"
    ]
   },
   {
@@ -14539,7 +14539,7 @@
    "stance": "orthodox",
    "divisionId": "welterweight",
    "record": {
-    "w": 1,
+    "w": 9,
     "l": 0,
     "d": 0
    },
@@ -14549,9 +14549,9 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 4,
+    "subWins": 2,
+    "decWins": 3,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 0
@@ -14592,30 +14592,30 @@
    "joined": true,
    "build": "long",
    "ratings": {
-    "striking": 65,
+    "striking": 64,
     "grappling": 65,
     "wrestling": 64,
     "submissions": 66,
-    "cardio": 68,
+    "cardio": 67,
     "durability": 66
    },
    "tendencies": {
-    "pressure": 0.5,
-    "counter": 0.38,
-    "range": 0.4,
-    "pocket": 0.78,
-    "kicking": 0.48,
-    "clinch": 0.32,
-    "takedownEntry": 0.22,
-    "topControl": 0.43,
-    "submissionHunt": 0.24,
-    "scramble": 0.66,
-    "pace": 0.57,
-    "starterSpeed": 0.51,
-    "riskTolerance": 0.44,
-    "finishSeeking": 0.42,
+    "pressure": 0.49,
+    "counter": 0.33,
+    "range": 0.34,
+    "pocket": 0.82,
+    "kicking": 0.45,
+    "clinch": 0.35,
+    "takedownEntry": 0.28,
+    "topControl": 0.44,
+    "submissionHunt": 0.28,
+    "scramble": 0.57,
+    "pace": 0.52,
+    "starterSpeed": 0.54,
+    "riskTolerance": 0.37,
+    "finishSeeking": 0.26,
     "chinTucking": 0.66,
-    "legKickDefense": 0.53
+    "legKickDefense": 0.47
    },
    "personality": {
     "discipline": 71,
@@ -14627,17 +14627,17 @@
     "loyalty": 71
    },
    "development": {
-    "peakAge": 29.6,
-    "growth": 0.94,
-    "decline": 1.02,
-    "coachability": 0.91
+    "peakAge": 29.15,
+    "growth": 0.9,
+    "decline": 0.98,
+    "coachability": 0.94
    },
-   "potential": 67,
-   "popularity": 35,
+   "potential": 66,
+   "popularity": 36,
    "near": [
     "ufc-jonathan-micallef",
-    "ufc-colby-thicknesse",
-    "ufc-seokhyeon-ko"
+    "ufc-jose-henrique",
+    "ufc-bruce-whitehead"
    ]
   },
   {
@@ -14746,7 +14746,7 @@
    "stance": "orthodox",
    "divisionId": "welterweight",
    "record": {
-    "w": 0,
+    "w": 6,
     "l": 1,
     "d": 0
    },
@@ -14756,9 +14756,9 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 2,
+    "subWins": 2,
+    "decWins": 2,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 1
@@ -14797,32 +14797,32 @@
    },
    "trainsAt": null,
    "joined": true,
-   "build": "balanced",
+   "build": "long",
    "ratings": {
-    "striking": 64,
-    "grappling": 65,
-    "wrestling": 64,
-    "submissions": 66,
-    "cardio": 66,
-    "durability": 64
+    "striking": 68,
+    "grappling": 66,
+    "wrestling": 67,
+    "submissions": 67,
+    "cardio": 67,
+    "durability": 66
    },
    "tendencies": {
-    "pressure": 0.46,
-    "counter": 0.22,
-    "range": 0.24,
-    "pocket": 0.88,
-    "kicking": 0.53,
-    "clinch": 0.46,
-    "takedownEntry": 0.3,
-    "topControl": 0.3,
-    "submissionHunt": 0.3,
-    "scramble": 0.51,
-    "pace": 0.54,
-    "starterSpeed": 0.49,
-    "riskTolerance": 0.48,
-    "finishSeeking": 0.29,
-    "chinTucking": 0.65,
-    "legKickDefense": 0.59
+    "pressure": 0.48,
+    "counter": 0.48,
+    "range": 0.53,
+    "pocket": 0.68,
+    "kicking": 0.49,
+    "clinch": 0.4,
+    "takedownEntry": 0.36,
+    "topControl": 0.44,
+    "submissionHunt": 0.26,
+    "scramble": 0.6,
+    "pace": 0.73,
+    "starterSpeed": 0.55,
+    "riskTolerance": 0.43,
+    "finishSeeking": 0.6,
+    "chinTucking": 0.67,
+    "legKickDefense": 0.47
    },
    "personality": {
     "discipline": 65,
@@ -14834,17 +14834,17 @@
     "loyalty": 61
    },
    "development": {
-    "peakAge": 28.56,
-    "growth": 0.95,
-    "decline": 1.09,
-    "coachability": 0.93
+    "peakAge": 28.93,
+    "growth": 1.06,
+    "decline": 1.04,
+    "coachability": 0.94
    },
-   "potential": 69,
-   "popularity": 35,
+   "potential": 70,
+   "popularity": 37,
    "near": [
-    "ufc-javad-mahjoub",
-    "ufc-cristian-perez-gonzalez",
-    "ufc-eric-nolan"
+    "ufc-jonathan-micallef",
+    "ufc-bruce-whitehead",
+    "ufc-cam-nelson"
    ]
   },
   {
@@ -14874,7 +14874,7 @@
    "methods": {
     "koWins": 2,
     "subWins": 4,
-    "decWins": 1,
+    "decWins": 2,
     "koLosses": 1,
     "subLosses": 1,
     "decLosses": 0
@@ -15082,7 +15082,7 @@
    "methods": {
     "koWins": 2,
     "subWins": 3,
-    "decWins": 1,
+    "decWins": 2,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 0
@@ -15304,8 +15304,8 @@
    "stance": "orthodox",
    "divisionId": "welterweight",
    "record": {
-    "w": 1,
-    "l": 1,
+    "w": 20,
+    "l": 6,
     "d": 0
    },
    "majorRecord": {
@@ -15314,12 +15314,12 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
-    "koLosses": 0,
-    "subLosses": 0,
-    "decLosses": 1
+    "koWins": 8,
+    "subWins": 5,
+    "decWins": 7,
+    "koLosses": 2,
+    "subLosses": 2,
+    "decLosses": 2
    },
    "lossesEstimated": true,
    "winStreak": 0,
@@ -15357,30 +15357,30 @@
    "joined": true,
    "build": "stocky",
    "ratings": {
-    "striking": 64,
+    "striking": 66,
     "grappling": 65,
     "wrestling": 65,
     "submissions": 66,
     "cardio": 67,
-    "durability": 65
+    "durability": 63
    },
    "tendencies": {
-    "pressure": 0.44,
-    "counter": 0.23,
-    "range": 0.22,
-    "pocket": 0.92,
-    "kicking": 0.57,
-    "clinch": 0.45,
-    "takedownEntry": 0.39,
-    "topControl": 0.35,
-    "submissionHunt": 0.22,
-    "scramble": 0.56,
-    "pace": 0.51,
-    "starterSpeed": 0.48,
-    "riskTolerance": 0.46,
+    "pressure": 0.62,
+    "counter": 0.38,
+    "range": 0.4,
+    "pocket": 0.79,
+    "kicking": 0.59,
+    "clinch": 0.46,
+    "takedownEntry": 0.35,
+    "topControl": 0.43,
+    "submissionHunt": 0.27,
+    "scramble": 0.62,
+    "pace": 0.62,
+    "starterSpeed": 0.51,
+    "riskTolerance": 0.35,
     "finishSeeking": 0.31,
     "chinTucking": 0.65,
-    "legKickDefense": 0.57
+    "legKickDefense": 0.51
    },
    "personality": {
     "discipline": 53,
@@ -15392,17 +15392,17 @@
     "loyalty": 43
    },
    "development": {
-    "peakAge": 28.7,
-    "growth": 0.95,
-    "decline": 1.13,
-    "coachability": 0.95
+    "peakAge": 30.51,
+    "growth": 0.94,
+    "decline": 1.07,
+    "coachability": 1.02
    },
-   "potential": 66,
-   "popularity": 36,
+   "potential": 67,
+   "popularity": 40,
    "near": [
-    "ufc-cristian-perez-gonzalez",
-    "ufc-eric-nolan",
-    "ufc-jonathan-micallef"
+    "ufc-victor-valenzuela-0",
+    "ufc-carlos-leal",
+    "ufc-seokhyeon-ko"
    ]
   },
   {
@@ -15420,7 +15420,7 @@
    "stance": "orthodox",
    "divisionId": "womens-flyweight",
    "record": {
-    "w": 0,
+    "w": 6,
     "l": 0,
     "d": 0
    },
@@ -15430,9 +15430,9 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 2,
+    "subWins": 2,
+    "decWins": 2,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 0
@@ -15448,30 +15448,30 @@
    "joined": true,
    "build": "balanced",
    "ratings": {
-    "striking": 65,
-    "grappling": 65,
-    "wrestling": 65,
-    "submissions": 65,
-    "cardio": 67,
-    "durability": 65
+    "striking": 72,
+    "grappling": 68,
+    "wrestling": 69,
+    "submissions": 67,
+    "cardio": 73,
+    "durability": 69
    },
    "tendencies": {
-    "pressure": 0.46,
-    "counter": 0.45,
-    "range": 0.4,
-    "pocket": 0.81,
-    "kicking": 0.46,
-    "clinch": 0.31,
-    "takedownEntry": 0.34,
-    "topControl": 0.41,
-    "submissionHunt": 0.39,
-    "scramble": 0.43,
-    "pace": 0.68,
-    "starterSpeed": 0.61,
-    "riskTolerance": 0.42,
-    "finishSeeking": 0.45,
-    "chinTucking": 0.65,
-    "legKickDefense": 0.44
+    "pressure": 0.5,
+    "counter": 0.38,
+    "range": 0.41,
+    "pocket": 0.78,
+    "kicking": 0.54,
+    "clinch": 0.46,
+    "takedownEntry": 0.23,
+    "topControl": 0.25,
+    "submissionHunt": 0.15,
+    "scramble": 0.7,
+    "pace": 0.73,
+    "starterSpeed": 0.5,
+    "riskTolerance": 0.41,
+    "finishSeeking": 0.37,
+    "chinTucking": 0.68,
+    "legKickDefense": 0.46
    },
    "personality": {
     "discipline": 69,
@@ -15483,17 +15483,17 @@
     "loyalty": 51
    },
    "development": {
-    "peakAge": 29.49,
-    "growth": 1,
-    "decline": 1.02,
+    "peakAge": 28.42,
+    "growth": 1.04,
+    "decline": 0.96,
     "coachability": 1.05
    },
-   "potential": 66,
-   "popularity": 34,
+   "potential": 71,
+   "popularity": 39,
    "near": [
-    "ufc-lucia-szabova",
-    "ufc-ernesta-kareckaite",
-    "ufc-anna-melisano"
+    "ufc-jeisla-chaves",
+    "ufc-regina-malpica-rivera",
+    "ufc-wang-cong"
    ]
   },
   {
@@ -15744,7 +15744,7 @@
    "stance": "orthodox",
    "divisionId": "bantamweight",
    "record": {
-    "w": 1,
+    "w": 9,
     "l": 0,
     "d": 0
    },
@@ -15754,9 +15754,9 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 4,
+    "subWins": 2,
+    "decWins": 3,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 0
@@ -15795,32 +15795,32 @@
    },
    "trainsAt": null,
    "joined": true,
-   "build": "long",
+   "build": "balanced",
    "ratings": {
-    "striking": 71,
-    "grappling": 67,
-    "wrestling": 70,
-    "submissions": 68,
+    "striking": 72,
+    "grappling": 68,
+    "wrestling": 71,
+    "submissions": 69,
     "cardio": 70,
-    "durability": 72
+    "durability": 71
    },
    "tendencies": {
     "pressure": 0.45,
-    "counter": 0.51,
-    "range": 0.55,
-    "pocket": 0.7,
-    "kicking": 0.54,
-    "clinch": 0.36,
-    "takedownEntry": 0.44,
-    "topControl": 0.36,
-    "submissionHunt": 0.21,
-    "scramble": 0.66,
-    "pace": 0.66,
-    "starterSpeed": 0.44,
-    "riskTolerance": 0.44,
-    "finishSeeking": 0.52,
-    "chinTucking": 0.69,
-    "legKickDefense": 0.5
+    "counter": 0.52,
+    "range": 0.56,
+    "pocket": 0.69,
+    "kicking": 0.5,
+    "clinch": 0.41,
+    "takedownEntry": 0.54,
+    "topControl": 0.38,
+    "submissionHunt": 0.26,
+    "scramble": 0.62,
+    "pace": 0.68,
+    "starterSpeed": 0.43,
+    "riskTolerance": 0.4,
+    "finishSeeking": 0.43,
+    "chinTucking": 0.7,
+    "legKickDefense": 0.44
    },
    "personality": {
     "discipline": 49,
@@ -15832,17 +15832,17 @@
     "loyalty": 69
    },
    "development": {
-    "peakAge": 30.67,
+    "peakAge": 29.81,
     "growth": 1.03,
-    "decline": 0.93,
-    "coachability": 1.03
+    "decline": 0.89,
+    "coachability": 1.09
    },
    "potential": 72,
-   "popularity": 37,
+   "popularity": 38,
    "near": [
-    "ufc-cody-chovancek",
     "ufc-aleksandre-topuria",
-    "ufc-lawrence-lui"
+    "ufc-cody-haddon",
+    "ufc-david-martinez"
    ]
   },
   {
@@ -15860,8 +15860,8 @@
    "stance": "orthodox",
    "divisionId": "welterweight",
    "record": {
-    "w": 1,
-    "l": 0,
+    "w": 7,
+    "l": 1,
     "d": 0
    },
    "majorRecord": {
@@ -15870,12 +15870,12 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 3,
+    "subWins": 2,
+    "decWins": 2,
     "koLosses": 0,
     "subLosses": 0,
-    "decLosses": 0
+    "decLosses": 1
    },
    "lossesEstimated": true,
    "winStreak": 0,
@@ -15913,30 +15913,30 @@
    "joined": true,
    "build": "long",
    "ratings": {
-    "striking": 68,
-    "grappling": 67,
-    "wrestling": 67,
-    "submissions": 67,
-    "cardio": 68,
+    "striking": 69,
+    "grappling": 68,
+    "wrestling": 68,
+    "submissions": 68,
+    "cardio": 67,
     "durability": 67
    },
    "tendencies": {
-    "pressure": 0.54,
-    "counter": 0.53,
+    "pressure": 0.5,
+    "counter": 0.54,
     "range": 0.6,
-    "pocket": 0.62,
-    "kicking": 0.49,
-    "clinch": 0.35,
-    "takedownEntry": 0.45,
-    "topControl": 0.66,
-    "submissionHunt": 0.25,
-    "scramble": 0.6,
+    "pocket": 0.54,
+    "kicking": 0.48,
+    "clinch": 0.45,
+    "takedownEntry": 0.55,
+    "topControl": 0.68,
+    "submissionHunt": 0.37,
+    "scramble": 0.53,
     "pace": 0.69,
-    "starterSpeed": 0.51,
-    "riskTolerance": 0.37,
-    "finishSeeking": 0.58,
+    "starterSpeed": 0.5,
+    "riskTolerance": 0.43,
+    "finishSeeking": 0.56,
     "chinTucking": 0.67,
-    "legKickDefense": 0.54
+    "legKickDefense": 0.53
    },
    "personality": {
     "discipline": 71,
@@ -15948,17 +15948,17 @@
     "loyalty": 45
    },
    "development": {
-    "peakAge": 30.07,
-    "growth": 1.02,
-    "decline": 1.15,
-    "coachability": 0.93
+    "peakAge": 29.99,
+    "growth": 1.04,
+    "decline": 1.19,
+    "coachability": 0.95
    },
-   "potential": 67,
-   "popularity": 36,
+   "potential": 68,
+   "popularity": 37,
    "near": [
-    "ufc-cam-nelson",
+    "ufc-bruce-whitehead",
     "ufc-jacobe-smith",
-    "ufc-bruce-whitehead"
+    "ufc-islam-dulatov"
    ]
   },
   {
@@ -16093,8 +16093,8 @@
    "stance": "orthodox",
    "divisionId": "middleweight",
    "record": {
-    "w": 0,
-    "l": 0,
+    "w": 23,
+    "l": 2,
     "d": 0
    },
    "majorRecord": {
@@ -16103,11 +16103,11 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
-    "koLosses": 0,
-    "subLosses": 0,
+    "koWins": 9,
+    "subWins": 6,
+    "decWins": 8,
+    "koLosses": 1,
+    "subLosses": 1,
     "decLosses": 0
    },
    "lossesEstimated": true,
@@ -16121,30 +16121,30 @@
    "joined": true,
    "build": "stocky",
    "ratings": {
-    "striking": 64,
-    "grappling": 66,
-    "wrestling": 64,
-    "submissions": 65,
-    "cardio": 66,
-    "durability": 64
+    "striking": 70,
+    "grappling": 69,
+    "wrestling": 68,
+    "submissions": 70,
+    "cardio": 69,
+    "durability": 65
    },
    "tendencies": {
-    "pressure": 0.51,
-    "counter": 0.24,
-    "range": 0.3,
+    "pressure": 0.48,
+    "counter": 0.36,
+    "range": 0.37,
     "pocket": 0.83,
-    "kicking": 0.48,
-    "clinch": 0.55,
-    "takedownEntry": 0.4,
-    "topControl": 0.38,
-    "submissionHunt": 0.37,
-    "scramble": 0.44,
-    "pace": 0.54,
-    "starterSpeed": 0.57,
-    "riskTolerance": 0.5,
-    "finishSeeking": 0.24,
-    "chinTucking": 0.65,
-    "legKickDefense": 0.59
+    "kicking": 0.59,
+    "clinch": 0.43,
+    "takedownEntry": 0.47,
+    "topControl": 0.53,
+    "submissionHunt": 0.24,
+    "scramble": 0.6,
+    "pace": 0.68,
+    "starterSpeed": 0.47,
+    "riskTolerance": 0.45,
+    "finishSeeking": 0.46,
+    "chinTucking": 0.66,
+    "legKickDefense": 0.54
    },
    "personality": {
     "discipline": 69,
@@ -16156,17 +16156,17 @@
     "loyalty": 53
    },
    "development": {
-    "peakAge": 28.43,
+    "peakAge": 30.12,
     "growth": 0.95,
-    "decline": 0.98,
-    "coachability": 0.97
+    "decline": 1,
+    "coachability": 0.91
    },
-   "potential": 65,
-   "popularity": 35,
+   "potential": 68,
+   "popularity": 44,
    "near": [
-    "ufc-javad-mahjoub",
-    "ufc-cristian-perez-gonzalez",
-    "ufc-nick-klein"
+    "ufc-azamat-bekoev",
+    "ufc-luis-felipe-dias",
+    "ufc-salahdine-parnasse"
    ]
   },
   {
@@ -16301,7 +16301,7 @@
    "stance": "orthodox",
    "divisionId": "middleweight",
    "record": {
-    "w": 1,
+    "w": 7,
     "l": 0,
     "d": 0
    },
@@ -16311,9 +16311,9 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 3,
+    "subWins": 2,
+    "decWins": 2,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 0
@@ -16352,32 +16352,32 @@
    },
    "trainsAt": null,
    "joined": true,
-   "build": "rangy",
+   "build": "long",
    "ratings": {
     "striking": 74,
-    "grappling": 68,
+    "grappling": 69,
     "wrestling": 69,
     "submissions": 69,
-    "cardio": 69,
-    "durability": 67
+    "cardio": 68,
+    "durability": 66
    },
    "tendencies": {
-    "pressure": 0.47,
-    "counter": 0.6,
-    "range": 0.66,
-    "pocket": 0.59,
-    "kicking": 0.48,
-    "clinch": 0.44,
-    "takedownEntry": 0.27,
-    "topControl": 0.51,
-    "submissionHunt": 0.31,
-    "scramble": 0.59,
-    "pace": 0.89,
-    "starterSpeed": 0.59,
-    "riskTolerance": 0.42,
-    "finishSeeking": 0.83,
+    "pressure": 0.44,
+    "counter": 0.57,
+    "range": 0.63,
+    "pocket": 0.62,
+    "kicking": 0.46,
+    "clinch": 0.49,
+    "takedownEntry": 0.31,
+    "topControl": 0.57,
+    "submissionHunt": 0.21,
+    "scramble": 0.61,
+    "pace": 0.87,
+    "starterSpeed": 0.5,
+    "riskTolerance": 0.48,
+    "finishSeeking": 0.93,
     "chinTucking": 0.67,
-    "legKickDefense": 0.53
+    "legKickDefense": 0.56
    },
    "personality": {
     "discipline": 43,
@@ -16389,17 +16389,17 @@
     "loyalty": 47
    },
    "development": {
-    "peakAge": 28.81,
-    "growth": 0.97,
-    "decline": 1.05,
-    "coachability": 0.98
+    "peakAge": 29.98,
+    "growth": 0.92,
+    "decline": 1.1,
+    "coachability": 1.01
    },
    "potential": 73,
-   "popularity": 39,
+   "popularity": 40,
    "near": [
-    "ufc-joseph-kropschot",
     "ufc-mantas-kondratavicius",
-    "ufc-baisangur-susurkaev"
+    "ufc-baisangur-susurkaev",
+    "ufc-damian-pinas"
    ]
   },
   {
@@ -16417,8 +16417,8 @@
    "stance": "orthodox",
    "divisionId": "bantamweight",
    "record": {
-    "w": 1,
-    "l": 0,
+    "w": 12,
+    "l": 2,
     "d": 0
    },
    "majorRecord": {
@@ -16427,11 +16427,11 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
-    "koLosses": 0,
-    "subLosses": 0,
+    "koWins": 5,
+    "subWins": 3,
+    "decWins": 4,
+    "koLosses": 1,
+    "subLosses": 1,
     "decLosses": 0
    },
    "lossesEstimated": true,
@@ -16468,30 +16468,30 @@
    },
    "trainsAt": null,
    "joined": true,
-   "build": "balanced",
+   "build": "stocky",
    "ratings": {
-    "striking": 72,
+    "striking": 73,
     "grappling": 66,
     "wrestling": 66,
     "submissions": 66,
     "cardio": 67,
-    "durability": 67
+    "durability": 66
    },
    "tendencies": {
-    "pressure": 0.52,
-    "counter": 0.61,
-    "range": 0.67,
-    "pocket": 0.48,
-    "kicking": 0.42,
-    "clinch": 0.49,
-    "takedownEntry": 0.23,
-    "topControl": 0.62,
-    "submissionHunt": 0.22,
-    "scramble": 0.68,
-    "pace": 0.88,
-    "starterSpeed": 0.53,
-    "riskTolerance": 0.48,
-    "finishSeeking": 0.83,
+    "pressure": 0.56,
+    "counter": 0.57,
+    "range": 0.63,
+    "pocket": 0.47,
+    "kicking": 0.4,
+    "clinch": 0.58,
+    "takedownEntry": 0.31,
+    "topControl": 0.55,
+    "submissionHunt": 0.29,
+    "scramble": 0.66,
+    "pace": 0.89,
+    "starterSpeed": 0.51,
+    "riskTolerance": 0.45,
+    "finishSeeking": 0.72,
     "chinTucking": 0.67,
     "legKickDefense": 0.41
    },
@@ -16505,16 +16505,16 @@
     "loyalty": 49
    },
    "development": {
-    "peakAge": 29.3,
-    "growth": 1.01,
+    "peakAge": 28.86,
+    "growth": 0.96,
     "decline": 1.02,
-    "coachability": 1.02
+    "coachability": 1.1
    },
    "potential": 73,
-   "popularity": 35,
+   "popularity": 37,
    "near": [
+    "ufc-anthony-romero-0",
     "ufc-francesco-nuzzi",
-    "ufc-gabriel-lorenco",
     "ufc-bruce-whitehead"
    ]
   },
@@ -16533,8 +16533,8 @@
    "stance": "orthodox",
    "divisionId": "welterweight",
    "record": {
-    "w": 1,
-    "l": 0,
+    "w": 9,
+    "l": 3,
     "d": 0
    },
    "majorRecord": {
@@ -16543,12 +16543,12 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
-    "koLosses": 0,
-    "subLosses": 0,
-    "decLosses": 0
+    "koWins": 4,
+    "subWins": 2,
+    "decWins": 3,
+    "koLosses": 1,
+    "subLosses": 1,
+    "decLosses": 1
    },
    "lossesEstimated": true,
    "winStreak": 0,
@@ -16587,29 +16587,29 @@
    "build": "stocky",
    "ratings": {
     "striking": 71,
-    "grappling": 65,
+    "grappling": 66,
     "wrestling": 64,
-    "submissions": 65,
+    "submissions": 66,
     "cardio": 65,
     "durability": 67
    },
    "tendencies": {
     "pressure": 0.64,
-    "counter": 0.53,
-    "range": 0.66,
-    "pocket": 0.36,
-    "kicking": 0.36,
-    "clinch": 0.46,
-    "takedownEntry": 0.34,
-    "topControl": 0.55,
-    "submissionHunt": 0.45,
-    "scramble": 0.58,
-    "pace": 0.74,
+    "counter": 0.52,
+    "range": 0.64,
+    "pocket": 0.35,
+    "kicking": 0.34,
+    "clinch": 0.49,
+    "takedownEntry": 0.36,
+    "topControl": 0.56,
+    "submissionHunt": 0.48,
+    "scramble": 0.56,
+    "pace": 0.72,
     "starterSpeed": 0.46,
     "riskTolerance": 0.53,
-    "finishSeeking": 0.68,
+    "finishSeeking": 0.66,
     "chinTucking": 0.67,
-    "legKickDefense": 0.46
+    "legKickDefense": 0.45
    },
    "personality": {
     "discipline": 67,
@@ -16621,17 +16621,17 @@
     "loyalty": 59
    },
    "development": {
-    "peakAge": 29.28,
-    "growth": 1.08,
+    "peakAge": 29.4,
+    "growth": 1.05,
     "decline": 1.11,
-    "coachability": 1.1
+    "coachability": 1.09
    },
    "potential": 70,
    "popularity": 37,
    "near": [
     "ufc-bruce-whitehead",
     "ufc-anthony-romero-0",
-    "ufc-lucas-armand"
+    "ufc-roberto-soldic"
    ]
   },
   {
@@ -16740,8 +16740,8 @@
    "stance": "orthodox",
    "divisionId": "welterweight",
    "record": {
-    "w": 14,
-    "l": 8,
+    "w": 15,
+    "l": 9,
     "d": 0
    },
    "majorRecord": {
@@ -16752,10 +16752,10 @@
    "methods": {
     "koWins": 11,
     "subWins": 0,
-    "decWins": 3,
+    "decWins": 4,
     "koLosses": 3,
     "subLosses": 2,
-    "decLosses": 3
+    "decLosses": 4
    },
    "lossesEstimated": true,
    "winStreak": 0,
@@ -16829,7 +16829,7 @@
     "loyalty": 47
    },
    "development": {
-    "peakAge": 31.22,
+    "peakAge": 31.21,
     "growth": 0.96,
     "decline": 1.09,
     "coachability": 1.02
@@ -16839,7 +16839,7 @@
    "near": [
     "ufc-nikolay-veretennikov",
     "ufc-victor-valenzuela-0",
-    "ufc-daniel-frunza"
+    "ufc-marc-andre-barriault"
    ]
   },
   {
@@ -16974,7 +16974,7 @@
    "stance": "orthodox",
    "divisionId": "middleweight",
    "record": {
-    "w": 9,
+    "w": 10,
     "l": 1,
     "d": 0
    },
@@ -16984,8 +16984,8 @@
     "d": 0
    },
    "methods": {
-    "koWins": 2,
-    "subWins": 4,
+    "koWins": 3,
+    "subWins": 5,
     "decWins": 2,
     "koLosses": 0,
     "subLosses": 0,
@@ -17045,7 +17045,7 @@
     "takedownEntry": 0.68,
     "topControl": 0.53,
     "submissionHunt": 0.78,
-    "scramble": 0.55,
+    "scramble": 0.56,
     "pace": 0.63,
     "starterSpeed": 0.52,
     "riskTolerance": 0.43,
@@ -17063,7 +17063,7 @@
     "loyalty": 45
    },
    "development": {
-    "peakAge": 29.81,
+    "peakAge": 29.82,
     "growth": 1.03,
     "decline": 1.03,
     "coachability": 1.02
@@ -17182,7 +17182,7 @@
    "stance": "orthodox",
    "divisionId": "lightweight",
    "record": {
-    "w": 1,
+    "w": 13,
     "l": 0,
     "d": 0
    },
@@ -17192,9 +17192,9 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 5,
+    "subWins": 3,
+    "decWins": 5,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 0
@@ -17235,7 +17235,7 @@
    "joined": true,
    "build": "stocky",
    "ratings": {
-    "striking": 66,
+    "striking": 67,
     "grappling": 65,
     "wrestling": 67,
     "submissions": 66,
@@ -17244,21 +17244,21 @@
    },
    "tendencies": {
     "pressure": 0.56,
-    "counter": 0.35,
-    "range": 0.36,
-    "pocket": 0.76,
-    "kicking": 0.46,
-    "clinch": 0.66,
-    "takedownEntry": 0.37,
-    "topControl": 0.33,
+    "counter": 0.39,
+    "range": 0.4,
+    "pocket": 0.72,
+    "kicking": 0.5,
+    "clinch": 0.62,
+    "takedownEntry": 0.35,
+    "topControl": 0.34,
     "submissionHunt": 0.22,
-    "scramble": 0.59,
-    "pace": 0.83,
-    "starterSpeed": 0.52,
-    "riskTolerance": 0.41,
-    "finishSeeking": 0.43,
+    "scramble": 0.61,
+    "pace": 0.86,
+    "starterSpeed": 0.53,
+    "riskTolerance": 0.4,
+    "finishSeeking": 0.41,
     "chinTucking": 0.64,
-    "legKickDefense": 0.57
+    "legKickDefense": 0.53
    },
    "personality": {
     "discipline": 55,
@@ -17270,17 +17270,17 @@
     "loyalty": 57
    },
    "development": {
-    "peakAge": 28.72,
-    "growth": 0.92,
-    "decline": 1.02,
-    "coachability": 0.87
+    "peakAge": 28.96,
+    "growth": 0.99,
+    "decline": 1.06,
+    "coachability": 0.86
    },
    "potential": 73,
-   "popularity": 35,
+   "popularity": 36,
    "near": [
     "ufc-stan-dorsainvil",
-    "ufc-dakota-hope",
-    "ufc-gauge-young"
+    "ufc-bruce-whitehead",
+    "ufc-dakota-hope"
    ]
   },
   {
@@ -17389,7 +17389,7 @@
    "stance": "orthodox",
    "divisionId": "light-heavyweight",
    "record": {
-    "w": 1,
+    "w": 4,
     "l": 0,
     "d": 0
    },
@@ -17399,9 +17399,9 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 2,
+    "subWins": 1,
+    "decWins": 1,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 0
@@ -17442,30 +17442,30 @@
    "joined": true,
    "build": "long",
    "ratings": {
-    "striking": 69,
+    "striking": 70,
     "grappling": 68,
     "wrestling": 68,
     "submissions": 67,
     "cardio": 68,
-    "durability": 68
+    "durability": 67
    },
    "tendencies": {
-    "pressure": 0.45,
-    "counter": 0.43,
-    "range": 0.45,
-    "pocket": 0.79,
-    "kicking": 0.63,
-    "clinch": 0.47,
-    "takedownEntry": 0.39,
-    "topControl": 0.58,
+    "pressure": 0.49,
+    "counter": 0.45,
+    "range": 0.47,
+    "pocket": 0.77,
+    "kicking": 0.62,
+    "clinch": 0.5,
+    "takedownEntry": 0.37,
+    "topControl": 0.5,
     "submissionHunt": 0.15,
-    "scramble": 0.61,
-    "pace": 0.59,
-    "starterSpeed": 0.43,
-    "riskTolerance": 0.47,
-    "finishSeeking": 0.55,
+    "scramble": 0.62,
+    "pace": 0.64,
+    "starterSpeed": 0.47,
+    "riskTolerance": 0.41,
+    "finishSeeking": 0.62,
     "chinTucking": 0.67,
-    "legKickDefense": 0.52
+    "legKickDefense": 0.48
    },
    "personality": {
     "discipline": 49,
@@ -17477,15 +17477,15 @@
     "loyalty": 63
    },
    "development": {
-    "peakAge": 30.4,
-    "growth": 0.98,
-    "decline": 1.03,
-    "coachability": 0.97
+    "peakAge": 30.29,
+    "growth": 0.99,
+    "decline": 0.97,
+    "coachability": 1.01
    },
    "potential": 72,
-   "popularity": 39,
+   "popularity": 40,
    "near": [
-    "ufc-billy-elekana",
+    "ufc-felipe-franco",
     "ufc-julius-walker",
     "ufc-navajo-stirling"
    ]
@@ -17596,7 +17596,7 @@
    "stance": "orthodox",
    "divisionId": "featherweight",
    "record": {
-    "w": 1,
+    "w": 11,
     "l": 0,
     "d": 0
    },
@@ -17606,9 +17606,9 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 4,
+    "subWins": 3,
+    "decWins": 4,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 0
@@ -17647,32 +17647,32 @@
    },
    "trainsAt": null,
    "joined": true,
-   "build": "balanced",
+   "build": "stocky",
    "ratings": {
-    "striking": 73,
-    "grappling": 65,
-    "wrestling": 68,
-    "submissions": 66,
-    "cardio": 70,
-    "durability": 67
+    "striking": 74,
+    "grappling": 67,
+    "wrestling": 69,
+    "submissions": 67,
+    "cardio": 71,
+    "durability": 69
    },
    "tendencies": {
-    "pressure": 0.54,
-    "counter": 0.6,
-    "range": 0.67,
-    "pocket": 0.48,
-    "kicking": 0.49,
-    "clinch": 0.42,
-    "takedownEntry": 0.34,
-    "topControl": 0.39,
-    "submissionHunt": 0.25,
-    "scramble": 0.65,
-    "pace": 0.86,
-    "starterSpeed": 0.49,
-    "riskTolerance": 0.38,
-    "finishSeeking": 0.59,
+    "pressure": 0.56,
+    "counter": 0.62,
+    "range": 0.69,
+    "pocket": 0.45,
+    "kicking": 0.46,
+    "clinch": 0.44,
+    "takedownEntry": 0.4,
+    "topControl": 0.44,
+    "submissionHunt": 0.28,
+    "scramble": 0.59,
+    "pace": 0.87,
+    "starterSpeed": 0.44,
+    "riskTolerance": 0.39,
+    "finishSeeking": 0.61,
     "chinTucking": 0.68,
-    "legKickDefense": 0.56
+    "legKickDefense": 0.49
    },
    "personality": {
     "discipline": 49,
@@ -17684,17 +17684,17 @@
     "loyalty": 53
    },
    "development": {
-    "peakAge": 29.24,
-    "growth": 1.01,
-    "decline": 1,
-    "coachability": 0.91
+    "peakAge": 29.44,
+    "growth": 0.97,
+    "decline": 0.95,
+    "coachability": 0.94
    },
-   "potential": 70,
-   "popularity": 36,
+   "potential": 72,
+   "popularity": 39,
    "near": [
+    "ufc-anthony-romero-0",
     "ufc-tommy-mcmillen",
-    "ufc-jose-delano",
-    "ufc-keiichiro-nakamura-0"
+    "ufc-bruce-whitehead"
    ]
   },
   {
@@ -17712,8 +17712,8 @@
    "stance": "orthodox",
    "divisionId": "featherweight",
    "record": {
-    "w": 1,
-    "l": 0,
+    "w": 6,
+    "l": 1,
     "d": 0
    },
    "majorRecord": {
@@ -17722,12 +17722,12 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 2,
+    "subWins": 2,
+    "decWins": 2,
     "koLosses": 0,
     "subLosses": 0,
-    "decLosses": 0
+    "decLosses": 1
    },
    "lossesEstimated": true,
    "winStreak": 0,
@@ -17763,32 +17763,32 @@
    },
    "trainsAt": null,
    "joined": true,
-   "build": "balanced",
+   "build": "long",
    "ratings": {
-    "striking": 71,
-    "grappling": 64,
-    "wrestling": 66,
-    "submissions": 65,
-    "cardio": 71,
-    "durability": 65
+    "striking": 70,
+    "grappling": 65,
+    "wrestling": 67,
+    "submissions": 67,
+    "cardio": 70,
+    "durability": 64
    },
    "tendencies": {
-    "pressure": 0.6,
-    "counter": 0.51,
-    "range": 0.55,
-    "pocket": 0.7,
-    "kicking": 0.56,
-    "clinch": 0.39,
-    "takedownEntry": 0.26,
-    "topControl": 0.21,
-    "submissionHunt": 0.15,
-    "scramble": 0.61,
-    "pace": 0.85,
-    "starterSpeed": 0.54,
-    "riskTolerance": 0.38,
-    "finishSeeking": 0.47,
+    "pressure": 0.64,
+    "counter": 0.44,
+    "range": 0.47,
+    "pocket": 0.64,
+    "kicking": 0.5,
+    "clinch": 0.46,
+    "takedownEntry": 0.27,
+    "topControl": 0.32,
+    "submissionHunt": 0.26,
+    "scramble": 0.48,
+    "pace": 0.82,
+    "starterSpeed": 0.48,
+    "riskTolerance": 0.43,
+    "finishSeeking": 0.51,
     "chinTucking": 0.66,
-    "legKickDefense": 0.59
+    "legKickDefense": 0.47
    },
    "personality": {
     "discipline": 53,
@@ -17800,17 +17800,17 @@
     "loyalty": 49
    },
    "development": {
-    "peakAge": 29.41,
-    "growth": 1.06,
-    "decline": 1.06,
-    "coachability": 1.02
+    "peakAge": 29.83,
+    "growth": 0.96,
+    "decline": 1.07,
+    "coachability": 1.03
    },
-   "potential": 67,
-   "popularity": 36,
+   "potential": 68,
+   "popularity": 38,
    "near": [
+    "ufc-anthony-romero-0",
     "ufc-tommy-mcmillen",
-    "ufc-keiichiro-nakamura-0",
-    "ufc-jose-delano"
+    "ufc-bruce-whitehead"
    ]
   },
   {
@@ -17828,7 +17828,7 @@
    "stance": "orthodox",
    "divisionId": "welterweight",
    "record": {
-    "w": 1,
+    "w": 5,
     "l": 0,
     "d": 0
    },
@@ -17838,9 +17838,9 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 2,
+    "subWins": 1,
+    "decWins": 2,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 0
@@ -17881,30 +17881,30 @@
    "joined": true,
    "build": "long",
    "ratings": {
-    "striking": 69,
-    "grappling": 70,
-    "wrestling": 71,
-    "submissions": 70,
-    "cardio": 68,
+    "striking": 70,
+    "grappling": 69,
+    "wrestling": 70,
+    "submissions": 68,
+    "cardio": 67,
     "durability": 68
    },
    "tendencies": {
-    "pressure": 0.45,
-    "counter": 0.54,
+    "pressure": 0.53,
+    "counter": 0.5,
     "range": 0.6,
-    "pocket": 0.55,
-    "kicking": 0.53,
-    "clinch": 0.35,
-    "takedownEntry": 0.85,
-    "topControl": 0.79,
+    "pocket": 0.52,
+    "kicking": 0.47,
+    "clinch": 0.38,
+    "takedownEntry": 0.78,
+    "topControl": 0.72,
     "submissionHunt": 0.51,
-    "scramble": 0.52,
+    "scramble": 0.58,
     "pace": 0.61,
-    "starterSpeed": 0.53,
-    "riskTolerance": 0.41,
-    "finishSeeking": 0.38,
+    "starterSpeed": 0.47,
+    "riskTolerance": 0.47,
+    "finishSeeking": 0.41,
     "chinTucking": 0.68,
-    "legKickDefense": 0.52
+    "legKickDefense": 0.48
    },
    "personality": {
     "discipline": 69,
@@ -17916,17 +17916,17 @@
     "loyalty": 67
    },
    "development": {
-    "peakAge": 30.4,
-    "growth": 0.96,
-    "decline": 1.07,
-    "coachability": 1.02
+    "peakAge": 30.05,
+    "growth": 0.9,
+    "decline": 1.08,
+    "coachability": 1.07
    },
    "potential": 73,
    "popularity": 38,
    "near": [
     "ufc-bruce-whitehead",
     "ufc-farman-hasanov",
-    "ufc-jacobe-smith"
+    "ufc-anthony-romero-0"
    ]
   },
   {
@@ -18126,7 +18126,7 @@
    "stance": "orthodox",
    "divisionId": "welterweight",
    "record": {
-    "w": 1,
+    "w": 5,
     "l": 0,
     "d": 0
    },
@@ -18136,9 +18136,9 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 2,
+    "subWins": 1,
+    "decWins": 2,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 0
@@ -18187,20 +18187,20 @@
     "durability": 65
    },
    "tendencies": {
-    "pressure": 0.45,
-    "counter": 0.53,
-    "range": 0.6,
-    "pocket": 0.62,
-    "kicking": 0.46,
-    "clinch": 0.3,
-    "takedownEntry": 0.27,
-    "topControl": 0.59,
-    "submissionHunt": 0.17,
-    "scramble": 0.62,
-    "pace": 0.83,
+    "pressure": 0.51,
+    "counter": 0.49,
+    "range": 0.58,
+    "pocket": 0.64,
+    "kicking": 0.39,
+    "clinch": 0.35,
+    "takedownEntry": 0.26,
+    "topControl": 0.51,
+    "submissionHunt": 0.19,
+    "scramble": 0.6,
+    "pace": 0.86,
     "starterSpeed": 0.57,
-    "riskTolerance": 0.46,
-    "finishSeeking": 0.71,
+    "riskTolerance": 0.45,
+    "finishSeeking": 0.77,
     "chinTucking": 0.66,
     "legKickDefense": 0.51
    },
@@ -18214,17 +18214,17 @@
     "loyalty": 53
    },
    "development": {
-    "peakAge": 29.17,
-    "growth": 1.09,
+    "peakAge": 29.1,
+    "growth": 1.02,
     "decline": 1,
-    "coachability": 1.02
+    "coachability": 1.05
    },
-   "potential": 67,
-   "popularity": 36,
+   "potential": 66,
+   "popularity": 37,
    "near": [
+    "ufc-islam-dulatov",
     "ufc-ty-miller",
-    "ufc-gabriel-lorenco",
-    "ufc-islam-dulatov"
+    "ufc-rj-harris"
    ]
   },
   {
@@ -18359,7 +18359,7 @@
    "stance": "orthodox",
    "divisionId": "welterweight",
    "record": {
-    "w": 1,
+    "w": 9,
     "l": 0,
     "d": 0
    },
@@ -18369,9 +18369,9 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 4,
+    "subWins": 2,
+    "decWins": 3,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 0
@@ -18412,30 +18412,30 @@
    "joined": true,
    "build": "long",
    "ratings": {
-    "striking": 68,
+    "striking": 70,
     "grappling": 66,
     "wrestling": 67,
-    "submissions": 66,
+    "submissions": 67,
     "cardio": 68,
-    "durability": 67
+    "durability": 66
    },
    "tendencies": {
-    "pressure": 0.44,
-    "counter": 0.48,
-    "range": 0.51,
-    "pocket": 0.74,
-    "kicking": 0.56,
-    "clinch": 0.32,
-    "takedownEntry": 0.32,
-    "topControl": 0.47,
-    "submissionHunt": 0.19,
-    "scramble": 0.66,
-    "pace": 0.68,
+    "pressure": 0.48,
+    "counter": 0.52,
+    "range": 0.56,
+    "pocket": 0.69,
+    "kicking": 0.55,
+    "clinch": 0.36,
+    "takedownEntry": 0.37,
+    "topControl": 0.41,
+    "submissionHunt": 0.24,
+    "scramble": 0.63,
+    "pace": 0.77,
     "starterSpeed": 0.5,
-    "riskTolerance": 0.45,
-    "finishSeeking": 0.58,
+    "riskTolerance": 0.37,
+    "finishSeeking": 0.62,
     "chinTucking": 0.67,
-    "legKickDefense": 0.54
+    "legKickDefense": 0.51
    },
    "personality": {
     "discipline": 65,
@@ -18447,17 +18447,17 @@
     "loyalty": 59
    },
    "development": {
-    "peakAge": 29.68,
-    "growth": 1.03,
-    "decline": 1.12,
-    "coachability": 0.98
+    "peakAge": 29.13,
+    "growth": 1.08,
+    "decline": 1.03,
+    "coachability": 0.99
    },
-   "potential": 72,
-   "popularity": 36,
+   "potential": 71,
+   "popularity": 37,
    "near": [
+    "ufc-daniil-donchenko",
     "ufc-ty-miller",
-    "ufc-cam-nelson",
-    "ufc-jonathan-micallef"
+    "ufc-cam-nelson"
    ]
   },
   {
@@ -18592,8 +18592,8 @@
    "stance": "orthodox",
    "divisionId": "lightweight",
    "record": {
-    "w": 1,
-    "l": 0,
+    "w": 10,
+    "l": 1,
     "d": 0
    },
    "majorRecord": {
@@ -18602,12 +18602,12 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 4,
+    "subWins": 3,
+    "decWins": 3,
     "koLosses": 0,
     "subLosses": 0,
-    "decLosses": 0
+    "decLosses": 1
    },
    "lossesEstimated": true,
    "winStreak": 0,
@@ -18646,29 +18646,29 @@
    "build": "long",
    "ratings": {
     "striking": 68,
-    "grappling": 66,
-    "wrestling": 67,
-    "submissions": 67,
+    "grappling": 67,
+    "wrestling": 68,
+    "submissions": 68,
     "cardio": 68,
     "durability": 67
    },
    "tendencies": {
-    "pressure": 0.45,
+    "pressure": 0.46,
     "counter": 0.35,
-    "range": 0.36,
-    "pocket": 0.85,
-    "kicking": 0.57,
-    "clinch": 0.5,
-    "takedownEntry": 0.39,
-    "topControl": 0.37,
-    "submissionHunt": 0.22,
-    "scramble": 0.57,
+    "range": 0.37,
+    "pocket": 0.83,
+    "kicking": 0.56,
+    "clinch": 0.48,
+    "takedownEntry": 0.46,
+    "topControl": 0.4,
+    "submissionHunt": 0.26,
+    "scramble": 0.53,
     "pace": 0.58,
-    "starterSpeed": 0.51,
-    "riskTolerance": 0.48,
-    "finishSeeking": 0.54,
+    "starterSpeed": 0.53,
+    "riskTolerance": 0.39,
+    "finishSeeking": 0.46,
     "chinTucking": 0.67,
-    "legKickDefense": 0.5
+    "legKickDefense": 0.43
    },
    "personality": {
     "discipline": 71,
@@ -18680,17 +18680,17 @@
     "loyalty": 45
    },
    "development": {
-    "peakAge": 29.83,
-    "growth": 0.99,
-    "decline": 1.14,
-    "coachability": 0.93
+    "peakAge": 28.34,
+    "growth": 0.93,
+    "decline": 1.03,
+    "coachability": 0.97
    },
-   "potential": 72,
-   "popularity": 38,
+   "potential": 71,
+   "popularity": 40,
    "near": [
-    "ufc-dom-mar-fan",
     "ufc-quillan-salkilld",
-    "ufc-jefferson-nascimento"
+    "ufc-matheus-camilo",
+    "ufc-axel-sola"
    ]
   },
   {
@@ -18708,7 +18708,7 @@
    "stance": "orthodox",
    "divisionId": "womens-bantamweight",
    "record": {
-    "w": 1,
+    "w": 3,
     "l": 0,
     "d": 0
    },
@@ -18718,9 +18718,9 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 1,
+    "subWins": 1,
+    "decWins": 1,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 0
@@ -18761,30 +18761,30 @@
    "joined": true,
    "build": "long",
    "ratings": {
-    "striking": 70,
-    "grappling": 66,
-    "wrestling": 68,
-    "submissions": 65,
-    "cardio": 71,
-    "durability": 66
+    "striking": 71,
+    "grappling": 68,
+    "wrestling": 69,
+    "submissions": 67,
+    "cardio": 72,
+    "durability": 68
    },
    "tendencies": {
-    "pressure": 0.55,
-    "counter": 0.39,
+    "pressure": 0.56,
+    "counter": 0.38,
     "range": 0.41,
-    "pocket": 0.8,
-    "kicking": 0.45,
-    "clinch": 0.47,
-    "takedownEntry": 0.22,
-    "topControl": 0.24,
-    "submissionHunt": 0.12,
-    "scramble": 0.65,
-    "pace": 0.74,
-    "starterSpeed": 0.48,
-    "riskTolerance": 0.44,
+    "pocket": 0.81,
+    "kicking": 0.42,
+    "clinch": 0.44,
+    "takedownEntry": 0.25,
+    "topControl": 0.3,
+    "submissionHunt": 0.11,
+    "scramble": 0.64,
+    "pace": 0.72,
+    "starterSpeed": 0.5,
+    "riskTolerance": 0.48,
     "finishSeeking": 0.35,
-    "chinTucking": 0.67,
-    "legKickDefense": 0.53
+    "chinTucking": 0.68,
+    "legKickDefense": 0.54
    },
    "personality": {
     "discipline": 51,
@@ -18796,17 +18796,17 @@
     "loyalty": 59
    },
    "development": {
-    "peakAge": 29.08,
-    "growth": 1.06,
-    "decline": 0.97,
+    "peakAge": 29.36,
+    "growth": 1.01,
+    "decline": 0.98,
     "coachability": 1.04
    },
-   "potential": 73,
+   "potential": 75,
    "popularity": 38,
    "near": [
-    "ufc-klaudia-sygula",
     "ufc-alice-pereira",
-    "ufc-regina-malpica-rivera"
+    "ufc-regina-malpica-rivera",
+    "ufc-klaudia-sygula"
    ]
   },
   {
@@ -18915,7 +18915,7 @@
    "stance": "orthodox",
    "divisionId": "featherweight",
    "record": {
-    "w": 0,
+    "w": 7,
     "l": 1,
     "d": 0
    },
@@ -18925,9 +18925,9 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
+    "koWins": 3,
+    "subWins": 2,
+    "decWins": 2,
     "koLosses": 0,
     "subLosses": 0,
     "decLosses": 1
@@ -18966,32 +18966,32 @@
    },
    "trainsAt": null,
    "joined": true,
-   "build": "balanced",
+   "build": "long",
    "ratings": {
-    "striking": 65,
+    "striking": 67,
     "grappling": 64,
     "wrestling": 65,
-    "submissions": 64,
-    "cardio": 67,
-    "durability": 62
+    "submissions": 65,
+    "cardio": 69,
+    "durability": 61
    },
    "tendencies": {
-    "pressure": 0.58,
-    "counter": 0.22,
-    "range": 0.27,
-    "pocket": 0.85,
-    "kicking": 0.68,
-    "clinch": 0.41,
-    "takedownEntry": 0.23,
-    "topControl": 0.24,
-    "submissionHunt": 0.24,
-    "scramble": 0.45,
-    "pace": 0.66,
-    "starterSpeed": 0.5,
-    "riskTolerance": 0.51,
-    "finishSeeking": 0.4,
+    "pressure": 0.65,
+    "counter": 0.35,
+    "range": 0.36,
+    "pocket": 0.72,
+    "kicking": 0.52,
+    "clinch": 0.5,
+    "takedownEntry": 0.3,
+    "topControl": 0.3,
+    "submissionHunt": 0.25,
+    "scramble": 0.5,
+    "pace": 0.78,
+    "starterSpeed": 0.46,
+    "riskTolerance": 0.43,
+    "finishSeeking": 0.44,
     "chinTucking": 0.64,
-    "legKickDefense": 0.5
+    "legKickDefense": 0.46
    },
    "personality": {
     "discipline": 69,
@@ -19003,16 +19003,16 @@
     "loyalty": 71
    },
    "development": {
-    "peakAge": 29.34,
-    "growth": 1.06,
-    "decline": 1.07,
-    "coachability": 1.03
+    "peakAge": 30.18,
+    "growth": 1.02,
+    "decline": 1.09,
+    "coachability": 0.99
    },
    "potential": 64,
-   "popularity": 35,
+   "popularity": 36,
    "near": [
-    "ufc-javad-mahjoub",
-    "ufc-roberto-romero",
+    "ufc-anthony-romero-0",
+    "ufc-bruce-whitehead",
     "ufc-harry-hardwick"
    ]
   },
@@ -19122,8 +19122,8 @@
    "stance": "orthodox",
    "divisionId": "middleweight",
    "record": {
-    "w": 1,
-    "l": 1,
+    "w": 10,
+    "l": 3,
     "d": 0
    },
    "majorRecord": {
@@ -19132,11 +19132,11 @@
     "d": 0
    },
    "methods": {
-    "koWins": 0,
-    "subWins": 0,
-    "decWins": 0,
-    "koLosses": 0,
-    "subLosses": 0,
+    "koWins": 4,
+    "subWins": 3,
+    "decWins": 3,
+    "koLosses": 1,
+    "subLosses": 1,
     "decLosses": 1
    },
    "lossesEstimated": true,
@@ -19177,28 +19177,28 @@
    "ratings": {
     "striking": 64,
     "grappling": 66,
-    "wrestling": 64,
-    "submissions": 67,
-    "cardio": 66,
+    "wrestling": 65,
+    "submissions": 68,
+    "cardio": 65,
     "durability": 63
    },
    "tendencies": {
-    "pressure": 0.48,
-    "counter": 0.19,
-    "range": 0.17,
-    "pocket": 0.97,
-    "kicking": 0.56,
-    "clinch": 0.53,
-    "takedownEntry": 0.42,
-    "topControl": 0.35,
-    "submissionHunt": 0.29,
-    "scramble": 0.51,
-    "pace": 0.49,
-    "starterSpeed": 0.61,
-    "riskTolerance": 0.53,
-    "finishSeeking": 0.31,
-    "chinTucking": 0.64,
-    "legKickDefense": 0.59
+    "pressure": 0.54,
+    "counter": 0.28,
+    "range": 0.3,
+    "pocket": 0.85,
+    "kicking": 0.62,
+    "clinch": 0.5,
+    "takedownEntry": 0.4,
+    "topControl": 0.4,
+    "submissionHunt": 0.35,
+    "scramble": 0.52,
+    "pace": 0.55,
+    "starterSpeed": 0.51,
+    "riskTolerance": 0.51,
+    "finishSeeking": 0.37,
+    "chinTucking": 0.65,
+    "legKickDefense": 0.48
    },
    "personality": {
     "discipline": 69,
@@ -19210,17 +19210,17 @@
     "loyalty": 61
    },
    "development": {
-    "peakAge": 28.98,
-    "growth": 0.96,
-    "decline": 0.96,
-    "coachability": 0.89
+    "peakAge": 29.64,
+    "growth": 1.07,
+    "decline": 0.97,
+    "coachability": 0.86
    },
    "potential": 65,
-   "popularity": 36,
+   "popularity": 38,
    "near": [
-    "ufc-cristian-perez-gonzalez",
-    "ufc-djorden-santos",
-    "ufc-nick-klein"
+    "ufc-yi-sak-lee",
+    "ufc-luis-felipe-dias",
+    "ufc-bruce-whitehead"
    ]
   }
  ],
@@ -19254,6 +19254,8150 @@
   "ufc-jon-jones": "retired",
   "ufc-garrett-armfield": "released",
   "ufc-tim-means": "released"
+ },
+ "records": {
+  "ufc-derrick-lewis": {
+   "mma": [
+    28,
+    14,
+    0
+   ],
+   "ufc": [
+    20,
+    12,
+    0
+   ]
+  },
+  "ufc-curtis-blaydes": {
+   "mma": [
+    20,
+    6,
+    0
+   ],
+   "ufc": [
+    15,
+    6,
+    0
+   ]
+  },
+  "ufc-marcin-tybura": {
+   "mma": [
+    27,
+    12,
+    0
+   ],
+   "ufc": [
+    14,
+    11,
+    0
+   ]
+  },
+  "ufc-alexander-volkov": {
+   "mma": [
+    41,
+    11,
+    0
+   ],
+   "ufc": [
+    15,
+    5,
+    0
+   ]
+  },
+  "ufc-tai-tuivasa": {
+   "mma": [
+    14,
+    11,
+    0
+   ],
+   "ufc": [
+    8,
+    11,
+    0
+   ]
+  },
+  "ufc-aleksandar-rakic": {
+   "mma": [
+    15,
+    6,
+    0
+   ],
+   "ufc": [
+    7,
+    5,
+    0
+   ]
+  },
+  "ufc-ryan-spann": {
+   "mma": [
+    24,
+    12,
+    0
+   ],
+   "ufc": [
+    10,
+    7,
+    0
+   ]
+  },
+  "ufc-johnny-walker": {
+   "mma": [
+    24,
+    10,
+    0
+   ],
+   "ufc": [
+    10,
+    7,
+    0
+   ]
+  },
+  "ufc-sergei-pavlovich": {
+   "mma": [
+    21,
+    3,
+    0
+   ],
+   "ufc": [
+    9,
+    3,
+    0
+   ]
+  },
+  "ufc-kennedy-nzechukwu": {
+   "mma": [
+    14,
+    7,
+    1
+   ],
+   "ufc": [
+    8,
+    7,
+    1
+   ]
+  },
+  "ufc-serghei-spivac": {
+   "mma": [
+    18,
+    7,
+    0
+   ],
+   "ufc": [
+    9,
+    7,
+    0
+   ]
+  },
+  "ufc-ciryl-gane": {
+   "mma": [
+    14,
+    2,
+    0
+   ],
+   "ufc": [
+    11,
+    2,
+    0
+   ]
+  },
+  "ufc-tanner-boser": {
+   "mma": [
+    23,
+    11,
+    1
+   ],
+   "ufc": [
+    6,
+    6,
+    0
+   ]
+  },
+  "ufc-tom-aspinall": {
+   "mma": [
+    15,
+    3,
+    0
+   ],
+   "ufc": [
+    8,
+    1,
+    0
+   ]
+  },
+  "ufc-alex-pereira": {
+   "mma": [
+    13,
+    4,
+    0
+   ],
+   "ufc": [
+    10,
+    3,
+    0
+   ]
+  },
+  "ufc-waldo-cortes-acosta": {
+   "mma": [
+    17,
+    5,
+    0
+   ],
+   "ufc": [
+    10,
+    5,
+    0
+   ]
+  },
+  "ufc-vitor-petrino": {
+   "mma": [
+    15,
+    2,
+    0
+   ],
+   "ufc": [
+    8,
+    2,
+    0
+   ]
+  },
+  "ufc-mick-parkin": {
+   "mma": [
+    10,
+    2,
+    0
+   ],
+   "ufc": [
+    4,
+    2,
+    0
+   ]
+  },
+  "ufc-shamil-gaziev": {
+   "mma": [
+    15,
+    4,
+    0
+   ],
+   "ufc": [
+    4,
+    4,
+    0
+   ]
+  },
+  "ufc-thomas-petersen": {
+   "mma": [
+    12,
+    5,
+    0
+   ],
+   "ufc": [
+    4,
+    4,
+    0
+   ]
+  },
+  "ufc-robelis-despaigne": {
+   "mma": [
+    7,
+    2,
+    0
+   ],
+   "ufc": [
+    2,
+    2,
+    0
+   ]
+  },
+  "ufc-valter-walker": {
+   "mma": [
+    16,
+    1,
+    0
+   ],
+   "ufc": [
+    5,
+    1,
+    0
+   ]
+  },
+  "ufc-jhonata-diniz": {
+   "mma": [
+    9,
+    3,
+    0
+   ],
+   "ufc": [
+    3,
+    3,
+    0
+   ]
+  },
+  "ufc-sean-sharaf": {
+   "mma": [
+    5,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    2,
+    0
+   ]
+  },
+  "ufc-tallison-teixeira": {
+   "mma": [
+    10,
+    2,
+    0
+   ],
+   "ufc": [
+    3,
+    2,
+    0
+   ]
+  },
+  "ufc-mario-pinto": {
+   "mma": [
+    13,
+    0,
+    0
+   ],
+   "ufc": [
+    4,
+    0,
+    0
+   ]
+  },
+  "ufc-rizvan-kuniev": {
+   "mma": [
+    14,
+    4,
+    1
+   ],
+   "ufc": [
+    2,
+    2,
+    0
+   ]
+  },
+  "ufc-alvin-hines": {
+   "mma": [
+    7,
+    2,
+    0
+   ],
+   "ufc": [
+    0,
+    2,
+    0
+   ]
+  },
+  "ufc-marcus-buchecha": {
+   "mma": [
+    5,
+    3,
+    1
+   ],
+   "ufc": [
+    0,
+    2,
+    1
+   ]
+  },
+  "ufc-ante-delija": {
+   "mma": [
+    26,
+    8,
+    0
+   ],
+   "ufc": [
+    1,
+    2,
+    0
+   ]
+  },
+  "ufc-brando-pericic": {
+   "mma": [
+    7,
+    1,
+    0
+   ],
+   "ufc": [
+    3,
+    0,
+    0
+   ]
+  },
+  "ufc-elisha-ellison": {
+   "mma": [
+    5,
+    3,
+    0
+   ],
+   "ufc": [
+    0,
+    2,
+    0
+   ]
+  },
+  "ufc-louie-sutherland": {
+   "mma": [
+    11,
+    6,
+    0
+   ],
+   "ufc": [
+    1,
+    3,
+    0
+   ]
+  },
+  "ufc-josh-hokit": {
+   "mma": [
+    10,
+    1,
+    0
+   ],
+   "ufc": [
+    4,
+    1,
+    0
+   ]
+  },
+  "ufc-max-gimenis": {
+   "mma": [
+    6,
+    2,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-denzel-freeman": {
+   "mma": [
+    7,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-guilherme-pat": {
+   "mma": [
+    6,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    2,
+    0
+   ]
+  },
+  "ufc-allen-frye-jr": {
+   "mma": [
+    7,
+    1,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-steven-asplund": {
+   "mma": [
+    7,
+    2,
+    0
+   ],
+   "ufc": [
+    2,
+    1,
+    0
+   ]
+  },
+  "ufc-tyrell-fortune": {
+   "mma": [
+    18,
+    4,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-gokhan-saricam": {
+   "mma": [
+    12,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-gable-steveson": {
+   "mma": [
+    4,
+    1,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-rj-harris": {
+   "mma": [
+    6,
+    1,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-jovan-leka": {
+   "mma": [
+    14,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-alexander-poppeck": {
+   "mma": [
+    21,
+    6,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-jose-montanha-da-silva": {
+   "mma": [
+    7,
+    1,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-anthony-wint": {
+   "mma": [
+    9,
+    0,
+    0
+   ],
+   "ufc": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-terrance-chatman": {
+   "mma": [
+    5,
+    2,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-lucas-armand": {
+   "mma": [
+    6,
+    1,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-javad-mahjoub": {
+   "mma": [
+    5,
+    1,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-joel-faglier": {
+   "mma": [
+    7,
+    0,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-gabriel-lorenco": {
+   "mma": [
+    8,
+    2,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-dustin-jacoby": {
+   "mma": [
+    22,
+    9,
+    1
+   ],
+   "ufc": [
+    10,
+    7,
+    1
+   ]
+  },
+  "ufc-robert-whittaker": {
+   "mma": [
+    27,
+    9,
+    0
+   ],
+   "ufc": [
+    18,
+    7,
+    0
+   ]
+  },
+  "ufc-nikita-krylov": {
+   "mma": [
+    31,
+    13,
+    0
+   ],
+   "ufc": [
+    12,
+    11,
+    0
+   ]
+  },
+  "ufc-jan-blachowicz": {
+   "mma": [
+    29,
+    12,
+    2
+   ],
+   "ufc": [
+    12,
+    9,
+    2
+   ]
+  },
+  "ufc-ion-cutelaba": {
+   "mma": [
+    20,
+    12,
+    1
+   ],
+   "ufc": [
+    9,
+    11,
+    1
+   ]
+  },
+  "ufc-khalil-rountree-jr": {
+   "mma": [
+    14,
+    7,
+    0
+   ],
+   "ufc": [
+    10,
+    7,
+    0
+   ]
+  },
+  "ufc-volkan-oezdemir": {
+   "mma": [
+    21,
+    8,
+    0
+   ],
+   "ufc": [
+    9,
+    7,
+    0
+   ]
+  },
+  "ufc-paulo-costa": {
+   "mma": [
+    16,
+    4,
+    0
+   ],
+   "ufc": [
+    8,
+    4,
+    0
+   ]
+  },
+  "ufc-dominick-reyes": {
+   "mma": [
+    17,
+    5,
+    0
+   ],
+   "ufc": [
+    11,
+    5,
+    0
+   ]
+  },
+  "ufc-magomed-ankalaev": {
+   "mma": [
+    22,
+    2,
+    1
+   ],
+   "ufc": [
+    13,
+    2,
+    1
+   ]
+  },
+  "ufc-jim-crute": {
+   "mma": [
+    14,
+    4,
+    2
+   ],
+   "ufc": [
+    6,
+    4,
+    2
+   ]
+  },
+  "ufc-alonzo-menifield": {
+   "mma": [
+    19,
+    6,
+    1
+   ],
+   "ufc": [
+    12,
+    6,
+    1
+   ]
+  },
+  "ufc-jamahal-hill": {
+   "mma": [
+    13,
+    3,
+    0
+   ],
+   "ufc": [
+    7,
+    3,
+    0
+   ]
+  },
+  "ufc-jiri-prochazka": {
+   "mma": [
+    32,
+    7,
+    1
+   ],
+   "ufc": [
+    6,
+    4,
+    0
+   ]
+  },
+  "ufc-modestas-bukauskas": {
+   "mma": [
+    21,
+    7,
+    0
+   ],
+   "ufc": [
+    9,
+    5,
+    0
+   ]
+  },
+  "ufc-roman-dolidze": {
+   "mma": [
+    15,
+    6,
+    0
+   ],
+   "ufc": [
+    9,
+    5,
+    0
+   ]
+  },
+  "ufc-carlos-ulberg": {
+   "mma": [
+    14,
+    1,
+    0
+   ],
+   "ufc": [
+    10,
+    1,
+    0
+   ]
+  },
+  "ufc-azamat-murzakanov": {
+   "mma": [
+    16,
+    2,
+    0
+   ],
+   "ufc": [
+    6,
+    2,
+    0
+   ]
+  },
+  "ufc-sedriques-dumas": {
+   "mma": [
+    10,
+    6,
+    0
+   ],
+   "ufc": [
+    3,
+    6,
+    0
+   ]
+  },
+  "ufc-shiyunia-tafua": {
+   "mma": [
+    7,
+    6,
+    0
+   ],
+   "ufc": [
+    3,
+    6,
+    0
+   ]
+  },
+  "ufc-bogdan-guskov": {
+   "mma": [
+    18,
+    4,
+    1
+   ],
+   "ufc": [
+    4,
+    2,
+    1
+   ]
+  },
+  "ufc-rodolfo-bellato": {
+   "mma": [
+    13,
+    4,
+    1
+   ],
+   "ufc": [
+    2,
+    2,
+    1
+   ]
+  },
+  "ufc-guram-kutateladze-1": {
+   "mma": [
+    19,
+    8,
+    0
+   ],
+   "ufc": [
+    3,
+    2,
+    0
+   ]
+  },
+  "ufc-brendson-ribeiro": {
+   "mma": [
+    18,
+    11,
+    0
+   ],
+   "ufc": [
+    3,
+    6,
+    0
+   ]
+  },
+  "ufc-ibo-aslan": {
+   "mma": [
+    14,
+    4,
+    0
+   ],
+   "ufc": [
+    2,
+    3,
+    0
+   ]
+  },
+  "ufc-oumar-sy": {
+   "mma": [
+    12,
+    3,
+    0
+   ],
+   "ufc": [
+    3,
+    3,
+    0
+   ]
+  },
+  "ufc-reinier-de-ridder": {
+   "mma": [
+    22,
+    4,
+    0
+   ],
+   "ufc": [
+    5,
+    2,
+    0
+   ]
+  },
+  "ufc-navajo-stirling": {
+   "mma": [
+    12,
+    0,
+    0
+   ],
+   "ufc": [
+    7,
+    0,
+    0
+   ]
+  },
+  "ufc-billy-elekana": {
+   "mma": [
+    10,
+    3,
+    0
+   ],
+   "ufc": [
+    3,
+    2,
+    0
+   ]
+  },
+  "ufc-julius-walker": {
+   "mma": [
+    8,
+    3,
+    0
+   ],
+   "ufc": [
+    2,
+    3,
+    0
+   ]
+  },
+  "ufc-diyar-nurgozhay": {
+   "mma": [
+    13,
+    2,
+    0
+   ],
+   "ufc": [
+    3,
+    2,
+    0
+   ]
+  },
+  "ufc-uran-satybaldiev": {
+   "mma": [
+    10,
+    1,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-kevin-christian": {
+   "mma": [
+    9,
+    4,
+    0
+   ],
+   "ufc": [
+    0,
+    2,
+    0
+   ]
+  },
+  "ufc-abdulrakhman-yakhyaev": {
+   "mma": [
+    11,
+    0,
+    0
+   ],
+   "ufc": [
+    4,
+    0,
+    0
+   ]
+  },
+  "ufc-iwo-baraniewski": {
+   "mma": [
+    9,
+    1,
+    0
+   ],
+   "ufc": [
+    3,
+    1,
+    0
+   ]
+  },
+  "ufc-luke-fernandez": {
+   "mma": [
+    6,
+    1,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-rafael-tobias": {
+   "mma": [
+    14,
+    3,
+    0
+   ],
+   "ufc": [
+    0,
+    2,
+    0
+   ]
+  },
+  "ufc-felipe-franco": {
+   "mma": [
+    11,
+    3,
+    0
+   ],
+   "ufc": [
+    1,
+    2,
+    0
+   ]
+  },
+  "ufc-christian-edwards": {
+   "mma": [
+    9,
+    5,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-levi-rodrigues-jr": {
+   "mma": [
+    5,
+    2,
+    0
+   ],
+   "ufc": [
+    0,
+    2,
+    0
+   ]
+  },
+  "ufc-magomed-tuchalov": {
+   "mma": [
+    6,
+    0,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-muhammad-said": {
+   "mma": [
+    10,
+    0,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-lucas-fernando": {
+   "mma": [
+    15,
+    3,
+    0
+   ],
+   "ufc": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-liu-ce": {
+   "mma": [
+    4,
+    1,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-luis-hernandez": {
+   "mma": [
+    9,
+    0,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-alik-lorenz": {
+   "mma": [
+    8,
+    3,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-brad-tavares": {
+   "mma": [
+    21,
+    12,
+    0
+   ],
+   "ufc": [
+    16,
+    12,
+    0
+   ]
+  },
+  "ufc-kelvin-gastelum": {
+   "mma": [
+    20,
+    11,
+    0
+   ],
+   "ufc": [
+    14,
+    11,
+    0
+   ]
+  },
+  "ufc-sean-strickland": {
+   "mma": [
+    31,
+    7,
+    0
+   ],
+   "ufc": [
+    18,
+    7,
+    0
+   ]
+  },
+  "ufc-jared-cannonier": {
+   "mma": [
+    18,
+    11,
+    0
+   ],
+   "ufc": [
+    11,
+    11,
+    0
+   ]
+  },
+  "ufc-vicente-luque": {
+   "mma": [
+    24,
+    13,
+    1
+   ],
+   "ufc": [
+    17,
+    9,
+    0
+   ]
+  },
+  "ufc-kamaru-usman": {
+   "mma": [
+    21,
+    5,
+    0
+   ],
+   "ufc": [
+    16,
+    4,
+    0
+   ]
+  },
+  "ufc-mickey-gall": {
+   "mma": [
+    7,
+    8,
+    0
+   ],
+   "ufc": [
+    6,
+    8,
+    0
+   ]
+  },
+  "ufc-marvin-vettori": {
+   "mma": [
+    19,
+    11,
+    1
+   ],
+   "ufc": [
+    9,
+    10,
+    1
+   ]
+  },
+  "ufc-michal-oleksiejczuk": {
+   "mma": [
+    22,
+    10,
+    0
+   ],
+   "ufc": [
+    10,
+    8,
+    0
+   ]
+  },
+  "ufc-israel-adesanya": {
+   "mma": [
+    24,
+    6,
+    0
+   ],
+   "ufc": [
+    13,
+    6,
+    0
+   ]
+  },
+  "ufc-etomen-shiyahashian": {
+   "mma": [
+    17,
+    6,
+    0
+   ],
+   "ufc": [
+    10,
+    6,
+    0
+   ]
+  },
+  "ufc-anthony-hernandez": {
+   "mma": [
+    15,
+    4,
+    0
+   ],
+   "ufc": [
+    9,
+    4,
+    0
+   ]
+  },
+  "ufc-ismail-naurdiev": {
+   "mma": [
+    26,
+    8,
+    0
+   ],
+   "ufc": [
+    5,
+    3,
+    0
+   ]
+  },
+  "ufc-marc-andre-barriault": {
+   "mma": [
+    18,
+    10,
+    0
+   ],
+   "ufc": [
+    7,
+    10,
+    0
+   ]
+  },
+  "ufc-rodolfo-vieira": {
+   "mma": [
+    12,
+    5,
+    0
+   ],
+   "ufc": [
+    7,
+    5,
+    0
+   ]
+  },
+  "ufc-jun-yong-park": {
+   "mma": [
+    18,
+    8,
+    0
+   ],
+   "ufc": [
+    8,
+    5,
+    0
+   ]
+  },
+  "ufc-brendan-allen": {
+   "mma": [
+    28,
+    7,
+    0
+   ],
+   "ufc": [
+    16,
+    4,
+    0
+   ]
+  },
+  "ufc-roman-kopylov": {
+   "mma": [
+    16,
+    5,
+    0
+   ],
+   "ufc": [
+    8,
+    5,
+    0
+   ]
+  },
+  "ufc-kyle-daukaus": {
+   "mma": [
+    17,
+    6,
+    0
+   ],
+   "ufc": [
+    4,
+    6,
+    0
+   ]
+  },
+  "ufc-khamzat-chimaev": {
+   "mma": [
+    15,
+    1,
+    0
+   ],
+   "ufc": [
+    9,
+    1,
+    0
+   ]
+  },
+  "ufc-nassourdine-imavov": {
+   "mma": [
+    17,
+    4,
+    0
+   ],
+   "ufc": [
+    9,
+    2,
+    0
+   ]
+  },
+  "ufc-dusko-todorovic": {
+   "mma": [
+    13,
+    7,
+    0
+   ],
+   "ufc": [
+    4,
+    7,
+    0
+   ]
+  },
+  "ufc-dricus-du-plessis": {
+   "mma": [
+    24,
+    3,
+    0
+   ],
+   "ufc": [
+    10,
+    1,
+    0
+   ]
+  },
+  "ufc-kiruhato-uruhina": {
+   "mma": [
+    8,
+    4,
+    0
+   ],
+   "ufc": [
+    2,
+    3,
+    0
+   ]
+  },
+  "ufc-dzhonatan-pirs-1": {
+   "mma": [
+    12,
+    9,
+    1
+   ],
+   "ufc": [
+    6,
+    8,
+    1
+   ]
+  },
+  "ufc-jacob-malkoun": {
+   "mma": [
+    10,
+    4,
+    0
+   ],
+   "ufc": [
+    6,
+    4,
+    0
+   ]
+  },
+  "ufc-dustin-stoltzfus": {
+   "mma": [
+    17,
+    8,
+    0
+   ],
+   "ufc": [
+    4,
+    7,
+    0
+   ]
+  },
+  "ufc-gregory-rodrigues": {
+   "mma": [
+    20,
+    6,
+    0
+   ],
+   "ufc": [
+    11,
+    3,
+    0
+   ]
+  },
+  "ufc-andre-petroski": {
+   "mma": [
+    14,
+    6,
+    0
+   ],
+   "ufc": [
+    9,
+    5,
+    0
+   ]
+  },
+  "ufc-tresean-gore": {
+   "mma": [
+    7,
+    4,
+    0
+   ],
+   "ufc": [
+    4,
+    4,
+    0
+   ]
+  },
+  "ufc-caio-borralho": {
+   "mma": [
+    19,
+    2,
+    0
+   ],
+   "ufc": [
+    9,
+    1,
+    0
+   ]
+  },
+  "ufc-abus-magomedov": {
+   "mma": [
+    30,
+    7,
+    1
+   ],
+   "ufc": [
+    6,
+    3,
+    0
+   ]
+  },
+  "ufc-joe-pyfer": {
+   "mma": [
+    16,
+    3,
+    0
+   ],
+   "ufc": [
+    7,
+    1,
+    0
+   ]
+  },
+  "ufc-brunno-ferreira": {
+   "mma": [
+    15,
+    5,
+    0
+   ],
+   "ufc": [
+    6,
+    5,
+    0
+   ]
+  },
+  "ufc-bo-nickal": {
+   "mma": [
+    9,
+    1,
+    0
+   ],
+   "ufc": [
+    6,
+    1,
+    0
+   ]
+  },
+  "ufc-christian-leroy-duncan": {
+   "mma": [
+    15,
+    3,
+    0
+   ],
+   "ufc": [
+    8,
+    3,
+    0
+   ]
+  },
+  "ufc-ikram-aliskerov": {
+   "mma": [
+    19,
+    2,
+    0
+   ],
+   "ufc": [
+    6,
+    1,
+    0
+   ]
+  },
+  "ufc-nursulton-ruziboev": {
+   "mma": [
+    37,
+    10,
+    2
+   ],
+   "ufc": [
+    5,
+    2,
+    0
+   ]
+  },
+  "ufc-shara-magomedov": {
+   "mma": [
+    17,
+    1,
+    0
+   ],
+   "ufc": [
+    6,
+    1,
+    0
+   ]
+  },
+  "ufc-zachary-reese": {
+   "mma": [
+    11,
+    4,
+    0
+   ],
+   "ufc": [
+    5,
+    4,
+    0
+   ]
+  },
+  "ufc-robert-bryczek": {
+   "mma": [
+    18,
+    7,
+    0
+   ],
+   "ufc": [
+    1,
+    2,
+    0
+   ]
+  },
+  "ufc-cesar-almeida": {
+   "mma": [
+    8,
+    3,
+    0
+   ],
+   "ufc": [
+    4,
+    3,
+    0
+   ]
+  },
+  "ufc-robert-valentin-frey": {
+   "mma": [
+    12,
+    6,
+    0
+   ],
+   "ufc": [
+    2,
+    3,
+    0
+   ]
+  },
+  "ufc-ryan-loder": {
+   "mma": [
+    7,
+    3,
+    0
+   ],
+   "ufc": [
+    1,
+    2,
+    0
+   ]
+  },
+  "ufc-mansur-abdul-malik": {
+   "mma": [
+    10,
+    2,
+    1
+   ],
+   "ufc": [
+    4,
+    2,
+    1
+   ]
+  },
+  "ufc-ozzy-diaz": {
+   "mma": [
+    10,
+    5,
+    0
+   ],
+   "ufc": [
+    1,
+    3,
+    0
+   ]
+  },
+  "ufc-marco-tulio": {
+   "mma": [
+    14,
+    3,
+    0
+   ],
+   "ufc": [
+    2,
+    2,
+    0
+   ]
+  },
+  "ufc-azamat-bekoev": {
+   "mma": [
+    20,
+    5,
+    0
+   ],
+   "ufc": [
+    2,
+    2,
+    0
+   ]
+  },
+  "ufc-eric-mcconico": {
+   "mma": [
+    11,
+    5,
+    1
+   ],
+   "ufc": [
+    2,
+    3,
+    0
+   ]
+  },
+  "ufc-nick-klein": {
+   "mma": [
+    6,
+    4,
+    0
+   ],
+   "ufc": [
+    0,
+    3,
+    0
+   ]
+  },
+  "ufc-djorden-santos": {
+   "mma": [
+    11,
+    4,
+    0
+   ],
+   "ufc": [
+    1,
+    3,
+    0
+   ]
+  },
+  "ufc-andrey-pulyaev": {
+   "mma": [
+    10,
+    6,
+    0
+   ],
+   "ufc": [
+    1,
+    4,
+    0
+   ]
+  },
+  "ufc-ateba-gautier": {
+   "mma": [
+    11,
+    2,
+    0
+   ],
+   "ufc": [
+    5,
+    1,
+    0
+   ]
+  },
+  "ufc-torrez-finney": {
+   "mma": [
+    11,
+    1,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-jackson-mcvey": {
+   "mma": [
+    8,
+    2,
+    0
+   ],
+   "ufc": [
+    2,
+    2,
+    0
+   ]
+  },
+  "ufc-baisangur-susurkaev": {
+   "mma": [
+    12,
+    0,
+    0
+   ],
+   "ufc": [
+    3,
+    0,
+    0
+   ]
+  },
+  "ufc-cameron-rowston": {
+   "mma": [
+    15,
+    4,
+    0
+   ],
+   "ufc": [
+    3,
+    1,
+    0
+   ]
+  },
+  "ufc-treston-vines": {
+   "mma": [
+    10,
+    4,
+    1
+   ],
+   "ufc": [
+    0,
+    1,
+    1
+   ]
+  },
+  "ufc-yousri-belgaroui": {
+   "mma": [
+    11,
+    4,
+    0
+   ],
+   "ufc": [
+    3,
+    1,
+    0
+   ]
+  },
+  "ufc-donte-johnson": {
+   "mma": [
+    9,
+    1,
+    0
+   ],
+   "ufc": [
+    3,
+    1,
+    0
+   ]
+  },
+  "ufc-cezary-oleksiejczuk": {
+   "mma": [
+    17,
+    3,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-damian-pinas": {
+   "mma": [
+    11,
+    1,
+    0
+   ],
+   "ufc": [
+    3,
+    0,
+    0
+   ]
+  },
+  "ufc-wes-schultz": {
+   "mma": [
+    9,
+    4,
+    0
+   ],
+   "ufc": [
+    1,
+    2,
+    0
+   ]
+  },
+  "ufc-ryan-gandra": {
+   "mma": [
+    11,
+    1,
+    0
+   ],
+   "ufc": [
+    3,
+    0,
+    0
+   ]
+  },
+  "ufc-mantas-kondratavicius": {
+   "mma": [
+    9,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-julien-leblanc": {
+   "mma": [
+    10,
+    4,
+    0
+   ],
+   "ufc": [
+    0,
+    2,
+    0
+   ]
+  },
+  "ufc-benjamin-johnston": {
+   "mma": [
+    5,
+    2,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-yi-sak-lee": {
+   "mma": [
+    8,
+    2,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-luis-felipe-dias": {
+   "mma": [
+    18,
+    6,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-abubakar-vagaev": {
+   "mma": [
+    26,
+    4,
+    0
+   ],
+   "ufc": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-vlasto-cepo": {
+   "mma": [
+    14,
+    4,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-yilizhati-maimaitijiang": {
+   "mma": [
+    7,
+    1,
+    1
+   ],
+   "ufc": [
+    0,
+    0,
+    1
+   ]
+  },
+  "ufc-matthieu-letho-duclos": {
+   "mma": [
+    11,
+    3,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-nick-galanti": {
+   "mma": [
+    10,
+    1,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-joseph-kropschot": {
+   "mma": [
+    10,
+    3,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-max-holloway": {
+   "mma": [
+    28,
+    9,
+    0
+   ],
+   "ufc": [
+    24,
+    9,
+    0
+   ]
+  },
+  "ufc-gunnar-nelson": {
+   "mma": [
+    19,
+    6,
+    1
+   ],
+   "ufc": [
+    10,
+    6,
+    0
+   ]
+  },
+  "ufc-neil-magny": {
+   "mma": [
+    32,
+    14,
+    0
+   ],
+   "ufc": [
+    25,
+    13,
+    0
+   ]
+  },
+  "ufc-conor-mcgregor": {
+   "mma": [
+    22,
+    7,
+    0
+   ],
+   "ufc": [
+    10,
+    5,
+    0
+   ]
+  },
+  "ufc-santiago-ponzinibbio": {
+   "mma": [
+    30,
+    10,
+    0
+   ],
+   "ufc": [
+    12,
+    9,
+    0
+   ]
+  },
+  "ufc-jake-matthews": {
+   "mma": [
+    23,
+    9,
+    0
+   ],
+   "ufc": [
+    16,
+    9,
+    0
+   ]
+  },
+  "ufc-leon-edwards": {
+   "mma": [
+    22,
+    6,
+    0
+   ],
+   "ufc": [
+    14,
+    5,
+    0
+   ]
+  },
+  "ufc-islam-makhachev": {
+   "mma": [
+    29,
+    1,
+    0
+   ],
+   "ufc": [
+    18,
+    1,
+    0
+   ]
+  },
+  "ufc-nicolas-dalby": {
+   "mma": [
+    24,
+    6,
+    1
+   ],
+   "ufc": [
+    8,
+    5,
+    1
+   ]
+  },
+  "ufc-randy-brown": {
+   "mma": [
+    20,
+    9,
+    0
+   ],
+   "ufc": [
+    14,
+    9,
+    0
+   ]
+  },
+  "ufc-belal-muhammad": {
+   "mma": [
+    24,
+    5,
+    0
+   ],
+   "ufc": [
+    15,
+    5,
+    0
+   ]
+  },
+  "ufc-jack-hermansson": {
+   "mma": [
+    24,
+    10,
+    0
+   ],
+   "ufc": [
+    11,
+    8,
+    0
+   ]
+  },
+  "ufc-muslim-salikhov": {
+   "mma": [
+    22,
+    7,
+    0
+   ],
+   "ufc": [
+    9,
+    6,
+    0
+   ]
+  },
+  "ufc-geoff-neal": {
+   "mma": [
+    16,
+    8,
+    0
+   ],
+   "ufc": [
+    8,
+    6,
+    0
+   ]
+  },
+  "ufc-kevin-holland": {
+   "mma": [
+    29,
+    15,
+    1
+   ],
+   "ufc": [
+    16,
+    12,
+    1
+   ]
+  },
+  "ufc-joel-alvarez": {
+   "mma": [
+    23,
+    5,
+    0
+   ],
+   "ufc": [
+    8,
+    4,
+    0
+   ]
+  },
+  "ufc-sean-brady": {
+   "mma": [
+    19,
+    2,
+    0
+   ],
+   "ufc": [
+    9,
+    2,
+    0
+   ]
+  },
+  "ufc-punahele-soriano": {
+   "mma": [
+    13,
+    5,
+    0
+   ],
+   "ufc": [
+    7,
+    5,
+    0
+   ]
+  },
+  "ufc-khaos-williams": {
+   "mma": [
+    16,
+    6,
+    0
+   ],
+   "ufc": [
+    7,
+    5,
+    0
+   ]
+  },
+  "ufc-joaquin-buckley": {
+   "mma": [
+    21,
+    9,
+    0
+   ],
+   "ufc": [
+    11,
+    7,
+    0
+   ]
+  },
+  "ufc-daniel-rodriguez": {
+   "mma": [
+    20,
+    6,
+    0
+   ],
+   "ufc": [
+    10,
+    5,
+    0
+   ]
+  },
+  "ufc-shavkat-rakhmonov": {
+   "mma": [
+    19,
+    0,
+    0
+   ],
+   "ufc": [
+    7,
+    0,
+    0
+   ]
+  },
+  "ufc-ramiz-brahimaj": {
+   "mma": [
+    13,
+    7,
+    0
+   ],
+   "ufc": [
+    5,
+    5,
+    0
+   ]
+  },
+  "ufc-uros-medic": {
+   "mma": [
+    14,
+    3,
+    1
+   ],
+   "ufc": [
+    8,
+    3,
+    1
+   ]
+  },
+  "ufc-ignacio-bahamondes": {
+   "mma": [
+    18,
+    7,
+    0
+   ],
+   "ufc": [
+    7,
+    4,
+    0
+   ]
+  },
+  "ufc-jeremiah-wells": {
+   "mma": [
+    14,
+    4,
+    1
+   ],
+   "ufc": [
+    6,
+    2,
+    0
+   ]
+  },
+  "ufc-chris-curtis": {
+   "mma": [
+    32,
+    13,
+    0
+   ],
+   "ufc": [
+    6,
+    5,
+    0
+   ]
+  },
+  "ufc-ian-machado-garry": {
+   "mma": [
+    17,
+    2,
+    0
+   ],
+   "ufc": [
+    10,
+    2,
+    0
+   ]
+  },
+  "ufc-jack-della-maddalena": {
+   "mma": [
+    18,
+    4,
+    0
+   ],
+   "ufc": [
+    8,
+    2,
+    0
+   ]
+  },
+  "ufc-michael-morales": {
+   "mma": [
+    19,
+    0,
+    0
+   ],
+   "ufc": [
+    7,
+    0,
+    0
+   ]
+  },
+  "ufc-bruno-korea-0": {
+   "mma": [
+    26,
+    12,
+    0
+   ],
+   "ufc": [
+    6,
+    5,
+    0
+   ]
+  },
+  "ufc-mike-malott": {
+   "mma": [
+    15,
+    2,
+    1
+   ],
+   "ufc": [
+    8,
+    1,
+    0
+   ]
+  },
+  "ufc-gabriel-bonfim": {
+   "mma": [
+    19,
+    1,
+    0
+   ],
+   "ufc": [
+    6,
+    1,
+    0
+   ]
+  },
+  "ufc-sam-patterson": {
+   "mma": [
+    15,
+    3,
+    1
+   ],
+   "ufc": [
+    5,
+    2,
+    0
+   ]
+  },
+  "ufc-bassil-hafez": {
+   "mma": [
+    9,
+    5,
+    1
+   ],
+   "ufc": [
+    1,
+    2,
+    0
+   ]
+  },
+  "ufc-norma-dyumont-viana-3": {
+   "mma": [
+    9,
+    4,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-billy-goff": {
+   "mma": [
+    9,
+    5,
+    0
+   ],
+   "ufc": [
+    1,
+    3,
+    0
+   ]
+  },
+  "ufc-charles-radtke": {
+   "mma": [
+    12,
+    6,
+    0
+   ],
+   "ufc": [
+    5,
+    3,
+    0
+   ]
+  },
+  "ufc-myktybek-orolbai": {
+   "mma": [
+    16,
+    3,
+    1
+   ],
+   "ufc": [
+    5,
+    2,
+    0
+   ]
+  },
+  "ufc-carlos-prates": {
+   "mma": [
+    24,
+    7,
+    0
+   ],
+   "ufc": [
+    7,
+    1,
+    0
+   ]
+  },
+  "ufc-oban-elliott": {
+   "mma": [
+    12,
+    5,
+    0
+   ],
+   "ufc": [
+    3,
+    3,
+    0
+   ]
+  },
+  "ufc-nikolay-veretennikov": {
+   "mma": [
+    14,
+    8,
+    0
+   ],
+   "ufc": [
+    2,
+    4,
+    0
+   ]
+  },
+  "ufc-carlos-leal": {
+   "mma": [
+    23,
+    7,
+    0
+   ],
+   "ufc": [
+    2,
+    2,
+    0
+   ]
+  },
+  "ufc-jacobe-smith": {
+   "mma": [
+    14,
+    0,
+    0
+   ],
+   "ufc": [
+    5,
+    0,
+    0
+   ]
+  },
+  "ufc-jonathan-micallef": {
+   "mma": [
+    10,
+    1,
+    0
+   ],
+   "ufc": [
+    3,
+    0,
+    0
+   ]
+  },
+  "ufc-austin-vanderford": {
+   "mma": [
+    13,
+    3,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-seokhyeon-ko": {
+   "mma": [
+    14,
+    3,
+    0
+   ],
+   "ufc": [
+    3,
+    1,
+    0
+   ]
+  },
+  "ufc-islam-dulatov": {
+   "mma": [
+    12,
+    1,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-eric-nolan": {
+   "mma": [
+    9,
+    5,
+    0
+   ],
+   "ufc": [
+    1,
+    2,
+    0
+   ]
+  },
+  "ufc-taiyilake-nueraji": {
+   "mma": [
+    12,
+    1,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-rodrigo-sezinando": {
+   "mma": [
+    9,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-daniil-donchenko": {
+   "mma": [
+    15,
+    2,
+    0
+   ],
+   "ufc": [
+    4,
+    0,
+    0
+   ]
+  },
+  "ufc-yaroslav-amosov": {
+   "mma": [
+    30,
+    1,
+    0
+   ],
+   "ufc": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-ty-miller": {
+   "mma": [
+    8,
+    0,
+    0
+   ],
+   "ufc": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-jean-paul-lebosnoyani": {
+   "mma": [
+    12,
+    2,
+    0
+   ],
+   "ufc": [
+    3,
+    0,
+    0
+   ]
+  },
+  "ufc-victor-valenzuela-0": {
+   "mma": [
+    14,
+    4,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-ding-meng": {
+   "mma": [
+    35,
+    11,
+    0
+   ],
+   "ufc": [
+    0,
+    2,
+    0
+   ]
+  },
+  "ufc-jose-henrique": {
+   "mma": [
+    10,
+    1,
+    0
+   ],
+   "ufc": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-leon-shahbazyan": {
+   "mma": [
+    12,
+    6,
+    0
+   ],
+   "ufc": [
+    0,
+    2,
+    0
+   ]
+  },
+  "ufc-levan-chokheli": {
+   "mma": [
+    15,
+    3,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-tahir-abdullayev": {
+   "mma": [
+    21,
+    3,
+    0
+   ],
+   "ufc": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-jefferson-nascimento": {
+   "mma": [
+    13,
+    1,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-theodor-berggren": {
+   "mma": [
+    8,
+    5,
+    0
+   ],
+   "ufc": [
+    0,
+    2,
+    0
+   ]
+  },
+  "ufc-farman-hasanov": {
+   "mma": [
+    5,
+    1,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-michael-oliveira": {
+   "mma": [
+    10,
+    0,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-cam-nelson": {
+   "mma": [
+    8,
+    1,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-bruce-whitehead": {
+   "mma": [
+    8,
+    3,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-roberto-soldic": {
+   "mma": [
+    22,
+    4,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-jeremy-stephens": {
+   "mma": [
+    29,
+    23,
+    0
+   ],
+   "ufc": [
+    15,
+    20,
+    0
+   ]
+  },
+  "ufc-rafael-dos-anjos": {
+   "mma": [
+    32,
+    18,
+    0
+   ],
+   "ufc": [
+    21,
+    16,
+    0
+   ]
+  },
+  "ufc-jim-miller": {
+   "mma": [
+    39,
+    20,
+    0
+   ],
+   "ufc": [
+    28,
+    19,
+    0
+   ]
+  },
+  "ufc-charles-oliveira": {
+   "mma": [
+    37,
+    11,
+    0
+   ],
+   "ufc": [
+    25,
+    11,
+    0
+   ]
+  },
+  "ufc-michael-johnson": {
+   "mma": [
+    24,
+    20,
+    0
+   ],
+   "ufc": [
+    16,
+    16,
+    0
+   ]
+  },
+  "ufc-king-green": {
+   "mma": [
+    36,
+    18,
+    1
+   ],
+   "ufc": [
+    21,
+    14,
+    1
+   ]
+  },
+  "ufc-drew-dober": {
+   "mma": [
+    29,
+    16,
+    0
+   ],
+   "ufc": [
+    15,
+    10,
+    0
+   ]
+  },
+  "ufc-beneil-dariush": {
+   "mma": [
+    23,
+    8,
+    1
+   ],
+   "ufc": [
+    17,
+    8,
+    1
+   ]
+  },
+  "ufc-dan-hooker": {
+   "mma": [
+    25,
+    15,
+    0
+   ],
+   "ufc": [
+    15,
+    11,
+    0
+   ]
+  },
+  "ufc-diego-ferreira": {
+   "mma": [
+    20,
+    7,
+    0
+   ],
+   "ufc": [
+    11,
+    7,
+    0
+   ]
+  },
+  "ufc-renato-moicano": {
+   "mma": [
+    21,
+    8,
+    1
+   ],
+   "ufc": [
+    13,
+    8,
+    0
+   ]
+  },
+  "ufc-joaquim-silva": {
+   "mma": [
+    14,
+    5,
+    0
+   ],
+   "ufc": [
+    7,
+    5,
+    0
+   ]
+  },
+  "ufc-tamia-hasohitsuku": {
+   "mma": [
+    14,
+    8,
+    0
+   ],
+   "ufc": [
+    4,
+    6,
+    0
+   ]
+  },
+  "ufc-claudio-puelles": {
+   "mma": [
+    12,
+    5,
+    0
+   ],
+   "ufc": [
+    5,
+    4,
+    0
+   ]
+  },
+  "ufc-drakkar-klose": {
+   "mma": [
+    16,
+    4,
+    1
+   ],
+   "ufc": [
+    10,
+    4,
+    0
+   ]
+  },
+  "ufc-jared-gordon": {
+   "mma": [
+    21,
+    10,
+    0
+   ],
+   "ufc": [
+    9,
+    9,
+    0
+   ]
+  },
+  "ufc-justin-gaethje": {
+   "mma": [
+    28,
+    5,
+    0
+   ],
+   "ufc": [
+    11,
+    5,
+    0
+   ]
+  },
+  "ufc-nasrat-haqparast": {
+   "mma": [
+    18,
+    7,
+    0
+   ],
+   "ufc": [
+    10,
+    6,
+    0
+   ]
+  },
+  "ufc-matt-frevola": {
+   "mma": [
+    11,
+    6,
+    1
+   ],
+   "ufc": [
+    5,
+    6,
+    1
+   ]
+  },
+  "ufc-alexander-hernandez": {
+   "mma": [
+    19,
+    9,
+    0
+   ],
+   "ufc": [
+    11,
+    8,
+    0
+   ]
+  },
+  "ufc-jalin-turner": {
+   "mma": [
+    16,
+    9,
+    0
+   ],
+   "ufc": [
+    9,
+    6,
+    0
+   ]
+  },
+  "ufc-sodiq-yusuff": {
+   "mma": [
+    13,
+    5,
+    0
+   ],
+   "ufc": [
+    6,
+    4,
+    0
+   ]
+  },
+  "ufc-kyle-nelson": {
+   "mma": [
+    17,
+    8,
+    1
+   ],
+   "ufc": [
+    5,
+    8,
+    1
+   ]
+  },
+  "ufc-grant-dawson": {
+   "mma": [
+    25,
+    3,
+    1
+   ],
+   "ufc": [
+    13,
+    2,
+    1
+   ]
+  },
+  "ufc-rafael-fiziev": {
+   "mma": [
+    14,
+    5,
+    0
+   ],
+   "ufc": [
+    9,
+    5,
+    0
+   ]
+  },
+  "ufc-arman-tsarukyan": {
+   "mma": [
+    24,
+    3,
+    0
+   ],
+   "ufc": [
+    11,
+    2,
+    0
+   ]
+  },
+  "ufc-maiku-teihisu": {
+   "mma": [
+    12,
+    4,
+    0
+   ],
+   "ufc": [
+    5,
+    3,
+    0
+   ]
+  },
+  "ufc-kyle-prepolec": {
+   "mma": [
+    18,
+    11,
+    0
+   ],
+   "ufc": [
+    0,
+    5,
+    0
+   ]
+  },
+  "ufc-fares-ziam": {
+   "mma": [
+    18,
+    6,
+    0
+   ],
+   "ufc": [
+    8,
+    4,
+    0
+   ]
+  },
+  "ufc-ottman-azaitar": {
+   "mma": [
+    13,
+    3,
+    0
+   ],
+   "ufc": [
+    2,
+    3,
+    0
+   ]
+  },
+  "ufc-billy-quarantillo": {
+   "mma": [
+    18,
+    8,
+    0
+   ],
+   "ufc": [
+    6,
+    6,
+    0
+   ]
+  },
+  "ufc-chase-hooper": {
+   "mma": [
+    17,
+    5,
+    1
+   ],
+   "ufc": [
+    9,
+    5,
+    0
+   ]
+  },
+  "ufc-nate-landwehr": {
+   "mma": [
+    18,
+    9,
+    0
+   ],
+   "ufc": [
+    5,
+    7,
+    0
+   ]
+  },
+  "ufc-gabriel-green": {
+   "mma": [
+    12,
+    5,
+    0
+   ],
+   "ufc": [
+    3,
+    3,
+    0
+   ]
+  },
+  "ufc-jai-herbert": {
+   "mma": [
+    15,
+    6,
+    1
+   ],
+   "ufc": [
+    5,
+    5,
+    1
+   ]
+  },
+  "ufc-rutohito-kurain": {
+   "mma": [
+    24,
+    6,
+    1
+   ],
+   "ufc": [
+    8,
+    4,
+    1
+   ]
+  },
+  "ufc-ilia-topuria": {
+   "mma": [
+    17,
+    1,
+    0
+   ],
+   "ufc": [
+    9,
+    1,
+    0
+   ]
+  },
+  "ufc-mateusz-gamrot": {
+   "mma": [
+    26,
+    5,
+    0
+   ],
+   "ufc": [
+    9,
+    5,
+    0
+   ]
+  },
+  "ufc-mason-jones": {
+   "mma": [
+    18,
+    3,
+    0
+   ],
+   "ufc": [
+    4,
+    3,
+    0
+   ]
+  },
+  "ufc-michael-chandler": {
+   "mma": [
+    23,
+    11,
+    0
+   ],
+   "ufc": [
+    2,
+    6,
+    0
+   ]
+  },
+  "ufc-rafa-garcia": {
+   "mma": [
+    18,
+    5,
+    0
+   ],
+   "ufc": [
+    7,
+    5,
+    0
+   ]
+  },
+  "ufc-rong-zhu": {
+   "mma": [
+    29,
+    6,
+    0
+   ],
+   "ufc": [
+    5,
+    3,
+    0
+   ]
+  },
+  "ufc-terrance-mckinney": {
+   "mma": [
+    19,
+    9,
+    0
+   ],
+   "ufc": [
+    9,
+    6,
+    0
+   ]
+  },
+  "ufc-paddy-pimblett": {
+   "mma": [
+    24,
+    4,
+    0
+   ],
+   "ufc": [
+    8,
+    1,
+    0
+   ]
+  },
+  "ufc-benoit-saint-denis": {
+   "mma": [
+    17,
+    4,
+    0
+   ],
+   "ufc": [
+    9,
+    4,
+    0
+   ]
+  },
+  "ufc-nikolas-motta": {
+   "mma": [
+    15,
+    7,
+    0
+   ],
+   "ufc": [
+    3,
+    4,
+    0
+   ]
+  },
+  "ufc-trey-ogden": {
+   "mma": [
+    17,
+    7,
+    0
+   ],
+   "ufc": [
+    2,
+    3,
+    0
+   ]
+  },
+  "ufc-evan-elder": {
+   "mma": [
+    11,
+    2,
+    0
+   ],
+   "ufc": [
+    4,
+    2,
+    0
+   ]
+  },
+  "ufc-manuel-torres": {
+   "mma": [
+    17,
+    4,
+    0
+   ],
+   "ufc": [
+    5,
+    2,
+    0
+   ]
+  },
+  "ufc-filipe-lins-3": {
+   "mma": [
+    12,
+    5,
+    0
+   ],
+   "ufc": [
+    3,
+    4,
+    0
+   ]
+  },
+  "ufc-daniel-zellhuber": {
+   "mma": [
+    15,
+    4,
+    0
+   ],
+   "ufc": [
+    3,
+    4,
+    0
+   ]
+  },
+  "ufc-mateusz-rebecki": {
+   "mma": [
+    21,
+    5,
+    0
+   ],
+   "ufc": [
+    5,
+    4,
+    0
+   ]
+  },
+  "ufc-melquizael-costa": {
+   "mma": [
+    27,
+    8,
+    0
+   ],
+   "ufc": [
+    8,
+    3,
+    0
+   ]
+  },
+  "ufc-anshul-jubli": {
+   "mma": [
+    7,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    2,
+    0
+   ]
+  },
+  "ufc-elves-brener": {
+   "mma": [
+    17,
+    6,
+    0
+   ],
+   "ufc": [
+    4,
+    3,
+    0
+   ]
+  },
+  "ufc-francisco-prado": {
+   "mma": [
+    13,
+    5,
+    0
+   ],
+   "ufc": [
+    2,
+    5,
+    0
+   ]
+  },
+  "ufc-nazim-sadykhov": {
+   "mma": [
+    11,
+    3,
+    1
+   ],
+   "ufc": [
+    4,
+    2,
+    1
+   ]
+  },
+  "ufc-nurullo-aliev": {
+   "mma": [
+    11,
+    1,
+    0
+   ],
+   "ufc": [
+    4,
+    1,
+    0
+   ]
+  },
+  "ufc-esteban-ribovics": {
+   "mma": [
+    17,
+    3,
+    0
+   ],
+   "ufc": [
+    6,
+    3,
+    0
+   ]
+  },
+  "ufc-chris-duncan": {
+   "mma": [
+    16,
+    2,
+    0
+   ],
+   "ufc": [
+    7,
+    2,
+    0
+   ]
+  },
+  "ufc-darrius-flowers": {
+   "mma": [
+    13,
+    9,
+    1
+   ],
+   "ufc": [
+    1,
+    4,
+    0
+   ]
+  },
+  "ufc-charlie-campbell": {
+   "mma": [
+    9,
+    3,
+    0
+   ],
+   "ufc": [
+    2,
+    1,
+    0
+   ]
+  },
+  "ufc-kaue-fernandes": {
+   "mma": [
+    11,
+    3,
+    0
+   ],
+   "ufc": [
+    3,
+    2,
+    0
+   ]
+  },
+  "ufc-tom-nolan": {
+   "mma": [
+    12,
+    1,
+    0
+   ],
+   "ufc": [
+    6,
+    1,
+    0
+   ]
+  },
+  "ufc-marquel-mederos": {
+   "mma": [
+    12,
+    1,
+    1
+   ],
+   "ufc": [
+    4,
+    0,
+    1
+   ]
+  },
+  "ufc-abdul-kareem-al-selwady": {
+   "mma": [
+    16,
+    4,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-mitch-ramirez": {
+   "mma": [
+    8,
+    4,
+    0
+   ],
+   "ufc": [
+    0,
+    3,
+    0
+   ]
+  },
+  "ufc-chris-padilla": {
+   "mma": [
+    18,
+    6,
+    1
+   ],
+   "ufc": [
+    5,
+    0,
+    1
+   ]
+  },
+  "ufc-mauricio-ruffy": {
+   "mma": [
+    14,
+    3,
+    0
+   ],
+   "ufc": [
+    5,
+    2,
+    0
+   ]
+  },
+  "ufc-quillan-salkilld": {
+   "mma": [
+    13,
+    1,
+    0
+   ],
+   "ufc": [
+    6,
+    0,
+    0
+   ]
+  },
+  "ufc-kody-steele": {
+   "mma": [
+    9,
+    1,
+    0
+   ],
+   "ufc": [
+    2,
+    1,
+    0
+   ]
+  },
+  "ufc-gauge-young": {
+   "mma": [
+    13,
+    4,
+    0
+   ],
+   "ufc": [
+    2,
+    2,
+    0
+   ]
+  },
+  "ufc-matheus-camilo": {
+   "mma": [
+    10,
+    4,
+    0
+   ],
+   "ufc": [
+    2,
+    2,
+    0
+   ]
+  },
+  "ufc-mark-choinski": {
+   "mma": [
+    7,
+    1,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-tofiq-musayev": {
+   "mma": [
+    24,
+    6,
+    0
+   ],
+   "ufc": [
+    2,
+    1,
+    0
+   ]
+  },
+  "ufc-axel-sola": {
+   "mma": [
+    13,
+    1,
+    1
+   ],
+   "ufc": [
+    3,
+    1,
+    0
+   ]
+  },
+  "ufc-lance-gibson-jr": {
+   "mma": [
+    10,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-dom-mar-fan": {
+   "mma": [
+    10,
+    3,
+    0
+   ],
+   "ufc": [
+    2,
+    1,
+    0
+   ]
+  },
+  "ufc-josiah-harrell": {
+   "mma": [
+    11,
+    2,
+    0
+   ],
+   "ufc": [
+    0,
+    2,
+    0
+   ]
+  },
+  "ufc-manoel-sousa": {
+   "mma": [
+    15,
+    1,
+    0
+   ],
+   "ufc": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-mandel-nallo": {
+   "mma": [
+    15,
+    4,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-lucas-brennan": {
+   "mma": [
+    11,
+    3,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-thomas-gantt": {
+   "mma": [
+    13,
+    0,
+    0
+   ],
+   "ufc": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-artur-minev": {
+   "mma": [
+    7,
+    1,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-magomed-zaynukov": {
+   "mma": [
+    8,
+    0,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-damian-rzepecki": {
+   "mma": [
+    10,
+    1,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-milos-janicic": {
+   "mma": [
+    19,
+    4,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-noah-gugnon": {
+   "mma": [
+    10,
+    3,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-richie-miranda": {
+   "mma": [
+    13,
+    2,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-stan-dorsainvil": {
+   "mma": [
+    6,
+    0,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-salahdine-parnasse": {
+   "mma": [
+    24,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-cristian-perez-gonzalez": {
+   "mma": [
+    16,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-samuel-sanches": {
+   "mma": [
+    11,
+    2,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-shoaib-yousaf": {
+   "mma": [
+    14,
+    4,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-john-mitchell": {
+   "mma": [
+    12,
+    3,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-andre-fili": {
+   "mma": [
+    26,
+    14,
+    0
+   ],
+   "ufc": [
+    14,
+    13,
+    0
+   ]
+  },
+  "ufc-aljamain-sterling": {
+   "mma": [
+    26,
+    6,
+    0
+   ],
+   "ufc": [
+    18,
+    6,
+    0
+   ]
+  },
+  "ufc-yair-rodriguez": {
+   "mma": [
+    16,
+    5,
+    0
+   ],
+   "ufc": [
+    11,
+    5,
+    0
+   ]
+  },
+  "ufc-dooho-choi": {
+   "mma": [
+    17,
+    5,
+    1
+   ],
+   "ufc": [
+    6,
+    4,
+    1
+   ]
+  },
+  "ufc-arnold-allen": {
+   "mma": [
+    21,
+    4,
+    0
+   ],
+   "ufc": [
+    12,
+    3,
+    0
+   ]
+  },
+  "ufc-josh-emmett": {
+   "mma": [
+    19,
+    7,
+    0
+   ],
+   "ufc": [
+    10,
+    7,
+    0
+   ]
+  },
+  "ufc-alexander-volkanovski": {
+   "mma": [
+    29,
+    4,
+    0
+   ],
+   "ufc": [
+    16,
+    3,
+    0
+   ]
+  },
+  "ufc-calvin-kattar": {
+   "mma": [
+    23,
+    9,
+    0
+   ],
+   "ufc": [
+    7,
+    7,
+    0
+   ]
+  },
+  "ufc-dan-ige": {
+   "mma": [
+    19,
+    12,
+    0
+   ],
+   "ufc": [
+    11,
+    11,
+    0
+   ]
+  },
+  "ufc-nathaniel-wood": {
+   "mma": [
+    24,
+    7,
+    0
+   ],
+   "ufc": [
+    11,
+    4,
+    0
+   ]
+  },
+  "ufc-movsar-evloev": {
+   "mma": [
+    20,
+    1,
+    0
+   ],
+   "ufc": [
+    10,
+    1,
+    0
+   ]
+  },
+  "ufc-lerone-murphy": {
+   "mma": [
+    17,
+    1,
+    1
+   ],
+   "ufc": [
+    9,
+    1,
+    1
+   ]
+  },
+  "ufc-miles-johns": {
+   "mma": [
+    16,
+    5,
+    0
+   ],
+   "ufc": [
+    7,
+    5,
+    0
+   ]
+  },
+  "ufc-sean-woodson": {
+   "mma": [
+    14,
+    2,
+    1
+   ],
+   "ufc": [
+    8,
+    2,
+    1
+   ]
+  },
+  "ufc-youssef-zalal": {
+   "mma": [
+    18,
+    6,
+    1
+   ],
+   "ufc": [
+    8,
+    4,
+    1
+   ]
+  },
+  "ufc-steve-garcia": {
+   "mma": [
+    19,
+    6,
+    0
+   ],
+   "ufc": [
+    8,
+    3,
+    0
+   ]
+  },
+  "ufc-jamall-emmers": {
+   "mma": [
+    23,
+    8,
+    0
+   ],
+   "ufc": [
+    6,
+    4,
+    0
+   ]
+  },
+  "ufc-kai-kamaka": {
+   "mma": [
+    18,
+    9,
+    1
+   ],
+   "ufc": [
+    2,
+    4,
+    1
+   ]
+  },
+  "ufc-jordan-leavitt": {
+   "mma": [
+    13,
+    4,
+    0
+   ],
+   "ufc": [
+    6,
+    4,
+    0
+   ]
+  },
+  "ufc-pat-sabatini": {
+   "mma": [
+    22,
+    5,
+    0
+   ],
+   "ufc": [
+    9,
+    2,
+    0
+   ]
+  },
+  "ufc-melsik-baghdasaryan": {
+   "mma": [
+    8,
+    4,
+    0
+   ],
+   "ufc": [
+    3,
+    3,
+    0
+   ]
+  },
+  "ufc-ricky-turcios": {
+   "mma": [
+    12,
+    6,
+    0
+   ],
+   "ufc": [
+    2,
+    4,
+    0
+   ]
+  },
+  "ufc-david-onama": {
+   "mma": [
+    14,
+    3,
+    0
+   ],
+   "ufc": [
+    6,
+    3,
+    0
+   ]
+  },
+  "ufc-joanderson-brito": {
+   "mma": [
+    20,
+    5,
+    1
+   ],
+   "ufc": [
+    8,
+    3,
+    0
+   ]
+  },
+  "ufc-ches-skelli-0": {
+   "mma": [
+    13,
+    4,
+    0
+   ],
+   "ufc": [
+    6,
+    4,
+    0
+   ]
+  },
+  "ufc-daniel-santos": {
+   "mma": [
+    14,
+    3,
+    0
+   ],
+   "ufc": [
+    5,
+    2,
+    0
+   ]
+  },
+  "ufc-francis-marshall": {
+   "mma": [
+    10,
+    4,
+    0
+   ],
+   "ufc": [
+    4,
+    4,
+    0
+   ]
+  },
+  "ufc-yi-zha": {
+   "mma": [
+    26,
+    6,
+    0
+   ],
+   "ufc": [
+    1,
+    3,
+    0
+   ]
+  },
+  "ufc-jack-jenkins": {
+   "mma": [
+    14,
+    5,
+    0
+   ],
+   "ufc": [
+    4,
+    3,
+    0
+   ]
+  },
+  "ufc-trevor-peek": {
+   "mma": [
+    9,
+    4,
+    0
+   ],
+   "ufc": [
+    2,
+    4,
+    0
+   ]
+  },
+  "ufc-gabriel-santos": {
+   "mma": [
+    12,
+    2,
+    0
+   ],
+   "ufc": [
+    2,
+    2,
+    0
+   ]
+  },
+  "ufc-gaston-bolanos": {
+   "mma": [
+    9,
+    5,
+    0
+   ],
+   "ufc": [
+    3,
+    2,
+    0
+   ]
+  },
+  "ufc-marcus-mcghee": {
+   "mma": [
+    12,
+    2,
+    0
+   ],
+   "ufc": [
+    6,
+    1,
+    0
+   ]
+  },
+  "ufc-vegnni-fabiano-3": {
+   "mma": [
+    16,
+    6,
+    0
+   ],
+   "ufc": [
+    2,
+    2,
+    0
+   ]
+  },
+  "ufc-diego-lopes": {
+   "mma": [
+    28,
+    8,
+    0
+   ],
+   "ufc": [
+    7,
+    3,
+    0
+   ]
+  },
+  "ufc-chepe-mariscal": {
+   "mma": [
+    18,
+    7,
+    0
+   ],
+   "ufc": [
+    5,
+    1,
+    0
+   ]
+  },
+  "ufc-morgan-charriere": {
+   "mma": [
+    21,
+    13,
+    1
+   ],
+   "ufc": [
+    3,
+    4,
+    0
+   ]
+  },
+  "ufc-manolo-zecchini": {
+   "mma": [
+    11,
+    5,
+    0
+   ],
+   "ufc": [
+    0,
+    2,
+    0
+   ]
+  },
+  "ufc-jean-silva": {
+   "mma": [
+    18,
+    3,
+    0
+   ],
+   "ufc": [
+    7,
+    1,
+    0
+   ]
+  },
+  "ufc-ramon-taveras": {
+   "mma": [
+    10,
+    4,
+    0
+   ],
+   "ufc": [
+    1,
+    2,
+    0
+   ]
+  },
+  "ufc-hyder-amil": {
+   "mma": [
+    11,
+    3,
+    0
+   ],
+   "ufc": [
+    3,
+    3,
+    0
+   ]
+  },
+  "ufc-bolaji-oki": {
+   "mma": [
+    10,
+    5,
+    0
+   ],
+   "ufc": [
+    2,
+    4,
+    0
+   ]
+  },
+  "ufc-vinicius-oliveira": {
+   "mma": [
+    24,
+    4,
+    0
+   ],
+   "ufc": [
+    5,
+    1,
+    0
+   ]
+  },
+  "ufc-danny-silva": {
+   "mma": [
+    11,
+    2,
+    0
+   ],
+   "ufc": [
+    3,
+    1,
+    0
+   ]
+  },
+  "ufc-dzhelin-tyorner-0": {
+   "mma": [
+    10,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-felipe-lima": {
+   "mma": [
+    15,
+    2,
+    0
+   ],
+   "ufc": [
+    3,
+    1,
+    0
+   ]
+  },
+  "ufc-mairon-santos-alves": {
+   "mma": [
+    17,
+    1,
+    0
+   ],
+   "ufc": [
+    4,
+    0,
+    0
+   ]
+  },
+  "ufc-kaan-ofli": {
+   "mma": [
+    14,
+    4,
+    1
+   ],
+   "ufc": [
+    3,
+    2,
+    0
+   ]
+  },
+  "ufc-roberto-romero": {
+   "mma": [
+    8,
+    5,
+    1
+   ],
+   "ufc": [
+    0,
+    2,
+    0
+   ]
+  },
+  "ufc-austin-bashi": {
+   "mma": [
+    15,
+    2,
+    0
+   ],
+   "ufc": [
+    2,
+    2,
+    0
+   ]
+  },
+  "ufc-bogdan-grad": {
+   "mma": [
+    16,
+    4,
+    0
+   ],
+   "ufc": [
+    2,
+    2,
+    0
+   ]
+  },
+  "ufc-jose-miguel-delgado": {
+   "mma": [
+    12,
+    3,
+    0
+   ],
+   "ufc": [
+    4,
+    2,
+    0
+   ]
+  },
+  "ufc-kevin-vallejos": {
+   "mma": [
+    19,
+    1,
+    0
+   ],
+   "ufc": [
+    5,
+    0,
+    0
+   ]
+  },
+  "ufc-patricio-freire": {
+   "mma": [
+    38,
+    9,
+    0
+   ],
+   "ufc": [
+    2,
+    2,
+    0
+   ]
+  },
+  "ufc-yadier-del-valle": {
+   "mma": [
+    10,
+    1,
+    0
+   ],
+   "ufc": [
+    3,
+    1,
+    0
+   ]
+  },
+  "ufc-michael-aswell-jr": {
+   "mma": [
+    12,
+    5,
+    0
+   ],
+   "ufc": [
+    2,
+    3,
+    0
+   ]
+  },
+  "ufc-joosang-yoo": {
+   "mma": [
+    9,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    2,
+    0
+   ]
+  },
+  "ufc-aaron-pico": {
+   "mma": [
+    15,
+    5,
+    0
+   ],
+   "ufc": [
+    2,
+    1,
+    0
+   ]
+  },
+  "ufc-harry-hardwick": {
+   "mma": [
+    13,
+    5,
+    1
+   ],
+   "ufc": [
+    0,
+    2,
+    0
+   ]
+  },
+  "ufc-robert-ruchala": {
+   "mma": [
+    11,
+    3,
+    0
+   ],
+   "ufc": [
+    0,
+    2,
+    0
+   ]
+  },
+  "ufc-luke-riley": {
+   "mma": [
+    14,
+    0,
+    0
+   ],
+   "ufc": [
+    3,
+    0,
+    0
+   ]
+  },
+  "ufc-isaac-thomson": {
+   "mma": [
+    9,
+    3,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-keiichiro-nakamura-0": {
+   "mma": [
+    8,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-gianni-vazquez": {
+   "mma": [
+    14,
+    7,
+    0
+   ],
+   "ufc": [
+    0,
+    2,
+    0
+   ]
+  },
+  "ufc-javier-reyes": {
+   "mma": [
+    23,
+    6,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-alberto-montes": {
+   "mma": [
+    12,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-marwan-rahiki": {
+   "mma": [
+    9,
+    1,
+    0
+   ],
+   "ufc": [
+    2,
+    1,
+    0
+   ]
+  },
+  "ufc-losene-keita": {
+   "mma": [
+    17,
+    3,
+    0
+   ],
+   "ufc": [
+    1,
+    2,
+    0
+   ]
+  },
+  "ufc-kurtis-campbell": {
+   "mma": [
+    9,
+    1,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-lerryan-douglas": {
+   "mma": [
+    14,
+    6,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-jose-delano": {
+   "mma": [
+    16,
+    4,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-dakota-hope": {
+   "mma": [
+    12,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-tommy-mcmillen": {
+   "mma": [
+    12,
+    0,
+    0
+   ],
+   "ufc": [
+    3,
+    0,
+    0
+   ]
+  },
+  "ufc-marcio-barbosa": {
+   "mma": [
+    19,
+    2,
+    0
+   ],
+   "ufc": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-ollie-schmid": {
+   "mma": [
+    5,
+    3,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-zhu-kangjie": {
+   "mma": [
+    21,
+    5,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-rodrigo-vera": {
+   "mma": [
+    22,
+    1,
+    1
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-shane-collins": {
+   "mma": [
+    8,
+    0,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-murtazali-magomedov": {
+   "mma": [
+    12,
+    0,
+    0
+   ],
+   "ufc": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-ezra-elliot": {
+   "mma": [
+    8,
+    0,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-damien-anderson": {
+   "mma": [
+    5,
+    1,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-ryan-kuse": {
+   "mma": [
+    9,
+    3,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-pavel-andrusca": {
+   "mma": [
+    9,
+    0,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-jessie-rosas": {
+   "mma": [
+    8,
+    2,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-sean-king-iii": {
+   "mma": [
+    7,
+    0,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-anthony-romero-0": {
+   "mma": [
+    7,
+    3,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-carlos-calderon": {
+   "mma": [
+    11,
+    5,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-davey-grant": {
+   "mma": [
+    18,
+    9,
+    0
+   ],
+   "ufc": [
+    9,
+    8,
+    0
+   ]
+  },
+  "ufc-rob-font": {
+   "mma": [
+    22,
+    10,
+    0
+   ],
+   "ufc": [
+    12,
+    9,
+    0
+   ]
+  },
+  "ufc-marlon-vera": {
+   "mma": [
+    24,
+    12,
+    1
+   ],
+   "ufc": [
+    16,
+    11,
+    0
+   ]
+  },
+  "ufc-cody-garbrandt": {
+   "mma": [
+    15,
+    8,
+    0
+   ],
+   "ufc": [
+    10,
+    8,
+    0
+   ]
+  },
+  "ufc-aiemann-zahabi": {
+   "mma": [
+    14,
+    3,
+    0
+   ],
+   "ufc": [
+    8,
+    3,
+    0
+   ]
+  },
+  "ufc-deiveson-figueiredo": {
+   "mma": [
+    25,
+    8,
+    1
+   ],
+   "ufc": [
+    14,
+    8,
+    1
+   ]
+  },
+  "ufc-song-yadong": {
+   "mma": [
+    24,
+    9,
+    1
+   ],
+   "ufc": [
+    13,
+    4,
+    1
+   ]
+  },
+  "ufc-sean-omalley": {
+   "mma": [
+    20,
+    3,
+    0
+   ],
+   "ufc": [
+    12,
+    3,
+    0
+   ]
+  },
+  "ufc-merab-dvalishvili": {
+   "mma": [
+    21,
+    6,
+    0
+   ],
+   "ufc": [
+    14,
+    4,
+    0
+   ]
+  },
+  "ufc-cory-sandhagen": {
+   "mma": [
+    18,
+    7,
+    0
+   ],
+   "ufc": [
+    11,
+    6,
+    0
+   ]
+  },
+  "ufc-ricky-simon": {
+   "mma": [
+    22,
+    8,
+    1
+   ],
+   "ufc": [
+    10,
+    7,
+    1
+   ]
+  },
+  "ufc-bryce-mitchell": {
+   "mma": [
+    19,
+    3,
+    0
+   ],
+   "ufc": [
+    10,
+    3,
+    0
+   ]
+  },
+  "ufc-raoni-barcelos": {
+   "mma": [
+    22,
+    6,
+    0
+   ],
+   "ufc": [
+    11,
+    5,
+    0
+   ]
+  },
+  "ufc-petr-yan": {
+   "mma": [
+    21,
+    5,
+    0
+   ],
+   "ufc": [
+    13,
+    4,
+    0
+   ]
+  },
+  "ufc-said-nurmagomedov": {
+   "mma": [
+    18,
+    5,
+    0
+   ],
+   "ufc": [
+    7,
+    4,
+    0
+   ]
+  },
+  "ufc-montel-jackson": {
+   "mma": [
+    16,
+    4,
+    0
+   ],
+   "ufc": [
+    10,
+    4,
+    0
+   ]
+  },
+  "ufc-chris-gutierrez": {
+   "mma": [
+    22,
+    7,
+    2
+   ],
+   "ufc": [
+    10,
+    4,
+    1
+   ]
+  },
+  "ufc-mario-bautista": {
+   "mma": [
+    18,
+    3,
+    0
+   ],
+   "ufc": [
+    12,
+    3,
+    0
+   ]
+  },
+  "ufc-charles-jourdain": {
+   "mma": [
+    18,
+    9,
+    1
+   ],
+   "ufc": [
+    9,
+    8,
+    1
+   ]
+  },
+  "ufc-heili-alateng": {
+   "mma": [
+    18,
+    11,
+    2
+   ],
+   "ufc": [
+    6,
+    4,
+    1
+   ]
+  },
+  "ufc-kyler-phillips": {
+   "mma": [
+    12,
+    5,
+    0
+   ],
+   "ufc": [
+    6,
+    4,
+    0
+   ]
+  },
+  "ufc-john-castaneda": {
+   "mma": [
+    21,
+    9,
+    1
+   ],
+   "ufc": [
+    4,
+    5,
+    1
+   ]
+  },
+  "ufc-adrian-yanez": {
+   "mma": [
+    18,
+    6,
+    1
+   ],
+   "ufc": [
+    7,
+    3,
+    1
+   ]
+  },
+  "ufc-umar-nurmagomedov": {
+   "mma": [
+    20,
+    2,
+    0
+   ],
+   "ufc": [
+    8,
+    2,
+    0
+   ]
+  },
+  "ufc-brady-hiestand": {
+   "mma": [
+    9,
+    2,
+    0
+   ],
+   "ufc": [
+    4,
+    1,
+    0
+   ]
+  },
+  "ufc-liana-dzhodzhua-1": {
+   "mma": [
+    18,
+    7,
+    0
+   ],
+   "ufc": [
+    0,
+    4,
+    0
+   ]
+  },
+  "ufc-victor-henry": {
+   "mma": [
+    25,
+    7,
+    0
+   ],
+   "ufc": [
+    4,
+    2,
+    0
+   ]
+  },
+  "ufc-meyson-dzhons-0": {
+   "mma": [
+    13,
+    9,
+    0
+   ],
+   "ufc": [
+    2,
+    4,
+    0
+   ]
+  },
+  "ufc-damon-blackshear": {
+   "mma": [
+    17,
+    8,
+    1
+   ],
+   "ufc": [
+    5,
+    4,
+    1
+   ]
+  },
+  "ufc-trevin-dzhayls-6": {
+   "mma": [
+    19,
+    5,
+    0
+   ],
+   "ufc": [
+    2,
+    2,
+    0
+   ]
+  },
+  "ufc-cameron-saaiman": {
+   "mma": [
+    9,
+    3,
+    0
+   ],
+   "ufc": [
+    3,
+    3,
+    0
+   ]
+  },
+  "ufc-steven-koslow": {
+   "mma": [
+    7,
+    1,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-raul-rosas-jr": {
+   "mma": [
+    13,
+    1,
+    0
+   ],
+   "ufc": [
+    7,
+    1,
+    0
+   ]
+  },
+  "ufc-rinya-nakamura": {
+   "mma": [
+    10,
+    2,
+    0
+   ],
+   "ufc": [
+    4,
+    2,
+    0
+   ]
+  },
+  "ufc-toshiomi-kazama": {
+   "mma": [
+    11,
+    5,
+    0
+   ],
+   "ufc": [
+    1,
+    3,
+    0
+   ]
+  },
+  "ufc-jafel-filho": {
+   "mma": [
+    17,
+    5,
+    0
+   ],
+   "ufc": [
+    3,
+    3,
+    0
+   ]
+  },
+  "ufc-muin-gafurov": {
+   "mma": [
+    20,
+    7,
+    0
+   ],
+   "ufc": [
+    2,
+    3,
+    0
+   ]
+  },
+  "ufc-rafael-estevam": {
+   "mma": [
+    14,
+    1,
+    0
+   ],
+   "ufc": [
+    3,
+    1,
+    0
+   ]
+  },
+  "ufc-payton-talbott": {
+   "mma": [
+    12,
+    1,
+    0
+   ],
+   "ufc": [
+    6,
+    1,
+    0
+   ]
+  },
+  "ufc-serhiy-sidey": {
+   "mma": [
+    12,
+    2,
+    0
+   ],
+   "ufc": [
+    2,
+    1,
+    0
+   ]
+  },
+  "ufc-timothy-cuamba": {
+   "mma": [
+    11,
+    4,
+    0
+   ],
+   "ufc": [
+    3,
+    3,
+    0
+   ]
+  },
+  "ufc-carlos-vera": {
+   "mma": [
+    12,
+    4,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-benardo-sopaj": {
+   "mma": [
+    13,
+    3,
+    0
+   ],
+   "ufc": [
+    2,
+    1,
+    0
+   ]
+  },
+  "ufc-angel-pacheco": {
+   "mma": [
+    7,
+    4,
+    0
+   ],
+   "ufc": [
+    0,
+    2,
+    0
+   ]
+  },
+  "ufc-jean-matsumoto": {
+   "mma": [
+    18,
+    2,
+    0
+   ],
+   "ufc": [
+    4,
+    2,
+    0
+   ]
+  },
+  "ufc-chang-ho-lee": {
+   "mma": [
+    11,
+    2,
+    0
+   ],
+   "ufc": [
+    2,
+    1,
+    0
+   ]
+  },
+  "ufc-shiyao-ron": {
+   "mma": [
+    27,
+    12,
+    0
+   ],
+   "ufc": [
+    1,
+    4,
+    0
+   ]
+  },
+  "ufc-cody-haddon": {
+   "mma": [
+    9,
+    1,
+    0
+   ],
+   "ufc": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-suyoung-you": {
+   "mma": [
+    17,
+    4,
+    0
+   ],
+   "ufc": [
+    4,
+    1,
+    0
+   ]
+  },
+  "ufc-kai-asakura": {
+   "mma": [
+    23,
+    6,
+    0
+   ],
+   "ufc": [
+    2,
+    2,
+    0
+   ]
+  },
+  "ufc-colby-thicknesse": {
+   "mma": [
+    10,
+    1,
+    0
+   ],
+   "ufc": [
+    3,
+    1,
+    0
+   ]
+  },
+  "ufc-aleksandre-topuria": {
+   "mma": [
+    7,
+    2,
+    0
+   ],
+   "ufc": [
+    2,
+    1,
+    0
+   ]
+  },
+  "ufc-elijah-smith": {
+   "mma": [
+    11,
+    1,
+    0
+   ],
+   "ufc": [
+    4,
+    0,
+    0
+   ]
+  },
+  "ufc-josias-musasa": {
+   "mma": [
+    8,
+    2,
+    0
+   ],
+   "ufc": [
+    0,
+    2,
+    0
+   ]
+  },
+  "ufc-david-martinez": {
+   "mma": [
+    15,
+    1,
+    0
+   ],
+   "ufc": [
+    4,
+    0,
+    0
+   ]
+  },
+  "ufc-malcolm-wellmaker": {
+   "mma": [
+    10,
+    3,
+    0
+   ],
+   "ufc": [
+    2,
+    3,
+    0
+   ]
+  },
+  "ufc-john-yannis": {
+   "mma": [
+    10,
+    5,
+    0
+   ],
+   "ufc": [
+    1,
+    2,
+    0
+   ]
+  },
+  "ufc-santiago-luna": {
+   "mma": [
+    9,
+    1,
+    0
+   ],
+   "ufc": [
+    3,
+    1,
+    0
+   ]
+  },
+  "ufc-jakub-wiklacz": {
+   "mma": [
+    18,
+    3,
+    2
+   ],
+   "ufc": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-ethyn-ewing": {
+   "mma": [
+    10,
+    2,
+    0
+   ],
+   "ufc": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-lawrence-lui": {
+   "mma": [
+    8,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-hecher-sosa": {
+   "mma": [
+    14,
+    1,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-jamie-siraj": {
+   "mma": [
+    14,
+    4,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-mark-vologdin": {
+   "mma": [
+    12,
+    5,
+    2
+   ],
+   "ufc": [
+    0,
+    1,
+    1
+   ]
+  },
+  "ufc-juan-martinetti": {
+   "mma": [
+    17,
+    1,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-juan-diaz": {
+   "mma": [
+    17,
+    1,
+    1
+   ],
+   "ufc": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-otari-tanzilovi": {
+   "mma": [
+    11,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-john-garza": {
+   "mma": [
+    7,
+    2,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-abdul-hussein": {
+   "mma": [
+    16,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-borislav-nikolic": {
+   "mma": [
+    17,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-hector-de-sousa-santiago": {
+   "mma": [
+    7,
+    1,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-francesco-nuzzi": {
+   "mma": [
+    12,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-mahammadali-osmanli": {
+   "mma": [
+    11,
+    2,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-ilimbek-akylbek": {
+   "mma": [
+    10,
+    3,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-cody-chovancek": {
+   "mma": [
+    9,
+    1,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-louis-jourdain": {
+   "mma": [
+    9,
+    4,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-asaf-chopurov": {
+   "mma": [
+    11,
+    1,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-tim-elliott": {
+   "mma": [
+    21,
+    15,
+    1
+   ],
+   "ufc": [
+    11,
+    12,
+    0
+   ]
+  },
+  "ufc-kyoji-horiguchi": {
+   "mma": [
+    37,
+    6,
+    0
+   ],
+   "ufc": [
+    10,
+    2,
+    0
+   ]
+  },
+  "ufc-brandon-moreno": {
+   "mma": [
+    24,
+    10,
+    2
+   ],
+   "ufc": [
+    13,
+    7,
+    2
+   ]
+  },
+  "ufc-alexandre-pantoja": {
+   "mma": [
+    30,
+    7,
+    0
+   ],
+   "ufc": [
+    14,
+    5,
+    0
+   ]
+  },
+  "ufc-joseph-morales": {
+   "mma": [
+    14,
+    3,
+    0
+   ],
+   "ufc": [
+    3,
+    3,
+    0
+   ]
+  },
+  "ufc-alex-perez": {
+   "mma": [
+    26,
+    11,
+    0
+   ],
+   "ufc": [
+    8,
+    7,
+    0
+   ]
+  },
+  "ufc-sumudaerji": {
+   "mma": [
+    20,
+    7,
+    0
+   ],
+   "ufc": [
+    7,
+    4,
+    0
+   ]
+  },
+  "ufc-kai-kara-france": {
+   "mma": [
+    25,
+    12,
+    0
+   ],
+   "ufc": [
+    8,
+    5,
+    0
+   ]
+  },
+  "ufc-bruno-silva": {
+   "mma": [
+    15,
+    9,
+    2
+   ],
+   "ufc": [
+    5,
+    6,
+    0
+   ]
+  },
+  "ufc-ode-osbourne": {
+   "mma": [
+    13,
+    10,
+    0
+   ],
+   "ufc": [
+    5,
+    8,
+    0
+   ]
+  },
+  "ufc-brandon-royval": {
+   "mma": [
+    18,
+    9,
+    0
+   ],
+   "ufc": [
+    8,
+    5,
+    0
+   ]
+  },
+  "ufc-amir-albazi": {
+   "mma": [
+    18,
+    3,
+    0
+   ],
+   "ufc": [
+    6,
+    2,
+    0
+   ]
+  },
+  "ufc-cody-durden": {
+   "mma": [
+    19,
+    11,
+    1
+   ],
+   "ufc": [
+    8,
+    9,
+    1
+   ]
+  },
+  "ufc-tagir-ulanbekov": {
+   "mma": [
+    17,
+    3,
+    0
+   ],
+   "ufc": [
+    6,
+    2,
+    0
+   ]
+  },
+  "ufc-manel-kape": {
+   "mma": [
+    23,
+    7,
+    0
+   ],
+   "ufc": [
+    8,
+    3,
+    0
+   ]
+  },
+  "ufc-tatsuro-taira": {
+   "mma": [
+    18,
+    2,
+    0
+   ],
+   "ufc": [
+    8,
+    2,
+    0
+   ]
+  },
+  "ufc-charles-johnson": {
+   "mma": [
+    20,
+    9,
+    0
+   ],
+   "ufc": [
+    9,
+    7,
+    0
+   ]
+  },
+  "ufc-alessandro-costa": {
+   "mma": [
+    17,
+    6,
+    0
+   ],
+   "ufc": [
+    5,
+    4,
+    0
+   ]
+  },
+  "ufc-hyunsung-park": {
+   "mma": [
+    10,
+    2,
+    0
+   ],
+   "ufc": [
+    3,
+    2,
+    0
+   ]
+  },
+  "ufc-clayton-carpenter": {
+   "mma": [
+    8,
+    3,
+    0
+   ],
+   "ufc": [
+    2,
+    3,
+    0
+   ]
+  },
+  "ufc-steve-erceg": {
+   "mma": [
+    14,
+    5,
+    0
+   ],
+   "ufc": [
+    5,
+    4,
+    0
+   ]
+  },
+  "ufc-joshua-van": {
+   "mma": [
+    18,
+    2,
+    0
+   ],
+   "ufc": [
+    11,
+    1,
+    0
+   ]
+  },
+  "ufc-edgar-chairez": {
+   "mma": [
+    14,
+    7,
+    0
+   ],
+   "ufc": [
+    4,
+    3,
+    0
+   ]
+  },
+  "ufc-asu-almabayev": {
+   "mma": [
+    24,
+    4,
+    0
+   ],
+   "ufc": [
+    7,
+    2,
+    0
+   ]
+  },
+  "ufc-kevin-borjas": {
+   "mma": [
+    11,
+    6,
+    0
+   ],
+   "ufc": [
+    2,
+    5,
+    0
+   ]
+  },
+  "ufc-luis-rodriguez": {
+   "mma": [
+    17,
+    3,
+    0
+   ],
+   "ufc": [
+    2,
+    1,
+    0
+   ]
+  },
+  "ufc-andre-lima": {
+   "mma": [
+    12,
+    1,
+    0
+   ],
+   "ufc": [
+    5,
+    1,
+    0
+   ]
+  },
+  "ufc-mitch-raposo": {
+   "mma": [
+    12,
+    2,
+    0
+   ],
+   "ufc": [
+    3,
+    2,
+    0
+   ]
+  },
+  "ufc-rei-tsuruya": {
+   "mma": [
+    12,
+    1,
+    0
+   ],
+   "ufc": [
+    3,
+    1,
+    0
+   ]
+  },
+  "ufc-lucas-rocha": {
+   "mma": [
+    18,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-ramazan-temirov": {
+   "mma": [
+    18,
+    3,
+    0
+   ],
+   "ufc": [
+    3,
+    1,
+    0
+   ]
+  },
+  "ufc-loneer-kavanagh": {
+   "mma": [
+    11,
+    2,
+    0
+   ],
+   "ufc": [
+    4,
+    2,
+    0
+   ]
+  },
+  "ufc-jose-ochoa": {
+   "mma": [
+    9,
+    2,
+    0
+   ],
+   "ufc": [
+    2,
+    2,
+    0
+   ]
+  },
+  "ufc-nyamjargal-tumendemberel": {
+   "mma": [
+    10,
+    1,
+    0
+   ],
+   "ufc": [
+    2,
+    1,
+    0
+   ]
+  },
+  "ufc-donghun-choi": {
+   "mma": [
+    9,
+    0,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-luis-gurule": {
+   "mma": [
+    12,
+    4,
+    0
+   ],
+   "ufc": [
+    2,
+    4,
+    0
+   ]
+  },
+  "ufc-alibi-idiris": {
+   "mma": [
+    10,
+    1,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-alden-coria": {
+   "mma": [
+    13,
+    4,
+    0
+   ],
+   "ufc": [
+    3,
+    1,
+    0
+   ]
+  },
+  "ufc-imanol-rodriguez": {
+   "mma": [
+    8,
+    0,
+    0
+   ],
+   "ufc": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-eduardo-chapolin": {
+   "mma": [
+    15,
+    3,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-namsrai-batbayar": {
+   "mma": [
+    10,
+    2,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-bilal-hasan": {
+   "mma": [
+    10,
+    1,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-nilson-rojas": {
+   "mma": [
+    9,
+    1,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-michael-aljarouj": {
+   "mma": [
+    13,
+    4,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-fabia-sintes": {
+   "mma": [
+    12,
+    3,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-marcos-degli": {
+   "mma": [
+    15,
+    4,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-miesha-tate": {
+   "mma": [
+    20,
+    10,
+    0
+   ],
+   "ufc": [
+    7,
+    7,
+    0
+   ]
+  },
+  "ufc-amanda-nunes": {
+   "mma": [
+    23,
+    6,
+    0
+   ],
+   "ufc": [
+    16,
+    3,
+    0
+   ]
+  },
+  "ufc-julianna-pena": {
+   "mma": [
+    12,
+    6,
+    0
+   ],
+   "ufc": [
+    8,
+    4,
+    0
+   ]
+  },
+  "ufc-priscila-cachoeira": {
+   "mma": [
+    13,
+    10,
+    0
+   ],
+   "ufc": [
+    5,
+    10,
+    0
+   ]
+  },
+  "ufc-yana-santos": {
+   "mma": [
+    17,
+    9,
+    0
+   ],
+   "ufc": [
+    7,
+    6,
+    0
+   ]
+  },
+  "ufc-macy-chiasson": {
+   "mma": [
+    10,
+    7,
+    0
+   ],
+   "ufc": [
+    8,
+    7,
+    0
+   ]
+  },
+  "ufc-karol-rosa": {
+   "mma": [
+    19,
+    8,
+    0
+   ],
+   "ufc": [
+    8,
+    5,
+    0
+   ]
+  },
+  "ufc-joselyne-edwards": {
+   "mma": [
+    18,
+    6,
+    0
+   ],
+   "ufc": [
+    9,
+    4,
+    0
+   ]
+  },
+  "ufc-josiane-nunes": {
+   "mma": [
+    10,
+    4,
+    0
+   ],
+   "ufc": [
+    3,
+    3,
+    0
+   ]
+  },
+  "ufc-ailin-perez": {
+   "mma": [
+    14,
+    2,
+    0
+   ],
+   "ufc": [
+    7,
+    1,
+    0
+   ]
+  },
+  "ufc-chelsea-chandler": {
+   "mma": [
+    8,
+    4,
+    0
+   ],
+   "ufc": [
+    4,
+    3,
+    0
+   ]
+  },
+  "ufc-luana-santos": {
+   "mma": [
+    12,
+    2,
+    0
+   ],
+   "ufc": [
+    7,
+    1,
+    0
+   ]
+  },
+  "ufc-jacqueline-cavalcanti": {
+   "mma": [
+    10,
+    2,
+    0
+   ],
+   "ufc": [
+    5,
+    1,
+    0
+   ]
+  },
+  "ufc-nora-cornolle": {
+   "mma": [
+    10,
+    4,
+    0
+   ],
+   "ufc": [
+    4,
+    3,
+    0
+   ]
+  },
+  "ufc-melissa-mullins": {
+   "mma": [
+    7,
+    3,
+    0
+   ],
+   "ufc": [
+    2,
+    3,
+    0
+   ]
+  },
+  "ufc-dariya-zheleznyakova": {
+   "mma": [
+    10,
+    4,
+    0
+   ],
+   "ufc": [
+    2,
+    3,
+    0
+   ]
+  },
+  "ufc-kayla-harrison": {
+   "mma": [
+    20,
+    1,
+    0
+   ],
+   "ufc": [
+    4,
+    0,
+    0
+   ]
+  },
+  "ufc-klaudia-sygula": {
+   "mma": [
+    8,
+    3,
+    0
+   ],
+   "ufc": [
+    2,
+    2,
+    0
+   ]
+  },
+  "ufc-alice-pereira": {
+   "mma": [
+    8,
+    1,
+    0
+   ],
+   "ufc": [
+    2,
+    1,
+    0
+   ]
+  },
+  "ufc-michelle-montague": {
+   "mma": [
+    8,
+    0,
+    0
+   ],
+   "ufc": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-bia-mesquita": {
+   "mma": [
+    9,
+    0,
+    0
+   ],
+   "ufc": [
+    4,
+    0,
+    0
+   ]
+  },
+  "ufc-melissa-croden": {
+   "mma": [
+    8,
+    4,
+    0
+   ],
+   "ufc": [
+    2,
+    2,
+    0
+   ]
+  },
+  "ufc-nina-milosevic": {
+   "mma": [
+    10,
+    1,
+    0
+   ],
+   "ufc": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-rose-namajunas": {
+   "mma": [
+    14,
+    8,
+    0
+   ],
+   "ufc": [
+    12,
+    7,
+    0
+   ]
+  },
+  "ufc-valentina-shevchenko": {
+   "mma": [
+    26,
+    5,
+    1
+   ],
+   "ufc": [
+    15,
+    3,
+    1
+   ]
+  },
+  "ufc-veronica-macedo": {
+   "mma": [
+    10,
+    5,
+    1
+   ],
+   "ufc": [
+    5,
+    5,
+    0
+   ]
+  },
+  "ufc-katlyn-chookagian": {
+   "mma": [
+    19,
+    6,
+    0
+   ],
+   "ufc": [
+    12,
+    6,
+    0
+   ]
+  },
+  "ufc-alexa-grasso": {
+   "mma": [
+    18,
+    5,
+    1
+   ],
+   "ufc": [
+    10,
+    5,
+    1
+   ]
+  },
+  "ufc-jj-aldrich": {
+   "mma": [
+    15,
+    8,
+    0
+   ],
+   "ufc": [
+    11,
+    7,
+    0
+   ]
+  },
+  "ufc-zhang-weili": {
+   "mma": [
+    26,
+    4,
+    0
+   ],
+   "ufc": [
+    10,
+    3,
+    0
+   ]
+  },
+  "ufc-maycee-barber": {
+   "mma": [
+    15,
+    3,
+    0
+   ],
+   "ufc": [
+    10,
+    3,
+    0
+   ]
+  },
+  "ufc-tracy-cortez": {
+   "mma": [
+    12,
+    4,
+    0
+   ],
+   "ufc": [
+    6,
+    3,
+    0
+   ]
+  },
+  "ufc-miranda-maverick": {
+   "mma": [
+    15,
+    6,
+    0
+   ],
+   "ufc": [
+    8,
+    4,
+    0
+   ]
+  },
+  "ufc-manon-fiorot": {
+   "mma": [
+    13,
+    3,
+    0
+   ],
+   "ufc": [
+    8,
+    2,
+    0
+   ]
+  },
+  "ufc-casey-oneill": {
+   "mma": [
+    13,
+    2,
+    0
+   ],
+   "ufc": [
+    7,
+    2,
+    0
+   ]
+  },
+  "ufc-melissa-gatto": {
+   "mma": [
+    9,
+    3,
+    3
+   ],
+   "ufc": [
+    3,
+    3,
+    1
+   ]
+  },
+  "ufc-erin-blanchfield": {
+   "mma": [
+    14,
+    3,
+    0
+   ],
+   "ufc": [
+    8,
+    2,
+    0
+   ]
+  },
+  "ufc-jasmine-jasudavicius": {
+   "mma": [
+    16,
+    4,
+    0
+   ],
+   "ufc": [
+    10,
+    3,
+    0
+   ]
+  },
+  "ufc-karine-silva": {
+   "mma": [
+    20,
+    7,
+    0
+   ],
+   "ufc": [
+    6,
+    3,
+    0
+   ]
+  },
+  "ufc-natalia-silva": {
+   "mma": [
+    21,
+    5,
+    1
+   ],
+   "ufc": [
+    9,
+    0,
+    0
+   ]
+  },
+  "ufc-juliana-miller": {
+   "mma": [
+    5,
+    4,
+    0
+   ],
+   "ufc": [
+    3,
+    3,
+    0
+   ]
+  },
+  "ufc-tereza-bleda": {
+   "mma": [
+    7,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    2,
+    0
+   ]
+  },
+  "ufc-gabriella-fernandes": {
+   "mma": [
+    11,
+    5,
+    0
+   ],
+   "ufc": [
+    3,
+    4,
+    0
+   ]
+  },
+  "ufc-jamey-lyn-horth": {
+   "mma": [
+    10,
+    3,
+    0
+   ],
+   "ufc": [
+    4,
+    3,
+    0
+   ]
+  },
+  "ufc-tainara-lisboa": {
+   "mma": [
+    7,
+    5,
+    0
+   ],
+   "ufc": [
+    2,
+    3,
+    0
+   ]
+  },
+  "ufc-dione-barbosa": {
+   "mma": [
+    10,
+    4,
+    0
+   ],
+   "ufc": [
+    4,
+    2,
+    0
+   ]
+  },
+  "ufc-ernesta-kareckaite": {
+   "mma": [
+    6,
+    2,
+    2
+   ],
+   "ufc": [
+    1,
+    2,
+    1
+   ]
+  },
+  "ufc-eduarda-moura": {
+   "mma": [
+    12,
+    3,
+    0
+   ],
+   "ufc": [
+    3,
+    3,
+    0
+   ]
+  },
+  "ufc-carli-judice": {
+   "mma": [
+    7,
+    2,
+    0
+   ],
+   "ufc": [
+    4,
+    1,
+    0
+   ]
+  },
+  "ufc-wang-cong": {
+   "mma": [
+    10,
+    2,
+    0
+   ],
+   "ufc": [
+    5,
+    2,
+    0
+   ]
+  },
+  "ufc-yuneisy-duben": {
+   "mma": [
+    6,
+    2,
+    0
+   ],
+   "ufc": [
+    0,
+    2,
+    0
+   ]
+  },
+  "ufc-regina-malpica-rivera": {
+   "mma": [
+    9,
+    0,
+    0
+   ],
+   "ufc": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-jeisla-chaves": {
+   "mma": [
+    8,
+    1,
+    0
+   ],
+   "ufc": [
+    1,
+    1,
+    0
+   ]
+  },
+  "ufc-anna-melisano": {
+   "mma": [
+    6,
+    2,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-mackenzie-stiller": {
+   "mma": [
+    6,
+    2,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-lucia-szabova": {
+   "mma": [
+    11,
+    0,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-jessica-andrade": {
+   "mma": [
+    26,
+    15,
+    0
+   ],
+   "ufc": [
+    17,
+    13,
+    0
+   ]
+  },
+  "ufc-angela-hill": {
+   "mma": [
+    19,
+    16,
+    0
+   ],
+   "ufc": [
+    14,
+    16,
+    0
+   ]
+  },
+  "ufc-karolina-kowalkiewicz": {
+   "mma": [
+    17,
+    9,
+    0
+   ],
+   "ufc": [
+    10,
+    9,
+    0
+   ]
+  },
+  "ufc-tatiana-suarez": {
+   "mma": [
+    13,
+    1,
+    0
+   ],
+   "ufc": [
+    10,
+    1,
+    0
+   ]
+  },
+  "ufc-amanda-lemos": {
+   "mma": [
+    15,
+    7,
+    1
+   ],
+   "ufc": [
+    9,
+    7,
+    0
+   ]
+  },
+  "ufc-xiaonan-yan": {
+   "mma": [
+    18,
+    6,
+    0
+   ],
+   "ufc": [
+    9,
+    5,
+    0
+   ]
+  },
+  "ufc-gillian-robertson": {
+   "mma": [
+    17,
+    9,
+    0
+   ],
+   "ufc": [
+    14,
+    7,
+    0
+   ]
+  },
+  "ufc-polyana-viana": {
+   "mma": [
+    13,
+    9,
+    0
+   ],
+   "ufc": [
+    4,
+    8,
+    0
+   ]
+  },
+  "ufc-mackenzie-dern": {
+   "mma": [
+    17,
+    5,
+    0
+   ],
+   "ufc": [
+    12,
+    5,
+    0
+   ]
+  },
+  "ufc-amanda-ribas": {
+   "mma": [
+    12,
+    7,
+    0
+   ],
+   "ufc": [
+    7,
+    6,
+    0
+   ]
+  },
+  "ufc-mizuki-inoue": {
+   "mma": [
+    16,
+    6,
+    0
+   ],
+   "ufc": [
+    3,
+    1,
+    0
+   ]
+  },
+  "ufc-loma-lookboonmee": {
+   "mma": [
+    10,
+    5,
+    0
+   ],
+   "ufc": [
+    7,
+    4,
+    0
+   ]
+  },
+  "ufc-samu-hiyusu": {
+   "mma": [
+    11,
+    7,
+    0
+   ],
+   "ufc": [
+    6,
+    6,
+    0
+   ]
+  },
+  "ufc-montserrat-ruiz": {
+   "mma": [
+    10,
+    5,
+    0
+   ],
+   "ufc": [
+    1,
+    4,
+    0
+   ]
+  },
+  "ufc-loopy-godinez": {
+   "mma": [
+    15,
+    6,
+    0
+   ],
+   "ufc": [
+    10,
+    6,
+    0
+   ]
+  },
+  "ufc-luana-pinheiro": {
+   "mma": [
+    11,
+    5,
+    0
+   ],
+   "ufc": [
+    3,
+    4,
+    0
+   ]
+  },
+  "ufc-tabatha-ricci": {
+   "mma": [
+    12,
+    5,
+    0
+   ],
+   "ufc": [
+    7,
+    5,
+    0
+   ]
+  },
+  "ufc-karlos-olberg-3": {
+   "mma": [
+    8,
+    6,
+    0
+   ],
+   "ufc": [
+    4,
+    6,
+    0
+   ]
+  },
+  "ufc-vanessa-demopulos": {
+   "mma": [
+    11,
+    9,
+    0
+   ],
+   "ufc": [
+    5,
+    6,
+    0
+   ]
+  },
+  "ufc-piera-rodriguez": {
+   "mma": [
+    13,
+    2,
+    0
+   ],
+   "ufc": [
+    6,
+    2,
+    0
+   ]
+  },
+  "ufc-yazmin-jauregui": {
+   "mma": [
+    12,
+    2,
+    0
+   ],
+   "ufc": [
+    4,
+    2,
+    0
+   ]
+  },
+  "ufc-iasmin-lucindo": {
+   "mma": [
+    19,
+    6,
+    0
+   ],
+   "ufc": [
+    6,
+    2,
+    0
+   ]
+  },
+  "ufc-denise-gomes": {
+   "mma": [
+    13,
+    3,
+    0
+   ],
+   "ufc": [
+    7,
+    2,
+    0
+   ]
+  },
+  "ufc-jaqueline-amorim": {
+   "mma": [
+    11,
+    2,
+    0
+   ],
+   "ufc": [
+    5,
+    2,
+    0
+   ]
+  },
+  "ufc-ketlen-souza": {
+   "mma": [
+    17,
+    7,
+    0
+   ],
+   "ufc": [
+    4,
+    4,
+    0
+   ]
+  },
+  "ufc-shauna-bannon": {
+   "mma": [
+    7,
+    3,
+    0
+   ],
+   "ufc": [
+    2,
+    3,
+    0
+   ]
+  },
+  "ufc-talita-alencar": {
+   "mma": [
+    8,
+    2,
+    1
+   ],
+   "ufc": [
+    4,
+    2,
+    0
+   ]
+  },
+  "ufc-rayanne-dos-santos": {
+   "mma": [
+    14,
+    8,
+    0
+   ],
+   "ufc": [
+    0,
+    3,
+    0
+   ]
+  },
+  "ufc-puja-tomar": {
+   "mma": [
+    9,
+    6,
+    0
+   ],
+   "ufc": [
+    1,
+    2,
+    0
+   ]
+  },
+  "ufc-kori-makkenna-7": {
+   "mma": [
+    15,
+    5,
+    0
+   ],
+   "ufc": [
+    3,
+    3,
+    0
+   ]
+  },
+  "ufc-fatima-kline": {
+   "mma": [
+    10,
+    1,
+    0
+   ],
+   "ufc": [
+    4,
+    1,
+    0
+   ]
+  },
+  "ufc-nicolle-caliari": {
+   "mma": [
+    9,
+    5,
+    0
+   ],
+   "ufc": [
+    1,
+    3,
+    0
+   ]
+  },
+  "ufc-alice-ardelean": {
+   "mma": [
+    12,
+    7,
+    0
+   ],
+   "ufc": [
+    3,
+    2,
+    0
+   ]
+  },
+  "ufc-stephanie-bruna-luciano": {
+   "mma": [
+    8,
+    2,
+    1
+   ],
+   "ufc": [
+    3,
+    1,
+    0
+   ]
+  },
+  "ufc-ming-shi": {
+   "mma": [
+    18,
+    6,
+    0
+   ],
+   "ufc": [
+    2,
+    1,
+    0
+   ]
+  },
+  "ufc-alexia-thainara": {
+   "mma": [
+    15,
+    1,
+    0
+   ],
+   "ufc": [
+    4,
+    0,
+    0
+   ]
+  },
+  "ufc-shanelle-dyer": {
+   "mma": [
+    8,
+    1,
+    0
+   ],
+   "ufc": [
+    2,
+    0,
+    0
+   ]
+  },
+  "ufc-xiong-jingnan": {
+   "mma": [
+    19,
+    4,
+    0
+   ],
+   "ufc": [
+    0,
+    2,
+    0
+   ]
+  },
+  "ufc-marina-spasic": {
+   "mma": [
+    7,
+    2,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-gigi-canuto": {
+   "mma": [
+    7,
+    2,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-carol-foro": {
+   "mma": [
+    10,
+    1,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-delphine-benouaich": {
+   "mma": [
+    8,
+    2,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-sofia-montenegro": {
+   "mma": [
+    6,
+    3,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-melissa-amaya": {
+   "mma": [
+    8,
+    1,
+    0
+   ],
+   "ufc": [
+    0,
+    1,
+    0
+   ]
+  },
+  "ufc-valesca-machado": {
+   "mma": [
+    16,
+    4,
+    0
+   ],
+   "ufc": [
+    1,
+    0,
+    0
+   ]
+  },
+  "ufc-kennedy-freeman": {
+   "mma": [
+    6,
+    0,
+    0
+   ]
+  },
+  "ufc-ramiro-jimenez": {
+   "mma": [
+    11,
+    0,
+    0
+   ]
+  },
+  "ufc-louis-lee-scott": {
+   "mma": [
+    9,
+    0,
+    0
+   ]
+  },
+  "ufc-christopher-alvidrez": {
+   "mma": [
+    7,
+    1,
+    0
+   ]
+  },
+  "ufc-magomedrasul-gasanov": {
+   "mma": [
+    23,
+    2,
+    0
+   ]
+  },
+  "ufc-tom-pagliarulo": {
+   "mma": [
+    11,
+    2,
+    0
+   ]
+  },
+  "ufc-roman-puga": {
+   "mma": [
+    6,
+    1,
+    0
+   ]
+  },
+  "ufc-taner-trembley": {
+   "mma": [
+    7,
+    1,
+    0
+   ]
+  },
+  "ufc-trent-miller": {
+   "mma": [
+    10,
+    3,
+    0
+   ]
+  },
+  "ufc-kaik-brito": {
+   "mma": [
+    20,
+    6,
+    0
+   ]
+  },
+  "ufc-ronald-humphrey": {
+   "mma": [
+    5,
+    0,
+    0
+   ]
+  },
+  "ufc-sean-clancy-jr": {
+   "mma": [
+    9,
+    0,
+    0
+   ]
+  },
+  "ufc-guilherme-uriel": {
+   "mma": [
+    8,
+    2,
+    0
+   ]
+  },
+  "ufc-alex-apodaca": {
+   "mma": [
+    4,
+    1,
+    0
+   ]
+  },
+  "ufc-adam-livingston": {
+   "mma": [
+    8,
+    1,
+    0
+   ]
+  },
+  "ufc-silvestre-sanchez": {
+   "mma": [
+    10,
+    1,
+    0
+   ]
+  },
+  "ufc-modestino-rodrigues": {
+   "mma": [
+    8,
+    1,
+    0
+   ]
+  },
+  "ufc-adam-darby": {
+   "mma": [
+    8,
+    1,
+    0
+   ]
+  },
+  "ufc-christian-natividad": {
+   "mma": [
+    10,
+    0,
+    0
+   ]
+  },
+  "ufc-martin-kozak": {
+   "mma": [
+    7,
+    0,
+    0
+   ]
+  },
+  "ufc-isaac-moreno": {
+   "mma": [
+    9,
+    0,
+    0
+   ]
+  },
+  "ufc-quentin-pasley": {
+   "mma": [
+    4,
+    0,
+    0
+   ]
+  },
+  "ufc-akbar-abdullaev": {
+   "mma": [
+    14,
+    0,
+    0
+   ]
+  },
+  "ufc-igor-cavalcanti": {
+   "mma": [
+    14,
+    2,
+    0
+   ]
+  },
+  "ufc-mayton-perea": {
+   "mma": [
+    9,
+    3,
+    0
+   ]
+  },
+  "ufc-damian-piwowarczyk": {
+   "mma": [
+    12,
+    4,
+    0
+   ]
+  },
+  "ufc-piero-guaylupo": {
+   "mma": [
+    13,
+    0,
+    0
+   ]
+  },
+  "ufc-callum-connor": {
+   "mma": [
+    8,
+    1,
+    0
+   ]
+  },
+  "ufc-alvi-dasuyev": {
+   "mma": [
+    10,
+    0,
+    0
+   ]
+  },
+  "ufc-jaden-ortega": {
+   "mma": [
+    6,
+    1,
+    0
+   ]
+  },
+  "ufc-aieza-ramos-bertolso": {
+   "mma": [
+    8,
+    0,
+    0
+   ]
+  },
+  "ufc-ian-escuza": {
+   "mma": [
+    8,
+    0,
+    0
+   ]
+  },
+  "ufc-adama-diop": {
+   "mma": [
+    7,
+    1,
+    0
+   ]
+  },
+  "ufc-george-staines": {
+   "mma": [
+    9,
+    0,
+    0
+   ]
+  },
+  "ufc-mateus-soares": {
+   "mma": [
+    12,
+    2,
+    0
+   ]
+  },
+  "ufc-roque-conceicao-moreira-jr": {
+   "mma": [
+    12,
+    3,
+    0
+   ]
+  },
+  "ufc-salhahuddin-everett": {
+   "mma": [
+    5,
+    0,
+    0
+   ]
+  },
+  "ufc-preston-lagrange": {
+   "mma": [
+    7,
+    1,
+    0
+   ]
+  },
+  "ufc-gregory-foster": {
+   "mma": [
+    9,
+    1,
+    0
+   ]
+  },
+  "ufc-douglas-da-lapa": {
+   "mma": [
+    7,
+    0,
+    0
+   ]
+  },
+  "ufc-luis-francischinelli": {
+   "mma": [
+    7,
+    1,
+    0
+   ]
+  },
+  "ufc-smilla-sundell": {
+   "mma": [
+    3,
+    0,
+    0
+   ]
+  },
+  "ufc-ivan-gnizditskiy": {
+   "mma": [
+    7,
+    0,
+    0
+   ]
+  },
+  "ufc-george-mangos": {
+   "mma": [
+    10,
+    1,
+    0
+   ]
+  },
+  "ufc-dagiisuren-chagnaadorj": {
+   "mma": [
+    12,
+    2,
+    0
+   ]
+  },
+  "ufc-rabindra-dhant": {
+   "mma": [
+    11,
+    1,
+    0
+   ]
+  },
+  "ufc-ryo-tajima": {
+   "mma": [
+    12,
+    3,
+    0
+   ]
+  },
+  "ufc-ji-niushiyue": {
+   "mma": [
+    17,
+    4,
+    0
+   ]
+  },
+  "ufc-takaya-suzuki": {
+   "mma": [
+    9,
+    1,
+    0
+   ]
+  },
+  "ufc-park-bo-hyun": {
+   "mma": [
+    10,
+    3,
+    0
+   ]
+  },
+  "ufc-meng-bo": {
+   "mma": [
+    24,
+    8,
+    0
+   ]
+  },
+  "ufc-mike-perry": {
+   "mma": [
+    15,
+    9,
+    0
+   ]
+  },
+  "ufc-anvarbek-daniyalbekov": {
+   "mma": [
+    14,
+    1,
+    0
+   ]
+  },
+  "ufc-christopher-ewert": {
+   "mma": [
+    9,
+    2,
+    0
+   ]
+  }
  },
  "aliases": {
   "Osman Diaz": "ufc-ozzy-diaz",

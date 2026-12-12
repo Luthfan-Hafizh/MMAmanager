@@ -8,6 +8,7 @@
 // division ranks you too, in the place of the fighter beaten.
 
 import { clamp } from "../core/util";
+import { endKind, isFinish } from "../engine/sim";
 import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, PROMO_IDS, rankSizeOf, type PromoId } from "../data/promotions";
 import type { Bout, Fighter, World } from "../model/types";
@@ -40,7 +41,7 @@ export function eloUpdate(w: World, b: Bout, winner: Fighter | null, a: Fighter,
   const sa = winner === null ? 0.5 : winner === a ? 1 : 0;
   const ka = kFactor(w, a, b);
   const kb = kFactor(w, bb, b);
-  const fin = b.res && (b.res.method === "KO" || b.res.method === "TKO" || b.res.method === "SUB") ? 4 : 0;
+  const fin = b.res && isFinish(b.res.method) && endKind(b.res.method, b.res.detail) !== "injury" ? 4 : 0;
   let da = ka * (sa - ea) + (sa === 1 ? fin : 0);
   let db = kb * (1 - sa - (1 - ea)) + (sa === 0 ? fin : 0);
   // Stepping in on short notice: a loss is forgiven more easily.

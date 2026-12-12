@@ -22,6 +22,7 @@ const PARTS: Part[] = [
     lede: "Continue moves time on, and the game stops whenever it needs you.",
     lines: [
       "Continue moves the world on, up to a week at a time (Ctrl+Space does it from any page). It stops for anything that needs you: an offer, a contract, an injury in camp, media day, the weigh-ins, fight night.",
+      "A first career can start with the guided first camp: seven steps from the first offer to the purse, the head coach's line beside each control. It's a switch on New Career's first screen, and Skip the guide ends it at any point.",
       "The sidebar holds every page: your career on top, the sport below; fold it to a rail of icons from its foot. Ctrl+K (or Search in the top bar) jumps to any page, fighter or promotion by name. On a phone the five places you go most sit in the tab bar at the bottom, the rest under Menu.",
       ["Messages and decisions arrive in the ", "Inbox", "/inbox"],
       "A decision left unanswered is answered for you when it runs out, usually the careful way. The game saves by itself in a quiet moment and whenever you leave the tab.",
@@ -46,6 +47,17 @@ const PARTS: Part[] = [
     ],
   },
   {
+    id: "team",
+    title: "Your team",
+    lede: "The people you hire beyond the gym: what their numbers do, what they cost, and trust.",
+    lines: [
+      ["Hire your own striking, wrestling and grappling coaches, a strength coach, a nutritionist, a scout and a head coach. The market shows who would work with you, what each would add and what they cost, with the head coach's pick marked, on ", "Team", "/team"],
+      "The numbers: each person has three, and each does a job, from how fast a session teaches to how well the gas tank peaks on the night. Point at one to read what it does.",
+      "A head coach of your own takes a share of every purse instead of a wage, builds the week and the game plan, and leads the corner. Their read of a fight comes with how sure they are, and it can be wrong; the Team page keeps count.",
+      "Trust runs between the fighter and each person, and morale is the fighter's own, both with the reasons beside them. Time, wins and listening build it; missed wages cost it, and so does overruling someone who was right. After a big win people ask for more, other camps come for the good ones, and somebody with no trust left walks.",
+    ],
+  },
+  {
     id: "ladder",
     title: "The road to a title",
     lede: "How a career climbs, from an amateur circuit to the UFC.",
@@ -56,7 +68,8 @@ const PARTS: Part[] = [
       ["The amateur rankings, the brackets and the medal tables are on ", "Amateur", "/amateur"],
       "Medals and a background at the top of another sport (an Olympic wrestler, a world sambo champion) open doors: the local shows call sooner, a world medallist goes straight to a pro debut at the regional promotion, and the first deal pays more.",
       "Retired fighters sometimes come back: a few a year, older for the time away.",
-      "The world's first months follow the real calendar: the UFC's and the PFL's real events to February 2027 on their real dates and in their real venues, with their real fights booked between the roster's fighters (who wins is the game's). Your own fighter's real fight isn't booked for you: the matchmaker offers fights as usual.",
+      "The world's first months follow the real calendar: the UFC's, the PFL's and KSW's real events to February 2027 on their real dates and in their real venues, with their real fights booked between the roster's fighters (who wins is the game's). Your own fighter's real fight isn't booked for you: the matchmaker offers fights as usual.",
+      "Who is real: the UFC's and the PFL's rosters, and KSW's champions, contenders and regulars with a Wikipedia article. The rest of the regional scene, the local shows and the amateurs are the game's own.",
       "The matchmaker offers fights; turning them down has reasons and costs a little goodwill. When someone pulls out late the phone may ring with a short-notice call: less camp, more money, and the matchmaker remembers who said yes.",
       ["Call out a name or talk about a fight on ", "Media", "/media"],
     ],
@@ -71,9 +84,13 @@ const PARTS: Part[] = [
       "The range battle: a fight on the feet happens at long range (kicks, the jab, the teep), boxing range, inside (elbows, uppercuts, short hooks) or in the clinch (knees). Reach wins at long range and gets jammed inside, unless the style is built for close range: an elbow or knee fighter doesn't need reach in there, and in the clinch the taller fighter drives the knees up. The Next fight page shows each side's edge at every range and who's likelier to get the fight there; the plan's Range dial and the corner's \"Get inside!\" take it where you want it, and the way in can cost a teep to the chest.",
       "The ground battle: the Next fight page plays the fight 60 times with the plan as it stands and shows who gets it down, how long each spends on top and how often it ends in a submission. Change the plan and the numbers follow. The game plan marks with a red dot what the fighter's styles would choose on the mat, and says when the plan goes against them.",
       "The game plan matters more than the style. Every fighter has one to three habits (drops the hand after the jab, fades late, panics on his back...): a plan built to walk through them gives your fighter more, and a plan that plays into his strengths gives him more. The Next fight page grades the fit, and the commentary calls it when a habit pays off on the night.",
-      "The film room: watch the opponent's fights (a few tapes a week) to find his habits, and study any finished fight from the Events pages. The camp drills the plan week by week; a big change late (another style, the wrestling turned round, a new target) costs much of that sharpness. After the fight the plan gets a grade.",
-      "Difficulty (in Settings): Easy picks the plan and runs the corner for you. Normal is the classic game. Hard hides the coach's suggestion, the odds, his expected plan and the corner's tips; his habits are only what you find on tape, and you fill in a scouting sheet the camp prepares for. Very hard shows unstudied opponents' attributes as ranges, starts poorer, and their camps watch your tape: fight the same way every time and they'll be ready for it.",
+      "The scout's report: what kind of fighter the opponent is, how he fights, the weak spot, whether he fades, and his habits, each marked sure, likely or a hunch. It comes in three parts over the camp, the camp prepares for what it says, and it can be wrong, a sure line too. Your gym's analyst writes it, or a scout of your own, paid by the camp, who sees more.",
+      "The film room: watch the opponent's fights (a few tapes a week) to find his habits and to check the report, and study any finished fight from the Events pages. The camp drills the plan week by week; a big change late (another style, the wrestling turned round, a new target) costs much of that sharpness. After the fight the plan gets a grade.",
+      "The camp timeline shows every week to the fight, what arrives in it and how ready you'd be on the night, part by part; the team says what's wrong while there's still time to fix it.",
+      "Difficulty (in Settings): Easy picks the plan and runs the corner for you. Normal is the classic game. Hard hides the coach's suggestion, the odds, his expected plan and the corner's tips, and nobody writes a report unless you pay a scout: otherwise you know what you find on tape. Very hard shows unstudied opponents' attributes as ranges, starts poorer, and their camps watch your tape: fight the same way every time and they'll be ready for it.",
       "Fight week brings media day and, for big fights, a press conference: what you say changes the hype, the rivalry and a little of the preparation. Miss weight at the scale and you lose part of the purse; a champion who misses is stripped.",
+      "ONE tests hydration before the scale: cut too much water and you fail it. Its classes are set near walking weight instead, so its lightweight is 170 lb.",
+      "Hurt, and under UFC contract: the UFC Performance Institute can take the rehab and bring you back about 15% sooner. The choice is on the injury card.",
     ],
   },
   {
@@ -85,6 +102,7 @@ const PARTS: Part[] = [
       "The scorebug shows each side's chance to win from here: the betting line at first, then more and more the cards, the round under way and the state of both fighters (a model fitted on thousands of simulated fights). The Stats tab and the minute between rounds chart it over the fight, knockdowns marked.",
       "Stance: a southpaw against an orthodox fighter (or a switch hitter who takes it when it suits) makes an open-stance fight, where the rear straight and the body kick to the open side land more for both and the jab less. In real fights neither stance wins more, and in the game neither does: real fighters carry their real stance.",
       "Three judges score every round, each with a leaning: to damage (the harder, cleaner shots), to volume (the strikes landed) or to grappling (takedowns and control); the report shows each one's. A home crowd sways some judges in close rounds: in real fights outside the United States the home fighter won 61% of the time and 66% of decisions, and in the game an even fight at home is worth about 55%.",
+      "Why did it go that way? After each of your fights, three to five lines say what moved the result most, with their numbers: the plan, the gas tank, the cut, the scout's report, the corner's changes, the damage, and luck.",
       "Fouls happen: a warning first, then a point off every card; an accidental foul that ends a fight early is a no contest, a deliberate one a disqualification.",
       "Leave the fight screen and the fight waits, paused, where you left it, even after a reload. The result is saved the moment the fight ends.",
     ],
@@ -95,12 +113,15 @@ const PARTS: Part[] = [
     lede: "Purses, deals, pitches and what you keep.",
     lines: [
       "A contract is a number of fights at a show and a win purse. Out of every purse come the gym's cut, the manager's, licence fees, travel and tax; the UFC adds bonuses and fight-week pay.",
+      "Small purses: on the way up a job beside training pays the rent and costs sessions. You choose how you live, can borrow money or take an advance on a purse, and a local show wants 40 tickets sold. A gym may offer a prospect a scholarship.",
+      "Tax goes by where you live and what the year brought in after costs. A fighter from abroad has 30% of a purse in the US held back: an accountant can get that lowered, and files the return in January.",
+      "Standing orders answer fight offers for you: ask about each one, take every fight, only ranked opponents, or whatever your manager advises. They're on the Contracts page.",
       ["Deals, renewals, rival offers and your manager's advice are on ", "Contracts", "/contracts"],
       "Pitch a fighter to a promotion from the Contracts page (a fighter's career needs a manager for it). Each promotion reads the fighter against its roster and what it needs and answers: an offer (a contract, or a one-fight deal: win it and the full deal follows), not yet with the bar to clear, or no. The UFC answers with its real routes: a Contender Series place, Road to UFC for Asia and Oceania, a contract only for those it would sign anyway.",
       "A pitch can also ask for a place on the list for late replacements, a card at home, a named opponent, or the next weight. The same promotion takes calls about the same fighter again after 75 days (90 after a no); pitch a rival while under contract and your promotion hears of it.",
       "The PFL keeps a right to match: show it another offer and it can match it and keep the fighter.",
       "A champion from a bigger stage is promised a title fight on arrival, and the UFC approaches fighters before their contracts run out.",
-      "Champions, top-five contenders and the names that sell can ask for clauses at the table: a rematch if the belt is lost, points of the pay-per-view, a deal without the champion's clause (which otherwise keeps a champion on a fight at a time when the deal is done), and at the PFL a UFC out clause. With the money in the bank, a contract can be bought out to sign elsewhere, or to start a deal already signed for later.",
+      "Champions, top-five contenders and the names that sell can ask for clauses at the table: a rematch if the belt is lost, a bonus for every main event, a deal without the champion's clause (which otherwise keeps a champion on a fight at a time when the deal is done), and at the PFL a UFC out clause. With the money in the bank, a contract can be bought out to sign elsewhere, or to start a deal already signed for later.",
       ["Spare money can go into investments, or into a gym of your own with no cut from the purses (its members pay more the more famous you are; sell it whenever you like), on ", "Money", "/finances"],
     ],
   },
@@ -155,13 +176,13 @@ const PARTS: Part[] = [
 /** The essentials, for a first read: what to press and where things are. */
 const START: { icon: keyof typeof Icons; h: string; t: string; key?: string }[] = [
   { icon: "arrow", h: "Continue", t: "Moves the world on, up to a week. It stops for anything that needs you.", key: "Ctrl+Space" },
-  { icon: "arrow", h: "Other sports", t: "Invitations to grappling, wrestling, sambo and the ring come to the inbox. They sharpen that part of the game (wrestling feeds the takedowns, jiu-jitsu the submissions) but tire and can hurt. Under a big contract, ask first: grappling is usually allowed, anything with strikes rarely." },
-  { icon: "arrow", h: "Keyboard and controller", t: "G then a letter opens a page (G I the inbox, G F the fight), [ and ] change tabs, and a controller plays the whole game: the d-pad moves, A presses, B goes back, Start continues.", key: "?" },
   { icon: "inbox", h: "Inbox", t: "Offers, contracts and decisions. One left too long is answered the careful way." },
   { icon: "training", h: "Training", t: "The focus you agree with the coach, the intensity and a technique to drill." },
   { icon: "glove", h: "Next fight", t: "The game plan, the camp, and the opponent's habits on tape." },
   { icon: "play", h: "Fight night", t: "Watch it live and corner round by round (keys 1 to 3), or simulate it." },
   { icon: "search", h: "Find anything", t: "Any page, fighter or promotion by name.", key: "Ctrl+K" },
+  { icon: "arrow", h: "Keyboard and controller", t: "G then a letter opens a page (G I the inbox, G F the fight), [ and ] change tabs, and a controller plays the whole game: the d-pad moves, A presses, B goes back, Start continues.", key: "?" },
+  { icon: "arrow", h: "Other sports", t: "Invitations to grappling, wrestling, sambo and the ring come to the inbox. They sharpen that part of the game (wrestling feeds the takedowns, jiu-jitsu the submissions) but tire and can hurt. Under a big contract, ask first: grappling is usually allowed, anything with strikes rarely." },
 ];
 
 /** "Stance: a southpaw..." reads as a heading and its text: the words before a short colon in bold. */
@@ -249,7 +270,7 @@ export function Help({ outside = false }: { outside?: boolean }) {
           {s.length < 2 && (
             <section className="hp-start" aria-labelledby="hp-start-h">
               <h2 id="hp-start-h">Start here</h2>
-              <p className="hp-lede">Six things to know before the first week. Everything else in this guide can wait until it comes up.</p>
+              <p className="hp-lede">Eight things to know before the first week. Everything else in this guide can wait until it comes up.</p>
               <div className="hp-cards">
                 {START.map((c) => (
                   <div key={c.h} className="hp-card">

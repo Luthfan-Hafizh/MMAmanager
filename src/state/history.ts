@@ -22,8 +22,10 @@ export interface HistoryRow {
 }
 
 export interface FighterHistory {
-  /** The Wikipedia article it came from ("" when it was built from event pages). */
+  /** The Wikipedia article it came from ("" when it was built from event pages, or from a Polish article). */
   title: string;
+  /** The Polish article it came from, for a fighter the English Wikipedia has no record table for. */
+  pl?: string;
   /** Built from Wikipedia's event pages, not an article: the promotions it covers ("bellator,ufc"); fights elsewhere aren't listed. */
   ev?: string;
   /** Wins, losses and draws that didn't match the official record (0 when it all matches). */
@@ -31,7 +33,7 @@ export interface FighterHistory {
   rows: HistoryRow[];
 }
 
-export type RawHistory = { t: string; off?: number; ev?: string; h: (string | number | null)[][] };
+export type RawHistory = { t: string; pl?: string; off?: number; ev?: string; h: (string | number | null)[][] };
 type Raw = RawHistory;
 
 /**
@@ -69,6 +71,7 @@ export function loadHistory(id: string): Promise<Record<string, Raw>> {
 export function rowsOf(raw: Raw): FighterHistory {
   return {
     title: raw.t,
+    pl: raw.pl,
     ev: raw.ev,
     off: raw.off ?? 0,
     rows: raw.h.map((h) => ({

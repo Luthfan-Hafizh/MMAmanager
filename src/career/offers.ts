@@ -11,7 +11,7 @@ import { fmtDate, ymd } from "../core/time";
 import { PROMOTIONS, TIER_RANK, promoFor, type PromoId } from "../data/promotions";
 import { ovr, ovrOf } from "../model/attributes";
 import type { BidEnd, ContractOffer, Fact, FightOffer, Fighter, World } from "../model/types";
-import { addNews, fullName, nextId, rankOf, sceneOf, touch, isChampion, isInterim, withRng, touchRoster } from "../world/core";
+import { addNews, fullName, lastBout, nextId, rankOf, resultFor, sceneOf, touch, isChampion, isInterim, withRng, touchRoster } from "../world/core";
 import { billNo, rematchOf } from "../world/stories";
 import { dropInterim, vacate } from "../world/titles";
 import { promoteInterim, refreshDivision } from "../world/belts";
@@ -27,6 +27,9 @@ import { arrivalTitleShot, bestReign, longReign, marketPay, perFight, promiseTit
 import { leaveTryout, tryoutInvites } from "./tryout";
 import { amRankOf } from "../world/amateur";
 import { askOnOffer, owe, thanksText, type SnAsk } from "./snasks";
+import { askOrders } from "./orders";
+import { guideSigned } from "./guide";
+import { levers } from "./difficulty";
 
 // ---------- fights ----------
 
@@ -50,10 +53,16 @@ export function acceptFight(w: World, offerId: string): string {
     else if (o.stay) adjustRapport(w, f, o.promo, 2, `Took ${them.surname} as the new opponent`);
     else adjustRapport(w, f, o.promo, 1, `Took the fight with ${them.surname}`);
   }
-  // A bigger promotion's short-notice call comes with its contract.
+  // A bigger promotion's short-notice call is a one-fight deal at the call's purse: the contract
+  // itself is talked over after the fight (endTrial).
   if (o.debut && f.promo !== o.debut) {
     const from = f.promo;
-    withRng(w, (rng) => signTo(w, f, o.debut!, rng));
+    withRng(w, (rng) => signTo(w, f, o.debut!, rng, { fights: 1, show: o.show }));
+    if (f.contract) {
+      f.contract.win = o.win;
+      f.contract.trial = true;
+      f.contract.stepIn = true;
+    }
     if (o.debut === "ufc") f.tags = [...new Set([...(f.tags ?? []), "ufc-alum"])];
     withRng(w, (rng) => leaveTryout(w, rng, f));
     addNews(w, { kind: "signing", promo: o.debut, fighters: [f.id], text: `${PROMOTIONS[o.debut].short} signs ${fullName(f)}${from ? ` from ${PROMOTIONS[from].short}` : ""} to step in on short notice.` });
@@ -74,6 +83,7 @@ export function acceptFight(w: World, offerId: string): string {
     fc.asked = false;
     fc.lastAsk = undefined;
   }
+  guideSigned(w, f, b);
   closeMessages(w, o.id, "Accepted");
   if (o.shortNotice && !o.stay) {
     // Stepping up wins friends: the fans and the matchmaker remember it, and the promotion owes one.
@@ -370,7 +380,7 @@ export function makeContractOffer(w: World, rng: Rng, f: Fighter, promo: PromoId
   const champ = isChampion(w, f) && f.promo === promo;
   const big = promo === "ufc" || promo === "pfl" || promo === "one";
   const flat = champ && big;
-  const fights = opts.fights ?? (p.tier === "major" ? (opts.renewal ? rng.int(4, 6) : 4) : p.tier === "league" ? rng.int(3, 4) : rng.int(2, 4));
+  let fights = opts.fights ?? (p.tier === "major" ? (opts.renewal ? rng.int(4, 6) : 4) : p.tier === "league" ? rng.int(3, 4) : rng.int(2, 4));
   let patience = rng.int(1, 3);
   // A promotion coming back starts where it left off: its last offer, moved by the results
   // and the relationship since. Turned down, it adds a touch to get it done and has less
@@ -406,6 +416,16 @@ export function makeContractOffer(w: World, rng: Rng, f: Fighter, promo: PromoId
     opening = Math.round((opening * 1.1) / 100) * 100;
     fc.leverage = undefined;
   }
+  // The difficulty (career/difficulty.ts): the pay of the player's deals, and on Easy a fight more.
+  if (f.ctrl) {
+    const lv = levers(w);
+    const pay = lv.purse * lv.contractPay;
+    if (pay !== 1) {
+      opening = Math.round((opening * pay) / 100) * 100;
+      limit = Math.round(limit * pay);
+    }
+    fights = Math.min(8, fights + lv.contractFights);
+  }
   const offer: ContractOffer = {
     id: nextId(w, "co"),
     fighter: f.id,
@@ -416,6 +436,8 @@ export function makeContractOffer(w: World, rng: Rng, f: Fighter, promo: PromoId
     escal: big ? 2000 : Math.round(opening * 0.1),
     signBonus: big && value > 150000 ? Math.round(value * 0.5 / 1000) * 1000 : 0,
     champClause: big,
+    // A UFC champion's deal, or a star's, comes with a headliner bonus.
+    ...(promo === "ufc" && ((f.promo === "ufc" && isChampion(w, f)) || f.pop >= 70) ? { headline: headlineStep(opening) } : {}),
     termDays: big ? 365 * 3 : 365 * 2,
     made: w.day,
     expires: w.day + (opts.approach || opts.match ? 21 : 14),
@@ -518,13 +540,21 @@ export type CounterResult = { outcome: "accepted" | "countered" | "final" | "wal
  * Clauses are for the fighters a big promotion can't do without: a champion, a top-five
  * contender, or a draw (popularity 60+). Elsewhere the deal is the money.
  */
+/**
+ * The step of a headliner bonus at the table: a quarter of the show money, in thousands of five,
+ * from $10,000 to $250,000. A fixed sum per main event, written into a star's deal (a game number).
+ */
+export function headlineStep(show: number): number {
+  return clamp(Math.round((show * 0.25) / 5000) * 5000, 10000, 250000);
+}
+
 export function clauseLeverage(w: World, f: Fighter, promo: PromoId): boolean {
   if (promo !== "ufc" && promo !== "pfl" && promo !== "one") return false;
   const r = f.promo === promo ? rankOf(w, f) : null;
   return (r !== null && r <= 5) || f.pop >= 60 || (f.promo !== promo && isChampion(w, f));
 }
 
-export function counterOffer(w: World, rng: Rng, offerId: string, ask: { show: number; win: number; fights: number; rematch?: boolean; ppv?: number; noChamp?: boolean; out?: boolean }): CounterResult {
+export function counterOffer(w: World, rng: Rng, offerId: string, ask: { show: number; win: number; fights: number; rematch?: boolean; headline?: number; noChamp?: boolean; out?: boolean }): CounterResult {
   const o = w.career.contractOffers.find((x) => x.id === offerId);
   if (!o || o.status !== "open") return { outcome: "walked", text: "That offer is gone." };
   o.rounds++;
@@ -532,13 +562,14 @@ export function counterOffer(w: World, rng: Rng, offerId: string, ask: { show: n
   // Only the PFL writes a UFC out clause; the champion's clause can only come out of a deal that has one.
   const out = !!ask.out && o.promo === "pfl" && !o.outClause;
   const noChamp = !!ask.noChamp && o.champClause;
-  const wantsClauses = (!!ask.rematch && !o.rematch) || (ask.ppv ?? 0) > (o.ppv ?? 0) || out || noChamp;
+  const wantsClauses = (!!ask.rematch && !o.rematch) || (ask.headline ?? 0) > (o.headline ?? 0) || out || noChamp;
   if (wantsClauses && f && !clauseLeverage(w, f, o.promo)) {
     return { outcome: "countered", text: `${PROMOTIONS[o.promo].short} won't talk about clauses: those are for champions, top-five contenders and the names that sell. The money is still on the table.` };
   }
-  // A clause is worth money to the promotion: the rematch about 8% of the deal, each point of
-  // the pay-per-view about 6%, dropping the champion's clause about 6%, a UFC out clause about 12%.
-  const clauseCost = 1 + (ask.rematch && !o.rematch ? 0.08 : 0) + Math.max(0, (ask.ppv ?? 0) - (o.ppv ?? 0)) * 0.06 + (noChamp ? 0.06 : 0) + (out ? 0.12 : 0);
+  // A clause is worth money to the promotion: the rematch about 8% of the deal, each step of the
+  // headliner bonus about 6%, dropping the champion's clause about 6%, a UFC out clause about 12%.
+  const steps = Math.max(0, (ask.headline ?? 0) - (o.headline ?? 0)) / headlineStep(o.show);
+  const clauseCost = 1 + (ask.rematch && !o.rematch ? 0.08 : 0) + steps * 0.06 + (noChamp ? 0.06 : 0) + (out ? 0.12 : 0);
   const wantTotal = (ask.show + ask.win * 0.6) * clauseCost;
   const limitTotal = o.limit * (o.win ? 1.6 : 1);
   const curTotal = o.show + o.win * 0.6;
@@ -549,7 +580,7 @@ export function counterOffer(w: World, rng: Rng, offerId: string, ask: { show: n
     o.win = o.win ? ask.win : 0;
     o.fights = clamp(ask.fights, 1, 8);
     if (ask.rematch) o.rematch = true;
-    if (ask.ppv) o.ppv = Math.max(o.ppv ?? 0, ask.ppv);
+    if (ask.headline) o.headline = Math.max(o.headline ?? 0, ask.headline);
     if (noChamp) o.champClause = false;
     if (out) o.outClause = true;
     return { outcome: "accepted", text: `${PROMOTIONS[o.promo].short} agrees to those terms. Sign when you're ready.` };
@@ -573,7 +604,7 @@ export function counterOffer(w: World, rng: Rng, offerId: string, ask: { show: n
   };
 }
 
-type Terms = Pick<ContractOffer, "fights" | "show" | "win" | "escal" | "signBonus" | "champClause" | "termDays" | "rematch" | "ppv" | "outClause">;
+type Terms = Pick<ContractOffer, "fights" | "show" | "win" | "escal" | "signBonus" | "champClause" | "termDays" | "rematch" | "headline" | "outClause">;
 
 /**
  * The fighter moves to a promotion (or starts a new deal at the same one) on
@@ -611,7 +642,7 @@ function joinPromotion(w: World, f: Fighter, promo: PromoId, t: Terms): PromoId 
     champClause: t.champClause,
     signBonus: t.signBonus,
     rematch: t.rematch,
-    ppv: t.ppv,
+    headline: t.headline,
     outClause: t.outClause,
     ...((t as { trial?: boolean }).trial ? { trial: true } : {}),
     ...((t as { matchRight?: boolean }).matchRight ? { matchRight: true } : {}),
@@ -660,7 +691,7 @@ export function signContract(w: World, rng: Rng, offerId: string): string {
     if (!o.approach) return `The ${PROMOTIONS[from].short} deal still has ${left} fight${left === 1 ? "" : "s"} to run.`;
     o.status = "accepted";
     recordBid(w, o, "signed");
-    if (fc) fc.next = { promo: o.promo, fights: o.fights, show: o.show, win: o.win, escal: o.escal, signBonus: o.signBonus, champClause: o.champClause, termDays: o.termDays, signed: w.day, rematch: o.rematch, ppv: o.ppv, outClause: o.outClause };
+    if (fc) fc.next = { promo: o.promo, fights: o.fights, show: o.show, win: o.win, escal: o.escal, signBonus: o.signBonus, champClause: o.champClause, termDays: o.termDays, signed: w.day, rematch: o.rematch, headline: o.headline, outClause: o.outClause };
     withRng(w, (r) => leaveTryout(w, r, f));
     lapseOthers(w, f, o.id);
     closeMessages(w, o.id, "Signed");
@@ -685,6 +716,8 @@ export function signContract(w: World, rng: Rng, offerId: string): string {
     addNews(w, { kind: "signing", promo: o.promo, fighters: [f.id], text: `${fullName(f)} signs with the ${PROMOTIONS[o.promo].short}${old && old !== o.promo ? ` from ${PROMOTIONS[old].short}` : ""}.` });
   }
   if (w.career.mode === "manager" && w.career.agency) w.career.agency.rep = clamp(w.career.agency.rep + TIER_RANK[PROMOTIONS[o.promo].tier] * 0.6, 0, 100);
+  // How offers under the deal are answered: asked the day it's signed.
+  askOrders(w, f);
   touch(w);
   return `Signed with ${PROMOTIONS[o.promo].name}.`;
 }
@@ -841,14 +874,9 @@ export function careerInterest(w: World, rng: Rng): void {
     if (f.booked) continue;
     if (w.career.contractOffers.some((x) => x.fighter === f.id && x.status === "open")) continue;
     // A deal that is done: the promotion's renewal or a release, and the UFC's offer when it wants the fighter.
-    // A one-fight deal from a pitch: won, the full deal follows; lost, it's over.
+    // A one-fight deal (a pitch's, a short-notice call's): settled a few days after the fight (trialDeals).
     if (deal && f.promo && deal.left <= 0 && deal.trial) {
-      const p = PROMOTIONS[f.promo];
-      if (f.streak > 0) makeContractOffer(w, rng, f, f.promo, { renewal: true, note: `The one-fight deal is won: ${p.short} offers the full deal.` });
-      else {
-        notify(w, { kind: "contract", fighter: f.id, from: p.name, subject: "The one-fight deal is done", body: `${p.short} won't go further after the loss. ${fullName(f)} is a free agent.` });
-        toFreeAgency(w, f);
-      }
+      endTrial(w, rng, f);
       continue;
     }
     if (deal && f.promo && deal.left <= 0 && tier !== "amateur") {
@@ -937,6 +965,44 @@ export function careerInterest(w: World, rng: Rng): void {
 }
 
 /** Daily: a deal signed for when the current one is done starts the day that one ends. */
+/**
+ * A one-fight deal that is done. Won, the full deal is on the table, to talk over like any other.
+ * Lost, it's over, unless the fighter stepped in on short notice and made a fight of it (a
+ * decision, a draw, or past the first round): then the promotion still talks, for what the loss
+ * leaves the fighter worth.
+ */
+function endTrial(w: World, rng: Rng, f: Fighter): void {
+  const deal = f.contract;
+  if (!deal || !f.promo) return;
+  const p = PROMOTIONS[f.promo];
+  const last = lastBout(w, f);
+  const res = last ? resultFor(last, f.id) : null;
+  if (res === "W") {
+    makeContractOffer(w, rng, f, f.promo, { renewal: true, note: deal.stepIn ? `The short-notice fight is won: ${p.short} offers the full deal.` : `The one-fight deal is won: ${p.short} offers the full deal.` });
+    return;
+  }
+  const fought = res !== "L" || (!!last?.res && (last.res.method === "DEC" || last.res.round >= 2));
+  if (deal.stepIn && fought) {
+    makeContractOffer(w, rng, f, f.promo, { renewal: true, note: res === "L" ? `Stepping in on short notice counted: ${p.short} offers a deal after the loss.` : `${p.short} offers a deal after the short-notice fight.` });
+    return;
+  }
+  notify(w, { kind: "contract", fighter: f.id, from: p.name, subject: "The one-fight deal is done", body: `${p.short} won't go further after ${deal.stepIn ? "a first-round loss" : "the loss"}. ${fullName(f)} is a free agent${deal.stepIn ? ": the regional shows will call" : ""}.` });
+  toFreeAgency(w, f);
+}
+
+/** Daily: a one-fight deal is settled three days after its fight, not at the turn of the month. */
+export function trialDeals(w: World, rng: Rng): void {
+  for (const id of w.career.fighters) {
+    const f = w.fighters[id];
+    const c = f?.contract;
+    if (!f || f.status !== "active" || f.booked || !f.promo || !c?.trial || c.left > 0 || c.promo !== f.promo) continue;
+    if (f.lastFight === null || w.day - f.lastFight < 3 || w.career.fc[id]?.next) continue;
+    if (w.career.contractOffers.some((x) => x.fighter === id && x.status === "open")) continue;
+    endTrial(w, rng, f);
+    touch(w);
+  }
+}
+
 export function startSignedDeals(w: World): void {
   for (const id of w.career.fighters) {
     const fc = w.career.fc[id];

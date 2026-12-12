@@ -8,7 +8,7 @@
 // exposure, and a loss that is forgiven more easily than most.
 
 import { clamp } from "../core/util";
-import { DIVISIONS, neighbourDivisions } from "../data/divisions";
+import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, TIER_RANK, type PromoId } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Bout, Fighter, MMAEvent, World } from "../model/types";
@@ -19,8 +19,30 @@ import { tryoutHold } from "./tryout";
 import { heldByBracket } from "../world/grandprix";
 
 /** The weight a bout is contracted at. */
-export function boutLimit(b: Pick<Bout, "div" | "limit">): number {
-  return b.limit ?? DIVISIONS[b.div].limit;
+export function boutLimit(b: Pick<Bout, "div" | "limit"> & { promo?: PromoId }): number {
+  return b.limit ?? classLimit(b.promo, b.div);
+}
+
+/**
+ * ONE's weight classes, made near walking weight under its hydration test: each about ten to
+ * twenty pounds over the class of the same name elsewhere (ONE's lightweight is 170 lb, its
+ * flyweight 135, its women's strawweight 125).
+ */
+export const ONE_LIMIT: Record<DivisionId, number> = { FLY: 135, BW: 145, FW: 155, LW: 170, WW: 185, MW: 205, LHW: 225, HW: 265, WSW: 125, WFLY: 135, WBW: 145 };
+
+/** The weight a promotion's class of a division is made at: ONE's own, everyone else's the division's. */
+export function classLimit(promo: PromoId | null | undefined, div: DivisionId): number {
+  return promo === "one" ? ONE_LIMIT[div] : DIVISIONS[div].limit;
+}
+
+/**
+ * ONE's hydration test: a urine specific gravity of 1.0250 or below before a fighter may step on
+ * the scale, so the bigger the cut the likelier a fail. Rare under 3% of body weight, likely over
+ * 6% (game numbers); the nutritionist's job is staying hydrated at the weight.
+ */
+export function hydrationFail(cut: number, nutrition: number, professionalism = 10): number {
+  const eff = cut * 100 - 0.8 * nutrition;
+  return clamp(1 / (1 + Math.exp(-(eff - 5) / 0.65)) * (1.15 - professionalism / 80), 0, 0.97);
 }
 
 /**
@@ -41,6 +63,11 @@ export const CUT_TEXT: Record<CutRisk, string> = {
   hard: "a hard cut",
   "too much": "a cut that can't be made safely",
 };
+
+/** A cut by its size alone, in per cent of the body, with a camp to make it in: the word that goes beside the number. */
+export function cutWord(pct: number): { text: string; tone: "good" | "warn" | "bad" } {
+  return pct > 12 ? { text: "hard", tone: "bad" } : pct > 9 ? { text: "normal", tone: "warn" } : { text: "easy", tone: "good" };
+}
 
 /** How the cut to this limit looks with this many days to go. */
 export function cutCheck(f: Fighter, limit: number, days: number): { lb: number; pct: number; risk: CutRisk } {
@@ -79,7 +106,7 @@ export function findCall(w: World, ev: MMAEvent, b: Bout, stay: Fighter, days: n
   const p = PROMOTIONS[ev.promo];
   if (p.tier === "amateur" || p.tier === "tryout") return null;
   const title = b.kind === "title" || b.kind === "interim" || b.kind === "vacant";
-  const divLimit = DIVISIONS[b.div].limit;
+  const divLimit = classLimit(ev.promo, b.div);
   let best: Call | null = null;
   for (const id of w.career.fighters) {
     const f = w.fighters[id];
@@ -107,7 +134,7 @@ export function findCall(w: World, ev: MMAEvent, b: Bout, stay: Fighter, days: n
     if (f.div !== b.div) {
       const nb = neighbourDivisions(f.div);
       if (nb.up === b.div) limit = undefined; // up a division, at that limit
-      else if (nb.down === b.div && !title) limit = catchweight((DIVISIONS[f.div].limit + divLimit) / 2); // down, at a catchweight
+      else if (nb.down === b.div && !title) limit = catchweight((classLimit(ev.promo, f.div) + divLimit) / 2); // down, at a catchweight
       else continue;
     }
     let cut = cutCheck(f, limit ?? divLimit, days);
@@ -127,7 +154,7 @@ export function findCall(w: World, ev: MMAEvent, b: Bout, stay: Fighter, days: n
       if (f.promo && (PROMOTIONS[f.promo].tier === "major" || PROMOTIONS[f.promo].tier === "league") && f.contract && f.contract.left > 0) continue;
       if (theirs <= mine || theirs - mine > (listed ? 4 : 3) || title) continue;
       if (ev.promo === "ufc" && (o < 64 || f.rec.w < 5 || f.rec.w < f.rec.l * 2)) continue;
-      if (ev.promo === "pfl" && (o < 60 || f.rec.w < 4 || f.rec.w < f.rec.l * 1.5)) continue;
+      if ((ev.promo === "pfl" || ev.promo === "one") && (o < 60 || f.rec.w < 4 || f.rec.w < f.rec.l * 1.5)) continue;
       if (p.tier === "regional" && (o < 52 || f.rec.w < 2)) continue;
       // Regional and local shows call fighters from their own region (a free agent's is where they train).
       if ((p.tier === "regional" || p.tier === "local") && p.region !== "global" && p.region !== (f.promo ? PROMOTIONS[f.promo].region : sceneOf(w, f))) continue;

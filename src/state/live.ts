@@ -12,7 +12,7 @@ import { fightInputFor } from "../world/results";
 import { saneFighter } from "../world/sane";
 
 // Bumped when the engine changes: an old tape would play back as a different fight.
-const VERSION = 13;
+const VERSION = 16;
 
 type Setup = Omit<FightInput, "a" | "b">;
 

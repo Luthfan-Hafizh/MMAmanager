@@ -8,7 +8,28 @@ import { countryOf, type RegionId } from "../data/countries";
 import { DIVISIONS, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, TIER_RANK, type PromoId, type Tier } from "../data/promotions";
 import { ovr } from "../model/attributes";
-import type { Bout, Fighter, Gym, MMAEvent, News, World } from "../model/types";
+import type { Bout, Fighter, Gym, LegacyWhy, MMAEvent, News, World } from "../model/types";
+
+/**
+ * Points to a legacy, by reason. The total rounds as it always has (to a tenth as each sum comes
+ * in: `total` when the caller summed it), and the reasons share what it actually moved, so they
+ * add up to it.
+ */
+export function addLegacy(f: Fighter, parts: Partial<Record<LegacyWhy, number>>, total?: number): void {
+  const keys = Object.keys(parts) as LegacyWhy[];
+  const whole = keys.reduce((s, k) => s + (parts[k] ?? 0), 0);
+  const sum = total ?? whole;
+  if (!sum) return;
+  const was = f.legacy ?? 0;
+  f.legacy = Math.round((was + sum) * 10) / 10;
+  const moved = f.legacy - was;
+  if (!moved || !whole) return;
+  const by = (f.legacyBy ??= {});
+  for (const k of keys) {
+    const v = parts[k] ?? 0;
+    if (v) by[k] = Math.round(((by[k] ?? 0) + (v / whole) * moved) * 100) / 100;
+  }
+}
 
 /** Where a gym is: "Coconut Creek, United States", or the country alone where no source gives the city. */
 export function gymPlace(g: Gym): string {
@@ -435,16 +456,17 @@ export function daysSinceFight(w: World, f: Fighter): number {
 }
 
 /**
- * The full names of the world's active fighters, for a new fighter to steer clear of:
- * two "David Martinez" on one card, or a second "Dricus Du Plessis", confuse everyone.
- * Built once a day and added to as fighters are made.
+ * The full names of the world's active fighters, and of every real one whatever they do now, for
+ * a new fighter to steer clear of: two "David Martinez" on one card, or a second "Merab
+ * Dvalishvili" once the first has retired, confuse everyone. Built once a day and added to as
+ * fighters are made.
  */
 const nameSets = new WeakMap<World, { day: number; set: Set<string> }>();
 export function namesInUse(w: World): Set<string> {
   const had = nameSets.get(w);
   if (had && had.day === w.day) return had.set;
   const set = new Set<string>();
-  for (const f of Object.values(w.fighters)) if (f.status === "active") set.add(`${f.first} ${f.surname}`);
+  for (const f of Object.values(w.fighters)) if (f.status === "active" || f.real) set.add(`${f.first} ${f.surname}`);
   nameSets.set(w, { day: w.day, set });
   return set;
 }

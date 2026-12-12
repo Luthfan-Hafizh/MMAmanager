@@ -13,6 +13,7 @@ import { gymMonthly, investMonthly } from "../career/business";
 import { awardsMonthly } from "../world/awards";
 import { Rng, hashString, mix } from "../core/rng";
 import { isFirstOfMonth, isMonday, ymd } from "../core/time";
+import { moraleDay } from "../career/trust";
 import { fillGyms } from "../world/gymfill";
 import { leaveInstitutes } from "../world/create";
 import { chaptersWeekly, yearInReview } from "../career/chapters";
@@ -31,9 +32,9 @@ import { simulate, type FightOutcome } from "../engine/sim";
 import { campWeek, fightEve } from "../career/camp";
 import { blocking, notify } from "../career/inbox";
 import { monthlyMoney } from "../career/money";
-import { careerInterest, expireOffers, startSignedDeals } from "../career/offers";
+import { careerInterest, expireOffers, startSignedDeals, trialDeals } from "../career/offers";
 import { weightAskDaily } from "../career/moves";
-import { trainingWeek } from "../career/training";
+import { planName, trainingWeek } from "../career/training";
 import { rankAchievements } from "../career/achievements";
 import { monthlySponsors, weeklySponsors } from "../career/sponsors";
 import { monthlyAgency } from "../career/agency";
@@ -46,7 +47,7 @@ import { coolHeat } from "../career/rivals";
 import { driftRapport } from "../career/promoter";
 import { walkMonthly } from "../career/moves";
 import { gymAdviceMonthly } from "../career/gymfit";
-import { legacyMonthly } from "../world/legacy";
+import { hofDaily, legacyMonthly } from "../world/legacy";
 import { aiDoubleChampsMonthly, idleChampMonthly, secondBeltMonthly } from "../career/superfight";
 import { incidentsMonthly } from "../world/incidents";
 import { aiWeightMonthly } from "../career/moves";
@@ -58,12 +59,17 @@ import { pruneReports } from "../world/report";
 import { INJURY } from "../data/injuries";
 import { FIGHT_STYLES, masteryName } from "../data/fightstyles";
 import { updateLongevity } from "../world/bodyclock";
-import { plural } from "../core/util";
+import { clamp, plural } from "../core/util";
 import { drain, type Steps } from "../core/steps";
 import { rtuDaily } from "../world/roadtoufc";
 import { gpDaily } from "../world/grandprix";
 import { specialCardsMonthly } from "../world/specialcards";
 import { circleMonthly } from "../career/circle";
+import { reignDaily } from "../career/reign";
+import { ordersDaily } from "../career/orders";
+import { cwaDaily, taxReturns } from "../career/accountant";
+import { syncAgeing } from "../career/difficulty";
+import { grindFatigue, grindMonthly, lostSlots, ticketsDaily } from "../career/grind";
 import { arcWeekly } from "../career/arc";
 import { brandDaily, brandMonthlyAll } from "../career/brand";
 import { challengeDaily, modesMonthly } from "../career/modes";
@@ -119,10 +125,18 @@ function weekly(w: World, rng: Rng): void {
       ran = cw.intensity;
     }
     const plan = { ...fc.plan, week: [...fc.plan.week], intensity: ran };
-    if (fc.dayJob) for (let k = 6; k < 10; k++) plan.week[k] = "rest";
+    // The job's sessions, and one a week while selling a local show's tickets (career/grind.ts).
+    for (const k of lostSlots(w, f)) plan.week[k] = "rest";
+    const from = Math.round(f.fatigue);
     const r = trainingWeek(w, f, plan, rng, true, (fc.adapt ? 0.75 : 1) * twistGrowth(w, fc));
+    // Night shifts cost sleep; how the fighter lives shows in the week's freshness.
+    const grind = grindFatigue(w, f);
+    if (grind) f.fatigue = clamp(f.fatigue + grind, 0, 100);
     if (fc.adapt) fc.adapt--;
-    fc.week = { growth: r.growth, fatigue: r.fatigue, injury: r.injury?.name };
+    // What the week did, for Home: who ran what, and what came of it (career/teamweek.ts).
+    const growth: typeof r.growth = {};
+    for (const [k, v] of Object.entries(r.growth) as [keyof typeof r.growth, number][]) growth[k] = Math.round(v * 1000) / 1000;
+    fc.week = { growth, fatigue: f.fatigue, injury: r.injury?.name, day: w.day, ran: plan.week, i: ran, from, name: planName(plan), why: fc.plan.custom ? undefined : fc.plan.why?.[0] };
     // Techniques: everything the week's sessions used, a little each; the level-ups said in one message.
     if (r.techs?.length) {
       const up: { t: TechId; lvl: number }[] = [];
@@ -158,7 +172,7 @@ function weekly(w: World, rng: Rng): void {
     if (r.injury) playerInjured(w, rng, f, INJURY[r.injury.id], "training");
     const films = plan.week.filter((s) => s === "film").length;
     const spars = plan.week.filter((s) => s === "sparring").length;
-    campWeek(w, f, films, spars);
+    campWeek(w, f, films, spars, plan.intensity);
     // Weeks overtrained bring the fade forward; the life the fighter leads moves the prime (world/bodyclock.ts).
     if (f.fatigue > 70) fc.hardWeeks = (fc.hardWeeks ?? 0) + 1;
     updateLongevity(w, f);
@@ -190,6 +204,9 @@ function* monthlySteps(w: World, rng: Rng): Steps<void> {
   arcMonthly(w);
   yield;
   updateP4P(w);
+  // January: last year's tax returns, settled against what was set aside and held back.
+  if (ymd(w.day).m === 0) taxReturns(w, ymd(w.day).y - 1);
+  grindMonthly(w);
   monthlyMoney(w);
   careerInterest(w, rng);
   monthlySponsors(w, rng);
@@ -302,17 +319,26 @@ export function* advanceDaySteps(w: World): Steps<Stop[]> {
   const rng = new Rng(w.rng);
   try {
     w.day += 1;
+    moraleDay(w.day);
+    syncAgeing(w);
     heal(w);
     expireOffers(w);
     startSignedDeals(w);
+    trialDeals(w, rng);
     weightAskDaily(w);
     farewellDaily(w);
     xsportDaily(w);
+    hofDaily(w);
     yearInReview(w);
     brandDaily(w, own(w, "boxing"));
     challengeDaily(w);
     campInjuries(w, rng);
     bookingPass(w, rng);
+    // Every challenger: a champion's defences accepted the day they're offered; and the standing orders, offers they take.
+    reignDaily(w);
+    ordersDaily(w);
+    cwaDaily(w);
+    ticketsDaily(w);
     rtuDaily(w, rng);
     gpDaily(w, own(w, "gp"));
     champsDaily(w, rng);

@@ -4,7 +4,7 @@ import { pushAmbience } from "../../state/sound";
 import { ATTR_INFO, type AttrKey } from "../../model/attributes";
 import type { Fighter, FighterCareer, SessionId, TrainingFocus, World } from "../../model/types";
 import { coachNotes, currentWeek, FOCUS_IDS, FOCUS_NAMES } from "../../career/coachweek";
-import { INTENSITY_NAMES, SESSIONS, SESSION_IDS, SLOT_NAMES, STYLE_COACH, TEMPLATES, coachQuality, fatigueLabel, neckNote, planPreview, styleSessions, templatePlan, trainingWeek } from "../../career/training";
+import { INTENSITY_NAMES, SESSIONS, SESSION_IDS, SLOT_NAMES, STYLE_COACH, TEMPLATES, coachQuality, fatigueLabel, neckNote, planPreview, riskLabel, styleSessions, templatePlan, trainingWeek } from "../../career/training";
 import { FIGHT_STYLES, KIND_NAMES, KIND_STYLES, STYLE_KINDS, masteryName, slotOf, styleFit, type StyleId, type StyleKind } from "../../data/fightstyles";
 import { fightStyle, switchStyle } from "../../world/fightstyle";
 import { Rng } from "../../core/rng";
@@ -19,6 +19,9 @@ import { money } from "../../core/util";
 import { ageAt } from "../../core/time";
 import { CLOCKS, longevityFactors } from "../../world/bodyclock";
 import { primeWindow } from "../../world/development";
+import { JumpPage } from "../jump";
+import { GuideMark } from "../guide";
+import { JOB_IDS, JOBS, jobOf, lostSlots, setJob, type JobId } from "../../career/grind";
 
 export function FighterSwitch({ w, id, base }: { w: World; id: string; base: string }) {
   if (w.career.fighters.length <= 1) return null;
@@ -47,8 +50,9 @@ export function Training({ id }: { id?: string }) {
   const runs = useMemo(() => {
     if (!f || !fc) return null;
     const p = currentWeek(w, f, fc.plan);
-    return fc.dayJob ? { ...p, week: p.week.map((s, k) => (k >= 6 ? "rest" : s)) } : p;
-  }, [w, f, fc, fc?.plan, fc?.dayJob, w.day, f?.fatigue, f?.injury]);
+    const lost = lostSlots(w, f);
+    return lost.length ? { ...p, week: p.week.map((s, k) => (lost.includes(k) ? "rest" : s)) } : p;
+  }, [w, f, fc, fc?.plan, fc?.dayJob, fc?.work, w.day, f?.fatigue, f?.injury]);
   const preview = useMemo(() => (f && runs ? planPreview(w, f, runs) : null), [w, f, runs]);
   if (!f || !fc || !runs) return <Empty title="No fighter to train">{w.career.mode === "manager" ? "Sign clients from Scouting to plan their training." : "There is no active fighter in this career."}</Empty>;
   const gym = w.gyms[f.gym];
@@ -84,186 +88,188 @@ export function Training({ id }: { id?: string }) {
   const strengthDays = counts.get("strength") ?? 0;
   const neckText = [strengthDays ? "" : "Neck work is part of every strength session, and the one thing that builds a chin.", neckNote(f) ?? ""].filter(Boolean).join(" ");
   return (
-    <div className="grid">
-      <div className="c12">
-        <div className="row">
-          <FighterSwitch w={w} id={fid} base="/training" />
-          <span className="muted">
-            Training at <b>{gym?.name}</b>{gym?.headCoach ? `, head coach ${gym.headCoach}` : ""}. Coaches: striking {gym?.coaches.striking}, wrestling {gym?.coaches.wrestling}, grappling {gym?.coaches.grappling}, strength {gym?.coaches.sc}; facilities {gym?.facilities}.
-          </span>
-        </div>
-      </div>
-      {f.injury && f.injury.until > w.day && (
+    <JumpPage page="training">
+      <div className="grid">
         <div className="c12">
-          <InjuryCard w={w} f={f} />
-        </div>
-      )}
-      {camp && (
-        <div className="c12">
-          <div className="notice row">
-            <span>
-              In camp for <b>{fullName(w.fighters[w.bouts[camp.bout]?.a === f.id ? w.bouts[camp.bout].b : w.bouts[camp.bout]?.a])}</b>.{" "}
-              {custom ? "You're writing the weeks: hard sparring builds sharpness; taper in the last week so you arrive fresh." : "The coach runs the camp's weeks: sparring at its peak from six weeks out, one hard week more, then the taper in fight week."}
+          <div className="row">
+            <FighterSwitch w={w} id={fid} base="/training" />
+            <span className="muted">
+              Training at <b>{gym?.name}</b>{gym?.headCoach ? `, head coach ${gym.headCoach}` : ""}. Coaches: striking {gym?.coaches.striking}, wrestling {gym?.coaches.wrestling}, grappling {gym?.coaches.grappling}, strength {gym?.coaches.sc}; facilities {gym?.facilities}.
             </span>
-            {custom && (
-              <>
-                <div style={{ flex: 1 }} />
-                <button className="btn sm" onClick={() => setTemplate("camp")}>Use the camp week</button>
-                <button className="btn sm" onClick={() => setTemplate("taper")}>Taper</button>
-              </>
-            )}
           </div>
         </div>
-      )}
-      <div className="c8 stack">
-        <Panel
-          title="The week"
-          hint={custom ? "Written by hand" : `Built by ${coachName === "The head coach" ? "the head coach" : coachName}`}
-          acts={
-            custom ? (
-              <>
-                <select className="input" aria-label="Start from a set week" value="" onChange={(e) => e.target.value && setTemplate(e.target.value)}>
-                  <option value="">Start from…</option>
-                  {TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                </select>
-                <button className="btn sm" onClick={coachIt}>Let the coach build it</button>
-              </>
-            ) : (
-              <button className="btn sm ghost" onClick={writeIt}>Write it yourself</button>
-            )
-          }
-        >
-          <div className="tw-controls">
-            {!custom && (
+        {f.injury && f.injury.until > w.day && (
+          <div className="c12">
+            <InjuryCard w={w} f={f} />
+          </div>
+        )}
+        {camp && (
+          <div className="c12">
+            <div className="notice row">
+              <span>
+                In camp for <b>{fullName(w.fighters[w.bouts[camp.bout]?.a === f.id ? w.bouts[camp.bout].b : w.bouts[camp.bout]?.a])}</b>.{" "}
+                {custom ? "You're writing the weeks: the camp page shows where they leave the fatigue and sharpness on the night." : "The camp sets the load: the coach runs its weeks, sparring at its peak from six weeks out, one hard week more, then the taper in fight week."}
+              </span>
+              <div style={{ flex: 1 }} />
+              <button className="btn sm" onClick={() => go(w.career.fighters.length > 1 ? `/fight/${f.id}` : "/fight")}>The camp, week by week</button>
+            </div>
+          </div>
+        )}
+        <div className="c8 stack">
+          <Panel
+            title="The week"
+            hint={custom ? "Written by hand" : `Built by ${coachName === "The head coach" ? "the head coach" : coachName}`}
+            acts={
+              custom ? (
+                <>
+                  <select className="input" aria-label="Start from a set week" value="" onChange={(e) => e.target.value && setTemplate(e.target.value)}>
+                    <option value="">Start from…</option>
+                    {TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  </select>
+                  <button className="btn sm" onClick={coachIt}>Let the coach build it</button>
+                </>
+              ) : (
+                <button className="btn sm ghost" onClick={writeIt}>Write it yourself</button>
+              )
+            }
+          >
+            <GuideMark at="training" value={[fc.plan.focus, fc.plan.intensity, fc.plan.custom]}>
+            <div className="tw-controls">
+              {!custom && (
+                <div className="tw-ctl">
+                  <span className="k">Focus</span>
+                  <Seg value={fc.plan.focus ?? "balanced"} onChange={setFocus} options={FOCUS_IDS.map((x) => ({ v: x, label: x === "conditioning" ? "S&C" : FOCUS_NAMES[x] }))} />
+                </div>
+              )}
               <div className="tw-ctl">
-                <span className="k">Focus</span>
-                <Seg value={fc.plan.focus ?? "balanced"} onChange={setFocus} options={FOCUS_IDS.map((x) => ({ v: x, label: x === "conditioning" ? "S&C" : FOCUS_NAMES[x] }))} />
+                <span className="k">Intensity</span>
+                <Seg value={fc.plan.intensity} onChange={(v) => { fc.plan = { ...fc.plan, intensity: v }; changed(); }} options={INTENSITY_NAMES.map((n, i) => ({ v: i as 0 | 1 | 2, label: n }))} />
+              </div>
+            </div>
+            </GuideMark>
+            <div className={`tw-coach${custom && notes.length ? " warn" : ""}`}>
+              <div className="tw-who">
+                <span className="tw-av" aria-hidden="true">{coachName === "The head coach" ? "HC" : coachName.split(" ").map((x) => x[0]).slice(0, 2).join("")}</span>
+                <span><b>{coachName}</b><span className="tiny dim">Head coach · {coachFor(w, f, "head", coachQuality)}</span></span>
+              </div>
+              {custom ? (
+                notes.length ? <ul>{notes.map((n) => <li key={n}>{n}</li>)}</ul> : <p>"Your week. I can live with it."</p>
+              ) : (
+                <ul>
+                  {(runs.why ?? []).map((n) => <li key={n}>{n}</li>)}
+                  {eased && <li>This week runs at {INTENSITY_NAMES[runs.intensity].toLowerCase()} intensity; your {INTENSITY_NAMES[fc.plan.intensity].toLowerCase()} comes back after.</li>}
+                </ul>
+              )}
+            </div>
+            <ScrollRow className="week" label="The training week">
+              <div />
+              {["Mon", "Tue", "Wed", "Thu", "Fri"].map((d) => <div key={d} className="hd">{d}</div>)}
+              {[0, 1].map((half) => (
+                <Fragment key={half}>
+                  <div className="lab">{half === 0 ? "Morning" : "Evening"}</div>
+                  {[0, 1, 2, 3, 4].map((day) => {
+                    const i = day * 2 + half;
+                    const off = lostSlots(w, f).includes(i);
+                    const s = off ? (custom ? fc.plan.week[i] : runs.week[i]) : runs.week[i];
+                    return (
+                      <div className="slot" key={i} title={SLOT_NAMES[i]}>
+                        {custom ? (
+                          <select aria-label={`${SLOT_NAMES[i]} session`} value={fc.plan.week[i]} disabled={off} onChange={(e) => setSlot(i, e.target.value as SessionId)} style={{ borderTopColor: off ? "var(--line)" : SESSIONS[s].color, opacity: off ? 0.45 : 1 }}>
+                            {SESSION_IDS.map((x) => <option key={x} value={x}>{SESSIONS[x].name}</option>)}
+                          </select>
+                        ) : (
+                          <span className={`slot-ro${off ? " off" : ""}`} style={{ borderTopColor: off ? "var(--line)" : SESSIONS[s].color }}>{off ? "Day job" : SESSIONS[s].name}</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </Fragment>
+              ))}
+            </ScrollRow>
+            {jobOf(fc) !== "none" && <p className="small warn" style={{ marginTop: 10 }}>{JOBS[jobOf(fc)].name}: {JOBS[jobOf(fc)].note} Those sessions are lost.</p>}
+            <hr className="sep" />
+            <div className="row">
+              <span className="small dim">{custom ? "The coach builds a week from a focus you agree: the camp, the taper, the fatigue and injuries handled." : "Change the focus or the intensity and the coach rebuilds the week."}</span>
+              <div style={{ flex: 1 }} />
+              <label className="row small">
+                Job
+                <select className="input" value={jobOf(fc)} onChange={(e) => { setJob(fc, e.target.value as JobId); changed(); }} aria-label="Job beside training">
+                  {JOB_IDS.map((id) => <option key={id} value={id}>{JOBS[id].name}{JOBS[id].pay ? ` (${money(JOBS[id].pay)} a month, ${JOBS[id].slots.length} session${JOBS[id].slots.length === 1 ? "" : "s"})` : ""}</option>)}
+                </select>
+              </label>
+            </div>
+            {preview && (
+              // What the week will do, where the week is chosen.
+              <div className="week-forecast" aria-label="This week">
+                <div><span className="k">Overall · 10 weeks</span><b className={gain(preview.ovr * 10) ? "good" : "dim"}>{gain(preview.ovr * 10) ?? "Holding"}</b></div>
+                <div><span className="k">Fatigue after</span><b className={fatigueLabel(preview.fatigue).tone}>{Math.round(preview.fatigue)} · {fatigueLabel(preview.fatigue).text.toLowerCase()}</b></div>
+                <div><span className="k">Growth</span><b className={preview.growthMul < 1 ? (preview.growthMul < 0.7 ? "bad" : "warn") : "good"}>{Math.round(preview.growthMul * 100)}%</b></div>
+                <div><span className="k">Injury risk</span><b className={riskLabel(preview.risk).tone}>{(preview.risk * 100).toFixed(1)}% a week · {riskLabel(preview.risk).text}</b></div>
               </div>
             )}
-            <div className="tw-ctl">
-              <span className="k">Intensity</span>
-              <Seg value={fc.plan.intensity} onChange={(v) => { fc.plan = { ...fc.plan, intensity: v }; changed(); }} options={INTENSITY_NAMES.map((n, i) => ({ v: i as 0 | 1 | 2, label: n }))} />
-            </div>
-          </div>
-          <div className={`tw-coach${custom && notes.length ? " warn" : ""}`}>
-            <div className="tw-who">
-              <span className="tw-av" aria-hidden="true">{coachName === "The head coach" ? "HC" : coachName.split(" ").map((x) => x[0]).slice(0, 2).join("")}</span>
-              <span><b>{coachName}</b><span className="tiny dim">Head coach · {coachFor(w, f, "head", coachQuality)}</span></span>
-            </div>
-            {custom ? (
-              notes.length ? <ul>{notes.map((n) => <li key={n}>{n}</li>)}</ul> : <p>"Your week. I can live with it."</p>
-            ) : (
-              <ul>
-                {(runs.why ?? []).map((n) => <li key={n}>{n}</li>)}
-                {eased && <li>This week runs at {INTENSITY_NAMES[runs.intensity].toLowerCase()} intensity; your {INTENSITY_NAMES[fc.plan.intensity].toLowerCase()} comes back after.</li>}
-              </ul>
-            )}
-          </div>
-          <ScrollRow className="week" label="The training week">
-            <div />
-            {["Mon", "Tue", "Wed", "Thu", "Fri"].map((d) => <div key={d} className="hd">{d}</div>)}
-            {[0, 1].map((half) => (
-              <Fragment key={half}>
-                <div className="lab">{half === 0 ? "Morning" : "Evening"}</div>
-                {[0, 1, 2, 3, 4].map((day) => {
-                  const i = day * 2 + half;
-                  const off = fc.dayJob && i >= 6;
-                  const s = off ? (custom ? fc.plan.week[i] : runs.week[i]) : runs.week[i];
+          </Panel>
+          <StyleCoaching w={w} f={f} fc={fc} />
+          <Panel title="Sessions" flush>
+            <table className="tbl compact">
+              <thead>
+                <tr><th>Session</th><th className="c">This week</th><th>Coach</th><th>Trains</th><th className="r">Load</th></tr>
+              </thead>
+              <tbody>
+                {SESSION_IDS.map((s) => {
+                  const d = SESSIONS[s];
                   return (
-                    <div className="slot" key={i} title={SLOT_NAMES[i]}>
-                      {custom ? (
-                        <select aria-label={`${SLOT_NAMES[i]} session`} value={fc.plan.week[i]} disabled={off} onChange={(e) => setSlot(i, e.target.value as SessionId)} style={{ borderTopColor: off ? "var(--line)" : SESSIONS[s].color, opacity: off ? 0.45 : 1 }}>
-                          {SESSION_IDS.map((x) => <option key={x} value={x}>{SESSIONS[x].name}</option>)}
-                        </select>
-                      ) : (
-                        <span className={`slot-ro${off ? " off" : ""}`} style={{ borderTopColor: off ? "var(--line)" : SESSIONS[s].color }}>{off ? "Day job" : SESSIONS[s].name}</span>
-                      )}
-                    </div>
+                    <tr key={s}>
+                      <td><span className="row tight"><span className="promo-dot" style={{ background: d.color }} /> <b>{d.name}</b></span></td>
+                      <td className="c">{counts.get(s) ?? 0}</td>
+                      <td>{d.area === "head" ? "Head coach" : d.area === "sc" ? "Strength coach" : `${d.area} coach`} <span className="dim">{coachFor(w, f, d.area, coachQuality)}{coachFor(w, f, d.area, coachQuality) > coachQuality(gym, d.area) ? " (yours)" : ""}</span></td>
+                      <td className="small muted">{(Object.keys(d.attrs) as AttrKey[]).map((k) => `${ATTR_INFO[k].name}${d.how?.[k] ? ` (${d.how[k]})` : ""}`).join(", ") || (s === "drilling" ? "Polishes every technique" : "Recovery")}</td>
+                      <td className="r">{d.load > 0 ? d.load : <span className="good">{d.load}</span>}</td>
+                    </tr>
                   );
                 })}
-              </Fragment>
-            ))}
-          </ScrollRow>
-          {fc.dayJob && <p className="small warn" style={{ marginTop: 10 }}>The day job takes Thursday and Friday: those sessions are lost.</p>}
-          <hr className="sep" />
-          <div className="row">
-            <span className="small dim">{custom ? "The coach builds a week from a focus you agree: the camp, the taper, the fatigue and injuries handled." : "Change the focus or the intensity and the coach rebuilds the week."}</span>
-            <div style={{ flex: 1 }} />
-            <label className="row small">
-              <input type="checkbox" checked={fc.dayJob} onChange={(e) => { fc.dayJob = e.target.checked; changed(); }} /> Day job ($2,100 a month)
-            </label>
-          </div>
-          {preview && (
-            // What the week will do, where the week is chosen.
-            <div className="week-forecast" aria-label="This week">
-              <div><span className="k">Overall · 10 weeks</span><b className={gain(preview.ovr * 10) ? "good" : "dim"}>{gain(preview.ovr * 10) ?? "Holding"}</b></div>
-              <div><span className="k">Fatigue after</span><b className={fatigueLabel(preview.fatigue).tone}>{Math.round(preview.fatigue)} · {fatigueLabel(preview.fatigue).text.toLowerCase()}</b></div>
-              <div><span className="k">Growth</span><b className={preview.growthMul < 1 ? (preview.growthMul < 0.7 ? "bad" : "warn") : "good"}>{Math.round(preview.growthMul * 100)}%</b></div>
-              <div><span className="k">Injury risk</span><b className={preview.risk > 0.03 ? "bad" : preview.risk > 0.018 ? "warn" : "good"}>{(preview.risk * 100).toFixed(1)}% a week</b></div>
-            </div>
-          )}
-        </Panel>
-        <StyleCoaching w={w} f={f} fc={fc} />
-        <Panel title="Sessions" flush>
-          <table className="tbl compact">
-            <thead>
-              <tr><th>Session</th><th className="c">This week</th><th>Coach</th><th>Trains</th><th className="r">Load</th></tr>
-            </thead>
-            <tbody>
-              {SESSION_IDS.map((s) => {
-                const d = SESSIONS[s];
-                return (
-                  <tr key={s}>
-                    <td><span className="row tight"><span className="promo-dot" style={{ background: d.color }} /> <b>{d.name}</b></span></td>
-                    <td className="c">{counts.get(s) ?? 0}</td>
-                    <td>{d.area === "head" ? "Head coach" : d.area === "sc" ? "Strength coach" : `${d.area} coach`} <span className="dim">{coachFor(w, f, d.area, coachQuality)}{coachFor(w, f, d.area, coachQuality) > coachQuality(gym, d.area) ? " (yours)" : ""}</span></td>
-                    <td className="small muted">{(Object.keys(d.attrs) as AttrKey[]).map((k) => `${ATTR_INFO[k].name}${d.how?.[k] ? ` (${d.how[k]})` : ""}`).join(", ") || (s === "drilling" ? "Polishes every technique" : "Recovery")}</td>
-                    <td className="r">{d.load > 0 ? d.load : <span className="good">{d.load}</span>}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </Panel>
-        {/* A fighter's own team fills the side column, so the gym sits here; a manager has no such team. */}
-        {w.career.mode === "fighter" && <GymPanel w={w} f={f} />}
-      </div>
-      <div className="c4 stack">
-        <Panel title="Forecast" hint="ten weeks of this plan">
-          {preview && (
-            <div className="stack" style={{ gap: 8 }}>
-              <div className="spread"><span className="dim">Overall</span><b className={gain(preview.ovr * 10) ? "good" : "dim"}>{gain(preview.ovr * 10) ?? "Holding"}</b></div>
-              <div className="spread"><span className="dim">Fatigue after a week</span><b className={fatigueLabel(preview.fatigue).tone}>{Math.round(preview.fatigue)} · {fatigueLabel(preview.fatigue).text.toLowerCase()}</b></div>
-              <div className="spread"><span className="dim">Injury risk</span><b className={preview.risk > 0.03 ? "bad" : preview.risk > 0.015 ? "warn" : "good"}>{(preview.risk * 100).toFixed(1)}% a week</b></div>
-              <div className="small" style={{ marginTop: 4 }}>
-                <div className="dim">Most improved:</div>
-                {preview.top.filter(([, v]) => gain(v * 10)).map(([k, v]) => (
-                  <div key={k} className="spread"><span>{ATTR_INFO[k].name}</span><span className="good">{gain(v * 10)}</span></div>
-                ))}
-                {!preview.top.some(([, v]) => gain(v * 10)) ? <div className="tiny dim">Little grows at this level and age: the week keeps what is there.</div> : null}
-              </div>
-              <div className="forecast-chin">
-                <div className="spread small">
-                  <span>Chin <span className="dim">· neck work</span></span>
-                  {strengthDays ? <span className={gain(preview.chin * 10) ? "good" : "dim"}>{gain(preview.chin * 10) ?? "Holding"}</span> : <span className="dim">No strength session</span>}
+              </tbody>
+            </table>
+          </Panel>
+          {/* A fighter's own team fills the side column, so the gym sits here; a manager has no such team. */}
+          {w.career.mode === "fighter" && <GymPanel w={w} f={f} />}
+        </div>
+        <div className="c4 stack">
+          <Panel title="Forecast" hint="ten weeks of this plan">
+            {preview && (
+              <div className="stack" style={{ gap: 8 }}>
+                <div className="spread"><span className="dim">Overall</span><b className={gain(preview.ovr * 10) ? "good" : "dim"}>{gain(preview.ovr * 10) ?? "Holding"}</b></div>
+                <div className="spread"><span className="dim">Fatigue after a week</span><b className={fatigueLabel(preview.fatigue).tone}>{Math.round(preview.fatigue)} · {fatigueLabel(preview.fatigue).text.toLowerCase()}</b></div>
+                <div className="spread"><span className="dim">Injury risk</span><b className={riskLabel(preview.risk).tone}>{(preview.risk * 100).toFixed(1)}% a week · {riskLabel(preview.risk).text}</b></div>
+                <div className="small" style={{ marginTop: 4 }}>
+                  <div className="dim">Most improved:</div>
+                  {preview.top.filter(([, v]) => gain(v * 10)).map(([k, v]) => (
+                    <div key={k} className="spread"><span>{ATTR_INFO[k].name}</span><span className="good">{gain(v * 10)}</span></div>
+                  ))}
+                  {!preview.top.some(([, v]) => gain(v * 10)) ? <div className="tiny dim">Little grows at this level and age: the week keeps what is there.</div> : null}
                 </div>
-                {neckText && <p className="tiny dim">{neckText}</p>}
+                <div className="forecast-chin">
+                  <div className="spread small">
+                    <span>Chin <span className="dim">· neck work</span></span>
+                    {strengthDays ? <span className={gain(preview.chin * 10) ? "good" : "dim"}>{gain(preview.chin * 10) ?? "Holding"}</span> : <span className="dim">No strength session</span>}
+                  </div>
+                  {neckText && <p className="tiny dim">{neckText}</p>}
+                </div>
+                <p className="tiny dim" style={{ marginTop: 6 }}>Ten weeks of the same plan, at today's pace. Growth slows near the fighter's ceiling and with age. A normal week settles around 50 fatigue; over 55 growth slows, over 70 it drops by a third and the injuries come. Sparring is where most of them happen.</p>
               </div>
-              <p className="tiny dim" style={{ marginTop: 6 }}>Ten weeks of the same plan, at today's pace. Growth slows near the fighter's ceiling and with age. A normal week settles around 50 fatigue; over 55 growth slows, over 70 it drops by a third and the injuries come. Sparring is where most of them happen.</p>
-            </div>
-          )}
-        </Panel>
-        <LongevityPanel w={w} f={f} />
-        {w.career.mode !== "fighter" && <GymPanel w={w} f={f} />}
-        <StaffPanel w={w} f={f} />
-        <WeightPanel w={w} f={f} />
-        {preview && runs && <TechniquesPanel w={w} f={f} fc={fc} plan={runs} techs={preview.techs} growthMul={preview.growthMul} />}
-        <Panel title="Fighter">
-          <FighterLink w={w} id={f.id} rank />
-          <div className="small dim" style={{ marginTop: 6 }}>Fatigue {f.fatigue} · Sharpness {f.sharp} · Professionalism {f.pers.professionalism}/20</div>
-        </Panel>
+            )}
+          </Panel>
+          <LongevityPanel w={w} f={f} />
+          {w.career.mode !== "fighter" && <GymPanel w={w} f={f} />}
+          <StaffPanel w={w} f={f} />
+          <WeightPanel w={w} f={f} />
+          {preview && runs && <TechniquesPanel w={w} f={f} fc={fc} plan={runs} techs={preview.techs} growthMul={preview.growthMul} />}
+          <Panel title="Fighter">
+            <FighterLink w={w} id={f.id} rank />
+            <div className="small dim" style={{ marginTop: 6 }}>Fatigue {f.fatigue} · Sharpness {f.sharp} · Professionalism {f.pers.professionalism}/20</div>
+          </Panel>
+        </div>
       </div>
-    </div>
+    </JumpPage>
   );
 }
 
@@ -318,9 +324,10 @@ function StyleCoaching({ w, f, fc }: { w: World; f: Fighter; fc: FighterCareer }
   const week = useMemo(() => {
     const clone: Fighter = { ...f, attrs: { ...f.attrs }, style: { ...st } };
     // The day job takes Thursday and Friday, as it does in the real week.
-    const plan = fc.dayJob ? { ...fc.plan, week: fc.plan.week.map((s, k) => (k >= 6 ? ("rest" as SessionId) : s)) } : fc.plan;
+    const lost = lostSlots(w, f);
+    const plan = lost.length ? { ...fc.plan, week: fc.plan.week.map((s, k) => (lost.includes(k) ? ("rest" as SessionId) : s)) } : fc.plan;
     return trainingWeek(w, clone, plan, new Rng(1), false).styled;
-  }, [w, f, fc.plan, fc.dayJob, w.day, st.s, st.w, st.g, st.sm, st.wm, st.gm]);
+  }, [w, f, fc.plan, fc.dayJob, fc.work, w.day, st.s, st.w, st.g, st.sm, st.wm, st.gm]);
   const choose = async (id: StyleId) => {
     const sd = FIGHT_STYLES[id];
     const back = st.known?.[id];

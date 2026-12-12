@@ -195,7 +195,7 @@ export function idleChampMonthly(w: World): void {
       fighter: f.id,
       from: `${p.short} matchmaker`,
       subject: "The belt needs defending",
-      body: `Nine months without a fight, and fit: the ${p.short} wants a defence booked. Past a year out, it makes an interim title and the ${DIVISIONS[f.div].name.toLowerCase()} division moves on without ${f.surname}. Take the next title offer, or set a busier pace on the fighter page.`,
+      body: `Nine months without a fight, and fit: the ${p.short} wants a defence booked. Past a year out, it makes an interim title and the ${DIVISIONS[f.div].name.toLowerCase()} division moves on without ${f.surname}. Take the next title offer, or pick a busier plan at the top of the fighter page.`,
       facts: [
         { k: "Last fight", v: `${Math.round(idle / 30.4)} months ago`, tone: "warn" },
         { k: "Interim title", v: "Made after a year out", tone: "bad" },

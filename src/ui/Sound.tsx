@@ -4,7 +4,7 @@
 // opens the same mixer, smaller, so every volume is one click away anywhere in the game.
 
 import { useEffect, useRef, useState } from "react";
-import { applause, bell, chime, referee, roar, setSound, slam, sting, strike, uiSound, unlockAudio, useSound, SOUND_DEFAULTS, type SoundSettings } from "../state/sound";
+import { applause, bell, chime, hit, referee, roar, setSound, slam, sting, uiSound, unlockAudio, useSound, SOUND_DEFAULTS, type SoundSettings } from "../state/sound";
 
 type Vol = "master" | "music" | "crowd" | "fx" | "voice" | "alerts" | "ui";
 
@@ -19,7 +19,7 @@ const GROUPS: { name: string; rows: Row[] }[] = [
     name: "Fight night",
     rows: [
       { k: "crowd", label: "Crowd and gym", what: "The arena on fight night, the gym on the Training page", sample: () => { roar(0.6); window.setTimeout(() => applause(2, 0.6), 900); } },
-      { k: "fx", label: "Fight effects", what: "The bell, the shots landing, knockdowns and slams", sample: () => { bell(1); window.setTimeout(() => { strike(0.7); strike(0.9, true, 0.25); }, 700); window.setTimeout(() => slam(0.7), 1300); } },
+      { k: "fx", label: "Fight effects", what: "The bell, the shots landing, knockdowns and slams", sample: () => { bell(1); window.setTimeout(() => { hit("punch", "head", 0.6); hit("punch", "head", 0.85, { delay: 0.17 }); hit("kick", "leg", 0.8, { delay: 0.55 }); hit("kick", "body", 0.8, { delay: 0.95 }); }, 700); window.setTimeout(() => slam(0.7), 2000); } },
       { k: "voice", label: "Referee", what: "\"Let's get it on!\" and the calls between rounds", sample: () => referee("Let's get it on!") },
     ],
   },

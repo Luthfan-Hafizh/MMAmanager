@@ -13,11 +13,10 @@
 import type { Rng } from "../core/rng";
 import { clamp, money, noticeText } from "../core/util";
 import { fmtDate } from "../core/time";
-import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS, type PromoId } from "../data/promotions";
 import type { Fact, FightOffer, Fighter, FighterCareer, World } from "../model/types";
 import { fullName, isChampion, rankOf } from "../world/core";
-import { cutCheck, noticeHurt } from "./shortnotice";
+import { boutLimit, classLimit, cutCheck, noticeHurt } from "./shortnotice";
 import { adjustRapport, rapport } from "./promoter";
 
 export type SnAsk = "money" | "catch" | "next" | "spot" | "bonus" | "travel";
@@ -77,7 +76,7 @@ export function askChoices(w: World, o: FightOffer): AskChoice[] {
   const f = w.fighters[o.fighter];
   const p = chances(w, o, f);
   const days = Math.max(1, o.day - w.day);
-  const limit = o.limit ?? DIVISIONS[o.div].limit;
+  const limit = boutLimit(o);
   const cut = cutCheck(f, limit, days);
   const out: AskChoice[] = [
     { id: "money", label: "More money", say: "It's short notice: pay like it.", odds: band(p.money), take: "About 30% more to show and to win. Meeting halfway is common." },
@@ -129,7 +128,7 @@ export function askOnOffer(w: World, rng: Rng, o: FightOffer, ask: SnAsk): { tex
       facts.push({ k: "Purse", v: o.win ? `${money(o.show)} + ${money(o.win)} to win` : money(o.show), tone: "good" });
     }
   } else if (ask === "catch") {
-    const limit = DIVISIONS[o.div].limit;
+    const limit = classLimit(o.promo, o.div);
     const full = CATCH_LB(limit);
     const lb = answer === "yes" ? full : answer === "half" ? Math.max(2, Math.round(full / 2)) : 0;
     if (!lb) text = `${opp.surname}'s team won't agree to a catchweight: it's ${limit} lb or nothing. The offer stands as it was.`;

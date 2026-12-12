@@ -11,6 +11,9 @@ import { PROMOTIONS, type PromoId } from "../data/promotions";
 import type { Bout, Fighter, LedgerEntry, Purse, World } from "../model/types";
 import { fullName, stageFights } from "../world/core";
 import { backerMul, ufcBonus } from "../world/shifts";
+import { heldRate, taxHome, yearBooks, yearTax } from "./tax";
+import { levers } from "./difficulty";
+import { JOBS, jobOf, livingCost, repayAdvance, SCHOLAR_CUT, scholarOf, settleTickets } from "./grind";
 
 export const UFC_BONUS = 100000;
 export const UFC_FINISH_BONUS = 25000;
@@ -38,8 +41,10 @@ export function farewellPay(v: number): number {
 export function fightOfferPay(w: World, f: Fighter, promo: PromoId, shortNotice: boolean): { show: number; win: number } {
   const c = f.contract && f.contract.promo === promo ? f.contract : null;
   const p = PROMOTIONS[promo];
-  let show = c ? c.show : p.showLow;
-  let win = c ? c.win : p.showLow;
+  // The difficulty moves the purses of the player's fighters (career/difficulty.ts); a contract has it already.
+  const lv = f.ctrl && !c ? levers(w).purse : 1;
+  let show = c ? c.show : Math.round((p.showLow * lv) / 50) * 50;
+  let win = c ? c.win : Math.round((p.showLow * lv) / 50) * 50;
   if (p.tier === "tryout") {
     show = 5000;
     win = 5000;
@@ -57,25 +62,10 @@ export function fightOfferPay(w: World, f: Fighter, promo: PromoId, shortNotice:
   return { show, win };
 }
 
-export function taxRate(yearIncome: number): number {
-  // An effective rate that grows with the year's purses.
-  if (yearIncome < 15000) return 0.06;
-  if (yearIncome < 50000) return 0.12;
-  if (yearIncome < 120000) return 0.2;
-  if (yearIncome < 300000) return 0.27;
-  if (yearIncome < 1000000) return 0.33;
-  return 0.38;
-}
-
-export function yearPurses(w: World, fighter: string): number {
-  const y = ymd(w.day).y;
-  let s = 0;
-  for (const e of w.career.ledger) {
-    if (e.fighter !== fighter) continue;
-    if (ymd(e.day).y !== y) continue;
-    if (e.cat === "purse" || e.cat === "bonus") s += e.amount;
-  }
-  return s;
+/** A headliner bonus in the fighter's deal, paid for a main event of that promotion's card. */
+export function headlinerBonus(f: Fighter, b: Bout): number {
+  const c = f.contract;
+  return c && c.promo === b.promo && c.headline && b.order === 0 ? c.headline : 0;
 }
 
 export function ledger(w: World, e: Omit<LedgerEntry, "day"> & { day?: number }): void {
@@ -87,9 +77,18 @@ export function ledger(w: World, e: Omit<LedgerEntry, "day"> & { day?: number })
 
 export interface PurseBreakdown extends Purse {
   compliance: number;
-  /** A share of the pay-per-view for the stars of a UFC main event. */
-  ppv: number;
+  /** A headliner bonus written into the deal, for a main event. */
+  headline: number;
+  /** US tax the promotion held back from a fighter from abroad (career/tax.ts). */
+  held: number;
+  heldRate: number;
+  /** A local show's ticket quota, settled (career/grind.ts). */
+  tickets?: { sold: number; amount: number };
+  /** An advance on the purse, repaid from it. */
+  advance: number;
   gym: number;
+  /** A private head coach's share (career/staff.ts). */
+  head: number;
   manager: number;
   fees: number;
   travel: number;
@@ -106,6 +105,7 @@ export function payShowOnly(w: World, f: Fighter, b: Bout, why: string): number 
   const fc = w.career.fc[f.id];
   if (w.career.mode === "fighter") {
     ledger(w, { amount: show, what: `Show money (${why})`, cat: "purse", fighter: f.id });
+    repayAdvance(w, f, b);
     const mgr = fc?.manager ? Math.round((show * fc.manager.cut) / 100) : 0;
     if (mgr) ledger(w, { amount: -mgr, what: `Manager (${fc!.manager!.cut}%)`, cat: "manager", fighter: f.id });
   } else {
@@ -115,7 +115,7 @@ export function payShowOnly(w: World, f: Fighter, b: Bout, why: string): number 
   return show;
 }
 
-export function payPurse(w: World, f: Fighter, b: Bout, won: boolean, bonusCount: number, finishBonus: boolean, fined: number, fineFrom: number, ppvShare = 0): PurseBreakdown {
+export function payPurse(w: World, f: Fighter, b: Bout, won: boolean, bonusCount: number, finishBonus: boolean, fined: number, fineFrom: number, headliner = 0): PurseBreakdown {
   const p = PROMOTIONS[b.promo];
   const pay = (b.purses && (b.a === f.id ? b.purses.a : b.purses.b)) ?? null;
   const show = pay?.show ?? f.contract?.show ?? p.showLow;
@@ -128,18 +128,37 @@ export function payPurse(w: World, f: Fighter, b: Bout, won: boolean, bonusCount
   const finish = b.promo === "ufc" && finishBonus && bonusCount === 0 ? UFC_FINISH_BONUS : 0;
   const fine = Math.round((show + winMoney) * fined);
   const fineIn = Math.round(fineFrom);
-  const ppv = Math.round(ppvShare);
-  const gross = show + winMoney + compliance + bonus + finish + ppv - fine + fineIn;
+  const headline = Math.round(headliner);
+  const gross = show + winMoney + compliance + bonus + finish + headline - fine + fineIn;
   const gym = w.gyms[f.gym];
-  const gymCut = Math.round((show + winMoney + bonus + finish + ppv) * ((gym?.fee ?? 10) / 100));
   const fc = w.career.fc[f.id];
-  const manager = fc?.manager ? Math.round((show + winMoney + bonus + finish + ppv) * (fc.manager.cut / 100)) : 0;
+  // A head coach of your own takes his share, and the gym's cut drops to 5%: the room stays, his
+  // part of the cut doesn't go to the gym (career/staff.ts). A scholarship's gym takes a bigger share (career/grind.ts).
+  const hc = fc?.team?.head ? fc.staff?.head : undefined;
+  const base = hc ? Math.min(gym?.fee ?? 10, 5) : gym?.fee ?? 10;
+  const fee = scholarOf(w, f) ? Math.max(SCHOLAR_CUT, base) : base;
+  const gymCut = Math.round((show + winMoney + bonus + finish + headline) * (fee / 100));
+  const headCut = hc ? Math.round((show + winMoney + bonus + finish + headline) * ((hc.cut ?? 10) / 100)) : 0;
+  const manager = fc?.manager ? Math.round((show + winMoney + bonus + finish + headline) * (fc.manager.cut / 100)) : 0;
   const fees = p.tier === "amateur" ? 150 : p.tier === "local" ? 450 : p.tier === "regional" ? 900 : 1800;
   const travel = b.travelPaid === f.id ? 0 : p.tier === "amateur" ? 400 : p.tier === "local" ? 600 : p.tier === "regional" ? 700 : 0;
-  const before = yearPurses(w, f.id);
-  const tax = Math.round(Math.max(0, gross - gymCut - manager) * taxRate(before + gross));
-  const net = gross - gymCut - manager - fees - travel - tax;
-  const out: PurseBreakdown = { show, win: winMoney, bonus, finish, fine, total: gross, compliance, ppv, gym: gymCut, manager, fees, travel, tax, net };
+  // A fighter from abroad on a US card: the promotion holds back US tax (career/tax.ts).
+  const hr = p.tier === "amateur" ? 0 : heldRate(w, f, b);
+  const held = Math.round(Math.max(0, gross) * hr);
+  // Tax set aside on what the purse adds to the year's profit, less what was held back: settled
+  // at the year's end against the year's books.
+  let tax = 0;
+  if (w.career.mode === "fighter") {
+    const home = taxHome(w, f);
+    const books = yearBooks(w, f.id, ymd(w.day).y);
+    const after = { income: books.income + gross + fine, costs: books.costs + fine + gymCut + headCut + manager + fees + travel, usPurses: books.usPurses + (held ? gross : 0) };
+    tax = Math.max(0, yearTax(home, after) - yearTax(home, books) - held);
+  }
+  // A local show's ticket quota, and an advance taken on this purse (career/grind.ts).
+  const tickets = w.career.mode === "fighter" ? settleTickets(w, f, b, show + winMoney) : null;
+  const advance = w.career.mode === "fighter" ? repayAdvance(w, f, b) : 0;
+  const net = gross - held - gymCut - headCut - manager - fees - travel - tax + (tickets?.amount ?? 0) - advance;
+  const out: PurseBreakdown = { show, win: winMoney, bonus, finish, fine, total: gross, compliance, headline, held, heldRate: hr, gym: gymCut, head: headCut, manager, fees, travel, tax, net, tickets: tickets ?? undefined, advance };
   if (w.career.mode === "fighter") {
     ledger(w, { amount: show, what: `Show money, ${w.events[b.ev]?.name ?? ""}`, cat: "purse", fighter: f.id });
     if (winMoney) ledger(w, { amount: winMoney, what: "Win money", cat: "purse", fighter: f.id });
@@ -147,18 +166,20 @@ export function payPurse(w: World, f: Fighter, b: Bout, won: boolean, bonusCount
     if (bonus - sure) ledger(w, { amount: bonus - sure, what: bonusCount > 1 ? "Two performance bonuses" : "Performance bonus", cat: "bonus", fighter: f.id });
     if (sure) ledger(w, { amount: sure, what: "Guaranteed bonus (the short-notice deal)", cat: "bonus", fighter: f.id });
     if (finish) ledger(w, { amount: finish, what: "UFC finish bonus", cat: "bonus", fighter: f.id });
-    if (ppv) ledger(w, { amount: ppv, what: "Pay-per-view share", cat: "purse", fighter: f.id });
+    if (headline) ledger(w, { amount: headline, what: "Headliner bonus", cat: "purse", fighter: f.id });
     if (fine) ledger(w, { amount: -fine, what: "Fine for missing weight", cat: "fine", fighter: f.id });
     if (fineIn) ledger(w, { amount: fineIn, what: "Opponent's weight-miss fine", cat: "purse", fighter: f.id });
-    if (gymCut) ledger(w, { amount: -gymCut, what: `${gym?.name ?? "Gym"} and head coach`, cat: "gym", fighter: f.id });
+    if (gymCut) ledger(w, { amount: -gymCut, what: hc ? `${gym?.name ?? "Gym"} (${fee}%, the room)` : `${gym?.name ?? "Gym"} and head coach`, cat: "gym", fighter: f.id });
+    if (headCut) ledger(w, { amount: -headCut, what: `Head coach ${hc!.first} ${hc!.last} (${hc!.cut ?? 10}%)`, cat: "gym", fighter: f.id });
     if (manager) ledger(w, { amount: -manager, what: `Manager (${fc!.manager!.cut}%)`, cat: "manager", fighter: f.id });
     ledger(w, { amount: -fees, what: "Licence, medicals and fees", cat: "fees", fighter: f.id });
     if (travel) ledger(w, { amount: -travel, what: "Travel and hotel", cat: "travel", fighter: f.id });
-    if (tax) ledger(w, { amount: -tax, what: "Tax on the purse", cat: "tax", fighter: f.id });
+    if (held) ledger(w, { amount: -held, what: `US tax held back by the promotion (${Math.round(hr * 100)}%)`, cat: "tax", fighter: f.id, on: gross });
+    if (tax) ledger(w, { amount: -tax, what: "Tax set aside (due at the year's end)", cat: "tax", fighter: f.id });
   } else {
     // The manager takes the agency's cut of the gross.
     const cut = w.career.agency?.cut ?? 15;
-    const comm = Math.round((show + winMoney + bonus + finish + ppv) * (cut / 100));
+    const comm = Math.round((show + winMoney + bonus + finish + headline) * (cut / 100));
     if (comm) ledger(w, { amount: comm, what: `${cut}% of ${fullName(f)}'s purse`, cat: "commission", fighter: f.id });
     // The bookkeeping of the fighter's own purse is shown on their page only.
     w.career.ledger.unshift({ day: w.day, amount: 0, what: `${fullName(f)} earned ${gross.toLocaleString("en-US")} gross`, cat: "other", fighter: f.id });
@@ -166,20 +187,28 @@ export function payPurse(w: World, f: Fighter, b: Bout, won: boolean, bonusCount
   return out;
 }
 
+/**
+ * A month's gym membership, for a fighter without a big promotion's deal. A gym you opened, the
+ * garage you started in (older saves: known by its name) or a scholarship (career/grind.ts) costs none.
+ */
+export function duesOf(w: World, f: Fighter): number {
+  const tier = f.promo ? PROMOTIONS[f.promo].tier : "local";
+  const g = w.gyms[f.gym];
+  const own = !!g && (g.owner === f.id || !!g.garage || (!g.real && !g.owner && g.name.endsWith(" Garage Gym")) || scholarOf(w, f));
+  return own ? 0 : tier === "amateur" ? 160 : tier === "local" ? 220 : tier === "regional" ? 320 : 0;
+}
+
 /** Monthly costs: living, the gym membership for those without a deal, and the agency's office. */
 export function monthlyMoney(w: World): void {
   const c = w.career;
   if (c.mode === "fighter") {
-    ledger(w, { amount: -c.living, what: "Living costs", cat: "living" });
+    ledger(w, { amount: -livingCost(w), what: "Living costs", cat: "living" });
     for (const id of c.fighters) {
       const fc = c.fc[id];
-      if (fc?.dayJob) ledger(w, { amount: 2100, what: "Day job", cat: "salary", fighter: id });
+      const job = JOBS[jobOf(fc)];
+      if (job.pay) ledger(w, { amount: job.pay, what: job.name, cat: "salary", fighter: id });
       const f = w.fighters[id];
-      const tier = f?.promo ? PROMOTIONS[f.promo].tier : "local";
-      const g = f ? w.gyms[f.gym] : undefined;
-      // A gym you opened, or the garage you started in (older saves: known by its name), costs no membership.
-      const own = !!g && (g.owner === f!.id || !!g.garage || (!g.real && !g.owner && g.name.endsWith(" Garage Gym")));
-      const dues = own ? 0 : tier === "amateur" ? 160 : tier === "local" ? 220 : tier === "regional" ? 320 : 0;
+      const dues = f ? duesOf(w, f) : 0;
       if (dues) ledger(w, { amount: -dues, what: "Gym membership", cat: "gym", fighter: id });
     }
   } else {
@@ -210,6 +239,6 @@ export function monthlyMoney(w: World): void {
 
 export function runwayMonths(w: World): number {
   const c = w.career;
-  const burn = c.living + (c.mode === "manager" ? (c.agency?.staff ?? 0) * 3200 + rolesCost(c.agency) : 0);
+  const burn = livingCost(w) + (c.mode === "manager" ? (c.agency?.staff ?? 0) * 3200 + rolesCost(c.agency) : 0);
   return burn > 0 ? clamp(c.money / burn, -99, 999) : 999;
 }

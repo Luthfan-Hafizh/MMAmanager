@@ -9,7 +9,7 @@ import { REAL_REGIONAL, type RosterFile } from "../src/world/real";
 import { advance, fightNight, openFightNight, quickSim, resolvePlayerBout } from "../src/sim/advance";
 import { autoAnswer } from "../src/career/actions";
 import { fullName, recordText } from "../src/world/core";
-import { PROMOTIONS, PROMO_IDS } from "../src/data/promotions";
+import { PROMOTIONS, PROMO_IDS, type PromoId } from "../src/data/promotions";
 import { DIVISIONS } from "../src/data/divisions";
 import { ovrOf } from "../src/model/attributes";
 import { ageAt, dayOf, fmtDate, nextDow, ymd } from "../src/core/time";
@@ -173,9 +173,20 @@ const seeDivs = () => {
   for (const f of Object.values(w.fighters)) if (!firstDiv.has(f.id)) firstDiv.set(f.id, f.div);
 };
 seeDivs();
+// Failed drug tests as they happen (world/testing.ts): a suspension that grows, for a failed test.
+const suspSeen = new Map<string, number>();
+const positives: { day: number; promo: PromoId | null; real: boolean }[] = [];
+const caught = () => {
+  for (const f of Object.values(w.fighters)) {
+    if (f.suspWhy === "a failed drug test" && f.susp > (suspSeen.get(f.id) ?? 0)) positives.push({ day: w.day, promo: f.promo, real: !!f.real });
+    suspSeen.set(f.id, f.susp);
+  }
+};
+caught();
 while (w.day < startDay + years * 365 && guard++ < 5000) {
   const r = advance(w, 7);
   seeDivs();
+  caught();
   if (r.stop?.kind === "decision") autoAnswer(w);
   const ev = fightNight(w);
   if (ev) {
@@ -410,6 +421,21 @@ console.log(news.join("\n"));
     if (share > most) errors.push(`${tier} belts stood empty ${Math.round(share * 100)}% of the time (${Math.round(most * 100)}% at most)`);
   }
   console.log(`Belts standing empty: ${shown.join(", ")} of the days`);
+}
+
+// Failed drug tests about as often as the UFC's own programme finds them: its news page lists 9
+// sanctions in 2024, 7 in 2025 and 8 in 2026 up to November (world/testing.ts). Real fighters test
+// positive too, as in the real sport. A single year is noisy: there only none at all, or more than
+// twice the usual number, fails.
+{
+  const ufc = positives.filter((p) => p.promo === "ufc");
+  const byYear = Array.from({ length: Math.max(1, Math.round(span)) }, () => 0);
+  for (const p of ufc) byYear[Math.min(byYear.length - 1, Math.floor((p.day - startDay) / 365))]++;
+  const perYear = ufc.length / Math.max(span, 0.5);
+  const [lo, hi] = span >= 2.5 ? [3, 14] : [0.5, 16];
+  const others = (["pfl", "one"] as const).map((p) => `${PROMOTIONS[p].short} ${positives.filter((x) => x.promo === p).length}`);
+  console.log(`Failed drug tests: UFC ${byYear.join(", ")} a year (${perYear.toFixed(1)} on average), ${others.join(", ")}; ${positives.filter((p) => p.real).length} of them real fighters`);
+  if (perYear < lo || perYear > hi) errors.push(`${ufc.length} UFC fighters failed drug tests in ${span.toFixed(1)} years, ${perYear.toFixed(1)} a year (the real programme: 7 to 9)`);
 }
 
 // Amateur rules allow no elbows to the head, so no amateur fight may end with them: not in the full

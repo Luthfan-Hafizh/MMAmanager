@@ -1,9 +1,11 @@
 // Drug testing, the way the UFC and the PFL run it (USADA until 2023, Drug Free
 // Sport since): random tests out of competition, and a positive means a suspension
 // of six months to two years, a recent win overturned to a no contest, a fine, and a
-// champion stripped. About a dozen UFC fighters a year, as in the real numbers. The
-// player is tested too, and only risks a positive by choosing to (a supplement nobody
-// checked: career/life.ts).
+// champion stripped. About eight UFC fighters a year at the usual rate, as under the
+// UFC's programme since 2024 (its news page lists 9 sanctions in 2024, 7 in 2025 and 8
+// in 2026 up to November). Real fighters can test positive too, as in the real sport.
+// The player is tested as well, and only risks a positive by choosing to (a supplement
+// nobody checked: career/life.ts).
 
 import { withdraw } from "./matchmaking";
 import { hitsTheChin } from "../engine/sim";

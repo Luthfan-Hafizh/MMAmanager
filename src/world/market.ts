@@ -132,10 +132,20 @@ function retireOdds(w: World, f: Fighter): number {
   return clamp(yearly / 12, 0, 0.5);
 }
 
+/**
+ * A new world's first month. The real fighters' losing runs, layoffs and ages are the real ones
+ * on the day it begins, and the first of the month comes the next day (30 November, then 1
+ * December): until a full month has been played, nobody real retires or is let go.
+ */
+export function firstMonth(w: World): boolean {
+  return w.day - w.start < 28;
+}
+
 export function monthlyMarket(w: World, rng: Rng): void {
-  // Deals done, releases, retirements.
+  // Deals done, releases, retirements: a new world's real fighters wait for its first full month.
+  const early = firstMonth(w);
   for (const f of Object.values(w.fighters)) {
-    if (f.status !== "active" || f.ctrl) continue;
+    if (f.status !== "active" || f.ctrl || (early && f.real)) continue;
     const age = ageAt(f.birth, w.day);
     if (!f.booked && (rng.chance(retireOdds(w, f)) || age > 44)) {
       retire(w, f, f.streak <= -3 ? "after a run of losses" : "");

@@ -11,7 +11,7 @@ import { PROMOTIONS, PROMO_IDS, type PromoId } from "../data/promotions";
 import { ovrOf, pillarRating, type Pillar } from "../model/attributes";
 import type { Fighter, World } from "../model/types";
 import { addNews, fullName, rankOf, touch } from "./core";
-import { retireFighter } from "./market";
+import { firstMonth, retireFighter } from "./market";
 import { notify } from "../career/inbox";
 
 export type EraId = Pillar | "complete";
@@ -214,9 +214,9 @@ function classYearly(w: World): void {
   }
 }
 
-/** A shake-up at the top: now and then a champion walks away without warning. */
+/** A shake-up at the top: now and then a champion walks away without warning, never in a new world's first month. */
 function shakeMonthly(w: World, rng: Rng): void {
-  if (!rng.chance(1 / 20)) return;
+  if (firstMonth(w) || !rng.chance(1 / 20)) return;
   const champs: { f: Fighter; promo: PromoId; d: DivisionId }[] = [];
   for (const promo of ["ufc", "pfl", "one"] as PromoId[]) {
     for (const [d, id] of Object.entries(w.promos[promo]?.champs ?? {})) {

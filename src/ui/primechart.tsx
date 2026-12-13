@@ -20,6 +20,8 @@ export function PrimeChart({ f, age }: { f: Fighter; age: number }) {
   const path = (pts: { age: number; v: number }[]) => pts.map((p, i) => `${i ? "L" : "M"}${x(p.age).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
   const [p0, p1] = primeWindow(f);
   const now = Math.min(TO, Math.max(FROM, age));
+  // Past about 41 there's no room right of the line: the label goes on its left.
+  const left = x(now) + 20 > W;
   const early = earlyDeveloper(f);
   return (
     <figure className="prime-chart" aria-label={`Career shape: prime about ${p0} to ${p1}`}>
@@ -34,7 +36,7 @@ export function PrimeChart({ f, age }: { f: Fighter; age: number }) {
         <path d={path(div)} className="pc-div" />
         <path d={path(mine)} className="pc-me" />
         <line x1={x(now)} x2={x(now)} y1={PAD.t - 4} y2={H - PAD.b} className="pc-now" />
-        <text x={x(now) + 3} y={PAD.t + 2} className="pc-axis">now</text>
+        <text x={left ? x(now) - 3 : x(now) + 3} y={PAD.t + 2} textAnchor={left ? "end" : undefined} className="pc-axis">now</text>
       </svg>
       <figcaption className="tiny dim">
         <span className="pc-key me" /> This fighter{early ? ", an early developer" : ""} · <span className="pc-key div" /> An ordinary {DIVISIONS[f.div].name.toLowerCase()} · shaded: the prime, about {p0} to {p1}

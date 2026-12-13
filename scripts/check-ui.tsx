@@ -1897,7 +1897,8 @@ if (yearDone) {
         if (cup.ot) {
           ot++;
           if (!cup.winner || cup.round !== base.rounds + 1) badOt++;
-          if (cup.method === "DEC" && !text) text = methodText(cup.method, cup.detail);
+          // A technical decision ends inside the extra round, as a finish does: its round says so, not its verdict.
+          if (cup.method === "DEC" && !cup.detail.startsWith("Technical") && !text) text = methodText(cup.method, cup.detail);
         }
       });
     run(amPairs, { rounds: 3, roundSec: 180, tier: 0, amateur: true }, 7000);
@@ -1910,10 +1911,11 @@ if (yearDone) {
     else {
       if (extra.length) {
         setWorld(y);
-        // A decision says "after an extra round"; a finish in it is timed in the "Extra round".
-        const ex = extra.find((b) => b.res!.method === "DEC") ?? extra[0];
+        // A decision says "after an extra round"; a finish in it, or a technical decision, is timed in the "Extra round".
+        const toCards = (b: Bout) => b.res!.method === "DEC" && !b.res!.detail.startsWith("Technical");
+        const ex = extra.find(toCards) ?? extra[0];
         const page = renderToString(<EventPage id={ex.ev} />);
-        if (!page.includes(ex.res!.method === "DEC" ? "after an extra round" : "Extra round")) fail("the event page doesn't say a bracket fight went to an extra round");
+        if (!page.includes(toCards(ex) ? "after an extra round" : "Extra round")) fail("the event page doesn't say a bracket fight went to an extra round");
       }
       // The Road to UFC bracket marks a fight that went to an extra round (one is marked here:
       // an extra round is rare enough that a year may have none).

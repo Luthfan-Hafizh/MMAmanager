@@ -8,11 +8,14 @@
 // finish with is what their record has. Four: in whole worlds, the UFC's fights end the way the
 // UFC's fights have since 2014 (public/data/history.json), and the judges split as often as the
 // real ones have since 2018 (2,189 three-round decisions with their scorecards on Wikipedia,
-// scripts/measure-cards.mjs).
+// scripts/measure-cards.mjs). Five: a new world's first of the month, the day after it begins,
+// takes nobody real away (world/market.ts firstMonth).
 
 import { readFileSync } from "node:fs";
 import { createWorld } from "../src/world/create";
 import { advanceDay } from "../src/sim/advance";
+import { fmtDate, isFirstOfMonth } from "../src/core/time";
+import { fullName } from "../src/world/core";
 import { simulate } from "../src/engine/sim";
 import { signatureOf, tryWays } from "../src/engine/ways";
 import { ovrOf } from "../src/model/attributes";
@@ -225,6 +228,21 @@ for (const l of lines()) {
   const [k, a, b] = l;
   console.log(a === undefined ? `  ${k}` : `  ${k.padEnd(27)} ${a.toFixed(1).padStart(6)}%       ${b!.toFixed(1).padStart(6)}%`);
   expect(!off(l), `${k.trim()}: ${b?.toFixed(1)}% here, ${a?.toFixed(1)}% in reality`);
+}
+
+// ---------- a new world's first month ----------
+
+// The real fighters' losing runs, layoffs and ages are the real ones on the day a world begins, and
+// its first of the month comes the next day: nobody real retires or is let go before a full month
+// has been played. Before, about fifty did, each world, on its second day.
+for (const seed of quick ? [1234] : [1234, 42, 2026]) {
+  const v = worldOf(seed);
+  const there = Object.values(v.fighters).filter((f) => f.real && f.status === "active").map((f) => ({ f, promo: f.promo }));
+  do advanceDay(v);
+  while (!isFirstOfMonth(v.day) && v.day - v.start < 28);
+  const gone = there.filter(({ f, promo }) => f.status !== "active" || (promo && !f.promo)).map(({ f }) => fullName(f));
+  console.log(`\nWorld ${seed} on ${fmtDate(v.day, { year: true })}, ${v.day - v.start} day${v.day - v.start === 1 ? "" : "s"} in: ${there.length - gone.length} of its ${there.length} real fighters still there`);
+  expect(!gone.length, `${gone.length} real fighters retired or let go in world ${seed} by ${fmtDate(v.day, { year: true })}: ${gone.slice(0, 6).join(", ")}${gone.length > 6 ? ` and ${gone.length - 6} more` : ""}`);
 }
 
 console.log(`\n${bad ? `${bad} things wrong` : "The real fighters: ok"} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);

@@ -11,7 +11,6 @@ import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS, type PromoId } from "../data/promotions";
 import { blocking, unread } from "../career/inbox";
 import { fightNight } from "../sim/advance";
-import { promoterInReach } from "../career/modes";
 import { decisions } from "../career/waiting";
 import { guideNow, GUIDE_STEPS } from "../career/guide";
 import { headGuide } from "./guide";
@@ -21,6 +20,7 @@ import { underWay } from "../state/live";
 import { Icons, Logo } from "./icons";
 import { canFull, toggleFull, useFull } from "../state/screen";
 import { go, Link, useRoute } from "./router";
+import { findOptions, focusPanel, matchesAll } from "./findable";
 import { Band, SectionContext, type SectionNav } from "./art";
 import { Loading } from "./components";
 import { Home } from "./pages/Home";
@@ -301,8 +301,8 @@ const navOn = (at: string, i: NavItem) => isAt(at, i) || !!i.pages?.some((p) => 
 
 /**
  * The menu: home and the inbox, then your own career and the sport around it. Pages that belong
- * together share an entry and are tabs of one another (docs/plans/roadmap.md, item 45), and one
- * that can't matter yet (owning a promotion with nothing in the bank) waits until it does.
+ * together share an entry and are tabs of one another (docs/plans/roadmap.md, item 45). Owning a
+ * promotion is a tab of Promotions from the start, so it can be found before it can be bought.
  */
 function navGroups(w: World): { title?: string; items: NavItem[] }[] {
   const decide = blocking(w).length;
@@ -350,7 +350,7 @@ function navGroups(w: World): { title?: string; items: NavItem[] }[] {
         { ...events, pages: [events, { to: "/news", label: "News", icon: Icons.news, keys: "headlines results" }] },
         { ...rankings, pages: [rankings, { to: "/titles", label: "Title history", icon: Icons.belt, keys: "champions belts lineage titles bmf" }, { to: "/amateur", label: "Amateur", icon: Icons.medal, keys: "immaf circuit gamma medals championships" }] },
         { ...athletes, pages: [athletes, { to: "/compare", label: "Compare", icon: Icons.scale, keys: "versus head to head" }] },
-        { ...promotions, ...(promoterInReach(w) || w.career.promoter ? { pages: [promotions, { to: "/promoter", label: w.career.promoter ? "Your promotion" : "Own a promotion", icon: Icons.briefcase, keys: "promoter own promotion tickets buy" }] } : {}) },
+        { ...promotions, pages: [promotions, { to: "/promoter", label: w.career.promoter ? "Your promotion" : "Own a promotion", icon: Icons.briefcase, keys: "promoter own promotion tickets buy owner" }] },
         { to: "/legacy", label: "Legacy", icon: Icons.belt, keys: "records hall of fame history" },
       ],
     },
@@ -485,9 +485,11 @@ interface JumpHit {
   label: string;
   sub: string;
   icon: ReactNode;
+  /** An option inside a page: the panel to open there. */
+  panel?: string[];
 }
 
-/** Jump to: a page, a fighter or a promotion, typed. Ctrl+K anywhere. */
+/** Jump to: a page, an option inside one (findable.ts), a fighter or a promotion, typed. Ctrl+K anywhere. */
 function Jump({ w, onClose }: { w: World; onClose: () => void }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
@@ -498,17 +500,25 @@ function Jump({ w, onClose }: { w: World; onClose: () => void }) {
   const t = norm(q);
   // Every page by its own name, the ones that share a menu entry too.
   const all: { p: NavPage; sub: string }[] = navGroups(w).flatMap((g) => g.items).flatMap((i) => (i.pages ?? [i]).map((p) => ({ p, sub: p.to === i.to && p.label === i.label ? "Page" : `Page · ${i.label}` })));
-  if (t && !all.some((x) => x.p.to === "/promoter")) all.push({ p: { to: "/promoter", label: "Own a promotion", icon: Icons.briefcase, keys: "promoter promotion tickets buy" }, sub: "Page · Promotions" });
+
   all.push({ p: { to: "/help", label: "Guide", icon: Icons.help, keys: "how to play help" }, sub: "Page" }, { p: { to: "/settings", label: "Settings", icon: Icons.settings, keys: "theme save quit" }, sub: "Page" });
   const pages: JumpHit[] = all
-    .filter(({ p }) => !t || norm(`${p.label} ${p.keys ?? ""}`).includes(t))
+    .filter(({ p }) => !t || matchesAll(`${p.label} ${p.keys ?? ""}`, t))
     .map(({ p, sub }) => ({ key: `p:${p.to}`, to: p.to, label: p.label, sub, icon: p.icon() }));
+  // The options inside the pages: "gym", "buyout", "own promotion", "save".
+  const pageOf = (to: string) => all.find((x) => x.p.to === to)?.p;
+  const options: JumpHit[] = t
+    ? findOptions(w, t)
+        .filter((x) => !pages.some((p) => p.label === x.label))
+        .slice(0, 6)
+        .map((x) => ({ key: `x:${x.label}`, to: x.to, label: x.label, sub: `In ${pageOf(x.to)?.label ?? "the game"}`, icon: (pageOf(x.to)?.icon ?? Icons.search)(), panel: x.panel }))
+    : [];
   let fighters: JumpHit[] = [];
   let promos: JumpHit[] = [];
   if (t.length >= 2) {
     const mine = new Set(w.career.fighters);
     fighters = Object.values(w.fighters)
-      .filter((f) => f.status !== "retired" && norm(`${fullName(f)} ${f.nick ?? ""}`).includes(t))
+      .filter((f) => f.status !== "retired" && matchesAll(`${fullName(f)} ${f.nick ?? ""}`, t))
       .sort((a, b) => Number(mine.has(b.id)) - Number(mine.has(a.id)) || b.pop - a.pop)
       .slice(0, 8)
       .map((f) => ({ key: `f:${f.id}`, to: `/fighter/${f.id}`, label: fullName(f), sub: `${recordText(f)} · ${DIVISIONS[f.div].name}${f.promo ? ` · ${PROMOTIONS[f.promo].short}` : ""}`, icon: <span className="jump-ovr">{Math.round(fOvr(f))}</span> }));
@@ -517,11 +527,12 @@ function Jump({ w, onClose }: { w: World; onClose: () => void }) {
       .slice(0, 5)
       .map((id) => ({ key: `o:${id}`, to: `/promotions/${id}`, label: PROMOTIONS[id].name, sub: "Promotion", icon: <Icons.building /> }));
   }
-  const hits = [...pages.slice(0, t ? 6 : 30), ...fighters, ...promos];
+  const hits = [...pages.slice(0, t ? 6 : 30), ...options, ...fighters, ...promos];
   const pick = (h: JumpHit | undefined) => {
     if (!h) return;
     onClose();
     go(h.to);
+    if (h.panel) focusPanel(h.panel);
   };
   useEffect(() => setSel(0), [q]);
   useEffect(() => {
@@ -536,7 +547,7 @@ function Jump({ w, onClose }: { w: World; onClose: () => void }) {
             ref={input}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="A page, a fighter, a promotion…"
+            placeholder="A page, an option, a fighter, a promotion…"
             aria-label="Jump to"
             onKeyDown={(e) => {
               if (e.key === "ArrowDown") { e.preventDefault(); setSel((s) => Math.min(hits.length - 1, s + 1)); }
@@ -548,7 +559,7 @@ function Jump({ w, onClose }: { w: World; onClose: () => void }) {
           <kbd>Esc</kbd>
         </div>
         <div className="jump-list" ref={list} role="listbox">
-          {hits.length === 0 && <div className="jump-none">Nothing by that name. Try a surname.</div>}
+          {hits.length === 0 && <div className="jump-none">Nothing by that name. Try a surname, or a word like gym, contract, promotion or save.</div>}
           {hits.map((h, i) => (
             <button key={h.key} data-i={i} role="option" aria-selected={i === sel} className={`jump-hit${i === sel ? " on" : ""}`} onMouseMove={() => setSel(i)} onClick={() => pick(h)}>
               <span className="jump-i">{h.icon}</span>

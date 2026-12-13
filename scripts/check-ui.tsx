@@ -90,7 +90,9 @@ import { makePromise, monthlyPromises } from "../src/career/promises";
 import { hireRole, rolesCost } from "../src/career/agency";
 import { ties } from "../src/career/promoter";
 import { visibleNeeds } from "../src/world/needs";
-import { medalTable } from "../src/world/championships";
+import { answerChamp, champsDaily, medalTable } from "../src/world/championships";
+import { champPlans, FIELD_LEAD } from "../src/world/champdates";
+import { ensureSchedule } from "../src/world/calendar";
 import { migrate, SAVE_VERSION } from "../src/world/create";
 import { fightsInPromo, rosterOf } from "../src/world/core";
 import type { Bout } from "../src/model/types";
@@ -2484,6 +2486,115 @@ if (yearDone) {
   }
   if (!threw) fail("a file that isn't a data pack was taken");
   console.log(`Data editor: ${Object.keys(done).length} fighter fields changed (out-of-bounds ones clamped or refused), pack loaded into another career: ${r.applied} applied, ${r.missing} not there`);
+}
+
+// Regional and amateur belts (13 Dec 2026). A merger moves the local champion up and calls off the
+// fight still booked at the old promotion (it had turned into a vacant-title fight with them in
+// it). On an amateur circuit the number one is offered the vacant belt, the AI holds that belt
+// while the number one is booked, and a championship invitation with a fight booked near it says
+// so; yes pulls out of that fight.
+{
+  const fail = (what: string) => { failures++; console.log(`  FAIL ${what}`); };
+  const made = (div: string, start: string) => ({ first: "Pierre", surname: "Check", sex: "M", country: "FR", div, age: 22, height: 68, reach: 70, stance: "orthodox", art: "wrestling", talent: "prospect", start });
+  // The merger: Hexagone champion, a title defence booked there, Cage Warriors' champion at the weight.
+  {
+    const hw = createWorld(roster, { name: "UI", seed: 505, mode: "fighter", difficulty: "normal", created: made("LW", "debut") } as never);
+    setWorld(hw);
+    const me = hw.fighters[hw.career.fighters[0]];
+    const d = me.div;
+    if (me.booked && hw.bouts[me.booked]) cancelBout(hw, hw.bouts[me.booked], "check");
+    me.booked = null;
+    me.promo = "hexagone";
+    if (me.contract) me.contract = { ...me.contract, promo: "hexagone", left: 3 };
+    const hx = hw.promos.hexagone;
+    hx.champs[d] = me.id;
+    hx.reigns.push({ fighter: me.id, promo: "hexagone", div: d, won: hw.day - 90, defenses: 1, how: "won" } as never);
+    const cwChamp = rosterOf(hw, "cw", d).find((x) => !x.booked && x.status === "active" && !x.ctrl)!;
+    hw.promos.cw.champs[d] = cwChamp.id;
+    const ev = hw.upcoming.map((id) => hw.events[id]).find((e) => e.promo === "hexagone" && e.day - hw.day >= 30)!;
+    const opp = rosterOf(hw, "hexagone", d).find((x) => !x.booked && x.id !== me.id)!;
+    const def = makeBout(hw, ev, me, opp, "title");
+    const m = forceTwist(hw, me, "merger");
+    if (!m) fail("no merger offered to a local champion with a regional champion at the weight");
+    else {
+      if (!m.facts?.some((x) => x.k === "Booked") || !m.body.includes("pulling out")) fail("the merger doesn't say the booked Hexagone fight is off if the answer is yes");
+      const text = answer(hw, m.id, "tw:unify");
+      const stuck = Object.values(hw.bouts).find((b) => b.status === "booked" && b.promo === "hexagone" && (b.a === me.id || b.b === me.id));
+      const now: string | null = hw.fighters[me.id].promo;
+      if (now !== "cw") fail(`after unifying the player is at ${now}, not Cage Warriors`);
+      if (hx.champs[d] === me.id) fail("the player still holds the Hexagone belt after moving over");
+      if (stuck) fail(`still booked at ${hw.events[stuck.ev].name} (${stuck.kind}) after moving over`);
+      if (!/is off/.test(text)) fail(`the answer doesn't say the Hexagone fight is off: ${text}`);
+      console.log(`Merger: ${text} The Hexagone fight: ${def.status}${def.sub ? `, ${hw.fighters[def.sub].surname} steps in` : ""}`);
+    }
+  }
+  // The amateur circuit: the number one, the vacant belt, the hold and the championship.
+  {
+    const aw = createWorld(roster, { name: "UI", seed: 77, mode: "fighter", difficulty: "normal", created: made("BW", "amateur") } as never);
+    setWorld(aw);
+    const me = aw.fighters[aw.career.fighters[0]];
+    const promo = me.promo!;
+    const d = me.div;
+    const ps = aw.promos[promo];
+    me.am = { ...me.am, w: 9, l: 0, d: 0 } as never;
+    me.lastFight = aw.day - 60;
+    updateAmRanks(aw);
+    const list = aw.amRanks![promo]![d]!;
+    if (list[0] !== me.id) fail(`a 9-0 amateur is #${list.indexOf(me.id) + 1} on the circuit, not #1`);
+    ps.champs[d] = null;
+    if (me.booked && aw.bouts[me.booked]) cancelBout(aw, aw.bouts[me.booked], "check");
+    me.booked = null;
+    const evs = aw.upcoming.map((id) => aw.events[id]).filter((e) => e.promo === promo && e.day - aw.day >= 28);
+    const o = withRng(aw, (rng) => offerFight(aw, rng, evs[0], me));
+    const ob = o ? Object.values(aw.bouts).find((b) => b.pending === o.id) : undefined;
+    if (ob?.kind !== "vacant") fail(`the circuit's number one is offered ${ob?.kind ?? "nothing"}, not the vacant belt`);
+    if (ob) cancelBout(aw, ob, "check");
+    aw.career.fightOffers = aw.career.fightOffers.filter((x) => x.id !== o?.id);
+    me.booked = null;
+    // Booked on one card: the next card doesn't give the belt to two others.
+    const opp = Object.values(aw.fighters).find((x) => x.promo === promo && x.div === d && x.id !== me.id && !x.booked && !list.slice(0, 3).includes(x.id))!;
+    const early = makeBout(aw, evs[0], me, opp, "regular");
+    const later = evs.find((e) => e.day > evs[0].day && e.bouts.length === 0);
+    const v = later ? (withRng(aw, (rng) => buildCard(aw, rng, later)), later.bouts.map((id) => aw.bouts[id]).find((b) => b.div === d && b.kind === "vacant")) : undefined;
+    if (v) fail(`the vacant belt went to ${aw.fighters[v.a].surname} and ${aw.fighters[v.b].surname} while the number one was booked`);
+    cancelBout(aw, early, "check");
+    me.booked = null;
+    // Turned down: the belt doesn't wait any more.
+    const o2 = later ? withRng(aw, (rng) => offerFight(aw, rng, later, me)) : null;
+    const next = later && evs.find((e) => e.day > later.day && e.bouts.length === 0);
+    let filled = "";
+    if (o2 && next && Object.values(aw.bouts).find((b) => b.pending === o2.id)?.kind === "vacant") {
+      declineFight(aw, o2.id, false);
+      me.booked = null;
+      withRng(aw, (rng) => buildCard(aw, rng, next));
+      const vb = next.bouts.map((id) => aw.bouts[id]).find((b) => b.div === d && b.kind === "vacant");
+      if (!vb) fail(`after the number one turned the vacant belt down, ${next.name} has no fight for it`);
+      else filled = `, turned down it goes to ${aw.fighters[vb.a].surname} and ${aw.fighters[vb.b].surname}`;
+    }
+    // The circuit championship with a fight booked three weeks before it.
+    const plan = champPlans(yearOf(aw.day) + 1).find((x) => x.kind === "continental" && x.circuit === promo)!;
+    aw.day = plan.days[0] - FIELD_LEAD.continental - 30;
+    me.lastFight = aw.day - 60;
+    withRng(aw, (rng) => ensureSchedule(aw, rng));
+    updateAmRanks(aw);
+    const champEv = aw.upcoming.map((id) => aw.events[id]).find((e) => e.champ?.kind === "continental" && e.champ.circuit === promo && e.champ.round === 0);
+    const near = champEv && aw.upcoming.map((id) => aw.events[id]).find((e) => e.promo === promo && Math.abs(e.day - champEv.day) < 28 && e.day > aw.day);
+    if (!champEv || !near) console.log("Amateur championship with a booked fight: no card near it, skipped");
+    else {
+      const opp2 = Object.values(aw.fighters).find((x) => x.promo === promo && x.div === d && x.id !== me.id && !x.booked)!;
+      const clash = makeBout(aw, near, me, opp2, "regular");
+      aw.day = champEv.day - FIELD_LEAD.continental;
+      withRng(aw, (rng) => champsDaily(aw, rng));
+      const inv = aw.inbox.find((m) => m.ref?.startsWith("champ:") && m.fighter === me.id);
+      if (!inv) fail("the circuit's number one, with a fight booked near the championship, was not invited");
+      else {
+        if (!/pulling out/.test(inv.body)) fail("the invitation doesn't say going means pulling out of the booked fight");
+        const yes = answerChamp(aw, inv, "champ:yes");
+        if (me.booked === clash.id) fail("still booked in the clashing fight after saying yes to the championship");
+        console.log(`Amateur belts: the number one offered the vacant belt (${ob ? aw.fighters[ob.a === me.id ? ob.b : ob.a].surname : "?"}), no vacant fight for others while booked${filled}; ${yes}`);
+      }
+    }
+  }
 }
 
 const mw = createWorld(roster, { name: "UI", seed: 79, mode: "manager", difficulty: "normal", agency: "Check Management" });

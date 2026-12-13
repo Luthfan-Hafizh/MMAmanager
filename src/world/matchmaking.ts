@@ -459,7 +459,7 @@ function contenderFor(w: World, ev: MMAEvent, d: DivisionId, champ: Fighter, poo
   // offers), unless the champion has been kept waiting far too long, or the fighter is out a long
   // time or has just said no.
   if (named && named.ctrl && !champ.ctrl && named.status === "active" && named.div === d && named.promo === ev.promo && !keptWaiting(w, ev, champ) && availableFrom(named) - ev.day < 120 && !passedOn(w, named, ev.promo).has(champ.id)) return null;
-  const ranks = ps.ranks[d] ?? [];
+  const ranks = beltRanks(w, ev.promo, d);
   const limit = PROMOTIONS[ev.promo].rankSize ? 5 : 3;
   for (const id of ranks.slice(0, limit)) {
     const f = w.fighters[id];
@@ -492,6 +492,14 @@ function contenderFor(w: World, ev: MMAEvent, d: DivisionId, champ: Fighter, poo
     return pool.filter((f) => fits(f) && f.streak >= 1).sort((a, b) => b.elo - a.elo)[0] ?? null;
   }
   return null;
+}
+
+/**
+ * The list a belt's contenders come from: the promotion's rankings, or on an amateur circuit (no
+ * professional rankings) the circuit's own amateur top ten (world/amateur.ts).
+ */
+export function beltRanks(w: World, promo: PromoId, d: DivisionId): string[] {
+  return PROMOTIONS[promo].tier === "amateur" ? (w.amRanks?.[promo]?.[d] ?? []) : (w.promos[promo].ranks[d] ?? []);
 }
 
 /** Off a loss: "finish" after a stoppage, "dec" after one on the cards, null after a win or a draw. */
@@ -530,8 +538,11 @@ function titleFights(w: World, rng: Rng, ev: MMAEvent, maxTitles: number): numbe
     return c ? daysSinceFight(w, c) : 1000 + emptyFor(d);
   };
   const divs = rng.shuffle([...p.divisions]).sort((x, y) => waited(y) - waited(x));
-  // One more title fight than usual on a card with an empty belt to fill, three at most.
-  if (maxTitles > 0 && maxTitles < 3 && divs.some((d) => !champOf(d) && !beltBooked(w, ev.promo, d, "vacant"))) maxTitles++;
+  // One more title fight than usual on a card with an empty belt to fill, three at most. An amateur
+  // circuit fills every empty belt it can, up to three a card: its champions turn pro and leave them.
+  const empty = divs.filter((d) => !champOf(d) && !beltBooked(w, ev.promo, d, "vacant")).length;
+  if (p.tier === "amateur" && maxTitles > 0) maxTitles = Math.min(3, Math.max(maxTitles, maxTitles + empty));
+  else if (maxTitles > 0 && maxTitles < 3 && empty) maxTitles++;
   for (const d of divs) {
     if (made >= maxTitles) break;
     if ((ev.bouts.length ?? 0) >= p.cardSize) break;
@@ -542,8 +553,19 @@ function titleFights(w: World, rng: Rng, ev: MMAEvent, maxTitles: number): numbe
       // Vacant belt: the best two available (one fight for it at a time). A champion from a
       // bigger stage promised the title takes one place.
       if (beltBooked(w, ev.promo, d, "vacant")) continue;
-      const ranks = ps.ranks[d] ?? [];
+      const ranks = beltRanks(w, ev.promo, d);
       const long = emptyFor(d) > 180;
+      // The player's fighter in the top two is offered it (career offers), on this card or, booked
+      // before it, on the next: the matchmaker doesn't give it to two others meanwhile. Not for long:
+      // eight months empty, and it goes to whoever is there; nor once the offer for it was turned down.
+      let since = w.start;
+      for (const r of ps.reigns) if (r.div === d && !r.interim && r.lost !== undefined && r.lost > since) since = r.lost;
+      const saidNo = (f: Fighter) => w.career.fightOffers.some((o) => o.fighter === f.id && o.promo === ev.promo && o.div === d && o.kind === "vacant" && (o.status === "declined" || o.status === "expired") && o.made >= since);
+      const mine = ranks
+        .slice(0, 2)
+        .map((id) => w.fighters[id])
+        .find((f) => f?.ctrl && f.status === "active" && f.promo === ev.promo && f.div === d && offLoss(w, f) !== "finish" && availableFrom(f) - ev.day < 60 && !(f.booked && w.bouts[f.booked]?.status === "booked" && w.bouts[f.booked].day >= ev.day) && !saidNo(f));
+      if (mine && w.day - since < 240) continue;
       const ranked = forBelt(w, ranks.map((id) => w.fighters[id]).filter((f) => f && pool.includes(f) && !f.ctrl), long);
       const best = ranked.length >= 2 ? ranked : forBelt(w, pool.filter((f) => !f.ctrl).sort((a, b) => b.elo - a.elo), long);
       // A belt just given up waits for two of the top five; from three months on, whoever is the best available.
@@ -894,10 +916,11 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
           }
         }
       }
-    } else if (!champ && offLoss(w, f) !== "finish" && ((ps.ranks[d] ?? []).slice(0, 2).includes(f.id) || (ps.contender[d] === f.id && (waitingForTitle(w, f) || !p.rankSize)))) {
-      // A show without rankings: the best of the rest on a run fights the named contender for it.
+    } else if (!champ && offLoss(w, f) !== "finish" && !beltBooked(w, ev.promo, d, "vacant") && (beltRanks(w, ev.promo, d).slice(0, 2).includes(f.id) || (ps.contender[d] === f.id && (waitingForTitle(w, f) || !p.rankSize)))) {
+      // A show without rankings: the best of the rest on a run fights the named contender for it
+      // (on an amateur circuit, the best of its top three).
       const other =
-        (ps.ranks[d] ?? []).slice(0, 3).map((id) => w.fighters[id]).find((x) => x && x.id !== f.id && pool.includes(x) && offLoss(w, x) !== "finish") ??
+        beltRanks(w, ev.promo, d).slice(0, 3).map((id) => w.fighters[id]).find((x) => x && x.id !== f.id && pool.includes(x) && offLoss(w, x) !== "finish") ??
         (!p.rankSize ? pool.filter((x) => x.streak >= 1 && !teammates(f, x)).sort((a, b) => b.elo - a.elo)[0] : undefined);
       if (other) {
         o = other;

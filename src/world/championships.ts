@@ -19,12 +19,12 @@ import { countryOf } from "../data/countries";
 import { DIVISIONS, type DivisionId } from "../data/divisions";
 import { CIRCUITS, PROMOTIONS, type PromoId } from "../data/promotions";
 import type { AmBracket, Bout, ChampKind, Fighter, Medal, Message, MMAEvent, World } from "../model/types";
-import { addNews, availableFrom, fullName, rosterOf, touch } from "./core";
+import { addNews, availableFrom, fullName, rosterOf, touch, withRng } from "./core";
 import { amRankOf, amScore, updateAmRanks } from "./amateur";
 import { FIELD_LEAD } from "./champdates";
-import { makeBout, offerFight, orderCard } from "./matchmaking";
+import { makeBout, offerFight, orderCard, withdraw } from "./matchmaking";
 import { closeMessages, notify } from "../career/inbox";
-import { acceptFight } from "../career/offers";
+import { acceptFight, declineFight } from "../career/offers";
 import { ledger } from "../career/money";
 import { offerSponsor } from "../career/sponsors";
 
@@ -98,16 +98,46 @@ export function heldByChamp(w: World, f: Fighter): boolean {
 
 // ---------- the fields ----------
 
-/** An amateur who can go: active, still amateur, 18 on the day, fit, and in no other bracket. */
+/**
+ * An amateur who can go: active, still amateur, 18 on the day, fit, and in no other bracket. A fight
+ * booked around the dates keeps the others at home; the player's fighter is picked all the same, and
+ * going means pulling out of it (answerChamp).
+ */
 function eligible(w: World, f: Fighter, day: number): boolean {
   if (f.status !== "active" || !f.amateur) return false;
   if (f.am.w + f.am.l + f.am.d < 1) return false;
   if (ageAt(f.birth, day) < 18) return false;
   if (f.injury && f.injury.until > day - 7) return false;
   if (availableFrom(f) > day - 10) return false;
-  const b = f.booked ? w.bouts[f.booked] : undefined;
-  if (b && b.status === "booked" && Math.abs(b.day - day) < 28) return false;
+  if (clashOf(w, f, day) && !f.ctrl) return false;
   return !heldByChamp(w, f);
+}
+
+/** A fight booked within four weeks of a championship's first day (not a bracket's own). */
+function clashOf(w: World, f: Fighter, day: number): Bout | null {
+  const b = f.booked ? w.bouts[f.booked] : undefined;
+  return b && b.status === "booked" && !b.am && Math.abs(b.day - day) < 28 ? b : null;
+}
+
+/** The player's fighter would have had a place but can't go: say why, rather than leave it unexplained. */
+function passedOver(w: World, f: Fighter, title: string, day: number): void {
+  const why =
+    f.injury && f.injury.until > day - 7
+      ? `injured until ${fmtDate(f.injury.until)}`
+      : availableFrom(f) > day - 10
+        ? `not cleared to fight again until ${fmtDate(availableFrom(f))}`
+        : heldByChamp(w, f)
+          ? "already in another championship's bracket"
+          : ageAt(f.birth, day) < 18
+            ? "under 18 on the day"
+            : "not available";
+  notify(w, {
+    kind: "info",
+    fighter: f.id,
+    from: "IMMAF",
+    subject: `Not picked: ${title}`,
+    body: `${fullName(f)} was ranked to go to the ${title} at ${DIVISIONS[f.div].name.toLowerCase()}, but is ${why} on the dates: the place goes to the next on the list.`,
+  });
 }
 
 /** Committed to the other federation this year. */
@@ -153,7 +183,10 @@ function nameFields(w: World, rng: Rng, ev: MMAEvent): void {
   if (c.kind === "continental" && c.circuit) {
     const circuit = c.circuit;
     for (const d of PROMOTIONS[circuit].divisions) {
-      const list = (w.amRanks?.[circuit]?.[d] ?? []).map((id) => w.fighters[id]).filter((f): f is Fighter => !!f && eligible(w, f, ev.day));
+      const ranked = (w.amRanks?.[circuit]?.[d] ?? []).map((id) => w.fighters[id]).filter((f): f is Fighter => !!f);
+      const list = ranked.filter((f) => eligible(w, f, ev.day));
+      // The player's fighter ranked into the top four who can't go is told why.
+      for (const f of ranked) if (f.ctrl && !list.includes(f) && f.amateur && ranked.filter((x) => x === f || list.includes(x)).indexOf(f) < 4) passedOver(w, f, champTitle(c.kind, c.year, circuit), ev.day);
       if (list.length < 2) continue;
       const t = newBracket(c.year, "continental", circuit, "senior", d, list.slice(0, 4), list.slice(4, 7), c.rounds, 0);
       made.push(t);
@@ -163,8 +196,13 @@ function nameFields(w: World, rng: Rng, ev: MMAEvent): void {
     const ages: ("senior" | "junior")[] = c.kind === "worlds" ? ["senior", "junior"] : ["senior"];
     for (const d of PROMOTIONS.immaf.divisions) {
       const pool: Fighter[] = [];
+      const kept: Fighter[] = [];
       for (const circuit of CIRCUITS) {
-        for (const f of rosterOf(w, circuit, d)) if (eligible(w, f, ev.day) && !committed(w, f, c.year, fed)) pool.push(f);
+        for (const f of rosterOf(w, circuit, d)) {
+          if (committed(w, f, c.year, fed)) continue;
+          if (eligible(w, f, ev.day)) pool.push(f);
+          else if (f.ctrl && f.amateur && f.status === "active" && f.am.w + f.am.l + f.am.d >= 1) kept.push(f);
+        }
       }
       for (const age of ages) {
         const group = pool.filter((f) => (c.kind !== "worlds" ? true : age === "junior" ? ageAt(f.birth, ev.day) <= 20 : ageAt(f.birth, ev.day) >= 21));
@@ -178,6 +216,13 @@ function nameFields(w: World, rng: Rng, ev: MMAEvent): void {
         const picks = [...best.values()].sort((a, b) => b.s - a.s).map((x) => x.f);
         if (picks.length < 4) continue;
         const size = picks.length >= 8 ? 8 : 4;
+        // The player's fighter who would have been the country's pick, and in, but can't go: told why.
+        for (const f of kept) {
+          if (c.kind === "worlds" && (age === "junior" ? ageAt(f.birth, ev.day) > 20 : ageAt(f.birth, ev.day) < 21)) continue;
+          const s = amScore(w, f);
+          if ((best.get(f.country)?.s ?? -Infinity) >= s) continue;
+          if ([...best.values()].filter((x) => x.f.country !== f.country && x.s > s).length < size) passedOver(w, f, champTitle(c.kind, c.year), ev.day);
+        }
         const t = newBracket(c.year, c.kind, undefined, age, d, picks.slice(0, size), picks.slice(size, size + 3), c.rounds, 0);
         made.push(t);
         // GAMMA's team is GAMMA's for the year.
@@ -223,6 +268,9 @@ function invite(w: World, t: AmBracket, f: Fighter, day: number, title: string):
   const who = w.career.mode === "manager" ? fullName(f) : "you";
   const country = countryOf(f.country).name;
   const rank = amRankOf(w, f);
+  const clash = clashOf(w, f, day);
+  const vs = clash ? w.fighters[clash.a === f.id ? clash.b : clash.a] : undefined;
+  const clashText = clash && vs ? ` Going means pulling out of the fight with ${fullName(vs)} at ${w.events[clash.ev]?.name ?? "the booked card"} (${fmtDate(clash.day)}).` : "";
   const what =
     t.kind === "worlds"
       ? `${country}'s federation has picked ${who} for the national team at the ${title}${t.age === "junior" ? " (juniors, 18 to 20)" : ""}: the best-ranked ${country} amateur at ${DIVISIONS[t.div].name.toLowerCase()}, and one of the eight best in the world.`
@@ -235,7 +283,7 @@ function invite(w: World, t: AmBracket, f: Fighter, day: number, title: string):
     ref: `champ:${t.id}:${f.id}`,
     from: t.kind === "gamma" ? "GAMMA" : t.kind === "worlds" ? `${country} MMA federation` : PROMOTIONS[t.circuit ?? "immaf"].name,
     subject: `${t.kind === "worlds" ? "Selected" : "Invitation"}: ${title}`,
-    body: `${what} Medals go to the final's two and both semifinal losers. ${cost ? `The trip is on ${w.career.mode === "manager" ? "the agency" : "you"}: ${money(cost)}.` : "The federation pays the travel."}`,
+    body: `${what}${clashText} Medals go to the final's two and both semifinal losers. ${cost ? `The trip is on ${w.career.mode === "manager" ? "the agency" : "you"}: ${money(cost)}.` : "The federation pays the travel."}`,
     needs: true,
     actions: [
       { id: "champ:yes", label: t.kind === "gamma" ? "Go, and commit to GAMMA" : "Go", primary: true },
@@ -246,6 +294,7 @@ function invite(w: World, t: AmBracket, f: Fighter, day: number, title: string):
       { k: "Where", v: ev ? `${ev.venue}, ${ev.city}` : "" },
       { k: "Bracket", v: `${t.slots[0].filter(Boolean).length} at ${DIVISIONS[t.div].name.toLowerCase()}${t.kind === "worlds" ? `, ${t.age}s` : ""}` },
       { k: "Travel", v: cost ? money(cost) : "Paid by the federation", tone: cost ? undefined : "good" },
+      ...(clash && vs ? [{ k: "Booked", v: `${vs.surname}, ${fmtDate(clash.day)}: off if you go`, tone: "warn" as const }] : []),
       { k: "Answer by", v: fmtDate(w.day + 14) },
     ],
   });
@@ -269,11 +318,20 @@ export function answerChamp(w: World, m: Message, action: string): string {
   const t = bracketOf(w, inv.id);
   if (action === "champ:yes" && t && !t.made[0]) {
     inv.yes = true;
+    const first = roundEvent(w, t, 0);
+    const clash = first ? clashOf(w, f, first.day) : null;
+    let out = "";
+    if (clash) {
+      const vs = w.fighters[clash.a === f.id ? clash.b : clash.a];
+      if (clash.pending) declineFight(w, clash.pending, false, "moved");
+      else withRng(w, (rng) => withdraw(w, rng, clash, f.id, `going to the ${champTitle(t.kind, t.year, t.circuit)}`));
+      out = ` Out of the fight with ${vs?.surname ?? "the booked opponent"}.`;
+    }
     if (inv.cost) ledger(w, { amount: -inv.cost, what: `Travel to the ${champTitle(t.kind, t.year, t.circuit)}`, cat: "travel", fighter: f.id });
     if (t.kind === "gamma") w.career.fc[f.id].fed = { year: t.year, fed: "gamma" };
     if (t.kind === "worlds") w.career.fc[f.id].fed = { year: t.year, fed: "immaf" };
     touch(w);
-    return `In: the ${champTitle(t.kind, t.year, t.circuit)} at ${DIVISIONS[t.div].name.toLowerCase()}.`;
+    return `In: the ${champTitle(t.kind, t.year, t.circuit)} at ${DIVISIONS[t.div].name.toLowerCase()}.${out}`;
   }
   inv.yes = false;
   if (t && !t.made[0]) {

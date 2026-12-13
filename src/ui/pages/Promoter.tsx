@@ -19,10 +19,11 @@ export function Promoter() {
   const [a, setA] = useState("");
   const [b, setB] = useState("");
   if (!pr) {
+    const cheapest = Math.min(...buyable(w).map(promoPrice));
     return (
       <div className="grid">
         <div className="c12">
-          <Panel title="Buy a promotion" hint={`Money: ${money(w.career.money)}`} flush>
+          <Panel title="Buy a promotion" hint={`Money: ${money(w.career.money)}${cheapest > w.career.money ? ` · the cheapest is ${money(cheapest)}` : ""}`} flush>
             <table className="tbl">
               <thead><tr><th>Promotion</th><th>Region</th><th className="r">Prestige</th><th className="r">Events a year</th><th className="r">Price</th><th /></tr></thead>
               <tbody>
@@ -43,7 +44,7 @@ export function Promoter() {
               </tbody>
             </table>
           </Panel>
-          <p className="small dim" style={{ marginTop: 10 }}>An owner keeps each card's profit: the gate (the crowd times the ticket price) and the TV money, less the purses and about $15,000 for the venue and the production. Big names fill the room; full rooms raise the promotion's prestige.</p>
+          <p className="small dim" style={{ marginTop: 10 }}>An owner keeps each card's profit: the gate (the crowd times the ticket price) and the TV money, less the purses and about $15,000 for the venue and the production. Big names fill the room; full rooms raise the promotion's prestige. Buy lights up once the bank holds the price.</p>
         </div>
       </div>
     );

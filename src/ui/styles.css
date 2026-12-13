@@ -4385,6 +4385,10 @@ a.nf-corner:hover { color: #fff; }
 .onpage-row button.on { background: var(--ink); border-color: var(--ink); color: var(--sheet); }
 .onpage-row button:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 [data-jump] { scroll-margin-top: calc(var(--stick-top) + 12px); }
+/* A panel the search went to (findable.ts): below the sticky bars, and marked for a moment. */
+section.panel[data-found] { scroll-margin-top: calc(var(--stick-top) + 12px); animation: panel-found 2s ease-out; }
+@keyframes panel-found { 0%, 35% { box-shadow: 0 0 0 3px var(--red); } 100% { box-shadow: 0 0 0 3px transparent; } }
+@media (prefers-reduced-motion: reduce) { section.panel[data-found] { animation: none; outline: 3px solid var(--red); } }
 .panel-h .fold-btn {
   margin-left: auto; flex: none; display: grid; place-items: center; width: 28px; height: 28px;
   border: 0; border-radius: 4px; background: none; color: var(--ink-3); cursor: pointer;

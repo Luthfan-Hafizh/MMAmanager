@@ -452,9 +452,12 @@ const CHAMPION_LEAVES: Partial<Record<PromoId, number>> = { lfa: 0.3, cw: 0.3, e
  * for, this month unless it's said (the Contender Series asks once a season).
  */
 export function stays(w: World, f: Fighter, when = String(w.day)): boolean {
-  if (!f.promo || PROMOTIONS[f.promo].tier === "amateur" || !(isChampion(w, f) || isInterim(w, f))) return false;
-  let leaves = CHAMPION_LEAVES[f.promo] ?? 0.5;
+  if (!f.promo || !(isChampion(w, f) || isInterim(w, f))) return false;
   const reign = w.promos[f.promo].reigns.find((r) => r.fighter === f.id && r.lost === undefined);
+  // An amateur circuit's champion defends the belt before turning pro: no signing in the first eight
+  // months of a reign without a defence (they left within two months, and the belts sat empty).
+  if (PROMOTIONS[f.promo].tier === "amateur") return !!reign && !reign.defenses && w.day - reign.won < 240;
+  let leaves = CHAMPION_LEAVES[f.promo] ?? 0.5;
   if (f.promo !== "lfa" && reign && !reign.defenses && w.day - reign.won < 200) leaves *= 0.35;
   return (hashString(`${f.id}:${when}`) % 1000) / 1000 >= leaves;
 }

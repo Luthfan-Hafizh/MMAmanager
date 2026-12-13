@@ -1223,8 +1223,10 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
   );
   // What comes next: not in a fight for a belt (a unification asked "the title?" of a fight for
   // the title itself), nor of an interim champion, whose next fight is for the belt anyway.
+  // On another promotion's night (the Contender Series, Road to UFC) what's next is a UFC contract,
+  // asked below, not the home promotion's title.
   const rank = rankOf(w, f);
-  if (rank !== null && rank > 0 && rank <= 10 && !champ && !farewell && !isBeltFight(b) && !isInterim(w, f))
+  if (b.promo === f.promo && rank !== null && rank > 0 && rank <= 10 && !champ && !farewell && !isBeltFight(b) && !isInterim(w, f))
     out.push(b.kind === "eliminator" ? {
       topic: "rank",
       q: "It's a title eliminator: win, and you're next for the belt. Does it feel close?",
@@ -1242,6 +1244,44 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
         { tone: "confident", text: "Win this and I'm next for the belt. Simple." },
         { tone: "trash", text: "The champion is watching, and the champion is worried." },
         { tone: "deflect", text: "Ask my manager." },
+      ],
+    });
+  // A guest on another promotion's night: the Contender Series hands out contracts, Road to UFC is a bracket.
+  if (b.promo === "dwcs")
+    out.push({
+      first: 1,
+      topic: "rank",
+      q: "Win and impress, and Dana White hands out a UFC contract. Do you need a finish?",
+      answers: [
+        { tone: "respect", text: "A win first. If the finish is there, I'll take it." },
+        { tone: "confident", text: "I'm not leaving it to the judges. Dana will have to sign me." },
+        { tone: "trash", text: "{He}'s the last thing between me and the UFC. Not for long." },
+        { tone: "deflect", text: "I just want to perform. The contract is Dana's call." },
+      ],
+    });
+  else if (b.rtu)
+    out.push({
+      first: 1,
+      topic: "rank",
+      q: b.rtu.round >= 2 ? "The Road to UFC final: one win from a UFC contract. What would it mean?" : `${b.rtu.round === 0 ? "Three wins" : "Two wins"} from a UFC contract. Can you go all the way?`,
+      answers: [
+        { tone: "respect", text: "One fight at a time. {He}'s all I'm thinking about." },
+        { tone: "confident", text: b.rtu.round >= 2 ? "Everything. And I'm taking it." : "All the way. I came here to win the whole thing." },
+        { tone: "trash", text: "{He}'s just the next name on the bracket." },
+        { tone: "deflect", text: "Ask me after the fight." },
+      ],
+    });
+  // A champion at home, on someone else's night: the belt isn't on the line, the name is.
+  if (b.promo !== f.promo && champ && f.promo)
+    out.push({
+      first: 1,
+      topic: "home-belt",
+      q: `You hold the ${PROMOTIONS[f.promo].short} ${DIVISIONS[f.div].name.toLowerCase()} title. Why put your name on the line here?`,
+      answers: [
+        { tone: "respect", text: "The belt was a step. The UFC was always the goal." },
+        { tone: "confident", text: "I've beaten everyone worth beating at home. There's nothing left for me there." },
+        { tone: "trash", text: "{He} gets a champion on {his} big night. Bad luck for {him}." },
+        { tone: "deflect", text: "The belt can wait. This is the chance." },
       ],
     });
   // Home or away, and the home town itself.

@@ -124,7 +124,7 @@ function answerIt(w: World, m: Message, action: string): string {
       addStory(w, f, m, pick, text);
       scheduleFollow(w, f, String(m.data?.ev ?? m.data?.tw ?? ""), action.replace(/^(life|tw):/, ""), m.data ?? {});
     }
-  } else if ((action.startsWith("callout:") || action === "titleshot" || action === "bmfcall" || action === "superfight") && m.fighter) {
+  } else if ((action.startsWith("callout:") || action.startsWith("mic:") || action === "titleshot" || action === "bmfcall" || action === "superfight") && m.fighter) {
     text = answerMicrophone(w, w.fighters[m.fighter], action);
   } else if (action.startsWith("sbelt:")) {
     text = answerSecondBelt(w, m, action);

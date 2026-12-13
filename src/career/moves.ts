@@ -12,7 +12,7 @@ import { ovrOf } from "../model/attributes";
 import type { Fighter, Gym, MMAEvent, World } from "../model/types";
 import { boutLimit } from "./shortnotice";
 import { sizeAt, walkRange as bodyWalkRange } from "../data/body";
-import { addNews, coachOf, fullName, gymMembers, gymPlace, isChampion, rankOf, rosterOf, touch, withRng, touchRoster } from "../world/core";
+import { addNews, coachOf, fullName, gymMembers, gymPlace, isChampion, isControlled, isInterim, rankIn, rankOf, rosterOf, touch, withRng, touchRoster } from "../world/core";
 import { vacate } from "../world/titles";
 import { activityScore, updateRankings } from "../world/rankings";
 import { notify } from "./inbox";
@@ -453,6 +453,9 @@ export function moveOutlook(w: World, f: Fighter, to: DivisionId, opts: { prove?
   const xw = f.xw?.find((x) => x.promo === f.promo && x.div === to);
   const earned = !!xw && xw.score !== undefined && xw.beat.length > xw.lost;
   const ranks = starOf(w, f) ? `Ranked at ${at} straight away: a champion's name counts` : earned ? `Ranked at ${at} straight away: the win there already counts` : `Unranked at ${at} until the first fight there. Win it and you come in at the level of the one you beat`;
+  // A place already won there: the matchmaker books by that number (career/standing.ts moveBand).
+  const there = earned && !opts.prove && !opts.forced ? rankIn(w, f, f.promo, to) : null;
+  if (there) return { gives, size, ranks, first: `Booked as the #${there} at ${at}, like anyone ranked there` };
   const step = moveStep(st.rank, st.champ, { wins: xw?.beat.length, ...opts });
   const names = movePool(w, f, to, step).slice(0, 2).map((x) => x.surname);
   const by = st.back ? `${standingText(st.rank, st.champ, to)} from before` : standingText(st.rank, st.champ, f.div);
@@ -741,12 +744,70 @@ export function weightMisses(w: World, ev: MMAEvent): void {
   }
 }
 
+/**
+ * After a card's rankings: a player's fighter who won at another weight and is top ten there now is
+ * asked where the next fight should be, as a promotion asks after a short-notice win a division up.
+ * Stay and keep the new number, or go back home. One fight up can be worth years of climbing at home.
+ */
+export function weightChoice(w: World, ev: MMAEvent): void {
+  const p = PROMOTIONS[ev.promo];
+  if (!p.rankSize) return;
+  for (const id of ev.bouts) {
+    const b = w.bouts[id];
+    if (b?.status !== "done" || !b.res?.winner) continue;
+    const f = w.fighters[b.res.winner === "a" ? b.a : b.b];
+    if (!f || !isControlled(w, f.id) || f.status !== "active" || f.promo !== ev.promo || b.div === f.div) continue;
+    // A belt at home is asked about elsewhere (a second belt, career/superfight.ts); a farewell has no next fight.
+    if (isChampion(w, f) || isInterim(w, f) || b.farewell === f.id) continue;
+    const there = rankIn(w, f, ev.promo, b.div);
+    if (there === null || there === 0 || there > 10 || !canMove(w, f, b.div).ok) continue;
+    const here = rankOf(w, f);
+    const x = f.xw?.find((e) => e.promo === ev.promo && e.div === b.div);
+    const n = x ? x.beat.length + x.lost : 1;
+    const fights = n === 1 ? "one fight" : `${n} fights`;
+    const opp = w.fighters[b.res.winner === "a" ? b.b : b.a];
+    const up = DIVISIONS[b.div].order > DIVISIONS[f.div].order;
+    const atNew = DIVISIONS[b.div].name.toLowerCase();
+    const atHome = DIVISIONS[f.div].name.toLowerCase();
+    const out = moveOutlook(w, f, b.div);
+    // An older question left open is answered by this one.
+    for (const m of w.inbox) if (m.fighter === f.id && !m.done && m.data?.choice) {
+      m.done = "Asked again after the next fight.";
+      m.needs = false;
+    }
+    // The matchmaker leans to the better number, and home when they are level.
+    const lean = here === null || there < here;
+    const move = { id: "weight:go", label: `${up ? "Move up" : "Move down"} to ${atNew}` };
+    const back = { id: "weight:back", label: `Back to ${atHome}` };
+    // No ref: a contract message with one is read as a contract to sign (career/actions.ts).
+    notify(w, {
+      kind: "contract",
+      fighter: f.id,
+      from: `${p.short} matchmaker`,
+      subject: `${DIVISIONS[b.div].name} or ${atHome}?`,
+      body: `The win over ${opp ? fullName(opp) : "the opponent"} puts ${f.surname} at #${there} at ${atNew} after ${fights} there, ${here === null ? `and unranked at ${atHome}` : `against #${here} at ${atHome}`}. The ${p.short} wants to know where to book the next fight. ${up ? "Moving up" : "Moving down"} makes ${atNew} home and keeps the #${there}. Going back means the next fights come at ${atHome}, and the ${atNew} place stays on that list as a second ranking for up to eighteen months without a fight there.`,
+      needs: true,
+      actions: lean ? [{ ...move, primary: true }, back] : [{ ...back, primary: true }, move],
+      data: { to: b.div, choice: 1 },
+      facts: [
+        { k: DIVISIONS[b.div].name, v: `#${there} after ${fights}`, tone: lean ? "good" : undefined },
+        { k: DIVISIONS[f.div].name, v: here === null ? "Unranked" : `#${here}`, tone: lean ? undefined : "good" },
+        { k: "The first fight up there", v: out.first },
+        ...out.gives.map((g) => ({ k: "A move gives up", v: g, tone: "warn" as const })),
+        ...(out.size ? [{ k: "The body", v: out.size }] : []),
+      ],
+    });
+  }
+}
+
 /** The answer to a no: stay, or move anyway. */
 export function answerWeight(w: World, m: { fighter?: string; data?: Record<string, unknown> }, action: string): string {
   const f = m.fighter ? w.fighters[m.fighter] : null;
   const to = m.data?.to as DivisionId | undefined;
   if (!f || !to) return "";
   if (action === "weight:stay") return `Staying at ${DIVISIONS[f.div].name.toLowerCase()}.`;
+  // The matchmaker asked after a win at another weight.
+  if (action === "weight:back") return `Back to ${DIVISIONS[f.div].name.toLowerCase()}: the next fights come there. The place at ${DIVISIONS[to].name.toLowerCase()} stays on that list as a second ranking for up to eighteen months without a fight there.`;
   // The promotion asked for a move up after a miss.
   if (action === "weight:keep") {
     const fc = w.career.fc[f.id];
@@ -754,7 +815,7 @@ export function answerWeight(w: World, m: { fighter?: string; data?: Record<stri
     if (f.promo) adjustRapport(w, f, f.promo, -5, `Stayed at ${DIVISIONS[f.div].name.toLowerCase()} after the promotion asked for a move up`);
     return `Staying at ${DIVISIONS[f.div].name.toLowerCase()}: the next miss and the promotion makes the move.`;
   }
-  if (action === "weight:up") {
+  if (action === "weight:up" || action === "weight:go") {
     const chk = canMove(w, f, to);
     if (!chk.ok) return chk.why;
     return moveDivision(w, f, to);

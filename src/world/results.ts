@@ -46,7 +46,7 @@ import { specialResults } from "./specialcards";
 import { promoterAfterEvent } from "../career/modes";
 import { champResults } from "./championships";
 import { twistEdge, twistKnown, twistsAfterEvent } from "../career/twists";
-import { sizeAt, weightMisses } from "../career/moves";
+import { sizeAt, weightChoice, weightMisses } from "../career/moves";
 import { seriesOf } from "../career/rivals";
 
 export { ringRust } from "./core";
@@ -949,6 +949,8 @@ export function finishEvent(w: World, rng: Rng, ev: MMAEvent): void {
     const divs = [...new Set(done.map((b) => b.div))];
     updateRankings(w, ev.promo, divs);
     nameContenders(w, ev.promo);
+    // A player's win at another weight that lands in the top ten there: stay, or go back?
+    weightChoice(w, ev);
     for (const d of divs) rankingNews(w, ev.promo, d);
     // The all-time book: a record passed makes the news, and the player hears of their own.
     checkRecords(w, ev.promo, (f, what, _v, was) => {

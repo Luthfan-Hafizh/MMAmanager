@@ -9,6 +9,7 @@ import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fighter, World } from "../model/types";
 import { addNews, fullName, rankOf, isChampion, touch, withRng } from "../world/core";
+import { rtuLabel } from "../world/roadtoufc";
 import { billNo } from "../world/stories";
 import { notify, closeMessages } from "./inbox";
 import { ledger } from "./money";
@@ -184,6 +185,9 @@ export function calloutTargets(w: World, f: Fighter): Fighter[] {
 }
 
 export function offerMicrophone(w: World, f: Fighter, b: Bout): void {
+  // A guest on another promotion's night (the Contender Series, Road to UFC), signed elsewhere or to
+  // nobody: what's next is a UFC contract, never the home promotion's belt or rankings.
+  if (b.promo !== f.promo) return guestMicrophone(w, f, b);
   if (!f.promo || PROMOTIONS[f.promo].tier === "amateur") return;
   // Not the one just beaten: the rankings haven't moved yet, so they can still be listed above.
   const beaten = b.a === f.id ? b.b : b.a;
@@ -217,7 +221,43 @@ export function offerMicrophone(w: World, f: Fighter, b: Bout): void {
   });
 }
 
+/**
+ * The interview on someone else's night: a Contender Series contract to ask Dana White for, a Road
+ * to UFC bracket to win. A champion at home hears that the belt wasn't on the line.
+ */
+function guestMicrophone(w: World, f: Fighter, b: Bout): void {
+  const belt = isChampion(w, f) ? ` The ${PROMOTIONS[f.promo!].short} belt wasn't on the line tonight: this one was about the UFC.` : "";
+  let body: string;
+  let ask: { id: string; label: string };
+  if (b.promo === "dwcs") {
+    body = `${f.surname} gets the post-fight interview inside the cage.${belt} Dana White hands out the contracts at the end of the night. What's the message?`;
+    ask = { id: "mic:contract", label: "Ask Dana White for the contract" };
+  } else if (b.rtu) {
+    const final = b.rtu.round >= 2;
+    body = final
+      ? `${f.surname} wins the ${rtuLabel(b.rtu)}, and the UFC contract that comes with it.${belt} What's the message?`
+      : `${f.surname} gets the post-fight interview after winning the ${rtuLabel(b.rtu)}.${belt} The bracket names the next opponent: the ${b.rtu.round === 0 ? "semifinal" : "final"} comes next. What's the message?`;
+    ask = final ? { id: "mic:ufc", label: "Tell the UFC you're ready" } : { id: "mic:bracket", label: "Promise to win the tournament" };
+  } else return;
+  notify(w, {
+    kind: "media",
+    fighter: f.id,
+    ref: b.id,
+    from: "Post-fight interview",
+    subject: `The microphone is yours, ${f.surname}`,
+    body,
+    actions: [{ ...ask, primary: true }, { id: "callout:none", label: "Thank the fans" }],
+  });
+}
+
 export function answerMicrophone(w: World, f: Fighter, action: string): string {
+  // On a guest night: the words, a little attention, and nothing promised.
+  if (action === "mic:contract" || action === "mic:bracket" || action === "mic:ufc") {
+    const said = action === "mic:contract" ? "Dana, I'm ready for the UFC. Give me the contract." : action === "mic:bracket" ? "I came here to win the whole thing. Whoever is next, I'll be ready." : "UFC, I'm ready. Put me on the next card.";
+    f.pop = clamp(f.pop + 0.5, 0, 100);
+    addMoment(w, f, "talk", `In the cage: "${said}"`);
+    return `${f.surname}: "${said}"`;
+  }
   const fc = w.career.fc[f.id];
   if (!fc || !f.promo) return "";
   const ps = w.promos[f.promo];

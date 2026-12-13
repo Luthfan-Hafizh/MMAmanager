@@ -121,6 +121,9 @@ export function standingText(rank: number | null, champ: boolean | undefined, di
 function moveBand(f: Fighter, promo: PromoId): DebutBand | null | undefined {
   const m = f.moved;
   if (!m || m.promo !== promo || m.lost || f.div === m.from) return undefined;
+  // A place already won at the new weight (the #2 there after a short-notice win): booked by that
+  // number like anyone ranked there, not by the standing left behind.
+  if (m.earned && !m.prove && !m.forced) return undefined;
   const n = PROMOTIONS[promo].rankSize;
   if (!n) return undefined;
   const step = moveStep(m.rank, !!m.champ, m);

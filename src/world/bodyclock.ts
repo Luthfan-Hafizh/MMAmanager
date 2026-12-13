@@ -1,5 +1,6 @@
 // Body clocks: when a fighter's prime comes and how fast the body goes after it.
-// Most fighters are at their best around 29 to 31, but not all: explosive
+// Most fighters are at their best from the late twenties to about 32 (the top
+// lightweights held their level from 30 to 34), but not all: explosive
 // fighters burn early, and the technical ones keep learning into their thirties
 // (Islam Makhachev took the welterweight belt at 34, Alexander Volkanovski won
 // his back at 36), and a rare few last (Glover Teixeira won the light
@@ -27,9 +28,9 @@ export interface ClockDef {
 }
 
 export const CLOCKS: Record<AgingType, ClockDef> = {
-  early: { id: "early", name: "Early burner", desc: "Explosive and quick to the top: the prime comes in the mid-to-late twenties, and the speed goes first.", shift: -1.5, rate: 1.25 },
-  normal: { id: "normal", name: "Standard", desc: "The usual arc: better every year through the twenties, at the best around 29 to 31.", shift: 0, rate: 1 },
-  late: { id: "late", name: "Late bloomer", desc: "Keeps learning into the thirties: the prime comes at 31 to 34, as Makhachev's and Volkanovski's did.", shift: 2, rate: 0.8 },
+  early: { id: "early", name: "Early burner", desc: "Explosive and quick to the top: the prime comes in the mid-to-late twenties, and the speed starts to go at about 30.", shift: -1.5, rate: 1.25 },
+  normal: { id: "normal", name: "Standard", desc: "The usual arc: better every year through the twenties, then at the best until about 32.", shift: 0, rate: 1 },
+  late: { id: "late", name: "Late bloomer", desc: "Keeps learning into the thirties: the prime runs to about 34, as Makhachev's and Volkanovski's did.", shift: 2, rate: 0.8 },
   durable: { id: "durable", name: "Built to last", desc: "Rare: the body holds into the late thirties. Glover Teixeira won the UFC title at 42.", shift: 3, rate: 0.6 },
 };
 
@@ -76,15 +77,16 @@ export function rollClock(f: Fighter): AgingType {
  * A real fighter's clock, from the record as the world began: the snapshot's own
  * read of the decline, except that a champion at 36 or more is built to last
  * (Volkanovski, Shevchenko), a top-five fighter past 33 who reads as standard is a
- * late bloomer, and a champion is never an early burner. (It used to make every
- * ranked fighter of 34 or more a late bloomer, and five years on the top fives were
- * full of forty-year-olds.)
+ * late bloomer, and a champion is never an early burner, nor is anyone still ranked
+ * at 30 or more: an early burner's speed goes at about 30, and theirs plainly hasn't
+ * (Saint Denis at 30, Oliveira at 36). (It used to make every ranked fighter of 34 or
+ * more a late bloomer, and five years on the top fives were full of forty-year-olds.)
  */
 export function realClock(age: number, rank: number | null, decline: number): AgingType {
   let c: AgingType = decline > 1.12 ? "early" : decline < 0.92 ? "late" : "normal";
   if (rank === 0 && age >= 36) return "durable";
+  if (c === "early" && (rank === 0 || (rank !== null && age >= 30))) c = "normal";
   if (rank !== null && rank <= 5 && age >= 33 && c === "normal") c = "late";
-  if (rank === 0 && c === "early") c = "normal";
   return c;
 }
 

@@ -1,10 +1,12 @@
 // Growth and aging. Fighters improve steadily through their twenties toward
-// their potential, closing most of the gap by the prime; past it the body goes
-// first (speed, cardio, recovery) while fight IQ holds.
-// The decline is tuned to the UFC's win rate by age (about 58% for fighters
-// under 25, falling to 38% at 37 and older), with personal body clocks (early
-// burner, standard, late bloomer, built to last: world/bodyclock.ts), and heavier
-// fighters peak later.
+// their potential, closing most of the gap by the end of the twenties; the prime
+// then holds to about 32 (a little later for the heavier men and the women), and
+// past it the body goes first (speed, cardio, recovery) while fight IQ holds.
+// The top lightweights of the last decade won 72% of their fights at 30 to 32 and
+// 71% at 32 to 34, then 49% from 34 (Poirier, Oliveira, Makhachev, Gaethje...);
+// across the UFC the win rate falls from about 58% under 25 to 48% at 31 to 33,
+// 43% at 34 to 36 and 38% at 37 and older. Personal body clocks (early burner,
+// standard, late bloomer, built to last: world/bodyclock.ts) move it all.
 
 import { hashString, type Rng } from "../core/rng";
 import { clamp } from "../core/util";
@@ -16,22 +18,51 @@ import { drain, type Steps } from "../core/steps";
 import { CLOCKS, clockWeight } from "./bodyclock";
 import { thinkingStyle } from "../data/fightstyles";
 
-// The lighter men run on speed and go first; the heavier keep their power, and their prime, into the mid-thirties.
+// The lighter men run on speed and grow up sooner; the heavier keep their power, and their prime, into the mid-thirties.
+// It sets when the growing is done, the body's age for retiring, and with PRIME_HOLD when the fade starts.
 const WEIGHT_SHIFT: Record<DivisionId, number> = { FLY: -1, BW: -0.6, FW: -0.3, LW: 0, WW: 0.4, MW: 0.9, LHW: 1.4, HW: 2.2, WSW: 0.6, WFLY: 0.7, WBW: 0.9 };
+
+/**
+ * Years the prime holds once the growing is done, before the fade starts. An ordinary fighter's
+ * fade starts at about 32 at every weight from flyweight to welterweight (the light men grow up
+ * a little sooner, so they hold a little longer: their real rankings are no younger than the
+ * lightweights'), later for the heavier men (about 33.5 at heavyweight) and the women (about 32.5).
+ */
+const PRIME_HOLD: Record<DivisionId, number> = { FLY: 3.3, BW: 3.0, FW: 2.8, LW: 2.6, WW: 2.4, MW: 2.2, LHW: 2.0, HW: 1.8, WSW: 2.3, WFLY: 2.3, WBW: 2.2 };
+
+/** The ordinary fighter's personal peak, the middle of the made-up fighters' spread. */
+const TYPICAL_PEAK = 29.3;
 
 export function clockShift(f: Fighter): number {
   return WEIGHT_SHIFT[f.div] + (CLOCKS[f.hid.aging] ?? CLOCKS.normal).shift + (f.hid.lon ?? 0) + (f.ctrl ? f.ageShift ?? 0 : 0);
 }
 
-export function fadeStart(f: Fighter): number {
-  return 0.5 * f.hid.peak + 0.5 * 29.5 + clockShift(f);
+/** The age the growing is done (the development's timing; the prime holds after it). */
+export function growthPeak(f: Fighter): number {
+  return 0.5 * f.hid.peak + 0.5 * 29.5 + clockShift(f) + 0.5;
 }
+
+/**
+ * The age the fade starts: the growing done, then the prime held. A real fighter's peak age
+ * from the snapshot says nothing about the real career (it averages 29.5 at every age and gave
+ * Poirier 24.4, though his best wins came at 30 to 32), so their fade starts where the ordinary
+ * fighter's does, moved by the body clock.
+ */
+export function fadeStart(f: Fighter): number {
+  const own = f.real ? TYPICAL_PEAK : f.hid.peak;
+  const held = 0.5 * own + 0.5 * 29.5 + clockShift(f) + PRIME_HOLD[f.div];
+  return Math.max(held, growthPeak(f) - 0.5);
+}
+
+/** How fast the body goes once the fade starts: overall points a year, and how much faster each year after. */
+const FADE_FIRST = 0.4;
+const FADE_STEEPER = 0.65;
 
 /** Overall points lost per year at this age. */
 export function yearlyDecline(f: Fighter, age: number): number {
   const t = age - fadeStart(f);
   if (t < 0) return 0;
-  let d = 0.35 + 0.5 * t;
+  let d = FADE_FIRST + FADE_STEEPER * t;
   d *= (CLOCKS[f.hid.aging] ?? CLOCKS.normal).rate;
   // No extra ease for veterans (the clocks keep the late bloomers going; an ease for every
   // veteran kept forty-year-olds in the top fives), and past 39 each year takes a little more.
@@ -41,9 +72,9 @@ export function yearlyDecline(f: Fighter, age: number): number {
   return d;
 }
 
-/** Months a fighter keeps developing: until about half a year past the start of the fade. */
+/** Months a fighter keeps developing: until the growing is done, at the end of the twenties for most. */
 export function monthsToPeak(f: Fighter, age: number): number {
-  return (fadeStart(f) + 0.5 - age) * 12;
+  return (growthPeak(f) - age) * 12;
 }
 
 /** The young learn fastest: up to half again the pace at 20, tapering to the usual by 25. */
@@ -175,7 +206,7 @@ export function* monthlyDevelopmentSteps(w: World, rng: Rng): Steps<void> {
       f.attrs.fightIQ = clamp(f.attrs.fightIQ + (think ? 0.01 : 0.005), 1, 20);
     }
     // Late bloomers keep getting smarter through their early thirties: it is why they peak late.
-    if ((f.hid.aging === "late" || f.hid.aging === "durable") && age >= 28 && age < fadeStart(f) + 1) {
+    if ((f.hid.aging === "late" || f.hid.aging === "durable") && age >= 28 && age < growthPeak(f) + 0.5) {
       f.attrs.fightIQ = clamp(f.attrs.fightIQ + 0.012, 1, 20);
       f.attrs.composure = clamp(f.attrs.composure + 0.008, 1, 20);
     }
@@ -222,19 +253,19 @@ export function potentialText(f: Fighter, day: number, scouted = 0.7): string {
   return monthsToPeak(f, ageAt(f.birth, day)) <= 0 ? "Fully developed" : "At or near the ceiling";
 }
 
-/** The ages of the prime, about: from two and a half years before the fade starts to a year after. */
+/** The ages of the prime, about: from three years before the growing is done to the start of the fade (27 to 32 for an ordinary lightweight). */
 export function primeWindow(f: Fighter): [number, number] {
-  const fs = fadeStart(f);
-  return [Math.round(fs - 2.5), Math.round(fs + 1)];
+  return [Math.round(growthPeak(f) - 3), Math.round(fadeStart(f))];
 }
 
 export function primeText(f: Fighter, day: number): string {
   const age = ageAt(f.birth, day);
+  const grown = growthPeak(f);
   const fs = fadeStart(f);
-  if (age < fs - 4) return "Developing";
-  if (age < fs) return "Entering the prime";
-  if (age < fs + 2.5) return "In the prime";
-  if (age < fs + 5) return "Past the prime";
+  if (age < grown - 4.5) return "Developing";
+  if (age < grown - 0.5) return "Entering the prime";
+  if (age < fs + 0.5) return "In the prime";
+  if (age < fs + 3) return "Past the prime";
   return "Veteran";
 }
 
@@ -242,11 +273,11 @@ export { DIVISIONS };
 
 /**
  * A career's shape, age by age, on a scale where the peak is 100: the growth (an early developer
- * does most of it by 25), the prime, then the fade year by year. For the chart on the fighter page.
+ * does most of it by 25), the prime held level, then the fade year by year. For the chart on the fighter page.
  */
 export function careerCurve(f: Fighter, from = 18, to = 42): { age: number; v: number }[] {
   const fs = fadeStart(f);
-  const peak = fs + 0.5;
+  const peak = growthPeak(f);
   const growEnd = earlyDeveloper(f) ? Math.min(peak, earlyBy(f) + 1) : peak;
   const out: { age: number; v: number }[] = [];
   let lost = 0;
@@ -266,6 +297,6 @@ export function careerCurve(f: Fighter, from = 18, to = 42): { age: number; v: n
 
 /** The same shape for an ordinary fighter of the division: no body clock, no early growth, no wear. */
 export function divisionCurve(div: DivisionId, from = 18, to = 42): { age: number; v: number }[] {
-  const typical = { id: `typical:${div}`, div, real: true, ctrl: false, dmg: 0, hid: { peak: 29.3, aging: "normal", lon: 0, pot: 70 } } as unknown as Fighter;
+  const typical = { id: `typical:${div}`, div, real: true, ctrl: false, dmg: 0, hid: { peak: TYPICAL_PEAK, aging: "normal", lon: 0, pot: 70 } } as unknown as Fighter;
   return careerCurve(typical, from, to);
 }

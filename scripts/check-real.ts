@@ -9,13 +9,17 @@
 // UFC's fights have since 2014 (public/data/history.json), and the judges split as often as the
 // real ones have since 2018 (2,189 three-round decisions with their scorecards on Wikipedia,
 // scripts/measure-cards.mjs). Five: a new world's first of the month, the day after it begins,
-// takes nobody real away (world/market.ts firstMonth).
+// takes nobody real away (world/market.ts firstMonth). Six: the prime holds to about 32, as the
+// real top lightweights' did, and the fade comes after it (world/development.ts).
 
 import { readFileSync } from "node:fs";
 import { createWorld } from "../src/world/create";
 import { advanceDay } from "../src/sim/advance";
-import { fmtDate, isFirstOfMonth } from "../src/core/time";
+import { ageAt, fmtDate, isFirstOfMonth } from "../src/core/time";
 import { fullName } from "../src/world/core";
+import { rosterContext } from "../src/world/real";
+import { divisionCurve, fadeStart, growthPeak, primeWindow } from "../src/world/development";
+import type { DivisionId } from "../src/data/divisions";
 import { simulate } from "../src/engine/sim";
 import { signatureOf, tryWays } from "../src/engine/ways";
 import { ovrOf } from "../src/model/attributes";
@@ -186,9 +190,20 @@ for (const x of Object.values(history)) for (const r of x.h) {
 }
 const here = blank();
 const verd: Record<string, number> = { unanimous: 0, split: 0, majority: 0, draw: 0 };
+/** What the first year did to the overall of the big promotions' fighters, by their age when it began (section six). */
+const aged = new Map<number, number[]>();
+const top = (f: Fighter) => f.status === "active" && !f.ctrl && (f.promo === "ufc" || f.promo === "pfl" || f.promo === "one");
 const playOut = (seeds: number[]) => seeds.forEach((seed) => {
   const x = worldOf(seed);
-  for (let d = 0; d < (quick ? 365 : 730); d++) advanceDay(x);
+  const was = new Map(Object.values(x.fighters).filter(top).map((f) => [f.id, { o: ovrOf(f.attrs), age: Math.floor(ageAt(f.birth, x.day)) }]));
+  for (let d = 0; d < (quick ? 365 : 730); d++) {
+    advanceDay(x);
+    if (d !== 364) continue;
+    for (const [id, p] of was) {
+      const f = x.fighters[id];
+      if (f.status === "active") aged.set(p.age, [...(aged.get(p.age) ?? []), ovrOf(f.attrs) - p.o]);
+    }
+  }
   for (const b of Object.values(x.bouts)) {
     if (b.status !== "done" || !b.res || b.promo !== "ufc") continue;
     const m = b.res.method;
@@ -243,6 +258,54 @@ for (const seed of quick ? [1234] : [1234, 42, 2026]) {
   const gone = there.filter(({ f, promo }) => f.status !== "active" || (promo && !f.promo)).map(({ f }) => fullName(f));
   console.log(`\nWorld ${seed} on ${fmtDate(v.day, { year: true })}, ${v.day - v.start} day${v.day - v.start === 1 ? "" : "s"} in: ${there.length - gone.length} of its ${there.length} real fighters still there`);
   expect(!gone.length, `${gone.length} real fighters retired or let go in world ${seed} by ${fmtDate(v.day, { year: true })}: ${gone.slice(0, 6).join(", ")}${gone.length > 6 ? ` and ${gone.length - 6} more` : ""}`);
+}
+
+// ---------- the prime holds to about 32 ----------
+
+// The top lightweights of the last decade won 72% of their fights from 30 to 32 and 71% from 32 to 34,
+// then 49% from 34 (Poirier, Oliveira, Makhachev, Gaethje, Dariush... in public/data/history.json). An
+// ordinary fighter is at their best from the end of the twenties to about 32 at every weight from
+// flyweight to welterweight, a little longer for the heavier men and the women, and fades after it;
+// the growing before it is as it was. Real fighters' primes run to 32 or later (the snapshot's own
+// peak ages, Poirier's 24.4 among them, mean nothing), and none in the real rankings at 31 or more
+// is an early burner (one the world ranks only to fill a short list, Jamahal Hill at 35, may be). In
+// the worlds played above, the fighters of 29 to 31 gain a little in a year and those of 35 to 37 lose
+// a lot (before the prime held, those of 29 to 31 lost about half a point).
+{
+  const typical = (div: DivisionId) => ({ id: `typical:${div}`, div, real: true, ctrl: false, dmg: 0, hid: { peak: 29.3, aging: "normal", lon: 0, pot: 70 } }) as unknown as Fighter;
+  const divs: DivisionId[] = ["FLY", "BW", "FW", "LW", "WW", "MW", "LHW", "HW", "WSW", "WFLY", "WBW"];
+  console.log(`\nAn ordinary fighter's fade starts at ${divs.map((d) => `${d} ${fadeStart(typical(d)).toFixed(1)}`).join(", ")}`);
+  for (const d of divs) {
+    const at = fadeStart(typical(d));
+    const latest = d === "MW" || d === "LHW" || d === "HW" ? 34 : 33;
+    expect(at >= 31.5 && at <= latest, `an ordinary ${d} starts to fade at ${at.toFixed(1)} (31.5 to ${latest})`);
+  }
+  expect(fadeStart(typical("HW")) > fadeStart(typical("LW")), "an ordinary heavyweight fades no later than a lightweight");
+  const grown = growthPeak(typical("LW"));
+  expect(Math.abs(grown - 29.9) < 0.01, `an ordinary lightweight's growing is done at ${grown.toFixed(2)}, not 29.9 as before`);
+  const curve = divisionCurve("LW");
+  const v = (a: number) => curve.find((p) => p.age === a)?.v ?? NaN;
+  console.log(`An ordinary lightweight's curve (peak 100): ${[30, 32, 34, 36, 38, 40].map((a) => `${a} ${v(a).toFixed(1)}`).join(", ")}`);
+  expect(v(32) >= 99.5 && v(36) < 95 && v(40) < 85, `an ordinary lightweight's curve is ${v(32).toFixed(1)} at 32, ${v(36).toFixed(1)} at 36 and ${v(40).toFixed(1)} at 40`);
+
+  const x = worldOf(1234);
+  const named = ["Dustin Poirier", "Benoît Saint Denis", "Paddy Pimblett", "Charles Oliveira", "Max Holloway"];
+  const primes = named.map((n) => ({ n, f: Object.values(x.fighters).find((f) => `${f.first} ${f.surname}` === n) }));
+  console.log(`Real lightweights' primes: ${primes.map(({ n, f }) => (f ? `${n} ${primeWindow(f).join(" to ")}` : `${n} missing`)).join(", ")}`);
+  for (const { n, f } of primes) expect(!!f && primeWindow(f)[1] >= 32, `${n}'s prime ends at ${f ? primeWindow(f)[1] : "?"}`);
+  const realRank = rosterContext(roster).rankOf;
+  const burners = Object.values(x.fighters).filter((f) => f.real && f.status === "active" && f.hid.aging === "early" && realRank(f.id) !== null && ageAt(f.birth, x.day) >= 31);
+  expect(!burners.length, `${burners.length} real fighters in the real rankings at 31 or more are early burners: ${burners.slice(0, 5).map(fullName).join(", ")}`);
+
+  const change = (from: number, to: number) => {
+    const xs: number[] = [];
+    for (let a = from; a <= to; a++) xs.push(...(aged.get(a) ?? []));
+    return { m: mean(xs), n: xs.length };
+  };
+  const hold = change(29, 31), fade = change(35, 37);
+  console.log(`A year in the worlds above: aged 29 to 31, ${hold.m >= 0 ? "+" : ""}${hold.m.toFixed(2)} overall (${hold.n} fighters); 35 to 37, ${fade.m.toFixed(2)} (${fade.n})`);
+  expect(hold.m > 0, `fighters of 29 to 31 lost ${(-hold.m).toFixed(2)} overall in a year: the prime should hold`);
+  expect(fade.m < -1.5, `fighters of 35 to 37 lost only ${(-fade.m).toFixed(2)} overall in a year: the fade should be under way`);
 }
 
 console.log(`\n${bad ? `${bad} things wrong` : "The real fighters: ok"} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);

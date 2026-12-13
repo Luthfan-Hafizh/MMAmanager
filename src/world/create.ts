@@ -710,7 +710,7 @@ export interface CreatedFighter {
 export type CareerArc = "steady" | "early" | "prodigy" | "lasting";
 
 export const ARC: Record<CareerArc, { label: string; sub: string; title: string; desc: string; needs?: Talent[] }> = {
-  steady: { label: "Steady", sub: "Best around 29 to 31", title: "The usual climb: better every year through the twenties.", desc: "Better every year through the twenties, at the best around 29 to 31." },
+  steady: { label: "Steady", sub: "Best around 29 to 32", title: "The usual climb: better every year through the twenties.", desc: "Better every year through the twenties, then at the best until about 32." },
   early: { label: "Early developer", sub: "Near the top by about 25", needs: ["prospect", "phenom"], title: "Like Ian Garry or Navajo Stirling: good years ahead of the usual.", desc: "Most of the growth comes by about 25; the ceiling is the same, the fade at the usual age." },
   prodigy: { label: "Prodigy", sub: "Near the top by about 23", needs: ["phenom"], title: "Jon Jones was the UFC champion at 23.", desc: "Most of the growth comes by about 23, so the title can come in the early twenties if the record gets there. The ceiling is the same, the fade at the usual age." },
   lasting: { label: "Built to last", sub: "Still good near 40", title: "Glover Teixeira won the UFC title at 42.", desc: "Slower through the twenties and at the best in the mid-thirties, then a body that holds: the fade starts about three years later and comes slower, so the late thirties can still be title years." },

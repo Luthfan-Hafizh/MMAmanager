@@ -752,7 +752,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
                     Age: {cf.age}
                     {/* Under 18 is the amateur circuit only: the start follows the age. */}
                     <input type="range" min={16} max={34} value={cf.age} onChange={(e) => { const age = Number(e.target.value); setCf({ ...cf, age, start: age < 18 ? "amateur" : cf.start }); }} />
-                    <span className="field-note">{cf.age < 18 ? "Under 18: an amateur start only." : cf.age >= 30 ? "A late start: less time to reach the ceiling." : "The prime comes in the late twenties."}</span>
+                    <span className="field-note">{cf.age < 18 ? "Under 18: an amateur start only." : cf.age >= 30 ? "A late start: less time to reach the ceiling." : "The prime runs from the late twenties to about 32."}</span>
                   </label>
                 </div>
               </Panel>

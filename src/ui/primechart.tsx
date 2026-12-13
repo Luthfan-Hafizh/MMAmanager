@@ -6,8 +6,9 @@ import { DIVISIONS } from "../data/divisions";
 import { careerCurve, divisionCurve, earlyDeveloper, primeWindow } from "../world/development";
 
 const W = 320;
-const H = 120;
-const PAD = { l: 26, r: 8, t: 10, b: 22 };
+const H = 128;
+// Room above the curve for the "now" label: the prime is a flat top now, and the label sat on it.
+const PAD = { l: 26, r: 8, t: 18, b: 22 };
 const FROM = 18;
 const TO = 42;
 
@@ -35,8 +36,8 @@ export function PrimeChart({ f, age }: { f: Fighter; age: number }) {
         ))}
         <path d={path(div)} className="pc-div" />
         <path d={path(mine)} className="pc-me" />
-        <line x1={x(now)} x2={x(now)} y1={PAD.t - 4} y2={H - PAD.b} className="pc-now" />
-        <text x={left ? x(now) - 3 : x(now) + 3} y={PAD.t + 2} textAnchor={left ? "end" : undefined} className="pc-axis">now</text>
+        <line x1={x(now)} x2={x(now)} y1={PAD.t - 6} y2={H - PAD.b} className="pc-now" />
+        <text x={left ? x(now) - 3 : x(now) + 3} y={PAD.t - 7} textAnchor={left ? "end" : undefined} className="pc-axis">now</text>
       </svg>
       <figcaption className="tiny dim">
         <span className="pc-key me" /> This fighter{early ? ", an early developer" : ""} · <span className="pc-key div" /> An ordinary {DIVISIONS[f.div].name.toLowerCase()} · shaded: the prime, about {p0} to {p1}

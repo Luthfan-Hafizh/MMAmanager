@@ -766,7 +766,17 @@ try {
     for (const mark of ["media", "scale", "fight"]) {
       await br.run("__guide.days()");
       await step(mark === "fight" ? 6 : 5, mark);
-      if (mark !== "fight") await press(mark === "media" ? "Show respect" : "Shake hands|extra hour|Take the fight");
+      if (mark === "media") await press("Show respect");
+      if (mark !== "scale") continue;
+      await press("Shake hands|extra hour|Take the fight");
+      // A miss on the scale, either side's, is a decision of its own, and the face-off comes after it.
+      for (let i = 0; i < 3; i++) {
+        const g = await now();
+        if (g.n !== 5 || g.mark !== "scale") break;
+        await at("scale", g.to);
+        seen.push("scale");
+        await press("Shake hands|extra hour|Take the fight|Accept the miss");
+      }
     }
     await press("^Watch live$");
     if (await br.run(`__fight("corner")`)) {

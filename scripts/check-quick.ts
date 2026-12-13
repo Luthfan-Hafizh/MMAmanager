@@ -6,6 +6,9 @@
 //     range, the same shares as the net promises, and many times faster.
 // A sample is allowed its noise on top: 2 standard errors, counted by fighter. The --quick version
 // allows 3, since it makes some thirty comparisons on one small world; the whole check is the strict one.
+// A pair's chance over one world's half-year (about 500 pairs) swings by about a point and a half
+// either way, and any change to the world re-rolls it: in the --quick version a miss is judged again
+// on the whole check's six worlds, so luck passes and a real fault doesn't.
 //   npm run check:quick              (six worlds of two years, three at a time: a few minutes)
 //   npm run check:quick -- --quick   (half a year of one, for npm run check)
 //   npm run check:quick -- --world   (five years of two worlds, each with and without it: scripts/quick-world.ts)
@@ -32,12 +35,18 @@ const T = tablesOf(M);
 
 const keep: { input: FightInput; pair: number }[] = [];
 const t0 = performance.now();
+const WORLDS = [31337, 271828, 161803, 141421, 173205, 223606];
 const lab = collect([31337], short ? 180 : 120, short ? 6 : 1, false, keep);
-const against = short ? lab : await collectApart([31337, 271828, 161803, 141421, 173205, 223606], 730, 3);
+const against = short ? lab : await collectApart(WORLDS, 730, 3);
 const v = compare(against, T, 1.5, 2, short ? 3 : 2);
 for (const l of v.lines) console.log(l);
-const off = lossOf(against, T.net);
+let off = lossOf(against, T.net);
 console.log(`A pair's chance to win is ${off.pair.toFixed(1)} points off the full engine's, on average`);
+if (short && off.pair > 8.5) {
+  console.log("Over one world's half-year that misses; the whole check's six worlds of two years settle it");
+  off = lossOf(await collectApart(WORLDS, 730, 3), T.net);
+  console.log(`Over six worlds of two years a pair's chance to win is ${off.pair.toFixed(1)} points off`);
+}
 if (off.pair > 8.5) fails.push(`a pair's chance to win is ${off.pair.toFixed(1)} points off (8.5 allowed): has the engine moved since the net was built?`);
 if (v.winOver > 0) fails.push(`a win chance ${v.winOver.toFixed(1)} points past the allowance at a rating gap`);
 if (v.methodOver > 0) fails.push(`a division's methods ${v.methodOver.toFixed(1)} points past the allowance`);

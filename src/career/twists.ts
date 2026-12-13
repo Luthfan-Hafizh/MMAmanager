@@ -1,7 +1,8 @@
 // The unexpected: things nobody plans for, in fight week, on fight night and in the years
 // between. A fire alarm at the fight hotel, a coach stuck at an airport, an opponent in a
 // police cell, a broken scale, a catchweight two days out, a main event that falls in your
-// lap, a head-butt at the face-off, a storm that moves the card; an accidental foul, a
+// lap, a head-butt at the face-off, a storm that moves the card, a lost bag with the
+// mouthguard in it, a cornerman without a licence, a shut sauna mid-cut; an accidental foul, a
 // call-out in the cage, a fight people won't stop talking about, an old training partner
 // with the belt; the first coach gone, a sibling who wants to fight, a league with oil money,
 // a legend who wants one more, two promotions merging, an ex-teammate across the cage, an
@@ -194,7 +195,7 @@ interface Made {
   from: string;
   body: string;
   facts?: Fact[];
-  options: { id: string; label: string; primary?: boolean; danger?: boolean; hint?: string }[];
+  options: { id: string; label: string; primary?: boolean; danger?: boolean; hint?: string; gain?: boolean }[];
   data?: Record<string, string | number>;
 }
 
@@ -207,7 +208,7 @@ function ask(w: World, f: Fighter, id: string, m: Made): Message {
     body: m.body,
     facts: m.facts,
     needs: true,
-    actions: m.options.map((o) => ({ id: `tw:${o.id}`, label: o.label, primary: o.primary, danger: o.danger, hint: o.hint })),
+    actions: m.options.map((o) => ({ id: `tw:${o.id}`, label: o.label, primary: o.primary, danger: o.danger, hint: o.hint, gain: o.gain })),
     data: { ...(m.data ?? {}), tw: id },
   });
 }
@@ -491,8 +492,8 @@ const WEEK: WeekDef[] = [
           { k: "If they come in heavy", v: "A bigger, fresher opponent", tone: "warn" },
         ],
         options: [
-          { id: "yes", label: `Agree to ${limit + extra} lb for ${money(share)}`, primary: true },
-          { id: "more", label: "Agree, for 35% of their purse" },
+          { id: "yes", gain: true, label: `Agree to ${limit + extra} lb for ${money(share)}`, primary: true },
+          { id: "more", gain: true, label: "Agree, for 35% of their purse" },
           { id: "no", label: `No: ${limit} lb, or no fight` },
         ],
         data: { bout: c.b.id, extra, share, oppShow },
@@ -700,6 +701,127 @@ const WEEK: WeekDef[] = [
       earn(w, c.f, -Math.round(hotelCost(c.tier) * 1.5), `Changed travel: ${c.ev.city}`, "travel");
       addPrep(c.b, c.side, -0.02);
       return `Flights changed, a new hotel, a new arena. ${c.ev.city} it is.`;
+    },
+  },
+  {
+    // The airline lost the bag: the shorts, the cup, the wraps and the mouthguard.
+    id: "luggage",
+    days: [3, 6],
+    cooldown: 730,
+    weight: (w, c) => (c.ev.country !== c.f.country ? 0.8 : c.ev.city.split(",")[0] === c.f.hometown ? 0 : 0.3),
+    make: (w, rng, c) => {
+      const courier = c.tier === "major" ? 1200 : c.tier === "league" ? 900 : 500;
+      return {
+        subject: "The airline lost the bag",
+        from: "The team",
+        body: `One bag didn't come off the plane in ${c.ev.city.split(",")[0]}: the one with the fight shorts, the cup, the hand wraps and the mouthguard moulded to ${your(w, c.f)} teeth. "Within 48 hours," says the airline, which is what airlines always say. ${c.days} days to the fight.`,
+        facts: [
+          { k: "Fight in", v: `${c.days} days` },
+          { k: "Missing", v: "Mouthguard, cup, wraps, shorts", tone: "warn" },
+        ],
+        options: [
+          { id: "buy", label: `Buy new gear and boil a new mouthguard (${money(250)})`, primary: true, hint: "$250. A new mouthguard is a small distraction on the night." },
+          { id: "courier", label: `Courier the spare set from the gym (${money(courier)})`, hint: "Costs more; nothing lost." },
+          { id: "wait", label: "Wait for the airline", hint: "Free. A 60% chance the bag comes in time; otherwise a bigger distraction on the night." },
+        ],
+        data: { bout: c.b.id, courier },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      if (opt === "buy") {
+        earn(w, c.f, -250, "New fight gear (lost luggage)", "travel");
+        addPrep(c.b, c.side, -0.01);
+        return "New gear by the afternoon. The mouthguard feels like someone else's, and it will on the night too.";
+      }
+      if (opt === "courier") {
+        earn(w, c.f, -Number(data.courier), "Courier: the spare fight gear", "travel");
+        return "The spare set arrives the next morning. Everything as it should be.";
+      }
+      if (rng.chance(0.6)) return "The bag turns up at the hotel the day before the weigh-in. Crisis over, for nothing.";
+      addPrep(c.b, c.side, -0.03);
+      return "The bag never comes. Borrowed shorts, a shop mouthguard boiled in a hotel kettle, the promotion's spare wraps. It's a distraction on the night.";
+    },
+  },
+  {
+    // The commission won't license the second in the corner: a form missing from the file.
+    id: "licence",
+    days: [2, 5],
+    cooldown: 730,
+    weight: (w, c) => (c.tier === "local" ? 0 : 0.5),
+    make: (w, rng, c) => {
+      const fee = c.tier === "major" ? 1500 : c.tier === "league" ? 1000 : 400;
+      const g = w.gyms[c.f.gym];
+      const mate = gymMembers(w, c.f.gym).find((m) => m.id !== c.f.id && m.id !== c.opp.id && m.status === "active" && !m.booked);
+      return {
+        subject: "No licence for the second in the corner",
+        from: "The athletic commission",
+        body: `The commission won't license ${your(w, c.f)} second cornerman: a form is missing from the file, and the office that could fix it opens again after the fight. ${g?.headCoach ? `${g.headCoach} can` : "The head coach can"} still work the corner; the second chair stays empty unless something changes. ${c.days} days to go.`,
+        facts: [{ k: "Corner", v: "One licence missing", tone: "warn" }],
+        options: [
+          { id: "rush", label: `Pay an agent to rush the paperwork (${money(fee)})`, primary: true, hint: "A 75% chance the corner is complete; otherwise two in the corner." },
+          ...(mate ? [{ id: "mate", label: `${mate.first} ${mate.surname}, a licensed teammate, takes the chair`, hint: "Free. The corner's eye a little less sharp." }] : []),
+          { id: "two", label: "Go with two in the corner", hint: "Free. The corner's eye less sharp." },
+        ],
+        data: { bout: c.b.id, fee, mate: mate?.id ?? "" },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const me = edgeOf(c.b, c.side);
+      if (opt === "rush") {
+        earn(w, c.f, -Number(data.fee), "A rushed licence for the corner", "other");
+        if (rng.chance(0.75)) return "Signed, stamped and laminated by the weigh-in. The corner is complete.";
+        me.corner = Math.min(me.corner ?? 1, 0.95);
+        return "The fee is paid and the form is still missing. Two in the corner after all.";
+      }
+      const mate = w.fighters[String(data.mate)];
+      if (opt === "mate" && mate) {
+        me.corner = Math.min(me.corner ?? 1, 0.97);
+        return `${mate.first} takes the second chair: knows the voice, if not every detail of the plan.`;
+      }
+      me.corner = Math.min(me.corner ?? 1, 0.93);
+      return "Two in the corner. The cutman will be shouting instructions too.";
+    },
+  },
+  {
+    // The hotel sauna is shut the week of the weigh-in.
+    id: "sauna",
+    days: [2, 3],
+    cooldown: 730,
+    weight: (w, c) => ((c.f.walk - boutLimit(c.b)) / boutLimit(c.b) > 0.07 ? 0.7 : 0),
+    make: (w, rng, c) => {
+      const limit = boutLimit(c.b);
+      const left = Math.round(clamp((c.f.walk - limit) * 0.35, 3, 9));
+      const cost = c.tier === "major" ? 400 : 150;
+      return {
+        subject: "The hotel sauna is shut",
+        from: "The team",
+        body: `The fight hotel's sauna is closed for repairs, the week of the weigh-in. About ${left} lb of water still has to come off to make ${limit} lb, and the cut was planned around that sauna.`,
+        facts: [
+          { k: "Still to cut", v: `About ${left} lb`, tone: "warn" },
+          { k: "Limit", v: `${limit} lb` },
+        ],
+        options: [
+          { id: "gym", label: `A gym's sauna across town (${money(cost)})`, primary: true, hint: "A taxi and the sauna; the cut goes as planned." },
+          { id: "bath", label: "Hot baths in the room, the old way", hint: "Free, but the cut takes more out of you." },
+          { id: "suit", label: "Sweat suit and the treadmill", hint: "Free; the cut takes a bit more out of you, and the legs feel it." },
+        ],
+        data: { bout: c.b.id, cost },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const me = edgeOf(c.b, c.side);
+      if (opt === "gym") {
+        earn(w, c.f, -Number(data.cost), "A sauna across town", "travel");
+        me.cut = (me.cut ?? 0) + 0.005;
+        return "A taxi across town at midnight and a sauna to yourself. The cut goes as planned.";
+      }
+      if (opt === "bath") {
+        me.cut = (me.cut ?? 0) + 0.03;
+        return "Bath after bath, an hour of it. The weight comes off, and it takes more out of you than the sauna would have.";
+      }
+      me.cut = (me.cut ?? 0) + 0.02;
+      addPrep(c.b, c.side, -0.01);
+      return "Sweat suit and treadmill, an hour and a half of it. The weight comes off; the legs will remember.";
     },
   },
 ];
@@ -1035,7 +1157,7 @@ const LIFE: LifeDef[] = [
           ...(excl ? [{ k: `${promo!.short} matchmaker`, v: `${rapport(w, c.f.id, c.f.promo)}/100`, tone: "warn" as const }] : []),
         ],
         options: [
-          { id: "take", label: `Take the money${excl ? ", permission or not" : ""}`, primary: !excl, danger: excl },
+          { id: "take", gain: true, label: `Take the money${excl ? ", permission or not" : ""}`, primary: !excl, danger: excl },
           ...(excl ? [{ id: "ask", label: `Ask ${promo!.short} for permission`, primary: true }] : []),
           { id: "no", label: "Turn it down" },
         ],

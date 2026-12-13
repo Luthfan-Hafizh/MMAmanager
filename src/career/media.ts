@@ -11,6 +11,8 @@
 import type { Rng } from "../core/rng";
 import { clamp, money, noticeText } from "../core/util";
 import { ageAt, fmtDate } from "../core/time";
+import { altitudeOf, metres, townOf } from "../data/altitude";
+import { countryOf } from "../data/countries";
 import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import { FIGHT_STYLES } from "../data/fightstyles";
@@ -91,13 +93,13 @@ function oppLinesFor(rng: Rng, opp: Fighter, f: Fighter, tone: AnswerTone, kind:
         ? pick(rng, [`I beat ${n} once. The second time will be easier.`, `${n} knows exactly what happens. ${f.sex === "F" ? "She" : "He"}'s been there.`])
         : met === false
           ? pick(rng, [`${n} got lucky last time. Luck doesn't last.`, `I gave ${n} that win. I'm taking it back.`])
-          : pick(rng, [`${n} is a paper tiger. I'm going to expose that.`, `I've seen ${n}'s best and I'm not impressed.`, `${n} doesn't belong in there with me, and everybody knows it.`, `I'm going to embarrass ${n} in front of the whole world.`]),
-      pick(rng, [`Round one. Maybe round two if I feel generous.`, `Enjoy the money, ${n}. It's the last good payday.`, `Look at ${f.sex === "F" ? "her" : "him"}. ${f.sex === "F" ? "She" : "He"}'s already scared.`]),
+          : pick(rng, [`${n} is a paper tiger. I'm going to expose that.`, `I've seen ${n}'s best and I'm not impressed.`, `${n} doesn't belong in there with me, and everybody knows it.`, `I'm going to embarrass ${n} in front of the whole world.`, `${n} is a nice fighter. Nice doesn't win fights.`, `${n} talks to the cameras like ${f.sex === "F" ? "she" : "he"}'s already won. Let's see the same face on Saturday.`]),
+      pick(rng, [`Round one. Maybe round two if I feel generous.`, `Enjoy the money, ${n}. It's the last good payday.`, `Look at ${f.sex === "F" ? "her" : "him"}. ${f.sex === "F" ? "She" : "He"}'s already scared.`, `Book ${n} a seat for the next card. In the crowd.`, `I'll be home in time for dinner.`]),
     ];
   if (met === true) return [tone === "confident" ? `I've beaten ${n} before. Nothing has changed.` : `${n} will have improved since our first fight. I'm ready for a better version.`];
   if (met === false) return [tone === "confident" ? `I learned a lot from losing to ${n}. This time is different.` : `${n} beat me fair. I've worked hard for this chance.`];
-  if (tone === "confident") return [pick(rng, [`I respect ${n}, but this is my time.`, `I've been here before. ${n} hasn't.`, `It won't go the distance.`])];
-  return [pick(rng, [`${n} is a great fighter and I've prepared for a hard fight.`, `Nothing but respect. May the best one win.`])];
+  if (tone === "confident") return [pick(rng, [`I respect ${n}, but this is my time.`, `I've been here before. ${n} hasn't.`, `It won't go the distance.`, `This is the night people find out who I am.`, `I've seen everything ${n} does. None of it surprises me.`])];
+  return [pick(rng, [`${n} is a great fighter and I've prepared for a hard fight.`, `Nothing but respect. May the best one win.`, `${n} has earned everything ${f.sex === "F" ? "she" : "he"} has. On fight night I try to take it.`, `Two people who work hard. It'll be a great fight for the fans.`])];
 }
 
 /** Fight week before the farewell: why now, the career, and whether it really is the last. */
@@ -761,6 +763,7 @@ function storyQuestions(w: World, f: Fighter, opp: Fighter, b: Bout): Q[] {
     const mine = b.a === f.id ? b.odds : 1 - b.odds;
     if (mine <= 0.3)
       out.push({
+        topic: "odds",
         q: "The bookmakers have you as a big underdog. Do they know something?",
         answers: [
           { tone: "respect", text: "{He}'s earned being the favourite. I like being the underdog." },
@@ -771,6 +774,7 @@ function storyQuestions(w: World, f: Fighter, opp: Fighter, b: Bout): Q[] {
       });
     else if (mine >= 0.75)
       out.push({
+        topic: "odds",
         q: "You're a heavy favourite. Is there a danger of overlooking {him}?",
         answers: [
           { tone: "respect", text: "Never. {He} can beat anyone on {his} night." },
@@ -847,65 +851,386 @@ function storyQuestions(w: World, f: Fighter, opp: Fighter, b: Bout): Q[] {
   return out;
 }
 
-/** Small talk, for when the fight has little story: camp, the plan, the opponent, the fighter's life. Asked last. */
-function smallTalk(w: World, rng: Rng, f: Fighter): Q[] {
-  const gym = w.gyms[f.gym]?.name;
+/**
+ * The matchup on paper: reach or height, the stances, five rounds for the first time, a record
+ * nobody has finished, a scale missed last time, a line that moved this week, and a card high
+ * above the sea or far from home. One question per topic, like the rest.
+ */
+function matchupQuestions(w: World, rng: Rng, f: Fighter, opp: Fighter, b: Bout): Q[] {
+  const out: Q[] = [];
+  const reach = Math.round(opp.reach - f.reach);
+  const tall = Math.round(opp.height - f.height);
+  if (reach >= 3)
+    out.push({
+      topic: "body",
+      q: `${opp.surname} has a ${reach}-inch reach advantage. How do you get inside?`,
+      answers: [
+        { tone: "respect", text: "{He} uses that reach well. We've worked on closing the distance every day." },
+        { tone: "confident", text: "Reach means nothing when you're backing up." },
+        { tone: "trash", text: "Long arms, short heart. We'll see how long {he} keeps them out there." },
+        { tone: "funny", text: "I've been doing arm stretches. Two more inches by fight night." },
+      ],
+    });
+  else if (reach <= -3)
+    out.push({
+      topic: "body",
+      q: `You've got ${-reach} inches of reach on ${opp.surname}. Is the jab the key?`,
+      answers: [
+        { tone: "respect", text: "It's a tool. {He}'ll have a plan for it, so I need more than one." },
+        { tone: "confident", text: "{He} has to walk through the jab to get to me. Good luck." },
+        { tone: "trash", text: "{He}'ll be punching air all night." },
+        { tone: "deflect", text: "We'll see what the fight asks for." },
+      ],
+    });
+  else if (Math.abs(tall) >= 3)
+    out.push({
+      topic: "body",
+      q: tall > 0 ? `${opp.surname} is ${tall} inches taller. Does the size worry you?` : `You're ${-tall} inches taller than ${opp.surname}. How do you use it?`,
+      answers:
+        tall > 0
+          ? [
+              { tone: "respect", text: "{He} carries it well. I've had taller partners all camp." },
+              { tone: "confident", text: "The bigger they are, the louder they land." },
+              { tone: "funny", text: "I'll bring a stepladder." },
+              { tone: "deflect", text: "Size isn't skill." },
+            ]
+          : [
+              { tone: "respect", text: "Carefully. {He}'s used to fighting bigger people." },
+              { tone: "confident", text: "From the outside, where {he} can't reach me." },
+              { tone: "trash", text: "{He}'s going to get a sore neck looking up at me." },
+              { tone: "deflect", text: "Height doesn't win fights. Skills do." },
+            ],
+    });
+  // The stances: a southpaw against an orthodox fighter, or a switch-hitter.
+  if (opp.stance === "southpaw" && f.stance === "orthodox")
+    out.push({
+      topic: "stance",
+      q: `${opp.surname} is a southpaw. How much of camp went on lefties?`,
+      answers: [
+        { tone: "respect", text: "All of it. We flew in two left-handers, and they gave me a hard time." },
+        { tone: "confident", text: "Southpaws don't bother me. The right hand is waiting." },
+        { tone: "funny", text: "Half my gym is left-handed now. I've been turned around for weeks." },
+        { tone: "deflect", text: "We prepared for everything {he} does." },
+      ],
+    });
+  else if (f.stance === "southpaw" && opp.stance === "orthodox")
+    out.push({
+      topic: "stance",
+      q: "Orthodox fighters hate meeting a southpaw. Is the stance your edge?",
+      answers: [
+        { tone: "respect", text: "It helps, but {he}'s seen lefties before. It won't win it alone." },
+        { tone: "confident", text: "{He} hasn't seen a left hand like this one." },
+        { tone: "trash", text: "{He}'s going to be walking into it all night." },
+        { tone: "deflect", text: "It's just how I stand." },
+      ],
+    });
+  else if (opp.stance === "switch" && f.stance !== "switch")
+    out.push({
+      topic: "stance",
+      q: `${opp.surname} switches stances. Does that change how you prepare?`,
+      answers: [
+        { tone: "respect", text: "It makes {him} hard to read. We drilled both sides." },
+        { tone: "confident", text: "Whatever stance {he} picks, the result is the same." },
+        { tone: "funny", text: "I'll wait until {he} decides, then I'll decide." },
+        { tone: "deflect", text: "We've seen it on tape. We're ready." },
+      ],
+    });
+  // Five rounds: the first time for one of them.
+  if (b.rounds === 5) {
+    const five = (x: Fighter) => x.bouts.some((id) => {
+      const p = w.bouts[id];
+      return !!p && p.id !== b.id && p.status === "done" && p.rounds === 5;
+    });
+    if (!five(f))
+      out.push({
+        topic: "rounds",
+        q: "Your first five-round fight. Is the gas tank ready for twenty-five minutes?",
+        answers: [
+          { tone: "respect", text: "We trained for six rounds, just in case. I'm ready for all of it." },
+          { tone: "confident", text: "It won't need five." },
+          { tone: "funny", text: "Twenty-five minutes? I've done longer queues at the airport." },
+          { tone: "deflect", text: "However long it takes." },
+        ],
+      });
+    else if (!five(opp))
+      out.push({
+        topic: "rounds",
+        q: `${opp.surname} has never been past three rounds. Do you take {him} into deep water?`,
+        answers: [
+          { tone: "respect", text: "{He}'s prepared for it, I'm sure. But I've been there, and that counts." },
+          { tone: "confident", text: "Rounds four and five are mine. I've lived there." },
+          { tone: "trash", text: "{He}'ll be looking for the exit by round three." },
+          { tone: "deflect", text: "We'll see where it goes." },
+        ],
+      });
+  }
+  // A record nobody has finished.
+  const or = opp.rec;
+  const fights = or.w + or.l + or.d;
+  if (fights >= 8 && or.koL + or.subL === 0)
+    out.push({
+      topic: "danger",
+      q: `${opp.surname} has never been finished in ${fights} fights. Are you the first?`,
+      answers: [
+        { tone: "respect", text: "That tells you how tough {he} is. I'm ready for fifteen hard minutes." },
+        { tone: "confident", text: "There's a first time for everything." },
+        { tone: "trash", text: "{He} hasn't met me yet." },
+        { tone: "deflect", text: "If it comes, it comes." },
+      ],
+    });
+  // The scale last time.
+  const missed = (x: Fighter) => {
+    const p = lastBefore(w, x, b.day)?.b;
+    return !!p?.weighIn && (p.a === x.id ? !!p.weighIn.missA : !!p.weighIn.missB);
+  };
+  if (missed(f))
+    out.push({
+      topic: "weight",
+      q: "You missed weight last time out. Any worries about the scale this week?",
+      answers: [
+        { tone: "respect", text: "It was on me, and I've fixed it. A nutritionist from the first day of camp." },
+        { tone: "confident", text: "I'm on weight already. It won't happen again." },
+        { tone: "funny", text: "I haven't looked at a biscuit in two months." },
+        { tone: "deflect", text: "That's behind me." },
+      ],
+    });
+  else if (missed(opp))
+    out.push({
+      topic: "weight",
+      q: `${opp.surname} missed weight last time out. Do you expect {him} on the mark?`,
+      answers: [
+        { tone: "respect", text: "I'm sure {he}'s learned from it. I'll worry about my own weight." },
+        { tone: "confident", text: "On the mark or not, the result's the same." },
+        { tone: "trash", text: "I've told my team to bring a calculator for the fine." },
+        { tone: "deflect", text: "That's {his} problem." },
+      ],
+    });
+  // The line moved this week.
+  if (b.open !== undefined && b.odds !== undefined) {
+    const now = b.a === f.id ? b.odds : 1 - b.odds;
+    const was = b.a === f.id ? b.open : 1 - b.open;
+    if (was - now >= 0.07)
+      out.push({
+        topic: "odds",
+        q: "The money has moved towards {him} this week. Do the bettors know something?",
+        answers: [
+          { tone: "respect", text: "People like {him}, and fair enough. Saturday decides it." },
+          { tone: "confident", text: "Good. Better odds for everyone back home who backs me." },
+          { tone: "funny", text: "That's just my cousin betting against me again." },
+          { tone: "deflect", text: "I don't follow the odds." },
+        ],
+      });
+    else if (now - was >= 0.07)
+      out.push({
+        topic: "odds",
+        q: "The money has come in on you this week. Does that add pressure?",
+        answers: [
+          { tone: "respect", text: "It's nice that people believe in me. I still have to do it." },
+          { tone: "confident", text: "They've seen the same thing I have." },
+          { tone: "trash", text: "The ones who backed {him} are already regretting it." },
+          { tone: "deflect", text: "Pressure is for people who aren't prepared." },
+        ],
+      });
+  }
+  // High above the sea, or a long way from home.
+  const ev = w.events[b.ev];
+  const high = ev ? altitudeOf(ev.city) : 0;
+  const atHome = altitudeOf(f.hometown) > 0;
+  if (ev && high && !atHome)
+    out.push({
+      topic: "travel",
+      q: `${townOf(ev.city) === "mexico city" ? "Mexico City" : ev.city.split(",")[0]} sits ${metres(high)} above sea level. How's the gas tank coping?`,
+      answers: [
+        { tone: "respect", text: "We came early and we respected it. The lungs are getting used to it." },
+        { tone: "confident", text: "I don't get tired. Altitude or not." },
+        { tone: "funny", text: "Walking up the hotel stairs is my new cardio." },
+        { tone: "deflect", text: "It's the same air for both of us." },
+      ],
+    });
+  else if (ev && ev.country !== f.country && countryOf(ev.country).region !== countryOf(f.country).region)
+    out.push({
+      topic: "travel",
+      q: pick(rng, ["A long way from home for this one. How have you handled the travel?", "How's the body clock after the flight?"]),
+      answers: [
+        { tone: "respect", text: "We flew in early. The body has caught up, and the team has made it feel like home." },
+        { tone: "confident", text: "I could fight anywhere, any time zone." },
+        { tone: "funny", text: "I'm awake at three every morning. Great for room service." },
+        { tone: "deflect", text: "I'm here to work, not to sightsee." },
+      ],
+    });
+  return out;
+}
+
+/**
+ * Small talk, for when the fight has little story: camp, the plan, the opponent, the fighter's life,
+ * the night around them. Each one has a few ways of being asked, and some come from the fighter's
+ * world (the head coach by name, a teammate on the same card, the flag far from home, the main
+ * event), so media day doesn't ask the same two things every time. Asked last.
+ */
+function smallTalk(w: World, rng: Rng, f: Fighter, opp: Fighter, b: Bout): Q[] {
+  const g = w.gyms[f.gym];
+  const gym = g?.name;
+  const coach = g?.headCoach;
+  const ev = w.events[b.ev];
+  const short = PROMOTIONS[b.promo].short;
+  const tier = PROMOTIONS[b.promo].tier;
   const all: NonNullable<Q>[] = [
     {
-      q: gym ? `How has camp at ${gym} gone?` : "How has camp gone?",
+      q: pick(rng, gym ? [`How has camp at ${gym} gone?`, `Walk us through camp at ${gym}.`, `What did you work on most at ${gym} this time?`] : ["How has camp gone?", "Walk us through camp.", "What did you work on most this camp?"]),
       answers: [
-        { tone: "respect", text: "Hard. The best camp I've had, and the team pushed me every day." },
-        { tone: "confident", text: "Perfect. I'm in the best shape of my life." },
-        { tone: "funny", text: "My training partners are glad it's over." },
+        { tone: "respect", text: pick(rng, ["Hard. The best camp I've had, and the team pushed me every day.", "Every weakness, every day. The coaches didn't let anything slide."]) },
+        { tone: "confident", text: pick(rng, ["Perfect. I'm in the best shape of my life.", "No injuries, no shortcuts. I've never been this ready."]) },
+        { tone: "funny", text: pick(rng, ["My training partners are glad it's over.", "Ask my sparring partners. They've been hiding from me."]) },
         { tone: "deflect", text: "Camp's done. Now it's time to fight." },
       ],
     },
     {
-      q: "What's the game plan?",
+      q: pick(rng, ["What's the game plan?", "Where is this fight won?", "Standing or on the floor: where does this one go?"]),
       answers: [
-        { tone: "respect", text: "Stay sharp, stay patient, and take what {he} gives me." },
-        { tone: "confident", text: "Go in there and impose myself. Simple." },
-        { tone: "funny", text: "Win. Then a burger." },
+        { tone: "respect", text: pick(rng, ["Stay sharp, stay patient, and take what {he} gives me.", "Wherever {he}'s weakest. That's where I'll take it."]) },
+        { tone: "confident", text: pick(rng, ["Go in there and impose myself. Simple.", "Wherever I want it to go. That was the point of the camp."]) },
+        { tone: "funny", text: pick(rng, ["Win. Then a burger.", "Plan A is win. There's no plan B, my coach says so."]) },
         { tone: "deflect", text: "If I told you, it wouldn't be a plan." },
       ],
     },
     {
-      q: "What do you rate most about {him} as a fighter?",
+      q: pick(rng, ["What do you rate most about {him} as a fighter?", "What's the most dangerous thing {he} does?", "Where is {he} best?"]),
       answers: [
-        { tone: "respect", text: "{His} heart. {He} never stops coming forward." },
+        { tone: "respect", text: pick(rng, ["{His} heart. {He} never stops coming forward.", "{He}'s tough and {he}'s smart. Nobody gets here by accident."]) },
         { tone: "confident", text: "{He}'s good. I'm better." },
-        { tone: "trash", text: "Nothing stands out. That's the problem." },
+        { tone: "trash", text: pick(rng, ["Nothing stands out. That's the problem.", "{His} hype. That's the most dangerous thing about {him}."]) },
         { tone: "deflect", text: "I'll tell you after the fight." },
       ],
     },
     {
-      q: "Have you watched much of {him} on tape?",
+      q: pick(rng, ["Have you watched much of {him} on tape?", "What did the tape tell you about {him}?", "How many of {his} fights have you watched?"]),
       answers: [
         { tone: "respect", text: "Every fight. {He} deserves to be studied." },
-        { tone: "confident", text: "Enough to know where it ends." },
-        { tone: "trash", text: "I fell asleep halfway through the first one." },
+        { tone: "confident", text: pick(rng, ["Enough to know where it ends.", "Enough to see the habits. {He} has a few."]) },
+        { tone: "trash", text: pick(rng, ["I fell asleep halfway through the first one.", "Two fights. They were the same fight."]) },
         { tone: "deflect", text: "My coaches watch the tape. I train." },
       ],
     },
     {
-      q: "What do you do to switch off in fight week?",
+      q: pick(rng, ["What do you do to switch off in fight week?", "How do you spend fight week when you're not training?", "What does a quiet hour look like for you this week?"]),
       answers: [
         { tone: "respect", text: "Time with my family. They keep me calm." },
         { tone: "confident", text: "I don't switch off. I'm locked in." },
-        { tone: "funny", text: "Cooking shows. I can't eat, so I watch." },
+        { tone: "funny", text: pick(rng, ["Cooking shows. I can't eat, so I watch.", "Video games. I lose a lot, it keeps me humble."]) },
         { tone: "deflect", text: "Nothing special. Rest and focus." },
       ],
     },
     {
-      q: "What would a win here do for you?",
+      q: pick(rng, ["What would a win here do for you?", "Where does a win here take you?", "What's at stake for you in this one?"]),
       answers: [
         { tone: "respect", text: "It moves me forward, and it pays the bills. That's enough." },
-        { tone: "confident", text: "It puts everyone on notice." },
+        { tone: "confident", text: pick(rng, ["It puts everyone on notice.", "It puts my name where it belongs."]) },
         { tone: "trash", text: "Not much. Beating {him} is expected." },
         { tone: "deflect", text: "Win first, then we'll see." },
       ],
     },
+    {
+      q: pick(rng, ["What's the first thing you'll eat after the weigh-in?", "What's waiting for you after the scale?"]),
+      answers: [
+        { tone: "funny", text: pick(rng, ["Pancakes. A tower of them.", "My mum's cooking. She's flown in with a suitcase of it.", "Pizza. I've been dreaming about it for eight weeks."]) },
+        { tone: "respect", text: "Whatever the nutritionist says. They've been right so far." },
+        { tone: "confident", text: "Water and rice. The feast is after I win." },
+        { tone: "deflect", text: "I'll think about food on Sunday." },
+      ],
+    },
+    {
+      q: pick(rng, ["Who are you fighting for?", "Who will be watching you back home?"]),
+      answers: [
+        { tone: "respect", text: "My family. They've given up as much as I have for this." },
+        { tone: "confident", text: "Myself. Everyone who doubted me can watch too." },
+        { tone: "funny", text: "My bank manager." },
+        { tone: "deflect", text: "Everyone who helped me get here. They know who they are." },
+      ],
+    },
+    {
+      q: pick(rng, ["Do you read what people say about you online?", "Social media has plenty to say about this fight. Do you look?"]),
+      answers: [
+        { tone: "respect", text: "Some of it. The fans who send kind messages deserve a reply." },
+        { tone: "confident", text: "I don't need to. I know what I am." },
+        { tone: "funny", text: "Only the nice ones. My mum reads them first." },
+        { tone: "deflect", text: "My phone's off until the fight's over." },
+      ],
+    },
+    {
+      q: pick(rng, ["How do you handle the nerves when the cage door shuts?", "Do you still get nervous before the walk?"]),
+      answers: [
+        { tone: "respect", text: "Everyone gets nervous. The day you don't, you should stop." },
+        { tone: "confident", text: "That's when I'm calmest. The cage is home." },
+        { tone: "funny", text: "The walk is the scary part. Once the door shuts, I know where I am." },
+        { tone: "deflect", text: "I don't think about it. I just go." },
+      ],
+    },
   ];
+  // The head coach, if the gym has one by name.
+  if (coach)
+    all.push({
+      q: pick(rng, [`What has ${coach} told you about this one?`, `${coach} will be in your corner. What makes it work between you?`]),
+      answers: [
+        { tone: "respect", text: `Everything I am in there, I owe to ${coach}. I listen.` },
+        { tone: "confident", text: "That we've done the work, and now I go and show it." },
+        { tone: "funny", text: "To stop talking to the press and go and rest." },
+        { tone: "deflect", text: "That stays between us." },
+      ],
+    });
+  // A fight away from home: a word for the people watching there.
+  if (ev && ev.country !== f.country) {
+    const home = countryOf(f.country).name;
+    all.push({
+      q: pick(rng, [`A message for the fans watching back in ${home}?`, `You're a long way from ${home}. What does the flag mean to you on the walk?`]),
+      answers: [
+        { tone: "respect", text: `Thank you. Every message from ${home} gets read, and I carry all of you in there.` },
+        { tone: "confident", text: `Stay up late, ${home}. It's going to be a good night.` },
+        { tone: "funny", text: "Set an alarm. And don't tell my grandmother how late it starts." },
+        { tone: "deflect", text: "They know I'm fighting for them." },
+      ],
+    });
+  }
+  // The big shows pay a bonus for the best performances.
+  if (tier === "major" || tier === "league")
+    all.push({
+      q: pick(rng, [`The ${short} pays a bonus for the best performances. Is it on your mind?`, "Are you thinking about the performance bonus?"]),
+      answers: [
+        { tone: "respect", text: "If I win the right way, the bonus takes care of itself." },
+        { tone: "confident", text: "I've already picked out what I'm spending it on." },
+        { tone: "funny", text: "My landlord is thinking about it more than I am." },
+        { tone: "deflect", text: "The win is the only number I care about." },
+      ],
+    });
+  // The rest of the night: the main event, if this isn't it, and a teammate on the same card.
+  const main = ev ? w.bouts[ev.bouts[0]] : undefined;
+  const A = main ? w.fighters[main.a] : undefined;
+  const B = main ? w.fighters[main.b] : undefined;
+  if (main && A && B && main.id !== b.id && main.status === "booked" && A.id !== opp.id && B.id !== opp.id)
+    all.push({
+      q: `${A.surname} against ${B.surname} headlines the card. Who wins it?`,
+      answers: [
+        { tone: "respect", text: `Two great fighters. ${A.surname}, just, on the cards.` },
+        { tone: "confident", text: `${B.surname}, and it won't be close.` },
+        { tone: "funny", text: "I'll be in the back with an ice pack. Tell me tomorrow." },
+        { tone: "deflect", text: "I'm only thinking about my fight." },
+      ],
+    });
+  const mate = (ev?.bouts ?? [])
+    .map((id) => w.bouts[id])
+    .filter((x) => !!x && x.id !== b.id && x.status === "booked")
+    .flatMap((x) => [x.a, x.b])
+    .map((id) => w.fighters[id])
+    .find((x) => !!x && x.id !== f.id && x.id !== opp.id && x.gym === f.gym);
+  if (mate)
+    all.push({
+      q: `Your teammate ${fullName(mate)} is on this card too. Who has the better night?`,
+      answers: [
+        { tone: "respect", text: `We both win. I'll be cheering ${mate.surname} on from the back, and we celebrate together.` },
+        { tone: "confident", text: "Me. Then we argue about it on the flight home." },
+        { tone: "funny", text: `Whoever gets a bonus buys dinner. ${mate.surname} is already nervous.` },
+        { tone: "deflect", text: "Two wins for the gym. That's all that matters." },
+      ],
+    });
   return shuffle(rng, all).slice(0, 2).map((q) => ({ ...q, first: -1 }));
 }
 
@@ -1329,7 +1654,7 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
       ],
     });
   // How the opponent's last fight went, the rest of the story, and small talk if there's room.
-  out.push(oppLastQuestion(w, f, opp, b), ...storyQuestions(w, f, opp, b), ...smallTalk(w, rng, f));
+  out.push(oppLastQuestion(w, f, opp, b), ...storyQuestions(w, f, opp, b), ...matchupQuestions(w, rng, f, opp, b), ...smallTalk(w, rng, f, opp, b));
   return out;
 }
 
@@ -1385,11 +1710,140 @@ function cap(s: string): string {
 }
 
 /**
+ * One more question after the fight, from the night itself: an upset, a knockdown survived, a
+ * bonus, a run of wins, a home crowd, a first fight on this stage; after a loss, what comes next.
+ * The night picks it, so two wins don't end on the same question.
+ */
+function nightQuestion(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fighter, won: boolean): Q {
+  const res = b.res;
+  if (!res) return null;
+  const side = sideOf(b, f);
+  // A belt won or lost has its own questions: the dedication, what now.
+  if (res.belt?.[side]) return null;
+  const ev = w.events[b.ev];
+  const short = PROMOTIONS[b.promo].short;
+  const home = !!ev && ev.country === f.country;
+  const town = home && townOf(ev.city) === townOf(f.hometown) ? ev.city.split(",")[0] : null;
+  const pool: NonNullable<Q>[] = [];
+  if (won) {
+    const mine = b.odds === undefined ? 0.5 : side === "a" ? b.odds : 1 - b.odds;
+    if (mine <= 0.35)
+      pool.push({
+        q: pick(rng, ["Nobody gave you a chance tonight. What do you say to the bookmakers?", "You came in the underdog. Did that drive you?"]),
+        answers: [
+          { tone: "respect", text: "The odds were fair on paper. {He}'s a great fighter. Tonight was mine." },
+          { tone: "confident", text: "I told you all week. Now you know." },
+          { tone: "funny", text: "I hope my cousin bet on me this time." },
+          { tone: "deflect", text: "I never look at the odds." },
+        ],
+      });
+    const downs = res.stats?.[side === "a" ? 1 : 0]?.kd ?? 0;
+    if (downs > 0)
+      pool.push({
+        q: `${opp.surname} put you down${downs > 1 ? ` ${downs} times` : ""}. What went through your head?`,
+        answers: [
+          { tone: "respect", text: "That was a real shot, credit to {him}. I just knew I had to get back up." },
+          { tone: "confident", text: "I was never out. I knew exactly where I was." },
+          { tone: "funny", text: "That I'd better get up before my mum saw it." },
+          { tone: "deflect", text: "That's fighting. You get hit, you keep going." },
+        ],
+      });
+    const fotn = !!res.bonus?.includes("fotn");
+    if (fotn || res.bonus?.includes(`potn-${side}`))
+      pool.push({
+        q: fotn ? "Fight of the night. Was it as hard as it looked?" : "That's a performance bonus. What are you spending it on?",
+        answers: fotn
+          ? [
+              { tone: "respect", text: "Harder. {He} brought everything. I'll be sore for a week, and it was worth it." },
+              { tone: "confident", text: "Hard, but I was always a step ahead." },
+              { tone: "funny", text: "Ask me tomorrow, when I can feel my face." },
+              { tone: "deflect", text: "The fans enjoyed it. That's what matters." },
+            ]
+          : [
+              { tone: "respect", text: "My family first. They've waited a long time for this." },
+              { tone: "confident", text: "Nothing yet. There's another one coming next time." },
+              { tone: "funny", text: "A very large dinner. Tonight." },
+              { tone: "deflect", text: "The accountant gets it first." },
+            ],
+      });
+    if (f.streak >= 3)
+      pool.push({
+        q: pick(rng, [`That's ${f.streak} in a row. How far can this run go?`, `${f.streak} straight wins. Is anyone stopping you?`]),
+        answers: [
+          { tone: "respect", text: "One fight at a time. The run takes care of itself." },
+          { tone: "confident", text: "All the way to the belt." },
+          { tone: "trash", text: "Nobody in this division can. Line them up." },
+          { tone: "deflect", text: "I'll enjoy tonight first." },
+        ],
+      });
+    if (home)
+      pool.push({
+        q: town ? `A win at home in ${town}. What did that crowd do for you?` : "A win in front of your own country. What did the crowd do for you?",
+        answers: [
+          { tone: "respect", text: "I heard every one of them. This one belongs to them." },
+          { tone: "confident", text: "They gave me another gear. Nobody beats me here." },
+          { tone: "funny", text: "Half of them are my relatives. The other half want tickets next time." },
+          { tone: "deflect", text: "It was special. Now I need some sleep." },
+        ],
+      });
+    if (stageFights(w, f, b.promo) === 1)
+      pool.push({
+        q: `Your first fight in the ${short}, and a win. How does it feel?`,
+        answers: [
+          { tone: "respect", text: "It's a dream. I'm grateful to everyone who got me here." },
+          { tone: "confident", text: "Like the first of many." },
+          { tone: "funny", text: "Better than the nerves this morning, I can tell you that." },
+          { tone: "deflect", text: "It's one win. There's a lot of work left." },
+        ],
+      });
+    if (!pool.length)
+      pool.push({
+        q: pick(rng, ["Who do you want to thank tonight?", "Who was the first person you thought of when your hand went up?"]),
+        answers: [
+          { tone: "respect", text: "My coaches, my teammates, my family. Nobody does this alone." },
+          { tone: "confident", text: "Myself, for once. I did the work." },
+          { tone: "funny", text: "The cook at the hotel. Big night tonight." },
+          { tone: "deflect", text: "They know who they are." },
+        ],
+      });
+    return pick(rng, pool);
+  }
+  if (f.streak <= -2 && ageAt(f.birth, w.day) < 34)
+    pool.push({
+      q: `That's ${-f.streak} losses in a row. Is it time for changes in the camp?`,
+      answers: [
+        { tone: "respect", text: "We'll look at everything, me first. Something isn't working." },
+        { tone: "confident", text: "No. The camp is right. I need to be better on the night." },
+        { tone: "deflect", text: "That's a conversation for the team, not for tonight." },
+      ],
+    });
+  if (home)
+    pool.push({
+      q: town ? `A loss at home, in ${town}. How hard is that?` : "A loss in front of your own country. How hard is that?",
+      answers: [
+        { tone: "respect", text: "I'm sorry I couldn't give them the win. They deserved it, and they'll get one." },
+        { tone: "confident", text: "I'll be back here, and it'll be different." },
+        { tone: "deflect", text: "It hurts. That's all I can say tonight." },
+      ],
+    });
+  if (!pool.length)
+    pool.push({
+      q: pick(rng, ["Will you take some time off now?", "What's next for you?"]),
+      answers: [
+        { tone: "respect", text: "Time with my family, then back to the gym. I'll be back." },
+        { tone: "confident", text: "Straight back to work. I'll be back sooner than people think." },
+        { tone: "deflect", text: "I'll sit down with my team this week." },
+      ],
+    });
+  return pick(rng, pool);
+}
+
+/**
  * After the fight. A belt won or kept gets its own question; then how it ended, asked the way the
  * fight ended (a knockout, the corner, an injury, a submission, a disqualification, a close or a
  * wide decision, a no contest, a draw); then what's next.
  */
-function postQuestions(w: World, f: Fighter, b: Bout, opp: Fighter): Q[] {
+function postQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fighter): Q[] {
   const res = b.res;
   if (!res) return [];
   const side = sideOf(b, f);
@@ -1524,6 +1978,7 @@ function postQuestions(w: World, f: Fighter, b: Bout, opp: Fighter): Q[] {
           { tone: "trash", text: "{He} wasn't ready for that level." },
         ],
       });
+    out.push(nightQuestion(w, rng, f, b, opp, true));
     const answers: { tone: AnswerTone; text: string; callout?: string }[] = [];
     const ps = f.promo ? w.promos[f.promo] : null;
     const champId = ps?.champs[f.div];
@@ -1614,6 +2069,7 @@ function postQuestions(w: World, f: Fighter, b: Bout, opp: Fighter): Q[] {
           ...(res.method === "DEC" ? [{ tone: "trash" as AnswerTone, text: "I thought I won. The judges got it wrong." }] : []),
         ],
       });
+    out.push(nightQuestion(w, rng, f, b, opp, false));
     const dec = res.method === "DEC";
     const near = close || (dec && res.cards?.some(([x, y]) => Math.abs(x - y) <= 1));
     if (near && !/^Lost the (interim )?title$/.test(belt))
@@ -1689,12 +2145,15 @@ export function startSession(w: World, rng: Rng, f: Fighter, b: Bout, kind: Medi
   const opp = w.fighters[b.a === f.id ? b.b : b.a];
   const otone = oppTone(w, rng, opp, f);
   let qs: Q[];
-  if (kind === "postfight") qs = b.farewell === f.id ? farewellPost(w, f, b, opp) : postQuestions(w, f, b, opp);
+  if (kind === "postfight") qs = b.farewell === f.id ? farewellPost(w, f, b, opp) : postQuestions(w, rng, f, b, opp);
   else {
     const pool = shuffle(rng, preQuestions(w, rng, f, b, opp, otone).filter(Boolean));
     // The farewell, the history between them, the opponent's words and how the last fight ended get
     // asked about first; small talk only if there's room; one question per topic; a prediction always ends it.
-    const lead = (q: Q) => q?.first ?? (q?.q.startsWith(opp.surname + " says") ? 1 : 0);
+    // The press remember: a question this fighter heard word for word in the last three sessions
+    // before a fight goes to the back of the queue, behind the small talk.
+    const heard = new Set(sessionsOf(w).filter((x) => x.fighter === f.id && x.kind !== "postfight").slice(-3).flatMap((x) => x.questions.map((q) => q.q)));
+    const lead = (q: Q) => (q?.first ?? (q?.q.startsWith(opp.surname + " says") ? 1 : 0)) - (q && heard.has(pro(q.q, opp)) ? 1.5 : 0);
     pool.sort((x, y) => lead(y) - lead(x));
     const topics = new Set<string>();
     const asked = pool.filter((q) => !q?.topic || (!topics.has(q.topic) && !!topics.add(q.topic)));

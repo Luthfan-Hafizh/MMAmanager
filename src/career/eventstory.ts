@@ -5,13 +5,14 @@
 
 import { fmtDate } from "../core/time";
 import { money } from "../core/util";
+import { PROMOTIONS, type PromoId } from "../data/promotions";
 import { TECHNIQUES, type TechId } from "../data/techniques";
 import { ATTR_INFO, type AttrKey } from "../model/attributes";
 import type { Fact, Fighter, FighterCareer, Message, MessageAction, World } from "../model/types";
 import { fullName } from "../world/core";
 import { notify } from "./inbox";
 import { ledger } from "./money";
-import { rapport, rapportLabel } from "./promoter";
+import { adjustRapport, rapport, rapportLabel } from "./promoter";
 import { addPop } from "./rivals";
 import { staffName } from "./people";
 import { moraleBump } from "./trust";
@@ -48,11 +49,13 @@ export function teamView(w: World, m: Message): TeamView | null {
     const id = a.id.replace(/^(life|tw):/, "");
     const h = a.hint ?? "";
     const chance = /\d+% chance/.test(h);
-    const costs = /\$[\d,]+/.test(h) || /\$/.test(a.label);
+    // A dollar sign on a choice that pays (a fee, a purse) isn't a cost.
+    const costs = !a.gain && (/\$[\d,]+/.test(h) || /\$/.test(a.label));
     const tiring = /tiring|sharpness|fatigue/i.test(h);
     let line: string;
     if (a.danger && chance) line = bold ? "It's a gamble, but gambles are how careers move." : "Too much can go wrong here. I'd leave it.";
     else if (a.danger) line = bold ? "Do it. You only get so many chances to be talked about." : "I don't like this one. It's the kind of thing you regret.";
+    else if (a.gain && broke) line = bold ? "Take it. The bank needs it." : "The money would help right now.";
     else if (costs && broke) line = bold ? "We'll find the money. It's worth it." : "We can't really afford it right now.";
     else if (tiring && camp) line = bold ? "A day off the plan won't kill the camp." : "Not in the middle of a camp. The fight comes first.";
     else if (NO_IDS.has(id) || /Nothing changes|Nothing gained/.test(h)) line = bold ? "Safe, and forgettable." : "The safe call. Nothing lost.";
@@ -280,6 +283,40 @@ const FOLLOWS: Record<string, Follow> = {
   "sparclash:spar": {
     days: 45,
     run: (w, f, fc) => ({ subject: "The gym after the sparring war", body: "A month and a half on, the gym has picked sides. The coaches pair you apart, and every session with that group of teammates is a little colder.", facts: [mor(f, fc, -1)] }),
+  },
+  "fixer:block": {
+    days: 50,
+    run: (w, f, fc, data) => {
+      // Not every fixer is caught.
+      if ((f.id.length + w.day) % 2 === 0) return null;
+      const promo = typeof data.promo === "string" ? (data.promo as PromoId) : null;
+      if (promo) adjustRapport(w, f, promo, -1, "Never reported an approach to fix a fight");
+      return {
+        subject: "The investigators call",
+        body: `The people who offered money to lose a fight have been caught, and ${fullName(f)}'s number is in their phone. The investigators want to know why it was never reported. Nobody thinks the money was taken; ${promo ? `the ${PROMOTIONS[promo].short}` : "the promotion"} still wishes somebody had said something.`,
+        facts: [mor(f, fc, -1), ...(promo ? [{ k: "Promotion", v: "Likes you a little less", tone: "bad" as const }] : [])],
+      };
+    },
+  },
+  "fixer:report": {
+    days: 90,
+    run: (w, f, fc) => ({ subject: "Charges in the fixing case", body: "Two men are charged over the approach that was reported. The integrity team sends a short note: thank you, again.", facts: [mor(f, fc, 2)] }),
+  },
+  "burnout:psych": {
+    days: 60,
+    run: (w, f, fc) => ({ subject: "Two months of sessions", body: "Two months with the sports psychologist. The coaches have stopped asking whether everything is all right; the answer shows in the gym.", facts: [mor(f, fc, 2)] }),
+  },
+  "homeflood:go": {
+    days: 40,
+    run: (w, f) => ({ subject: `A letter from ${f.hometown}`, body: `The town hall in ${f.hometown} writes: the houses that were cleared are lived in again, and the school wants ${f.surname} back to open its new gym floor.`, facts: [popUp(f, 0.3)] }),
+  },
+  "hacked:own": {
+    days: 30,
+    run: (w, f, fc, data) => {
+      const t = typeof data.t === "string" ? w.fighters[data.t] : undefined;
+      if (!t) return null;
+      return { subject: `${t.surname} answers`, body: `A month on, ${fullName(t)} finally answers the hacked posts on a podcast: "Hacked? Sure. Then why stand by it?" The clip does the rounds. Nobody believes the feud is going away.`, facts: [popUp(f, 0.3)] };
+    },
   },
   "badclip:sorry": {
     days: 30,

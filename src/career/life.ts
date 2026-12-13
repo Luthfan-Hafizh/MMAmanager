@@ -3,7 +3,10 @@
 // asking you to sit cageside where the champion can see you (and call you into
 // the cage), a clip that goes everywhere, a podcast, a sponsor nobody should
 // take, a knee that pops in camp, a rival calling you out, a split decision
-// the fans think you lost. Each one is a decision, and each answer costs or
+// the fans think you lost, a stranger offering money to lose, a drunk man outside a
+// restaurant, a gym shut by a burst pipe, a seminar tour, a hacked account, a YouTube
+// channel asking "natural or not?", nights without sleep, a fight at altitude or across
+// the world, floods back home. Each one is a decision, and each answer costs or
 // earns something real: popularity, morale, money, sharpness, heat, or the
 // next fight. About one every five or six weeks, none in fight week.
 
@@ -11,6 +14,7 @@ import { cleanFinish } from "../engine/sim";
 import type { Rng } from "../core/rng";
 import { clamp, money } from "../core/util";
 import { ageAt, fmtDate, ymd } from "../core/time";
+import { altitudeOf, metres } from "../data/altitude";
 import { countryOf } from "../data/countries";
 import { DIVISIONS, neighbourDivisions } from "../data/divisions";
 import { makeName } from "../data/names";
@@ -22,7 +26,7 @@ import { cancelBout, orderCard, withdraw } from "../world/matchmaking";
 import { makeInjury, trainingInjury } from "../data/injuries";
 import { roundsFor } from "../data/promotions";
 import { isBeltFight } from "../world/belts";
-import { toNoContest } from "../world/testing";
+import { positiveTest, toNoContest } from "../world/testing";
 import { cutPlayer } from "./job";
 import { notify } from "./inbox";
 import { ledger } from "./money";
@@ -37,7 +41,7 @@ import { boutLimit } from "./shortnotice";
 import { scheduleBoxing } from "./brand";
 import { surpriseOk, surpriseSent } from "./surprise";
 import { farewellSet } from "./farewell";
-import { moraleBump } from "./trust";
+import { moraleBump, teamTrust } from "./trust";
 
 /** Life events that look to a next fight: none once the farewell is set. */
 const FAREWELL_SKIP = new Set(["aicallout", "cageside", "champface"]);
@@ -59,7 +63,7 @@ interface Made {
   from: string;
   body: string;
   facts?: Fact[];
-  options: { id: string; label: string; primary?: boolean; danger?: boolean; hint?: string }[];
+  options: { id: string; label: string; primary?: boolean; danger?: boolean; hint?: string; gain?: boolean }[];
   data?: Record<string, string | number>;
 }
 
@@ -223,6 +227,25 @@ function homeEvent(w: World, c: Ctx): MMAEvent | null {
 function homeCity(f: Fighter): string {
   const cities = countryOf(f.country).cities ?? [];
   return cities.includes(f.hometown) ? f.hometown : cities[0] ?? f.hometown;
+}
+
+/** The booked fight's trip, 18 to 45 days out: high above the sea, or to another part of the world. */
+function tripOf(w: World, c: Ctx): { b: Bout; ev: MMAEvent; high: number } | null {
+  if (c.days === null || c.days < 18 || c.days > 45) return null;
+  const b = c.f.booked ? w.bouts[c.f.booked] : undefined;
+  const ev = b ? w.events[b.ev] : undefined;
+  if (!b || !ev || b.am) return null;
+  const high = altitudeOf(ev.city);
+  // Living up there, or a camp already up there: the air is nothing new.
+  if (high) return altitudeOf(c.f.hometown) || c.fc.camp?.site === "altitude" ? null : { b, ev, high };
+  return ev.country !== c.f.country && countryOf(ev.country).region !== countryOf(c.f.country).region ? { b, ev, high: 0 } : null;
+}
+
+/** Preparation on the night, on the edge the fight-week twists use (career/twists.ts twistEdge). */
+function nightPrep(b: Bout, f: Fighter, d: number): void {
+  const side = b.a === f.id ? "a" : "b";
+  const e = ((b.tw ??= {})[side] ??= {});
+  e.prep = clamp((e.prep ?? 0) + d, -0.4, 0.3);
 }
 
 const LIFE: LifeDef[] = [
@@ -652,7 +675,7 @@ const LIFE: LifeDef[] = [
         body: `${brand.charAt(0).toUpperCase()}${brand.slice(1)} offers ${money(amount)} to wear its patch for the next fight. The money's real; the reputation is the problem.`,
         facts: [{ k: "Offer", v: money(amount), tone: "good" }, { k: "Risk", v: "A backlash if it goes wrong", tone: "warn" }],
         options: [
-          { id: "take", label: "Take the money" },
+          { id: "take", gain: true, label: "Take the money" },
           { id: "no", label: "Turn it down", primary: true },
         ],
         data: { amount },
@@ -910,7 +933,7 @@ const LIFE: LifeDef[] = [
       from: "Your manager",
       body: `A small part in an action film: two weeks on set, ${money(Math.round(c.f.pop * 1000))}, and a lot of new fans. Two weeks out of the gym, too.`,
       options: [
-        { id: "take", label: "Take the part", primary: true },
+        { id: "take", gain: true, label: "Take the part", primary: true },
         { id: "no", label: "Stay in the gym" },
       ],
     }),
@@ -1363,7 +1386,7 @@ const LIFE: LifeDef[] = [
         body: `${a} and ${b} both want ${c.f.surname} for the same slot. ${a} pays more up front; ${b} is the better name to be seen with.`,
         facts: [{ k: a, v: `${money(cash)} now` }, { k: b, v: "The better look" }],
         options: [
-          { id: "money", label: `${a}: the money`, primary: true },
+          { id: "money", gain: true, label: `${a}: the money`, primary: true },
           { id: "brand", label: `${b}: the name` },
           { id: "both", label: "Try for both", danger: true },
         ],
@@ -1403,8 +1426,8 @@ const LIFE: LifeDef[] = [
         from: "Your manager",
         body: `A streaming service wants to follow ${c.f.surname} through the next camp: the cuts, the sparring, the kitchen table. ${money(fee)}, and a lot of new eyes. Cameras in the gym change the gym, though.`,
         options: [
-          { id: "camp", label: `Let them film the camp (${money(fee)})`, primary: true },
-          { id: "away", label: "Film away from the gym" },
+          { id: "camp", gain: true, label: `Let them film the camp (${money(fee)})`, primary: true },
+          { id: "away", gain: true, label: "Film away from the gym" },
           { id: "no", label: "No cameras" },
         ],
         data: { fee },
@@ -1618,7 +1641,7 @@ const LIFE: LifeDef[] = [
       from: "Your manager",
       body: `The next UFC video game wants its champion on the cover: ${fullName(c.f)}, gloves up, on every shelf in the world.`,
       options: [
-        { id: "yes", label: "Do it ($250,000)", primary: true },
+        { id: "yes", gain: true, label: "Do it ($250,000)", primary: true },
         { id: "no", label: "Pass" },
       ],
     }),
@@ -1963,6 +1986,448 @@ const LIFE: LifeDef[] = [
       return "You walk away. Free agency: the other promotions are a phone call away.";
     },
   },
+  {
+    // A fixer. Betting on the lower cards draws them: the UFC and the Nevada commission
+    // investigated a fight in 2022 over suspicious money. Reporting it is the only right answer;
+    // saying nothing can come back when the investigators find the phone.
+    id: "fixer",
+    family: "career",
+    cooldown: 1500,
+    weight: (w, c) => {
+      const b = c.f.booked ? w.bouts[c.f.booked] : undefined;
+      if (!b || c.days === null || c.days < 12 || c.days > 60 || b.am || b.rtu || b.order === 0 || isBeltFight(b)) return 0;
+      const tier = PROMOTIONS[b.promo].tier;
+      return tier === "major" || tier === "league" || tier === "regional" ? 0.22 : 0;
+    },
+    make: (w, rng, c) => {
+      const b = w.bouts[c.f.booked!];
+      const opp = w.fighters[b.a === c.f.id ? b.b : b.a];
+      const tier = PROMOTIONS[b.promo].tier;
+      const amount = Math.round(((tier === "major" ? 40000 : tier === "league" ? 25000 : 8000) * (0.8 + rng.next() * 0.5)) / 1000) * 1000;
+      const short = PROMOTIONS[b.promo].short;
+      return {
+        subject: "A message from a number nobody knows",
+        from: "Unknown number",
+        body: `${money(amount)} in cash to lose to ${opp.surname}: "inside the first round, nobody gets hurt, nobody finds out." It came to ${c.f.first}'s own phone. Fixing a fight is a crime almost everywhere the ${short} runs cards, and the betting companies flag strange money on a fight within hours.`,
+        facts: [
+          { k: "Offer", v: money(amount), tone: "bad" },
+          { k: "Fight in", v: `${c.days} days` },
+        ],
+        options: [
+          { id: "report", label: `Report it to the ${short}`, primary: true },
+          { id: "block", label: "Block the number and say nothing" },
+        ],
+        data: { promo: b.promo, opp: opp.id },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const promo = String(data.promo) as Fighter["promo"];
+      const short = promo ? PROMOTIONS[promo].short : "promotion";
+      if (opt === "report") {
+        adjustRapport(w, c.f, promo, 2, "Reported an approach to fix a fight");
+        morale(c, -1);
+        addNews(w, { kind: "other", promo: promo ?? undefined, text: `The ${short} has passed an approach to fix one of its fights to the authorities. The fighter who reported it is not named.` });
+        return "The integrity team keeps the phone for an afternoon and says thank you. The fight goes ahead, and somebody else is about to have a very bad month.";
+      }
+      return "Blocked. The fight goes ahead, and the message sits in a phone somewhere.";
+    },
+  },
+  {
+    // Trouble on a night out: a drunk man with his friends filming. Walking away is free.
+    id: "barfight",
+    family: "spotlight",
+    cooldown: 400,
+    pub: true,
+    weight: (w, c) => (c.f.pop >= 15 ? 0.5 + c.f.pers.controversy / 60 : 0),
+    make: (w, rng, c) => ({
+      subject: "Trouble outside a restaurant",
+      from: "Your phone",
+      body: `A man who has had a few too many follows ${c.f.first} out of a restaurant in ${homeCity(c.f)}, shouting that he could take ${c.f.sex === "F" ? "her" : "him"}, easy. His friends have their phones out, waiting for something to happen.`,
+      options: [
+        { id: "walk", label: "Walk away", primary: true },
+        { id: "photo", label: "Laugh it off and take a picture with him" },
+        { id: "floor", label: "Put him on the floor", danger: true },
+      ],
+    }),
+    resolve: (w, rng, c, opt) => {
+      const tm = stageMul(c.f);
+      if (opt === "walk") {
+        if (rng.chance(0.5)) {
+          addPop(c.f, 0.6 * tm);
+          return `The clip of ${c.f.surname} walking off, smiling, gets more views than the friends hoped. "Class," says the comments section.`;
+        }
+        return "A walk to the car, and nobody posts anything. That's how it should be.";
+      }
+      if (opt === "photo") {
+        addPop(c.f, 1 * tm);
+        morale(c, 1);
+        return "The picture of the two of you, arm in arm, does the rounds. He's a fan now, apparently.";
+      }
+      if (rng.chance(0.55)) {
+        const fine = c.tier === "major" ? 12000 : c.tier === "league" ? 8000 : 3000;
+        pay(w, c.f, -fine, "Legal fees: a street fight on video", "fine");
+        adjustRapport(w, c.f, c.f.promo, -2, "A street fight on video");
+        addPop(c.f, -1);
+        morale(c, -2);
+        if (c.f.pop >= 30) addNews(w, { kind: "other", promo: c.f.promo ?? undefined, fighters: [c.f.id], text: `Police want to speak to ${fullName(c.f)} after a scuffle outside a restaurant in ${homeCity(c.f)} was filmed.` });
+        return `One move and he's on the pavement, and it's online before you reach the car. The police want a statement, the lawyer wants ${money(fine)}, and the promotion wants a word.`;
+      }
+      addPop(c.f, 1.2 * tm);
+      return "One move and he's on the pavement. He doesn't press charges, and half the internet loves it. The other half doesn't.";
+    },
+  },
+  {
+    // The gym is shut: a burst pipe, a fire in the wiring, a landlord who wants the rent.
+    id: "gymshut",
+    family: "team",
+    cooldown: 700,
+    weight: (w, c) => (w.gyms[c.f.gym] ? (c.inCamp ? 0.5 : 0.35) : 0),
+    make: (w, rng, c) => {
+      const g = w.gyms[c.f.gym];
+      const cause = pick(rng, ["A burst pipe floods the mats overnight", "A fire in the wiring of the changing rooms (nobody hurt)", ...(g.owner ? [] : ["The landlord locks the doors over a rent dispute"])]);
+      const guest = c.tier === "major" ? 1200 : c.tier === "league" ? 900 : 500;
+      const rent = guest * 4;
+      return {
+        subject: `${g.name} is shut`,
+        from: coachOf(g),
+        body: `${cause} at ${g.name}, and the gym is shut for about two weeks while it's sorted out.${c.inCamp ? ` ${c.days} days to the fight, and camp can't stop.` : ""}`,
+        facts: [
+          { k: "Shut for", v: "About two weeks", tone: "warn" },
+          ...(c.inCamp ? [{ k: "Fight in", v: `${c.days} days` }] : []),
+        ],
+        options: [
+          { id: "guest", label: `Train at a friendly gym across town (${money(guest)})`, primary: true },
+          { id: "rent", label: `Rent a space and bring the whole team (${money(rent)})` },
+          { id: "home", label: "Train at home: roadwork and the bag in the garage" },
+        ],
+        data: { guest, rent },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      if (opt === "guest") {
+        pay(w, c.f, -Number(data.guest), "Mat fees at another gym");
+        sharp(c.f, -1);
+        if (rng.chance(0.35)) {
+          morale(c, 2);
+          return "Two weeks as a guest, and a couple of new sparring partners who want to keep in touch. Not a bad fortnight.";
+        }
+        return "Two weeks on someone else's mats. Different faces, the same work.";
+      }
+      if (opt === "rent") {
+        pay(w, c.f, -Number(data.rent), "A rented space while the gym is shut");
+        teamTrust(w, c.f, 1, "Kept the team together while the gym was shut");
+        return "A warehouse with borrowed mats and the whole team in it. The work doesn't miss a day.";
+      }
+      sharp(c.f, c.inCamp ? -5 : -3);
+      tired(c.f, -10);
+      morale(c, -1);
+      return "Roadwork at dawn and the bag in the garage. Rested, but nobody to spar with for two weeks.";
+    },
+  },
+  {
+    // A week of seminars abroad: how fighters off the big cards pay the bills.
+    id: "seminar",
+    family: "business",
+    cooldown: 300,
+    weight: (w, c) => (c.f.pop >= 20 && (c.days === null || c.days > 50) ? 0.7 : 0),
+    make: (w, rng, c) => {
+      const where = pick(rng, ["Poland and Germany", "Japan", "Australia", "the Gulf", "Scandinavia", "Ireland and the UK", "Brazil", "Mexico", "South Korea", "Canada"]);
+      const fee = Math.round((2500 + c.f.pop * 120) / 100) * 100;
+      const half = Math.round((fee * 0.45) / 100) * 100;
+      return {
+        subject: "A seminar tour",
+        from: "Your manager",
+        body: `Gyms in ${where} want ${c.f.surname} for a week of seminars: two hours a night on the mats, then photos and signed gloves. ${money(fee)}, with flights and hotels paid. A week of airports, though, and nobody to train with.`,
+        facts: [{ k: "Fee", v: money(fee), tone: "good" }],
+        options: [
+          { id: "go", gain: true, label: `Do the whole tour (${money(fee)})`, primary: true },
+          { id: "short", gain: true, label: `Three nights only (${money(half)})` },
+          { id: "no", label: "Stay home and train" },
+        ],
+        data: { fee, half, where },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const tm = stageMul(c.f);
+      if (opt === "go") {
+        pay(w, c.f, Number(data.fee), "Seminar tour");
+        addPop(c.f, 1 * tm);
+        tired(c.f, 12);
+        sharp(c.f, -3);
+        morale(c, 1);
+        return `A week of strangers' mats, airport coffee and kids asking for pictures. Tired, paid, and a name in ${data.where} now.`;
+      }
+      if (opt === "short") {
+        pay(w, c.f, Number(data.half), "Seminars, three nights");
+        addPop(c.f, 0.4 * tm);
+        tired(c.f, 5);
+        sharp(c.f, -1);
+        return "Three nights, three gyms, and home before the legs notice.";
+      }
+      return "The gym it is.";
+    },
+  },
+  {
+    // A hacked account: a fake giveaway, or insults at someone in the division.
+    id: "hacked",
+    family: "spotlight",
+    cooldown: 900,
+    pub: true,
+    weight: (w, c) => (c.f.pop >= 15 ? 0.5 : 0),
+    make: (w, rng, c): Made => {
+      const t = calloutTargets(w, c.f)[0];
+      const fans = compact(followers(c.f.pop));
+      if (t && rng.chance(0.6))
+        return {
+          subject: "Somebody got into your accounts",
+          from: "Your manager",
+          body: `Somebody got into ${c.f.surname}'s accounts overnight and posted a string of insults at ${fullName(t)}, ${t.sex === "F" ? "her" : "his"} team and ${t.sex === "F" ? "her" : "his"} family. ${t.surname} has seen them. So have ${fans} followers.`,
+          options: [
+            { id: "sorry", label: `Get the account back and apologise to ${t.surname}`, primary: true },
+            { id: "own", label: "Say you meant every word" },
+            { id: "joke", label: "Make a joke of it" },
+          ],
+          data: { kind: "insult", t: t.id },
+        };
+      const refund = Math.round((800 + c.f.pop * 60) / 100) * 100;
+      return {
+        subject: "Somebody got into your accounts",
+        from: "Your manager",
+        body: `Somebody got into ${c.f.surname}'s accounts overnight and posted a "giveaway": send money, get double back. ${fans} followers saw it before the platform took it down, and some of them sent money.`,
+        options: [
+          { id: "sorry", label: "Get the account back and warn the fans", primary: true },
+          ...(w.career.mode === "fighter" ? [{ id: "refund", label: `Pay back the fans who lost money (${money(refund)})` }] : []),
+          { id: "joke", label: "Make a joke of it" },
+        ],
+        data: { kind: "scam", refund },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const tm = stageMul(c.f);
+      const t = typeof data.t === "string" ? w.fighters[data.t] : undefined;
+      if (opt === "sorry") {
+        addPop(c.f, -0.2);
+        morale(c, -1);
+        if (t) {
+          addHeat(w, c.f, t, -5);
+          return `Back in control by lunchtime. ${t.surname} accepts the apology, more or less.`;
+        }
+        return "Back in control by lunchtime, with a warning pinned to the top: no giveaways, ever.";
+      }
+      if (opt === "own" && t) {
+        addHeat(w, c.f, t, 18, "Hacked posts, owned");
+        addPop(c.f, 1.5 * tm);
+        if (t.div === c.f.div && t.promo === c.f.promo) c.fc.callout = { target: t.id, until: w.day + 200 };
+        addMoment(w, c.f, "callout", `Stood by insults a hacker posted at ${t.surname}.`, t.id);
+        return `"I meant every word." A hacker started a feud with ${t.surname}, and you kept it going. ${t.surname}'s team is furious, and the matchmaker is interested.`;
+      }
+      if (opt === "refund") {
+        pay(w, c.f, -Number(data.refund), "Paid back fans after a hacked account");
+        addPop(c.f, 1 * tm);
+        morale(c, 1);
+        return "Every fan who lost money gets it back, out of your pocket. The story becomes the refund, not the hack.";
+      }
+      if (rng.chance(0.6)) {
+        addPop(c.f, 0.8 * tm);
+        return `The joke lands: a video interrogating the cat about the password. ${t ? `Even ${t.surname} laughs.` : "Even the fans who lost money laugh, mostly."}`;
+      }
+      addPop(c.f, -0.5);
+      return t ? "Half the internet decides the posts were real and the joke is a cover." : "Some fans lost real money, and they aren't laughing.";
+    },
+  },
+  {
+    // "Natural or not?": a big YouTube channel puts photos side by side. The extra tests a clean
+    // fighter can sign up for are the answer, unless the untested supplement is still in the blood.
+    id: "pedclaim",
+    family: "spotlight",
+    cooldown: 900,
+    pub: true,
+    weight: (w, c) => ((c.f.promo === "ufc" || c.f.promo === "pfl" || c.f.promo === "one") && c.f.pop >= 20 ? 0.4 : 0),
+    make: (w, rng, c) => {
+      const cost = 3000;
+      const tainted = (c.fc.tainted ?? 0) > w.day;
+      return {
+        subject: `"${c.f.surname}: natural or not?"`,
+        from: "Your manager",
+        body: `A YouTube channel with millions of subscribers has put photos of ${c.f.surname} from two years ago next to ones from last month, and asks whether the change came from the gym or a needle. It's the most-watched MMA video of the week. The ${PROMOTIONS[c.f.promo!].short}'s testers can be joined by extra, independent tests, at the fighter's own cost, with every result published.`,
+        facts: [
+          { k: "Extra tests", v: `${money(cost)}, six months` },
+          ...(tainted ? [{ k: "The supplement", v: "Still in the blood", tone: "bad" as const }] : []),
+        ],
+        options: [
+          { id: "test", label: `Sign up for extra tests (${money(cost)})`, primary: !tainted, hint: tainted ? `${money(cost)}. A 50% chance the untested supplement shows up: a failed test and a suspension. Otherwise popularity and morale up.` : undefined },
+          { id: "fire", label: "Fire back in a video of your own" },
+          { id: "quiet", label: "Say nothing", primary: tainted },
+        ],
+        data: { cost },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const tm = stageMul(c.f);
+      if (opt === "test") {
+        pay(w, c.f, -Number(data.cost), "Independent drug tests");
+        if ((c.fc.tainted ?? 0) > w.day && rng.chance(0.5)) {
+          c.fc.tainted = undefined;
+          positiveTest(w, rng, c.f, "the supplement nobody had checked, found by the extra tests");
+          return "The extra tests find what the random ones never did.";
+        }
+        addPop(c.f, 1.5 * tm);
+        morale(c, 2);
+        return "Six months of extra tests, every result published, every one clean. The video quietly comes down.";
+      }
+      if (opt === "fire") {
+        addPop(c.f, 0.8 * tm);
+        if (rng.chance(0.4)) {
+          addPop(c.f, -0.6);
+          return "The reply gets more views than the original, which is exactly what the channel wanted. Round two is already online.";
+        }
+        return "A good reply: the training footage, the diet, the blood tests from the last fight. The comments turn.";
+      }
+      addPop(c.f, -0.4);
+      return "Silence. Most people forget it in a week; some read it as an answer.";
+    },
+  },
+  {
+    // Burnout: not sleeping, training like it's a job. A sports psychologist is the modern answer.
+    id: "burnout",
+    family: "life",
+    cooldown: 500,
+    weight: (w, c) => (c.f.streak <= -2 || c.f.morale < 40 || c.f.fatigue > 70 ? 0.6 : 0.12),
+    make: (w, rng, c) => ({
+      subject: "The nights are long lately",
+      from: coachOf(w.gyms[c.f.gym]),
+      body: `${c.f.first} hasn't been sleeping. Training has started to feel like a job: late to sessions, quiet in the changing room, the phone off. Nobody can point to anything wrong, and that's what worries the coaches.`,
+      facts: [{ k: "Morale", v: String(Math.round(c.f.morale)), tone: c.f.morale < 40 ? "bad" : undefined }],
+      options: [
+        { id: "psych", label: "See a sports psychologist ($1,500)", primary: true },
+        { id: "rest", label: "A week away from the gym" },
+        { id: "push", label: "Train through it", danger: true },
+      ],
+    }),
+    resolve: (w, rng, c, opt) => {
+      if (opt === "psych") {
+        pay(w, c.f, -1500, "Sports psychologist");
+        morale(c, 5);
+        c.f.attrs.composure = clamp(c.f.attrs.composure + 0.2, 1, 20);
+        return "Two sessions a week. Nothing dramatic, but the sleep comes back, and so does the hunger.";
+      }
+      if (opt === "rest") {
+        tired(c.f, -25);
+        sharp(c.f, -3);
+        morale(c, 3);
+        return "A week by the sea with the phone off. The gym looks different when you walk back in.";
+      }
+      if (rng.chance(0.45)) {
+        morale(c, 1);
+        return "The grind works this time: a good week of sparring, and the head lifts.";
+      }
+      morale(c, -4);
+      sharp(c.f, -2);
+      return "It gets worse before it gets better. The coaches send you home twice.";
+    },
+  },
+  {
+    // A fight at altitude (Mexico City, Denver, Bogotá) or across the world: how to arrive.
+    id: "travel",
+    family: "body",
+    cooldown: 200,
+    weight: (w, c) => {
+      const x = tripOf(w, c);
+      return !x ? 0 : x.high ? 1.4 : 0.45;
+    },
+    make: (w, rng, c): Made => {
+      const x = tripOf(w, c)!;
+      const town = x.ev.city.split(",")[0];
+      const early = c.tier === "major" ? 6000 : c.tier === "league" ? 4500 : c.tier === "regional" ? 2500 : 1500;
+      const camp = Math.ceil(c.days! / 7) * 1500;
+      if (x.high)
+        return {
+          subject: `${town} is ${metres(x.high)} up`,
+          from: coachOf(w.gyms[c.f.gym]),
+          body: `The fight is in ${town}, ${metres(x.high)} above sea level. The air is thinner up there: the gas tank empties sooner, and a third round feels like a fifth. Fighters who live at altitude don't notice. Everyone else has to choose how to get ready.`,
+          facts: [
+            { k: "Altitude", v: metres(x.high), tone: "warn" },
+            { k: "Fight in", v: `${c.days} days` },
+          ],
+          options: [
+            { id: "early", label: `Fly out two weeks early (${money(early)})`, primary: true },
+            { id: "camp", label: `Finish camp at altitude (${money(camp)})` },
+            { id: "usual", label: "Fly in for fight week, as usual" },
+          ],
+          data: { bout: x.b.id, early, camp, high: x.high },
+        };
+      return {
+        subject: "The fight is on the other side of the world",
+        from: coachOf(w.gyms[c.f.gym]),
+        body: `The fight is in ${town}, ${countryOf(x.ev.country).name}: a long flight, and a body clock turned upside down. Arrive in fight week and the body is still on home time on the night. Arriving early costs a fortnight of hotels.`,
+        facts: [{ k: "Fight in", v: `${c.days} days` }],
+        options: [
+          { id: "early", label: `Fly out ten days early (${money(early)})`, primary: true },
+          { id: "usual", label: "Fly in for fight week, as usual" },
+        ],
+        data: { bout: x.b.id, early, high: 0 },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const b = w.bouts[String(data.bout)];
+      if (!b || b.status !== "booked") return "The fight is off anyway.";
+      const opp = w.fighters[b.a === c.f.id ? b.b : b.a];
+      const high = Number(data.high) > 0;
+      // The opponent has the same air to breathe, unless they live up there.
+      if (opp && !opp.ctrl && (high ? !altitudeOf(opp.hometown) : opp.country !== w.events[b.ev]?.country)) nightPrep(b, opp, high ? -0.02 : -0.01);
+      if (opt === "early") {
+        pay(w, c.f, -Number(data.early), high ? "Two weeks at altitude before the fight" : "Ten days early for the fight", "travel");
+        nightPrep(b, c.f, high ? -0.01 : 0);
+        return high ? "Two weeks of walks, light pads and headaches that fade. By fight week the lungs have mostly caught up." : "Ten days in the time zone. By fight night, the body knows what day it is.";
+      }
+      if (opt === "camp") {
+        pay(w, c.f, -Number(data.camp), "Altitude camp for an altitude fight", "travel");
+        tired(c.f, 6);
+        return "The rest of camp up in the mountains. Hard sessions in thin air, and the fight will feel easier for it.";
+      }
+      nightPrep(b, c.f, high ? -0.05 : -0.03);
+      return high ? "Fight week, as usual. The third round will tell whether it mattered." : "Fight week, as usual. Sleep will come when it comes.";
+    },
+  },
+  {
+    // Floods back home: the town where it started needs help.
+    id: "homeflood",
+    family: "life",
+    cooldown: 1500,
+    weight: () => 0.22,
+    make: (w, rng, c) => {
+      const amount = Math.max(2000, Math.round((2000 + c.f.pop * 150) / 100) * 100);
+      return {
+        subject: `Floods in ${c.f.hometown}`,
+        from: "Family",
+        body: `Heavy floods have hit ${c.f.hometown}. Streets under water, families out of their homes, and ${c.f.first}'s phone hasn't stopped: relatives, old friends, the school where it all started.${c.inCamp ? ` ${c.days} days to the fight.` : ""}`,
+        options: [
+          { id: "send", label: `Send money home (${money(amount)})`, primary: true },
+          { id: "go", label: "Go home for a week and help" },
+          { id: "auction", label: "Auction the fight gear for the relief fund" },
+        ],
+        data: { amount },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const tm = stageMul(c.f);
+      if (opt === "send") {
+        pay(w, c.f, -Number(data.amount), `Flood relief in ${c.f.hometown}`);
+        morale(c, 2);
+        addPop(c.f, 0.4);
+        return "The money goes to the families who lost the most. The local paper runs the story.";
+      }
+      if (opt === "go") {
+        sharp(c.f, c.inCamp ? -4 : -2);
+        morale(c, 4);
+        addPop(c.f, 0.8 * tm);
+        return "A week in boots, carrying furniture out of houses. The town sees you there, not on a screen.";
+      }
+      addPop(c.f, 0.9 * tm);
+      morale(c, 2);
+      return "The gloves and shorts from the last fight go for more than anyone expected. Every cent goes home.";
+    },
+  },
 ];
 
 /**
@@ -2050,6 +2515,15 @@ const HINTS: Record<string, (c: Ctx) => Record<string, string>> = {
   headline: () => ({ yes: "Main event: purse up a quarter, popularity, and five rounds if it wasn't already.", no: "The promotion likes you a little less." }),
   appeal: () => ({ appeal: "The fee is spent either way. A 10% chance the commission finds a mistake and the loss becomes a no contest.", loud: "A little popularity and heat; the promotion likes it less.", accept: "The promotion likes you a little more." }),
   leak: () => ({ change: "Some of the film study is lost, a little sharpness too. They gain nothing.", keep: "They know what's coming: a small edge to them.", feed: "A 50% chance they bite and you get a small edge; otherwise the edge is theirs." }),
+  fixer: () => ({ report: "The promotion likes you more; morale dips a little. The fight goes ahead.", block: "Nothing now. It can come back if the investigators find the phone." }),
+  barfight: () => ({ walk: "Nothing lost; a 50% chance the clip makes you look good.", photo: "Popularity and morale up a little.", floor: "A 55% chance of a police complaint: legal fees, the promotion likes you less, popularity and morale down. Otherwise popularity up." }),
+  gymshut: (c) => ({ guest: "Mat fees, a little sharpness lost; a 35% chance of new sparring partners (morale up).", rent: "Four times the cost; nothing lost, and the team trusts you more.", home: `Rested, but ${c.inCamp ? "a lot of" : "some"} sharpness lost; morale down a touch.` }),
+  seminar: () => ({ go: "The fee, popularity and morale up; tiring, and sharpness down.", short: "Under half the fee and a little popularity; a little tiring.", no: "Nothing changes." }),
+  hacked: () => ({ sorry: "Popularity and morale down a touch; anyone insulted cools off.", own: "A feud: heat and popularity up, and a call-out on the record.", joke: "A 60% chance popularity goes up; otherwise down.", refund: "Costs money; popularity and morale up." }),
+  pedclaim: () => ({ test: "$3,000. Popularity and morale up: every test is clean.", fire: "Popularity up; a 40% chance the reply backfires a little.", quiet: "Popularity down a little." }),
+  burnout: () => ({ psych: "$1,500. Morale up a lot, and a little more composure.", rest: "Rested and morale up; sharpness down.", push: "A 45% chance it works (morale up a little); otherwise morale and sharpness down." }),
+  travel: () => ({ early: "Costs the hotels; the air or the time zone barely tells on the night.", camp: "Costs the camp and a little tiring; the altitude won't tell on the night.", usual: "Free, but the night feels it: the gas tank at altitude, the body clock far from home." }),
+  homeflood: (c) => ({ send: "Costs money; morale up, a little popularity.", go: `Morale and popularity up; ${c.inCamp ? "a lot of" : "some"} sharpness lost.`, auction: "Popularity and morale up, at no cost." }),
 };
 
 /** The player's fight, near the top of a card whose main event could fall out: in camp, ten to five weeks out. */
@@ -2135,7 +2609,7 @@ export function lifeWeekly(w: World, rng: Rng): void {
       body: made.body,
       facts: made.facts,
       needs: true,
-      actions: made.options.map((o) => ({ id: `life:${o.id}`, label: o.label, primary: o.primary, danger: o.danger, hint: o.hint ?? HINTS[chosen.id]?.(c)[o.id] })),
+      actions: made.options.map((o) => ({ id: `life:${o.id}`, label: o.label, primary: o.primary, danger: o.danger, hint: o.hint ?? HINTS[chosen.id]?.(c)[o.id], gain: o.gain })),
       data: { ...(made.data ?? {}), ev: chosen.id },
     });
   }
@@ -2205,7 +2679,7 @@ export function forceLife(w: World, f: Fighter, id: string): Message | null {
     body: made.body,
     facts: made.facts,
     needs: true,
-    actions: made.options.map((o) => ({ id: `life:${o.id}`, label: o.label, primary: o.primary, danger: o.danger, hint: o.hint ?? HINTS[id]?.(c)[o.id] })),
+    actions: made.options.map((o) => ({ id: `life:${o.id}`, label: o.label, primary: o.primary, danger: o.danger, hint: o.hint ?? HINTS[id]?.(c)[o.id], gain: o.gain })),
     data: { ...(made.data ?? {}), ev: id },
   });
 }

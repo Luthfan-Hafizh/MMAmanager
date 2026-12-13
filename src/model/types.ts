@@ -696,6 +696,8 @@ export interface MessageAction {
   danger?: boolean;
   /** What this choice does, in a line: the cost, the chances, what can go wrong. */
   hint?: string;
+  /** The choice pays money in (a fee, a purse, a share): the team doesn't read its dollar sign as a cost. */
+  gain?: boolean;
 }
 
 export interface Message {

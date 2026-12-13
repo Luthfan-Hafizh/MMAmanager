@@ -325,6 +325,54 @@ export const EVENT_WORDS: Record<string, Words> = {
     why: () => "Friends in the same division, and only one belt.",
     more: () => "Friends train together, and the belt can only go to one of you.",
   },
+  fixer: {
+    why: (s) => `A fight on ${lv(s, "an amateur card", "a regional card", "the undercard")} that the betting sites list, and ${youre(s)}: that is where fixers look.`,
+    more: () => "Whoever sent it knows the phone number. That alone is worth thinking about.",
+  },
+  barfight: {
+    why: (s) => `${fame(s, "A few people know the face", "People know the face", "Everyone knows the face")} in ${s.home}, and some of them have had a drink.`,
+    more: () => "Every phone on the street is pointed at you, waiting for the clip.",
+  },
+  gymshut: {
+    why: (s) => `Old buildings and busy mats: it was always going to happen some time, and ${youre(s)}.`,
+    more: () => "The team group chat has been going since six in the morning.",
+  },
+  seminar: {
+    why: (s) => `${fame(s, "A name that is starting to travel", "A name gyms abroad know", "A name gyms everywhere know")}, and no fight soon.`,
+    more: () => "Seminars pay the bills for most fighters, and the kids who come remember them for years.",
+  },
+  hacked: {
+    why: (s) => `${fame(s, "A small account", "A big account", "A huge account")} and an easy password: someone was always going to try.`,
+    more: () => "The screenshots are already on every fight page, whatever happens next.",
+  },
+  pedclaim: {
+    why: (s) => `You're ${run(s)}, and fans of the ${s.promo} love a before-and-after photo.`,
+    more: () => "Videos like this get views because nobody can prove a negative in a comment section.",
+  },
+  burnout: {
+    why: (s) => `${s.streak <= -2 ? `${-s.streak} losses in a row` : "Months of hard training"}, and the body and the head both keep score.`,
+    more: () => "Plenty of fighters have talked about this since. Most wish they had talked about it earlier.",
+  },
+  travel: {
+    why: (s) => `The fight is booked, and ${youre(s)}: travel plans are made now or not at all.`,
+    more: () => "The promotion books the flights for fight week. Anything earlier is on the team.",
+  },
+  homeflood: {
+    why: (s) => `${s.home} is where it all started, and the people there still call.`,
+    more: () => "The news is showing pictures of streets you used to run down.",
+  },
+  luggage: {
+    why: () => "Fight week means flights, and flights mean bags that go somewhere else.",
+    more: () => "Every fighter has a mouthguard story. This might be yours.",
+  },
+  licence: {
+    why: () => "Every corner needs a licence from the commission, and paperwork goes missing.",
+    more: () => "The rules meeting is in two days, and the commission doesn't bend for anybody.",
+  },
+  sauna: {
+    why: () => "The last pounds of a cut are water, and the plan was built around one sauna.",
+    more: () => "Every fighter cutting weight in the hotel heard the news at the same time.",
+  },
 };
 
 /** The line that says why this is happening now. */

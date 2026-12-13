@@ -15,7 +15,7 @@ import { ATTRS, ovrOf } from "../model/attributes";
 import type { Bout, Career, Contract, Fighter, Gym, PromoState, Stance, World } from "../model/types";
 import { defaultTraining } from "../career/training";
 import { ensureSchedule, fixVenues } from "./calendar";
-import { addNews, fullName, gymMembers, gymPlace, nextId, rankOf, rosterOf, touch, withRng, touchRoster, namesInUse } from "./core";
+import { addNews, fullName, gymMembers, gymPlace, nextId, proRun, rankOf, rosterOf, touch, withRng, touchRoster, namesInUse } from "./core";
 import { expectedAttrs, generateFighter, makeRecord, pickCountry } from "./generate";
 import { createdAttrs, fitOvr, INNATE, innateMean, type AttrEdits } from "./shape";
 import { estimateLegacy, seedRecords } from "./legacy";
@@ -282,6 +282,16 @@ export function migrate(w: World, roster: RosterFile | null): World {
       return rf ? realStartLegacy(rf) : 0;
     });
     w.v = 15;
+  }
+  if (w.v < 16) {
+    // Format 16: a pro's run counts the pro fights only. Turning pro used to carry the amateur
+    // streak over (a pro's "31 wins in a row" counted the amateur wins too): worked out again
+    // for every pro who fought as an amateur in this world.
+    for (const f of Object.values(w.fighters)) {
+      if (f.amateur || !f.bouts.some((id) => { const b = w.bouts[id]; return !!b && PROMOTIONS[b.promo]?.tier === "amateur"; })) continue;
+      f.streak = proRun(w, f);
+    }
+    w.v = 16;
   }
   return w;
 }

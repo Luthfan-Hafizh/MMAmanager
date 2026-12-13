@@ -105,7 +105,7 @@ import { bmfPairing } from "../src/world/belts";
 import { Rng } from "../src/core/rng";
 import { applyResult, fightInputFor, signTo } from "../src/world/results";
 import { neckWork, templatePlan, trainingWeek } from "../src/career/training";
-import { justDethroned, updateRankings } from "../src/world/rankings";
+import { eliminatorWon, justDethroned, nameContenders, updateRankings } from "../src/world/rankings";
 import { rankOf } from "../src/world/core";
 import { repair } from "../src/world/create";
 import { declineChoices, rapport, rapportLabel } from "../src/career/promoter";
@@ -2137,6 +2137,103 @@ if (yearDone) {
   const lpage = renderToString(<FighterPage id={lasting.f.id} />).replace(/<!-- -->/g, "");
   if (!lpage.includes("Built to last")) fail("the fighter page doesn't say built to last");
   console.log(`Development picks: prodigy grows ${growthMonths(prodigy.f, 19).toFixed(0)} months from 19 (steady ${growthMonths(steady.f, 19).toFixed(0)}); fades at ${pf.toFixed(1)}, built to last ${lf.toFixed(1)} (${ll.toFixed(1)} lost by 40), steady ${sf.toFixed(1)} (${sl.toFixed(1)})`);
+}
+
+// Named next for a belt at the UFC, the player's fighter gets it: the title fight (or an interim one
+// with the champion out long) once both are free, with no ordinary fight and no short-notice call
+// while waiting. An eliminator's winner is next; a gym mate of the champion isn't named unless the
+// two have agreed to fight, and is told why.
+{
+  const fail = (what: string) => { failures++; console.log(`  FAIL ${what}`); };
+  const w = createWorld(roster, { name: "UI", seed: 1234, mode: "fighter", difficulty: "normal", created: { first: "Next", surname: "Inline", sex: "M", country: "BR", div: "BW", age: 25, height: 68, reach: 70, stance: "orthodox", art: "bjj", talent: "phenom", start: "regional", ability: "readymade" }, agency: "A" } as any);
+  const me = w.fighters[w.career.fighters[0]];
+  signTo(w, me, "ufc", new Rng(1));
+  for (const k of Object.keys(me.attrs) as (keyof typeof me.attrs)[]) me.attrs[k] = Math.min(20, me.attrs[k] + 3);
+  w.career.fc[me.id].shortNotice = true;
+  me.streak = 6;
+  me.lastFight = w.day - 70;
+  const ps = w.promos.ufc;
+  const champ = w.fighters[ps.champs.BW!];
+  if (champ.gym === me.gym) me.gym = Object.values(w.gyms).find((g) => g.id !== champ.gym && !g.owner)!.id;
+  ps.ranks.BW = [me.id, ...(ps.ranks.BW ?? []).filter((id) => id !== me.id)];
+  ps.contender.BW = me.id;
+  const start = w.day;
+  const seen = new Set<string>();
+  let calls = 0, belt: string | null = null, other = 0;
+  for (let wk = 0; wk < 40 && !belt; wk++) {
+    for (const o of w.career.fightOffers) {
+      if (seen.has(o.id)) continue;
+      seen.add(o.id);
+      if (o.shortNotice && o.kind !== "title" && o.kind !== "interim" && o.kind !== "vacant") calls++;
+    }
+    play(w, 7);
+    other = 0;
+    for (const id of me.bouts) {
+      const b = w.bouts[id];
+      if (!b || b.status !== "done" || b.promo !== "ufc") continue;
+      if (b.kind === "title" || b.kind === "interim") belt = b.kind;
+      else other++;
+    }
+  }
+  const weeks = Math.round((w.day - start) / 7);
+  if (!belt) fail(`the named contender had no belt fight in ${weeks} weeks (${other} other fights)`);
+  if (other) fail(`the named contender took ${other} ordinary fights while waiting`);
+  if (calls) fail(`the named contender got ${calls} short-notice calls`);
+  // An eliminator's winner, with a contender already named, is next once the slot is free.
+  const w2 = createWorld(roster, { name: "UI", seed: 77, mode: "fighter", difficulty: "normal", created: { first: "Elim", surname: "Winner", sex: "M", country: "BR", div: "BW", age: 25, height: 68, reach: 70, stance: "orthodox", art: "bjj", talent: "phenom", start: "regional", ability: "readymade" }, agency: "A" } as any);
+  const ps2 = w2.promos.ufc;
+  const champ2 = w2.fighters[ps2.champs.BW!];
+  const ranked = (ps2.ranks.BW ?? []).map((id) => w2.fighters[id]).filter((f) => f.div === "BW" && f.gym !== champ2.gym);
+  const [first, second] = ranked;
+  first.streak = 3;
+  second.streak = 1;
+  ps2.contender.BW = first.id;
+  eliminatorWon(w2, { promo: "ufc", div: "BW" } as any, second);
+  first.streak = -1;
+  nameContenders(w2, "ufc");
+  const elimNext = ps2.contender.BW === second.id;
+  if (!elimNext) fail(`an eliminator's winner wasn't next once the contender lost (${ps2.contender.BW ? w2.fighters[ps2.contender.BW].surname : "nobody"} named)`);
+  // The champion's gym mate on a run at the top: passed over and told, then named once both agree.
+  const me3 = w2.fighters[w2.career.fighters[0]];
+  signTo(w2, me3, "ufc", new Rng(2));
+  me3.gym = champ2.gym;
+  me3.streak = 8;
+  ps2.ranks.BW = [me3.id, ...(ps2.ranks.BW ?? []).filter((id) => id !== me3.id)];
+  ps2.contender.BW = null;
+  nameContenders(w2, "ufc");
+  if (ps2.contender.BW === me3.id) fail("the champion's gym mate was named contender without agreeing to fight");
+  if (!w2.inbox.some((m) => m.ref === `matebelt:${me3.id}:${champ2.id}`)) fail("a gym mate passed over for the belt isn't told");
+  me3.mateOk = champ2.id;
+  champ2.mateOk = me3.id;
+  ps2.contender.BW = null;
+  nameContenders(w2, "ufc");
+  if (ps2.contender.BW !== me3.id) fail("gym mates who agreed to fight: the contender still isn't named");
+  // The champion loses the belt with a rematch earned (two defences): it goes first, the named
+  // contender is told and is next, and is named once the rematch is fought.
+  const later = w2.upcoming.map((id) => w2.events[id]).filter((e) => e.promo === "ufc" && e.day - w2.day > 20).sort((a, b) => a.day - b.day);
+  const ev2 = later[0];
+  const ev3 = later.find((e) => e.day > ev2.day + 7)!;
+  const x = ranked.find((f) => f.id !== me3.id && f.id !== second.id && f.status === "active")!;
+  for (const f of [champ2, x, me3]) if (f.booked && w2.bouts[f.booked]) cancelBout(w2, w2.bouts[f.booked], "test");
+  const reign2 = [...ps2.reigns].reverse().find((r) => r.fighter === champ2.id && r.div === "BW" && !r.interim);
+  if (reign2) reign2.defenses = 2;
+  const settle = (ev: typeof ev2, champ: typeof x, challenger: typeof x, winner: typeof x) => {
+    const b = makeBout(w2, ev, champ, challenger, "title");
+    const out = quickSim(w2, b);
+    out.winner = b.a === winner.id ? "a" : "b";
+    out.method = "KO";
+    out.detail = "punch";
+    withRng(w2, (rng) => applyResult(w2, rng, b, out));
+  };
+  settle(ev2, champ2, x, x);
+  const putBack = ps2.contender.BW === champ2.id && ps2.next?.BW === me3.id;
+  if (!putBack) fail(`the rematch the reign earned didn't go first with the named contender next (contender ${ps2.contender.BW ? w2.fighters[ps2.contender.BW].surname : "nobody"}, next ${ps2.next?.BW ? w2.fighters[ps2.next.BW].surname : "nobody"})`);
+  if (!w2.inbox.some((m) => m.fighter === me3.id && m.subject === "The rematch goes first")) fail("the contender put back by the rematch isn't told");
+  settle(ev3, x, champ2, x);
+  nameContenders(w2, "ufc");
+  const afterRematch = ps2.contender.BW === me3.id;
+  if (!afterRematch) fail(`the contender put back by the rematch isn't named once it's fought (${ps2.contender.BW ? w2.fighters[ps2.contender.BW].surname : "nobody"} named)`);
+  console.log(`Named contender: ${belt ?? "no"} fight after ${weeks} weeks, ${other} other fights, ${calls} short-notice calls; an eliminator's winner next: ${elimNext ? "yes" : "no"}; the champion's gym mate passed over and told, named once both agree; put back by an owed rematch: ${putBack ? "told, next" : "no"}${afterRematch ? ", named after it" : ""}`);
 }
 
 // Year-end awards and records: a year's awards are made once (the UFC's six where the

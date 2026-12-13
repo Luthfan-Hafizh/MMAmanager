@@ -213,10 +213,12 @@ const off = ([, a, b, room]: [string, number?, number?, number?]) => a !== undef
 playOut(quick ? [1234] : [1234, 777, 2024]);
 // Three worlds hold about 560 submissions, where a share of a third swings by two points either way: a
 // line that misses is judged again on all of nine worlds, so luck passes and a real fault doesn't.
+// The quick check's one world (about 230 three-round decisions, a share swinging by three points)
+// is judged again on three.
 const short = lines().filter(off).map(([k]) => k.trim());
-if (!quick && short.length) {
-  console.log(`\nOver three worlds ${short.join(", ")} missed; six more settle it`);
-  playOut([31, 808, 4096, 62, 919, 5150]);
+if (short.length) {
+  console.log(`\nOver ${quick ? "one world" : "three worlds"} ${short.join(", ")} missed; ${quick ? "two" : "six"} more settle it`);
+  playOut(quick ? [777, 2024] : [31, 808, 4096, 62, 919, 5150]);
 }
 console.log(`\nHow the UFC's fights end: ${real.n} real wins since 2014, ${here.n} fights in this world's UFC`);
 for (const l of lines()) {

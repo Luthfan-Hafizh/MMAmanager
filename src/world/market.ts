@@ -19,6 +19,7 @@ import { signTo } from "./results";
 import { vacate } from "./titles";
 import { jobSecurity } from "./jobsecurity";
 import { amRankOf, bestMedal } from "./amateur";
+import { heldByChamp } from "./championships";
 import { elitePedigree, prospectValue, rollPedigree, straightToRegional } from "./pedigree";
 
 export function release(w: World, f: Fighter, why: string, text?: string): void {
@@ -453,6 +454,8 @@ function candidatesFor(w: World, promo: PromoId, d: DivisionId): Fighter[] {
   const out: Fighter[] = [];
   const consider = (f: Fighter) => {
     if (f.ctrl || f.status !== "active" || f.div !== d || f.booked || stays(w, f)) return;
+    // Named for an amateur championship: nobody signs them until it's over (only amateurs can go).
+    if (f.amateur && heldByChamp(w, f)) return;
     const age = ageAt(f.birth, w.day);
     const o = ovrOf(f.attrs);
     if (promo === "ufc") {

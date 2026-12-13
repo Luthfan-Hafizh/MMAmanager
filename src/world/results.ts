@@ -6,7 +6,7 @@ import { moveLine } from "./odds";
 import type { Rng } from "../core/rng";
 import { clamp, nth } from "../core/util";
 import { fmtDate, ymd } from "../core/time";
-import { DIVISIONS } from "../data/divisions";
+import { DIVISIONS, type DivisionId } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import { ovr, ovrOf } from "../model/attributes";
 import type { Bout, BoutResult, Camp, Fighter, FighterCareer, MMAEvent, Reign, World } from "../model/types";
@@ -24,7 +24,7 @@ import { familiarity } from "./familiar";
 import { farCard, farOff, quickEnabled } from "./faroff";
 import { quickFight, quickHas } from "../engine/quick";
 import { packRounds } from "./report";
-import { eloUpdate, entryElo, nameContenders, rankingNews, rankScore, updateP4P, updateRankings, unrank } from "./rankings";
+import { eliminatorWon, eloUpdate, entryElo, nameContenders, rankingNews, rankScore, updateP4P, updateRankings, unrank } from "./rankings";
 import { markDone } from "./calendar";
 import { cancelBout, orderCard, refreshCard } from "./matchmaking";
 import { afterFightCareer, payControlled } from "../career/afterfight";
@@ -603,6 +603,8 @@ export function applyResult(w: World, rng: Rng, b: Bout, o: FightOutcome): void 
   const champBefore = w.promos[b.promo].champs[b.div] ?? null;
   // A belt fight is told once, as a title story (world/belts.ts for the BMF).
   let told = handleTitle(w, rng, b, winner, loser);
+  // A title eliminator's winner is next for the belt (made weight, or it doesn't count).
+  if (b.kind === "eliminator" && winner && loser && !((b.weighIn?.missA && winner.id === b.a) || (b.weighIn?.missB && winner.id === b.b))) eliminatorWon(w, b, winner);
   storyAfterBout(w, rng, b);
   if (b.kind === "bmf") told = handleBmf(w, b, winner, loser) || told;
   // Fights already booked in the division are for whatever the belts are now.
@@ -712,6 +714,37 @@ function endedBy(b: Bout): string {
 }
 
 /**
+ * The rematch a belt fight earned goes first; the contender it puts back a place, named before it,
+ * is next after it (world/rankings.ts), not dropped. The player's fighter is told.
+ */
+function runItBack(w: World, b: Bout, d: DivisionId, id: string | null): void {
+  const ps = w.promos[b.promo];
+  const was = ps.contender[d];
+  if (was && id && was !== id) {
+    (ps.next ??= {})[d] = was;
+    const f = w.fighters[was];
+    const r = w.fighters[id];
+    if (f?.ctrl && r) {
+      const p = PROMOTIONS[b.promo];
+      const belt = `${p.short} ${DIVISIONS[d].name.toLowerCase()} title`;
+      notify(w, {
+        kind: "title",
+        fighter: f.id,
+        from: `${p.short} matchmaker`,
+        subject: "The rematch goes first",
+        body: `${fullName(r)} gets the ${belt} fight straight back. ${f.surname} is next after it: no short-notice calls meanwhile, and a fight in between is yours to take or turn down, but a loss costs the place.`,
+        facts: [
+          { k: "Belt", v: belt },
+          { k: "First", v: fullName(r) },
+          { k: "Then", v: fullName(f), tone: "good" },
+        ],
+      });
+    }
+  }
+  ps.contender[d] = id;
+}
+
+/**
  * The belts after a title fight, and one story for it in the news: a defence reads
  * as a defence (with the count), a new champion as a new champion. Returns true
  * when the story was written, so the plain result isn't told a second time.
@@ -789,7 +822,7 @@ function handleTitle(w: World, rng: Rng, b: Bout, winner: Fighter | null, loser:
     if (champId) {
       const other = w.fighters[champId === b.a ? b.b : b.a];
       note(w.fighters[champId], b.res?.method === "NC" ? "Kept the title (no contest)" : "Kept the title (draw)");
-      ps.contender[d] = other?.id ?? null; // a draw: run it back
+      runItBack(w, b, d, other?.id ?? null); // a draw: run it back
       if (other) story(`${fullName(w.fighters[champId])} keeps the ${belt}: ${b.res ? methodPhrase(b.res.method, b.res.detail) : "no result"} with ${fullName(other)}${at}.`, [champId, other.id]);
       return !!other;
     }
@@ -812,7 +845,7 @@ function handleTitle(w: World, rng: Rng, b: Bout, winner: Fighter | null, loser:
     }
     // A challenger who came up short gets straight back in only for a robbery, a coin-flip split, or a decider at one win each.
     const ls = seriesOf(w, loser.id, winner.id);
-    if (robbery(b) || (rng.chance(0.25) && b.res?.verdict === "split") || (ls.w === 1 && ls.l === 1 && rng.chance(0.6))) ps.contender[d] = loser.id;
+    if (robbery(b) || (rng.chance(0.25) && b.res?.verdict === "split") || (ls.w === 1 && ls.l === 1 && rng.chance(0.6))) runItBack(w, b, d, loser.id);
     return true;
   }
   if (missed(winner)) {
@@ -834,7 +867,7 @@ function handleTitle(w: World, rng: Rng, b: Bout, winner: Fighter | null, loser:
     const star = old.pop >= 80;
     const s = seriesOf(w, champId, winner.id);
     const trilogy = s.w === 1 && s.l === 1;
-    if (b.res && (defs >= 2 || (defs >= 1 && close) || robbed || star || trilogy || old.contract?.rematch)) ps.contender[d] = champId;
+    if (b.res && (defs >= 2 || (defs >= 1 && close) || robbed || star || trilogy || old.contract?.rematch)) runItBack(w, b, d, champId);
     if (old.contract?.rematch) note(old, "Lost the title: the rematch clause holds");
   }
   ps.champs[d] = winner.id;
@@ -1039,8 +1072,11 @@ export function signTo(w: World, f: Fighter, promo: "ufc" | "pfl" | string, rng:
   }
   f.promo = id;
   touchRoster(w, f);
-  // Signing with a pro promotion makes a pro (a short-notice debut, a signing from the level below).
+  // Signing with a pro promotion makes a pro (a short-notice debut, a signing from the level below),
+  // with a pro's run from 0: amateur wins aren't a pro streak.
+  const wasAmateur = !!f.amateur;
   f.amateur = p.tier === "amateur";
+  if (wasAmateur && !f.amateur) f.streak = 0;
   f.joined = w.day;
   f.elo = entryElo(id, ovrOf(f.attrs), f.elo);
   // A champion from a bigger stage goes straight to a title fight here.

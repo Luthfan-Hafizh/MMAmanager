@@ -10,7 +10,7 @@ import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/division
 import { CHAMP_PROMOS, PROMOTIONS, roundsFor, type PromoId } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Bout, BoutKind, Fact, FightOffer, Fighter, MMAEvent, ReignPlan, World } from "../model/types";
-import { addNews, ageOf, availableFrom, daysSinceFight, fullName, lastBout, nextId, otherRanks, rankIn, rankLabel, rankOf, resultFor, rosterOf, stageFights } from "./core";
+import { addNews, ageOf, availableFrom, daysSinceFight, fullName, lastBout, nextId, otherRanks, rankIn, rankLabel, rankOf, resultFor, rosterOf, stageFights, teammates } from "./core";
 import { isFinish } from "../engine/sim";
 import { lostToRecently, owedRematch, ratingFor } from "./rankings";
 import { stays, tryoutProspect } from "./market";
@@ -88,10 +88,6 @@ export function readyFor(w: World, f: Fighter, ev: MMAEvent, opts: { shortNotice
   const need = opts.shortNotice ? 35 : early ? Math.min(35, restNeeded(f, p.gap)) : restNeeded(f, p.gap);
   if (since < need) return false;
   return true;
-}
-
-function teammates(a: Fighter, b: Fighter): boolean {
-  return !!a.gym && a.gym === b.gym && a.mateOk !== b.id && b.mateOk !== a.id;
 }
 
 export function metRecently(w: World, a: Fighter, b: Fighter, days: number): boolean {
@@ -459,9 +455,10 @@ function contenderFor(w: World, ev: MMAEvent, d: DivisionId, champ: Fighter, poo
   // The former champion owed the rematch isn't fit yet: the champion waits for it, unless
   // kept waiting far too long or the wait would run past half a year from now.
   if (named && named.status === "active" && owedRematch(w, named, champ.id) && !keptWaiting(w, ev, champ) && availableFrom(named) - ev.day < 180) return null;
-  // The player's fighter named next at a show without rankings: the shot is theirs, offered
-  // when both are free, unless the champion has been kept waiting far too long.
-  if (named && named.ctrl && named.status === "active" && named.div === d && !PROMOTIONS[ev.promo].rankSize && !keptWaiting(w, ev, champ)) return null;
+  // The player's fighter named next: the shot is theirs, offered when both are free (career
+  // offers), unless the champion has been kept waiting far too long, or the fighter is out a long
+  // time or has just said no.
+  if (named && named.ctrl && !champ.ctrl && named.status === "active" && named.div === d && named.promo === ev.promo && !keptWaiting(w, ev, champ) && availableFrom(named) - ev.day < 120 && !passedOn(w, named, ev.promo).has(champ.id)) return null;
   const ranks = ps.ranks[d] ?? [];
   const limit = PROMOTIONS[ev.promo].rankSize ? 5 : 3;
   for (const id of ranks.slice(0, limit)) {
@@ -469,6 +466,13 @@ function contenderFor(w: World, ev: MMAEvent, d: DivisionId, champ: Fighter, poo
     if (!f || !pool.includes(f)) continue;
     if (f.streak < 1) continue;
     if (lostToRecently(w, f, champ.id) && f.streak < 3) continue;
+    // The player's fighter is the best challenger free: named next, and offered the fight, unless
+    // they've just said no or the two train together. An interim champion's defence passes them by.
+    if (f.ctrl && !champ.ctrl) {
+      if (passedOn(w, f, ev.promo).has(champ.id) || teammates(f, champ) || ps.champs[d] !== champ.id) continue;
+      ps.contender[d] = f.id;
+      return null;
+    }
     return f;
   }
   if (!PROMOTIONS[ev.promo].rankSize) {
@@ -600,6 +604,9 @@ function titleFights(w: World, rng: Rng, ev: MMAEvent, maxTitles: number): numbe
     const out = availableFrom(champ) - ev.day;
     const idle = daysSinceFight(w, champ) + (ev.day - w.day);
     if (!ps.interim[d] && (out > 110 || idle > 330) && p.rankSize && !beltBooked(w, ev.promo, d, "interim")) {
+      // The player's fighter named next is offered the interim belt instead (career offers).
+      const named = ps.contender[d] ? w.fighters[ps.contender[d]!] : null;
+      if (named?.ctrl && named.status === "active" && named.div === d && named.promo === ev.promo && availableFrom(named) - ev.day < 60 && !teammates(named, champ) && !passedOn(w, named, ev.promo).has(champ.id)) continue;
       const ranked = forBelt(w, (ps.ranks[d] ?? []).map((id) => w.fighters[id]).filter((f) => f && pool.includes(f) && !f.ctrl && f.id !== champ.id));
       if (ranked.length >= 2 && !teammates(ranked[0], ranked[1])) {
         makeBout(w, ev, ranked[0], ranked[1], "interim");
@@ -807,8 +814,9 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
     const passed = passedOn(w, f, ev.promo);
     const pool = rosterOf(w, ev.promo, d).filter((x) => x.id !== f.id && !x.ctrl && !passed.has(x.id) && readyFor(w, x, ev, { shortNotice }));
     const champ = ps.champs[d];
-    // Belt holders aren't ordinary opponents: they fight for their belts.
-    const free = pool.filter((x) => x.id !== champ && x.id !== ps.interim[d]);
+    // Belt holders aren't ordinary opponents: they fight for their belts. Nor is the contender
+    // named for the belt, or a champion promised one on arrival: they're waiting for it.
+    const free = pool.filter((x) => x.id !== champ && x.id !== ps.interim[d] && !(champ && x.id === ps.contender[d]) && !waitingForTitle(w, x));
     // The UFC puts its title fights on the numbered cards: a champion, an interim
     // champion or the named contender waits for one.
     if (ev.promo === "ufc" && ev.kind !== "numbered" && (champ === f.id || ps.interim[d] === f.id || (!!champ && ps.contender[d] === f.id))) return null;
@@ -860,12 +868,32 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
     } else if (champ && ps.contender[d] === f.id) {
       const c = w.fighters[champ];
       // A title shot turned down: the matchmaker has moved on for now.
-      if (c && !c.ctrl && !passed.has(c.id) && readyFor(w, c, ev)) {
+      if (c && !c.ctrl && !passed.has(c.id) && !teammates(f, c) && readyFor(w, c, ev)) {
         o = c;
         k = "title";
-      } else if (waitingForTitle(w, f) && !(c && passed.has(c.id))) return null; // promised the title on arrival: nothing else meanwhile
+      } else if (c && teammates(f, c)) ps.contender[d] = null; // gym mates who won't fight: the name comes off the list
+      else if (waitingForTitle(w, f) && !(c && passed.has(c.id))) return null; // promised the title on arrival: nothing else meanwhile
       // Owed the immediate rematch: the next fight is the belt, once the champion is fit.
       else if (c && !passed.has(c.id) && owedRematch(w, f, c.id) && availableFrom(c) - ev.day < 180) return null;
+      // Named next, the contender waits for the belt while the champion is booked, resting or
+      // hurt for a while. Out a long time, an interim belt: against the interim champion, or the
+      // best of the top six free.
+      else if (c && !c.ctrl && !passed.has(c.id) && c.status === "active") {
+        if (availableFrom(c) - ev.day <= 110) return null;
+        const ic = ps.interim[d] ? w.fighters[ps.interim[d]!] : null;
+        if (ic) {
+          if (!ic.ctrl && pool.includes(ic) && !teammates(f, ic)) {
+            o = ic;
+            k = "interim";
+          }
+        } else if (p.rankSize && !beltBooked(w, ev.promo, d, "interim")) {
+          const other = forBelt(w, (ps.ranks[d] ?? []).slice(0, 6).map((id) => w.fighters[id]).filter((x): x is Fighter => !!x && x.id !== f.id && pool.includes(x) && !teammates(f, x)))[0];
+          if (other) {
+            o = other;
+            k = "interim";
+          }
+        }
+      }
     } else if (!champ && offLoss(w, f) !== "finish" && ((ps.ranks[d] ?? []).slice(0, 2).includes(f.id) || (ps.contender[d] === f.id && (waitingForTitle(w, f) || !p.rankSize)))) {
       // A show without rankings: the best of the rest on a run fights the named contender for it.
       const other =
@@ -924,7 +952,7 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
       const alt = otherRanks(w, f)[0];
       const mine = rankOf(w, f);
       if (alt && rng.chance(mine === null || alt.rank < mine ? 0.5 : 0.25)) {
-        const there = rosterOf(w, ev.promo, alt.div).filter((x) => !x.ctrl && !passed.has(x.id) && x.id !== ps.champs[alt.div] && x.id !== ps.interim[alt.div] && readyFor(w, x, ev));
+        const there = rosterOf(w, ev.promo, alt.div).filter((x) => !x.ctrl && !passed.has(x.id) && x.id !== ps.champs[alt.div] && x.id !== ps.interim[alt.div] && !(ps.champs[alt.div] && x.id === ps.contender[alt.div]) && readyFor(w, x, ev));
         const near = there.filter((x) => {
           const r = rankOf(w, x);
           return r !== null && r > 0 && Math.abs(r - alt.rank) <= 4;

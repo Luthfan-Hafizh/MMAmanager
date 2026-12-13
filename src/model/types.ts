@@ -630,6 +630,8 @@ export interface PromoState {
   nextEvent: number;
   /** Named number-one contender per division. */
   contender: Partial<Record<DivisionId, string | null>>;
+  /** Next after the named contender: the winner of a title eliminator (world/rankings.ts). */
+  next?: Partial<Record<DivisionId, string>>;
   /** The UFC's BMF title (lightweight). */
   bmf?: BmfState;
   /** Pound for pound, for the PFL (the UFC's is World.p4p). */

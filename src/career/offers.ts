@@ -625,7 +625,10 @@ function joinPromotion(w: World, f: Fighter, promo: PromoId, t: Terms): PromoId 
   }
   f.promo = promo;
   touchRoster(w, f);
+  const wasAmateur = !!f.amateur;
   f.amateur = PROMOTIONS[promo].tier === "amateur";
+  // Turning pro: the pro record starts at 0-0, and so does the run (amateur wins aren't a pro streak).
+  if (wasAmateur && !f.amateur) f.streak = 0;
   if (old !== promo) {
     f.joined = w.day;
     f.elo = entryElo(promo, ovrOf(f.attrs), f.elo);

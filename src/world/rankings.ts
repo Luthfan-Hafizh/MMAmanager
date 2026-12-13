@@ -12,7 +12,7 @@ import { endKind, isFinish } from "../engine/sim";
 import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, PROMO_IDS, rankSizeOf, type PromoId } from "../data/promotions";
 import type { Bout, Fighter, World } from "../model/types";
-import { addNews, fightsInPromo, fullName, rankNumber, rosterOf, stageFights } from "./core";
+import { addNews, fightsInPromo, fullName, rankNumber, resultFor, rosterOf, stageFights, teammates } from "./core";
 import { notify } from "../career/inbox";
 
 const INACTIVE_FROM = 548; // eighteen months
@@ -356,13 +356,118 @@ export function nameContenders(w: World, promo: PromoId): void {
       else continue;
     }
     if (!champ) continue;
-    const list = ps.ranks[d] ?? [];
-    const top = list[0] ? w.fighters[list[0]] : undefined;
-    // A number one from another weight is ranked here, but the title shot goes to the division's own.
-    if (top && top.div === d && top.streak >= 2 && !lostToRecently(w, top, champ)) {
-      ps.contender[d] = top.id;
+    const holder = w.fighters[champ];
+    // Who can be named: at this weight (a number one from another weight is ranked here, but the
+    // title shot goes to the division's own), not beaten by the champion lately, and not the
+    // champion's gym mate unless the two have agreed to fight.
+    const fits = (f: Fighter | undefined, mates = false): f is Fighter =>
+      !!f && f.status === "active" && f.promo === promo && f.div === d && f.id !== champ && !lostToRecently(w, f, champ) && (mates || !(holder && teammates(f, holder)));
+    // A title eliminator's winner was told the next shot was theirs: it is, unless they've lost since.
+    const queued = ps.next?.[d];
+    if (queued && ps.next) delete ps.next[d];
+    const owed = queued ? w.fighters[queued] : undefined;
+    let pick: Fighter | undefined = fits(owed) && owed.streak >= 1 ? owed : undefined;
+    // Otherwise the best claim in the top three on a run of two or more: the run, the place in
+    // the rankings, and the cards saved on short notice along the way. A tie goes up the rankings.
+    const top = (ps.ranks[d] ?? []).slice(0, 3).map((id) => w.fighters[id]);
+    const claim = (f: Fighter, i: number) => Math.min(f.streak, 10) + (2 - i) + Math.min(savedCards(w, f), 3);
+    let best = -1;
+    if (!pick) {
+      for (let i = 0; i < top.length; i++) {
+        const f = top[i];
+        if (!fits(f) || f.streak < 2) continue;
+        const c = claim(f, i);
+        if (c > best) {
+          best = c;
+          pick = f;
+        }
+      }
     }
+    // The player's fighter would have had it but for a gym mate with the belt: the team asks again.
+    const mate = pick === owed && owed ? undefined : top.find((f, i) => fits(f, true) && f.ctrl && f.streak >= 2 && !fits(f) && claim(f, i) > best);
+    if (mate && holder && !holder.ctrl) mateHoldsBelt(w, promo, d, mate, holder);
+    if (!pick) continue;
+    ps.contender[d] = pick.id;
+    if (pick.ctrl && holder) toldNext(w, promo, d, pick, holder, pick === owed);
   }
+}
+
+/** The wins in the current run that came on short notice: the cards a fighter saved. */
+function savedCards(w: World, f: Fighter): number {
+  let n = 0;
+  for (let k = f.bouts.length - 1; k >= 0; k--) {
+    const b = w.bouts[f.bouts[k]];
+    if (!b || b.status !== "done" || !b.res) continue;
+    const r = resultFor(b, f.id);
+    if (r === "NC") continue;
+    if (r !== "W") break;
+    if (b.shortNotice) n++;
+  }
+  return n;
+}
+
+/** The player's fighter named next for the belt: the run that did it, and what happens now. */
+function toldNext(w: World, promo: PromoId, d: DivisionId, f: Fighter, holder: Fighter, elim: boolean): void {
+  // Already booked for a belt (a champion's late withdrawal made it an interim fight): nothing new to tell.
+  const booked = f.booked ? w.bouts[f.booked] : undefined;
+  if (booked && (booked.kind === "title" || booked.kind === "interim" || booked.kind === "vacant")) return;
+  const p = PROMOTIONS[promo];
+  const belt = `${p.short} ${DIVISIONS[d].name.toLowerCase()} title`;
+  const saved = savedCards(w, f);
+  const last = w.bouts[f.bouts[f.bouts.length - 1]];
+  const why = elim && last?.kind === "eliminator" && resultFor(last, f.id) === "W" ? "The eliminator won" : `${f.streak} wins in a row${saved ? `, ${saved === f.streak ? "every one" : saved} on short notice` : ""}`;
+  notify(w, {
+    kind: "title",
+    fighter: f.id,
+    from: `${p.short} matchmaker`,
+    subject: "Next in line for the belt",
+    body: `${why}: ${f.surname} is next for the ${belt}, against ${fullName(holder)}. The offer comes once both are free; until then, no short-notice calls that could cost the shot.`,
+    facts: [
+      { k: "Belt", v: belt, tone: "good" },
+      { k: "Champion", v: fullName(holder) },
+      { k: "Run", v: `${f.streak} wins` },
+    ],
+  });
+}
+
+/** A gym mate holds the belt and the two haven't agreed to fight: the shot goes past the player's fighter. Asked once a champion. */
+function mateHoldsBelt(w: World, promo: PromoId, d: DivisionId, f: Fighter, holder: Fighter): void {
+  const ref = `matebelt:${f.id}:${holder.id}`;
+  if (w.inbox.some((m) => m.ref === ref)) return;
+  const p = PROMOTIONS[promo];
+  notify(w, {
+    kind: "life",
+    fighter: f.id,
+    ref,
+    from: "The team",
+    subject: `${holder.surname} has the belt, and your gym`,
+    body: `${fullName(holder)} holds the ${p.short} ${DIVISIONS[d].name.toLowerCase()} title and trains in your room. Teammates don't fight here unless both say yes, so the matchmaker is looking past ${f.surname} for the next shot. Say the word and it's there to be earned; or find another gym.`,
+    needs: false,
+    data: { mate: holder.id },
+    actions: [
+      { id: "mate:fight", label: "We'd fight for the belt", primary: true },
+      { id: "mate:refuse", label: "Never: teammates don't fight" },
+      { id: "mate:leave", label: "Find another gym", danger: true },
+    ],
+  });
+}
+
+/**
+ * A title eliminator won: next for the belt, at once with nobody named (the rankings name them
+ * after the card, world/results.ts), else next after the contender already named.
+ */
+export function eliminatorWon(w: World, b: Bout, winner: Fighter): void {
+  const ps = w.promos[b.promo];
+  const champ = ps?.champs[b.div];
+  if (!PROMOTIONS[b.promo].rankSize || !champ || champ === winner.id || winner.div !== b.div || winner.promo !== b.promo) return;
+  const holder = w.fighters[champ];
+  if (holder && teammates(winner, holder)) return;
+  if (ps.contender[b.div] === winner.id) return;
+  // First come, first served: a fighter already next (an earlier eliminator's winner, or a
+  // contender an owed rematch put back) keeps the place while still unbeaten since.
+  const q = ps.next?.[b.div] ? w.fighters[ps.next[b.div]!] : undefined;
+  if (q && q.id !== winner.id && q.status === "active" && q.promo === b.promo && q.div === b.div && q.streak >= 1) return;
+  (ps.next ??= {})[b.div] = winner.id;
 }
 
 /**

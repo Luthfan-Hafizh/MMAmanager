@@ -219,6 +219,29 @@ export function boutsOf(w: World, f: Fighter): Bout[] {
   return f.bouts.map((id) => w.bouts[id]).filter((b): b is Bout => !!b);
 }
 
+/**
+ * A pro's run from the pro fights only: wins (or losses) in a row back to the last result that
+ * broke it, amateur fights left out (saves from before format 16 carried an amateur streak into
+ * the pro career, and an amateur championship fought after signing ran it on).
+ */
+export function proRun(w: World, f: Fighter): number {
+  let s = 0;
+  for (let k = f.bouts.length - 1; k >= 0; k--) {
+    const b = w.bouts[f.bouts[k]];
+    if (!b || b.status !== "done" || !b.res || PROMOTIONS[b.promo]?.tier === "amateur") continue;
+    const r = resultFor(b, f.id);
+    if (r === "NC") continue;
+    if (r === "D" || (r === "W" && s < 0) || (r === "L" && s > 0)) return s;
+    s += r === "W" ? 1 : -1;
+  }
+  return s;
+}
+
+/** Gym mates don't fight each other, unless one has agreed to (career/circle.ts). */
+export function teammates(a: Fighter, b: Fighter): boolean {
+  return !!a.gym && a.gym === b.gym && a.mateOk !== b.id && b.mateOk !== a.id;
+}
+
 export function lastBout(w: World, f: Fighter): Bout | undefined {
   for (let k = f.bouts.length - 1; k >= 0; k--) {
     const b = w.bouts[f.bouts[k]];

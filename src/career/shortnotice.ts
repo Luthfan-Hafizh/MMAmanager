@@ -12,7 +12,7 @@ import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/division
 import { PROMOTIONS, TIER_RANK, type PromoId } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Bout, Fighter, MMAEvent, World } from "../model/types";
-import { rankOf, sceneOf } from "../world/core";
+import { rankOf, sceneOf, teammates } from "../world/core";
 import { lostToRecently } from "../world/rankings";
 import { callFactor, passedOn, rapport } from "./promoter";
 import { tryoutHold } from "./tryout";
@@ -123,6 +123,11 @@ export function findCall(w: World, ev: MMAEvent, b: Bout, stay: Fighter, days: n
     if (f.amateur || (f.promo && PROMOTIONS[f.promo].tier === "amateur")) continue;
     if (f.lastFight !== null && ev.day - f.lastFight < 21) continue;
     if (DIVISIONS[f.div].sex !== DIVISIONS[b.div].sex) continue;
+    // Never against a gym mate: the matchmaker knows who trains where.
+    if (teammates(f, stay)) continue;
+    // Named for the belt, or next after the contender off an eliminator: no fight that could cost the shot.
+    const home = f.promo ? w.promos[f.promo] : undefined;
+    if (!title && home && (home.contender[f.div] === f.id || home.next?.[f.div] === f.id)) continue;
     // A belt on short notice goes to someone who has earned a look: not off a loss, and not
     // against the fighter who just beat them.
     if (title && (f.streak < 1 || lostToRecently(w, f, stay.id, 365))) continue;

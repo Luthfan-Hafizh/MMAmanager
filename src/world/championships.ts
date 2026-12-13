@@ -290,7 +290,8 @@ export function answerChamp(w: World, m: Message, action: string): string {
 /** Fit for a round: the first after a proper rest, the later ones only an injury stops. */
 function fitFor(w: World, id: string | null, day: number, round: number): boolean {
   const f = id ? w.fighters[id] : null;
-  if (!f || f.status !== "active") return false;
+  // Turned pro since the team was named: a pro can't go (the next on the reserve list, or a walkover).
+  if (!f || f.status !== "active" || !f.amateur) return false;
   if (f.injury && f.injury.until > day) return false;
   if (round === 0 && availableFrom(f) > day - 7) return false;
   const b = f.booked ? w.bouts[f.booked] : undefined;

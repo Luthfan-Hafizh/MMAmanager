@@ -30,12 +30,12 @@ const AMATEUR = PROMO_IDS.filter((id) => PROMOTIONS[id].tier === "amateur").leng
 
 /** What changed in this version: the newest few, a line each. */
 const WHATS_NEW: { h: string; t: string }[] = [
-  { h: "A team of your own", t: "Compare coaches, hire a head coach, and earn their trust." },
-  { h: "Camps you can read", t: "The scout's report, a timeline, and why each fight went that way." },
-  { h: "Real fighters, real records", t: "They win and finish the way they do in the cage. KSW's stars are in." },
-  { h: "The regional grind", t: "Jobs, loans and tickets to sell, and tax by where you live." },
-  { h: "A guided first camp", t: "Your coach walks you from the first offer to the purse." },
-  { h: "Fewer pages, lighter saves", t: "Home shows what needs you, and a save writes only what changed." },
+  { h: "Fight week on one screen", t: "Media day, the scale, the officials, the weather and the walkout." },
+  { h: "Referees and judges", t: "The same names card after card: early stoppages, judges who lean." },
+  { h: "A press that remembers", t: "Reporters come back, predictions return and opponents answer." },
+  { h: "Your story", t: "A life-story tab, your rank over time, and where your fans are." },
+  { h: "Follow anyone", t: "Hover a name for a quick look, and follow fighters into the news." },
+  { h: "After the gloves", t: "Retire to the commentary booth and call the main events." },
 ];
 
 const PATHS: { to: string; icon: keyof typeof Icons; h: string; t: string }[] = [

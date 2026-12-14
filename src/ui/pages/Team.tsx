@@ -10,6 +10,7 @@ import { money } from "../../core/util";
 import { yearOf } from "../../core/time";
 import { coachQuality } from "../../career/training";
 import { fireStaff, hirePerson, oneOnOne, STAFF_ROLES, wageOf } from "../../career/staff";
+import { prPct } from "../../career/pressbook";
 import { hireBlock, marketOf, marketStale, plainNums, qualityWord, shownNums, STAFF_NUM_HELP, STAFF_NUMS, staffName } from "../../career/people";
 import { addsPct, affordable, coachPick, roleNow, seenNum, seenQ, yourStyle } from "../../career/market";
 import { scoutOf } from "../../career/scout";
@@ -107,6 +108,7 @@ function Trust({ p }: { p: StaffMember }) {
 /** What a role's person adds over the gym, in a line. */
 function overGym(w: World, f: Fighter, role: TeamRole, q: number): string {
   if (role === "nutrition") return q >= 72 ? "Runs every camp's cut like a full cut team" : "Runs every camp's cut";
+  if (role === "pr") return `Handles the press: about ${prPct(q)}% more popularity from each session, and the fallout of a bad day softened`;
   if (role === "scout") return `Writes every camp's report: about ${roleNow(w, f, "scout")}% of its lines right with a fair amount of tape`;
   const gq = coachQuality(w.gyms[f.gym], role);
   if (role === "head") return q >= gq ? `Runs your week, plan and corner in place of the gym's head coach (${gq})` : `Below the gym's head coach (${gq}), and running your week, plan and corner all the same`;
@@ -118,7 +120,7 @@ function RoleCard({ w, f, role, open, onOpen }: { w: World; f: Fighter; role: Te
   const r = STAFF_ROLES.find((x) => x.id === role)!;
   const p = fc.staff?.[role];
   const q = fc.team?.[role];
-  const gq = role === "nutrition" || role === "scout" ? null : coachQuality(w.gyms[f.gym], role);
+  const gq = role === "nutrition" || role === "scout" || role === "pr" ? null : coachQuality(w.gyms[f.gym], role);
   const analyst = role === "scout" ? scoutOf(w, f) : null;
   return (
     <article className={`tm-card${p ? " has" : ""}${open ? " open" : ""}`}>
@@ -154,7 +156,7 @@ function RoleCard({ w, f, role, open, onOpen }: { w: World; f: Fighter; role: Te
         </>
       ) : (
         <>
-          <p className="tm-empty">{gq !== null ? <>The gym's coach covers it: <b>{gq}</b></> : analyst ? (analyst.you ? "Nobody: you read the tape yourself" : <>The gym's analyst writes the report: <b>{roleNow(w, f, "scout")}%</b> right</>) : "Nobody: every cut is your own work"}</p>
+          <p className="tm-empty">{gq !== null ? <>The gym's coach covers it: <b>{gq}</b></> : analyst ? (analyst.you ? "Nobody: you read the tape yourself" : <>The gym's analyst writes the report: <b>{roleNow(w, f, "scout")}%</b> right</>) : role === "pr" ? "Nobody: you face the press on your own" : "Nobody: every cut is your own work"}</p>
           <p className="tm-line">{r.what}.</p>
           <footer>
             <span />
@@ -175,6 +177,7 @@ const ROLE_SESSIONS: Record<TeamRole, string> = {
   sc: "strength and cardio sessions",
   nutrition: "cut",
   scout: "report",
+  pr: "press work",
 };
 
 function hireOne(w: World, f: Fighter, p: StaffMember) {
@@ -219,6 +222,7 @@ function Market({ w, f, role }: { w: World; f: Fighter; role: TeamRole }) {
   });
   const adds = (p: StaffMember) => {
     if (role === "nutrition") return seenQ(w, p) >= 72 ? "A full cut team" : "Runs the cut";
+    if (role === "pr") return <span className="good">+{prPct(seenQ(w, p))}% press</span>;
     const v = addsPct(w, f, p);
     return <span className={v > 0 ? "good" : v < 0 ? "bad" : "dim"} title={role === "scout" ? "Points on each line's odds of being right" : undefined}>{v > 0 ? "+" : ""}{v}{role === "scout" ? " pts" : "%"}</span>;
   };
@@ -243,10 +247,10 @@ function Market({ w, f, role }: { w: World; f: Fighter; role: TeamRole }) {
     { key: "q", label: plain ? "Level" : "Rep", align: "r", sort: (p) => (plain ? p.q : p.rep), render: (p) => (plain ? <span title={qualityWord(p.q)}>{p.q}</span> : p.rep) },
     {
       key: "adds",
-      label: role === "nutrition" ? "Does" : "Adds",
+      label: role === "nutrition" || role === "pr" ? "Does" : "Adds",
       title: role === "nutrition" ? "What they take on" : role === "scout" ? "How much more often the report is right than now" : `What the ${ROLE_SESSIONS[role]} gain over who does it now`,
       align: "r",
-      sort: (p) => (role === "nutrition" ? seenQ(w, p) : addsPct(w, f, p)),
+      sort: (p) => (role === "nutrition" || role === "pr" ? seenQ(w, p) : addsPct(w, f, p)),
       render: adds,
     },
     ...(role === "striking" || role === "wrestling" || role === "grappling"
@@ -276,6 +280,8 @@ function Market({ w, f, role }: { w: World; f: Fighter; role: TeamRole }) {
       ? `${staffName(pick)}: ${addsPct(w, f, pick)}% more from the ${ROLE_SESSIONS.head}, for ${pick.cut ?? 10}% of each purse.`
       : role === "nutrition"
         ? `${staffName(pick)}: the best cut the bank can carry, at ${money(wageOf(pick.q, pick))} a week.`
+        : role === "pr"
+          ? `${staffName(pick)}: about ${prPct(pick.q)}% more from the press, at ${money(wageOf(pick.q, pick))} a week.`
         : role === "scout"
           ? `${staffName(pick)}: ${addsPct(w, f, pick)} points more on each line of the report, for ${money(pick.fee ?? 0)} a camp.`
         : `${staffName(pick)}: ${addsPct(w, f, pick)}% more from the ${ROLE_SESSIONS[role]}${yourStyle(f, pick) ? ", in your style," : ""} for ${money(wageOf(pick.q, pick))} a week.`

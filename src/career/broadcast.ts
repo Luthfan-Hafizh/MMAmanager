@@ -10,6 +10,7 @@ import { addNews, fullName, rankOf, recordText, touch } from "../world/core";
 import { stakeLabel } from "../world/belts";
 import { notify } from "./inbox";
 import { ledger } from "./money";
+import { fansIn } from "./fans";
 
 export type Walkout = "calm" | "crowd" | "stare";
 
@@ -25,7 +26,13 @@ export function crowdFor(w: World, b: Bout, f: Fighter): { mood: "home" | "warm"
   const opp = w.fighters[b.a === f.id ? b.b : b.a];
   const here = ev?.country;
   if (here && f.country === here) return { mood: "home", text: `${ev!.city} is on its feet before the music starts: a home crowd, and the judges hear it too.` };
-  if (opp && here && opp.country === here) return { mood: "hostile", text: `${ev!.city} is here for ${opp.surname}. The boos start with the first bars of the walkout song.` };
+  // A following built here over the years (career/fans.ts): flags in the stands, even abroad.
+  const fans = here ? fansIn(w, f, here) : 0;
+  if (opp && here && opp.country === here) {
+    if (fans >= 55) return { mood: "warm", text: `${ev!.city} is here for ${opp.surname}, but not all of it: ${f.surname}'s fans from the fights here make themselves heard.` };
+    return { mood: "hostile", text: `${ev!.city} is here for ${opp.surname}. The boos start with the first bars of the walkout song.` };
+  }
+  if (fans >= 50 && ev) return { mood: "warm", text: `${ev.city} remembers ${f.surname}: flags in the stands and the song sung back, a following built here fight by fight.` };
   if (f.pop >= 55) return { mood: "warm", text: `A big name walking out: the arena knows the song and sings along.` };
   if (f.pop >= 30) return { mood: "warm", text: `A good part of the arena knows who this is: some cheers, a few flags.` };
   return { mood: "cold", text: `Polite applause from the early crowd: most of them came for the main event.` };

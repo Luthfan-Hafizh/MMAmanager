@@ -49,6 +49,10 @@ export interface Condition {
   lift?: number;
   /** The minute's breathing and ice, -0.4..0.4: an S&C coach of your own in the corner, by their Recovery. */
   breath?: number;
+  /** A hot night in the open air, 0..1 after the camp's answer (career/weather.ts): the gas tank drains faster and refills slower. */
+  heat?: number;
+  /** Rain on an open-air canvas, 0..1 after the camp's answer: the standing leg goes on a kick, and takedowns finish easier on this fighter. */
+  wet?: number;
 }
 
 /**
@@ -92,6 +96,13 @@ export interface FightInput {
   overtime?: boolean;
   /** AI corners adjust plans between rounds. Off for a side the player corners. */
   aiCorner?: [boolean, boolean];
+  /** An open-air night's weather (career/weather.ts), for the commentary: the conditions themselves come in each side's Condition. */
+  weather?: { sky: "heat" | "rain"; temp: number };
+  /**
+   * The night's named officials (world/officials.ts): the referee's habits (stop -1 late .. 1 early,
+   * stand -1 patient .. 1 quick) and the three judges, whose lean is added to the year's.
+   */
+  officials?: { ref: { name: string; stop: number; stand: number }; judges: { lean: number; noise: number; vol: number; home: number }[] };
   /** The chance A wins before the bell (the closing line), for the live chance to win. */
   prior?: number;
   /** Where the judges lean this year (world/history.ts): above zero control counts more, below damage. */
@@ -969,6 +980,8 @@ export class FightSim {
   readonly am: boolean;
   readonly logOn: boolean;
   readonly judges: { lean: number; noise: number; vol: number; home: number }[];
+  /** The named referee, if the night has one. */
+  readonly ref?: { name: string; stop: number; stand: number };
   round = 1;
   t = 0;
   pos: Pos = "dist";
@@ -1067,7 +1080,11 @@ export class FightSim {
     // The big stage: some come alive with a belt on it, some freeze.
     if (input.title) for (const s of this.s) s.night *= s.sig.big;
     if (this.logOn) this.wp.push([0, Math.round(this.winNow() * 1000) / 1000]);
-    this.judges = [0, 1, 2].map(() => ({ lean: this.rng.normal(input.lean ?? 0, 0.14), noise: 0.85 + this.rng.next() * 0.5, vol: this.rng.next() < 0.35 ? 0.3 + this.rng.next() * 0.3 : this.rng.next() * 0.15, home: 0.4 + this.rng.next() * 1.2 }));
+    const drawn = [0, 1, 2].map(() => ({ lean: this.rng.normal(input.lean ?? 0, 0.14), noise: 0.85 + this.rng.next() * 0.5, vol: this.rng.next() < 0.35 ? 0.3 + this.rng.next() * 0.3 : this.rng.next() * 0.15, home: 0.4 + this.rng.next() * 1.2 }));
+    // Named judges score in place of the drawn ones. The draws still happen, so the rest of the fight runs on the same numbers.
+    const off = input.officials;
+    this.judges = off ? off.judges.map((j) => ({ lean: (input.lean ?? 0) + j.lean, noise: j.noise, vol: j.vol, home: j.home })) : drawn;
+    this.ref = off?.ref;
     this.startRoundStats();
     const sa = input.a.stance;
     const sb = input.b.stance;
@@ -1098,6 +1115,13 @@ export class FightSim {
   /** What the commentary says before the first exchange: the stances, and the partners a camp brought in. */
   private opening() {
     if (!this.logOn) return;
+    const rf = this.ref;
+    if (rf) {
+      const habit = [rf.stop > 0.35 ? "quick to stop a fight" : rf.stop < -0.35 ? "known for letting them fight" : "", rf.stand > 0.35 ? "fast with the stand-up" : rf.stand < -0.35 ? "patient on the ground" : ""].filter(Boolean).join(", and ");
+      this.say(`${rf.name} is the referee${habit ? `: ${habit}` : ""}.`, undefined, false, "read");
+    }
+    const wx = this.input.weather;
+    if (wx) this.say(wx.sky === "heat" ? `A hot night in the open air: ${wx.temp}°C at the first bell. The gas tanks will be tested.` : `Rain over the open roof: the canvas is wet before the first bell, and the footing will matter.`, undefined, false, "read");
     const sw = this.s.find((s) => s.f.stance === "switch");
     if (sw) this.say(`${sw.name} switches stances: it'll be open stance whenever it suits, the rear hand and the kick to the open side.`, sw.i, false, "read");
     else if (this.open) this.say(`Southpaw against orthodox: an open-stance fight, the rear straight and the kick to the liver side there for both.`, undefined, false, "read");
@@ -1138,7 +1162,7 @@ export class FightSim {
     const tired = cond.tired ?? 0;
     const chinRes = (0.5 + 0.9 * n.chin) * (1 - cond.cut * 0.18) * (1 - wear * 0.5) * (1 + 0.05 * (cond.size ?? 0)) * (1 - tired * 0.12);
     // A short camp: the gas tank isn't built, more so the later the call.
-    const cap = 100 - cond.cut * 22 - (cond.shortNotice ? 1 + 3 * snHurt(cond.notice) : 0) + cond.prep * 3 - tired * 14;
+    const cap = 100 - cond.cut * 22 - (cond.shortNotice ? 1 + 3 * snHurt(cond.notice) : 0) + cond.prep * 3 - tired * 14 - (cond.heat ?? 0) * 6;
     const st = fightStyle(f);
     const craft = { s: masteryCurve(st.sm) - CRAFT_MID, w: masteryCurve(st.wm) - CRAFT_MID, g: masteryCurve(st.gm) - CRAFT_MID };
     return {
@@ -1365,7 +1389,7 @@ export class FightSim {
   private spend(s: Side, cost: number) {
     // A late starter's first round costs less: the energy is saved for later.
     const save = this.round === 1 ? 1 - 0.3 * s.tr.late : 1;
-    s.sta = clamp(s.sta - cost * save * (1.32 - 0.62 * s.n.cardio) * (1 + s.cond.cut * 0.3), 0, s.cap);
+    s.sta = clamp(s.sta - cost * save * (1.32 - 0.62 * s.n.cardio) * (1 + s.cond.cut * 0.3) * (1 + 0.18 * (s.cond.heat ?? 0)), 0, s.cap);
   }
 
   private recover(dt: number) {
@@ -1374,6 +1398,8 @@ export class FightSim {
       let gain = r * dt;
       if (this.pos === "ground" && this.top !== s.i) gain *= 0.35;
       if (this.pos === "clinch" && this.ctrl !== s.i) gain *= 0.6;
+      // A hot night: the breath comes back slower.
+      if (s.cond.heat) gain *= 1 - 0.3 * s.cond.heat;
       s.sta = clamp(s.sta + gain, 0, s.cap);
       if (s.stun > 0) {
         s.stun = Math.max(0, s.stun - dt * (0.7 + 0.6 * s.n.recovery) * (s.sig.comeback ? 1.35 : 1));
@@ -2815,6 +2841,17 @@ export class FightSim {
         att.hunted.kicks++;
         return dt - 1 + this.shoot(def, att, false, 0, K.kickShotLands);
       }
+      // Rain on an open-air canvas: a kick off a wet mat can take the standing leg with it.
+      if (sd.kick && att.cond.wet && this.range < 2 && this.rng.chance(0.07 * att.cond.wet)) {
+        if (log) {
+          const held = this.buf ?? [];
+          this.buf = null;
+          this.hits = null;
+          this.tellCombo(att, def, lead, back);
+          for (const l of held) this.log.push(l);
+        }
+        return dt + this.slip(att, def, sd);
+      }
       prevLanded = this.throwStrike(att, def, sd, k, prevLanded, false);
       hitAny ||= prevLanded;
     }
@@ -2858,6 +2895,32 @@ export class FightSim {
   }
 
   /** The chance a wrestler shoots on this kick: the chain wrestler's and the blast double's timing. */
+  /** The referee in a line: "referee Okafor" for a named one, else "the referee". */
+  private refWho(cap = false): string {
+    const r = this.ref;
+    const who = r ? `referee ${r.name.split(" ").slice(1).join(" ") || r.name}` : "the referee";
+    return cap ? who[0].toUpperCase() + who.slice(1) : who;
+  }
+
+  /** A slip on a wet canvas: down without being hit, and the other one decides whether to follow. */
+  private slip(s: Side, o: Side, sd: StrikeDef): number {
+    this.spend(s, 1.2);
+    const him = s.f.sex === "F" ? "her" : "him";
+    if (o.d.tdRate > 0.2 && this.rng.chance(clamp(0.3 + 0.6 * o.d.tdRate, 0, 0.85))) {
+      this.pos = "ground";
+      this.gAct = null;
+      this.top = o.i;
+      this.gpos = "guard";
+      this.fence = -1;
+      this.quiet = 0;
+      o.gimp[this.round - 1] += 0.5;
+      this.say(`${s.name}'s standing leg goes on the wet canvas as the ${sd.name} goes out, and ${o.name} jumps on top.`, o.i, false, "td");
+      return 2;
+    }
+    this.say(`${s.name} slips on the wet canvas throwing the ${sd.name}. ${o.name} waves ${him} back up.`, s.i, false, "miss");
+    return 2.5;
+  }
+
   private kickShot(def: Side, sd: StrikeDef): number {
     const t = def.tr;
     const w = t.chain + t.shot + 0.5 * t.ride;
@@ -3260,9 +3323,10 @@ export class FightSim {
     // A stunned fighter taking unanswered shots gets saved by the referee: the shots that count are the ones upstairs and to the body.
     if (zone !== "leg" && (def.stun > 0 || def.head < 18)) {
       const danger = (def.stun > 0 ? 0.025 : 0.009) * Math.min(def.unanswered, 6) * (1.4 - def.head / 100) * (where === "ground" ? 1.3 : 1) * (1 + 0.6 * t.finish) * att.ends;
-      if (this.rng.chance(clamp(danger * (1.25 - def.n.heart * 0.5) * (def.sig.comeback ? 0.8 : 1), 0, 0.6))) {
+      // The referee's habit: an early stopper saves them sooner, another lets it go a little longer.
+      if (this.rng.chance(clamp(danger * (1.25 - def.n.heart * 0.5) * (def.sig.comeback ? 0.8 : 1) * (1 + 0.35 * (this.ref?.stop ?? 0)), 0, 0.6))) {
         this.finish(att, "TKO", this.stopName(def, name));
-        this.say(`${def.name} can't defend himself and the referee steps in! TKO.`.replace("himself", def.f.sex === "F" ? "herself" : "himself"), att.i, true, "finish", this.hurtSound("stop"));
+        this.say(`${def.name} can't defend himself and ${this.refWho()} steps in! TKO.`.replace("himself", def.f.sex === "F" ? "herself" : "himself"), att.i, true, "finish", this.hurtSound("stop"));
       }
     }
   }
@@ -3378,13 +3442,13 @@ export class FightSim {
     const big = force > 1.25;
     let t: string;
     if (where === "ground") {
-      t = big ? this.pickText([`${att.name} drops a heavy ${name} from the top.`, `Hard ${name} from ${att.name} on the ground.`]) : `${att.name} lands a ${name} from on top.`;
+      t = big ? this.pickText([`${att.name} drops a heavy ${name} from the top.`, `Hard ${name} from ${att.name} on the ground.`]) : `${att.name} lands ${article(name)} from on top.`;
     } else if (zone === "leg") {
-      t = big ? `${att.name} chops the lead leg with a hard ${name}.` : `${att.name} lands a ${name}.`;
+      t = big ? `${att.name} chops the lead leg with a hard ${name}.` : `${att.name} lands ${article(name)}.`;
     } else if (zone === "body") {
       t = big ? this.pickText([`${att.name} digs a hard ${name} in.`, `Thudding ${name} from ${att.name}.`]) : `${att.name} goes to the body.`;
     } else {
-      t = big ? this.pickText([`${att.name} lands a clean ${name}!`, `Big ${name} from ${att.name}!`, `${att.name} snaps ${def.name}'s head back with a ${name}.`]) : this.pickText([`${att.name} lands a ${name}.`, `${att.name} finds the target with a ${name}.`]);
+      t = big ? this.pickText([`${att.name} lands a clean ${name}!`, `Big ${name} from ${att.name}!`, `${att.name} snaps ${def.name}'s head back with ${article(name)}.`]) : this.pickText([`${att.name} lands ${article(name)}.`, `${att.name} finds the target with ${article(name)}.`]);
     }
     // On its own the line is the shot; in a combination the summary line was.
     this.say(t, att.i, big, undefined, this.hits ? undefined : { shots: [forceSound(name, zone, force, where)] });
@@ -3441,6 +3505,8 @@ export class FightSim {
     if (this.fence === def.i) p *= 1.2;
     if (def.stun > 0) p *= 1.5;
     if (def.sta < 30) p *= 1.15;
+    // A wet canvas: the defender's feet go out from under the sprawl.
+    if (def.cond.wet) p *= 1 + 0.3 * def.cond.wet;
     p = clamp(p, 0.04, 0.88);
     if (this.rng.chance(p)) {
       st.tdL++;
@@ -3568,7 +3634,7 @@ export class FightSim {
         this.hits = null;
         if (this.logOn) {
           if (this.over) this.hearWith(held, hits);
-          else if (hit) this.say(`${def.name} punishes the shot: a ${sd.name} as ${att.name} comes back up.`, def.i, false, "land", { shots: hits.map((h) => hitSound(h)) });
+          else if (hit) this.say(`${def.name} punishes the shot: ${article(sd.name)} as ${att.name} comes back up.`, def.i, false, "land", { shots: hits.map((h) => hitSound(h)) });
           for (const l of held) this.log.push(l);
         }
         this.range = r0;
@@ -3810,7 +3876,9 @@ export class FightSim {
       if (this.logOn && this.crng.chance(0.35)) this.say(this.pickText([`${T.name} keeps heavy pressure in ${GPOS_NAME[this.gpos]}.`, `${T.name} holds ${B.name} down, controlling the wrists.`, `${B.name} is stuck under ${T.name} in ${GPOS_NAME[this.gpos]}.`]), T.i);
       this.rs(T).totA += 2;
       this.rs(T).totL += 1;
-      if (this.quiet >= 5 && this.rng.chance(0.18)) this.standUp("The referee stands them up for inactivity.");
+      // A referee quick with the stand-up calls it sooner and more often; a patient one lets the ground work breathe.
+      const qs = this.ref?.stand ?? 0;
+      if (this.quiet >= (qs > 0.5 ? 4 : qs < -0.5 ? 6 : 5) && this.rng.chance(0.18 * (1 + 0.5 * qs))) this.standUp(`${this.refWho(true)} stands them up for inactivity.`);
       return 6 + this.rng.range(2, 8);
     }
     this.standUp(`${T.name} lets ${B.name} back up.`);

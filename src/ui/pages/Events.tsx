@@ -23,6 +23,7 @@ import { recordAfter } from "../../world/report";
 import { FightReport, reportOf } from "../report";
 import { fightStyle } from "../../world/fightstyle";
 import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, slotOf } from "../../data/fightstyles";
+import { namedOfficials, surnameOf } from "../../world/officials";
 
 const recText = (r: FightRecord) => `${r.w}-${r.l}${r.d ? `-${r.d}` : ""}${r.nc ? ` (${r.nc} NC)` : ""}`;
 
@@ -307,7 +308,7 @@ export function BoutPreview({ w, b, tape = true }: { w: World; b: Bout; tape?: b
         ) : (
           <p className="small dim">
             {b.res?.rcards?.length ? <>Scorecards: {b.res.rcards.map((r, i) => `R${i + 1} ${r.join(", ")}`).join(" · ")}. </> : null}
-            {b.res?.jt ? <>The judges leaned to {b.res.jt.split("").map((k) => (k === "v" ? "volume" : k === "g" ? "grappling" : "damage")).join(", ")}. </> : null}
+            {b.res?.jt ? <>{officialsLine(w, b, b.res.jt)} </> : null}
             Round-by-round numbers are kept for six months for small shows, a year on the big stages, and for good for their main events, in title fights and in your own fights.
           </p>
         )}
@@ -351,3 +352,11 @@ export function BoutPreview({ w, b, tape = true }: { w: World; b: Bout; tape?: b
 }
 
 export { moneyline };
+
+/** The judges after a fight: by name and leaning once officials are named, else the leanings alone. */
+function officialsLine(w: World, b: Bout, jt: string): string {
+  const word = (k: string) => (k === "v" ? "volume" : k === "g" ? "grappling" : "damage");
+  const off = namedOfficials(w, b);
+  if (!off) return `The judges leaned to ${jt.split("").map(word).join(", ")}.`;
+  return `Referee ${off.ref.name}. Judges ${off.judges.map((j, i) => `${surnameOf(j.name)} (${word(jt[i] ?? "d")})`).join(", ")}.`;
+}

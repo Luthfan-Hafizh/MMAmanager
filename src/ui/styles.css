@@ -1452,6 +1452,16 @@ div.field { display: flex; flex-direction: column; gap: 6px; }
   .art svg.figure { height: 200px; }
   .art .ghost { font-size: 220px; }
 }
+/* Between a phone and a laptop the twelve columns fold to halves, and a narrow column with no partner
+   on its row (the side panels under a page's main column, the third of three) would leave half the
+   row empty: it takes the whole row, and two or more panels in it sit side by side in two columns.
+   Low specificity on purpose: a page's own fold (the stats band, the identity fields) still wins. */
+@media (min-width: 861px) and (max-width: 1180px) {
+  .grid > :is(.c3, .c4):where(:first-child, :is(.c5, .c6, .c7, .c8, .c9, .c12) + *):where(:last-child, :has(+ :is(.c5, .c6, .c7, .c8, .c9, .c12))),
+  .grid > :is(.c3, .c4):where(:is(.c3, .c4):is(:first-child, :is(.c5, .c6, .c7, .c8, .c9, .c12) + *) + :is(.c3, .c4) + *):where(:last-child, :has(+ :is(.c5, .c6, .c7, .c8, .c9, .c12))) { grid-column: span 12; }
+  .grid > .stack:is(.c3, .c4):where(:first-child, :is(.c5, .c6, .c7, .c8, .c9, .c12) + *):where(:last-child, :has(+ :is(.c5, .c6, .c7, .c8, .c9, .c12))):has(> :nth-child(2)) { display: block; columns: 2; column-gap: 18px; margin-bottom: -18px; }
+  .grid > .stack:is(.c3, .c4):where(:first-child, :is(.c5, .c6, .c7, .c8, .c9, .c12) + *):where(:last-child, :has(+ :is(.c5, .c6, .c7, .c8, .c9, .c12))):has(> :nth-child(2)) > * { break-inside: avoid; margin-bottom: 18px; }
+}
 @media (max-width: 860px) {
   .bmf-card.big .bmf-mark { font-size: 72px; }
   .bmf-card.big .bmf-name { font-size: 30px; }
@@ -2313,6 +2323,8 @@ tr.click:focus-visible, .list-row[tabindex]:focus-visible { outline: 2px solid v
 /* Columns a phone leaves out, so the ones that matter fit without scrolling sideways. */
 /* Said on a phone only, in place of the columns it drops. */
 .sm-only { display: none; }
+/* A long table's least needed column, left out below a laptop's width as well. */
+@media (max-width: 1180px) { .tbl .md-hide { display: none; } }
 @media (max-width: 560px) {
   .sm-hide { display: none; }
   .sm-only { display: block; }
@@ -4681,14 +4693,15 @@ section.panel[data-found] { scroll-margin-top: calc(var(--stick-top) + 12px); an
 .gd { display: grid; gap: 16px; min-width: 0; scroll-margin: 90px 0 24px; }
 .gd-ring { min-width: 0; border-radius: 2px; }
 .gd.on > .gd-ring { outline: 3px solid var(--gold); outline-offset: 6px; margin-bottom: 14px; }
-.gd-note { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 14px; padding: 10px 14px; background: var(--band); color: var(--band-ink); border-left: 4px solid var(--gold); border-radius: 2px; }
+.gd-note { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 14px; background: var(--band); color: var(--band-ink); border-left: 4px solid var(--gold); border-radius: 2px; }
 .gd-note::after { content: ""; position: absolute; left: 22px; bottom: -8px; border: 8px solid transparent; border-top-color: var(--band); border-bottom: 0; }
 .gd-note.next::after { display: none; }
-.gd-n { padding: 3px 8px 2px; background: var(--gold); color: #17110a; border-radius: 2px; font-stretch: 62%; font-weight: 900; font-size: 15px; line-height: 1.2; white-space: nowrap; }
+.gd-n { flex: none; align-self: flex-start; padding: 3px 8px 2px; background: var(--gold); color: #17110a; border-radius: 2px; font-stretch: 62%; font-weight: 900; font-size: 15px; line-height: 1.2; white-space: nowrap; }
 .gd-n b { font-size: 20px; }
-.gd-note p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--band-ink); }
+/* The words take the room; the buttons drop to a line of their own when a narrow column has none left. */
+.gd-note p { flex: 1 1 220px; min-width: 0; margin: 0; font-size: 14px; line-height: 1.45; color: var(--band-ink); }
 .gd-note p b { margin-right: 4px; font-weight: 800; }
-.gd-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px; }
+.gd-acts { flex: none; max-width: 100%; margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px; }
 .gd-ok { background: var(--gold); border-color: var(--gold); color: #17110a; }
 .gd-ok:hover { background: #f4f3f0; border-color: #f4f3f0; color: #121212; }
 .gd-skip, .need-skip { padding: 4px 0; border: 0; background: none; cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--band-ink-2); text-decoration: underline; text-decoration-color: currentColor; text-underline-offset: 3px; white-space: nowrap; }
@@ -4715,11 +4728,163 @@ section.panel[data-found] { scroll-margin-top: calc(var(--stick-top) + 12px); an
   @keyframes gd-ring { 0% { outline-offset: 14px; outline-color: transparent; } 55% { outline-offset: 6px; outline-color: var(--gold); } }
 }
 @media (max-width: 720px) {
-  .gd-note { grid-template-columns: auto minmax(0, 1fr); align-items: start; padding: 10px 12px; }
-  .gd-acts { grid-column: 2; justify-content: flex-start; }
+  .gd-note { padding: 10px 12px; }
   .gd.on > .gd-ring { outline-offset: 4px; }
   .need-acts { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
   .need-r .need-acts .btn { grid-column: auto; }
 }
 /* A number that's too high says so without its colour. */
 .hi-mark { margin-right: 4px; font-style: normal; font-weight: 900; }
+
+/* ---------- A fighter at a glance (peek.tsx), following (followpanel.tsx), rank over time (rankchart.tsx) ---------- */
+.peek { position: fixed; z-index: 95; width: min(300px, calc(100vw - 16px)); display: grid; gap: 10px; padding: 13px 14px 12px; background: var(--sheet); color: var(--ink); border: 1px solid var(--line-2); border-top: 3px solid var(--red); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2); font-size: 13px; }
+.peek-h { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.peek-who { display: grid; min-width: 0; }
+.peek-who b { font-stretch: 62%; font-weight: 900; font-size: 20px; line-height: 1; text-transform: uppercase; letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.peek-who span { margin-top: 3px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
+.peek-facts { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 8px 22px; margin: 0; }
+.peek-facts div { display: grid; gap: 1px; min-width: 0; }
+.peek-facts .wide { grid-column: 1 / -1; }
+.peek-facts dt { font-stretch: 75%; font-weight: 800; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+.peek-facts dd { margin: 0; font-weight: 700; }
+.peek-form { display: flex; align-items: center; gap: 10px; }
+.peek-next { display: grid; gap: 2px; padding-top: 9px; border-top: 1px solid var(--line); font-size: 12.5px; line-height: 1.35; }
+.peek-acts { display: flex; justify-content: flex-end; gap: 6px; }
+.peek .btn.on { background: var(--ink); border-color: var(--ink); color: var(--sheet); }
+.band .follow-btn.on { background: var(--band-ink); border-color: var(--band-ink); color: var(--band); }
+@media (hover: none) {
+  a[href^="#/fighter/"] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+}
+.follow-l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.follow-none { margin: 0; padding: 12px 18px; }
+
+.rank-time { position: relative; touch-action: pan-y; user-select: none; }
+.rank-time svg { display: block; overflow: visible; }
+.rt-grid { stroke: var(--line); stroke-width: 1; }
+.rt-grid.nr { stroke: var(--line-2); stroke-dasharray: 3 4; }
+.rt-y { fill: var(--ink-3); font-size: 10.5px; font-weight: 700; text-anchor: end; }
+.rt-x { fill: var(--ink-3); font-size: 10.5px; font-weight: 700; text-anchor: middle; }
+.rt-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.rt-now { fill: var(--accent); stroke: var(--sheet); stroke-width: 2; }
+.rt-reign rect { fill: var(--gold-soft); }
+.rt-reign text { fill: var(--gold-ink); font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.rt-promo line { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 2 3; }
+.rt-promo text { fill: var(--ink-3); font-size: 10px; font-weight: 800; letter-spacing: 0.06em; }
+.rt-hover line { stroke: var(--ink-3); stroke-width: 1; }
+.rt-hover circle { fill: var(--sheet); stroke: var(--accent); stroke-width: 2; }
+.rt-tip { position: absolute; top: 0; width: 180px; display: grid; gap: 1px; padding: 6px 9px; background: var(--ink); color: var(--sheet); font-size: 12px; line-height: 1.3; pointer-events: none; }
+.rt-tip b { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* The live screen's middle: the line now, the last big moments and the chance to win so far (FightNight.tsx LiveMoments). */
+.bc-mid { display: flex; flex-direction: column; align-self: stretch; min-width: 0; }
+.bc-stage .bc-mid .bc-now { flex: 1 1 auto; min-height: 56px; }
+.bc-more { display: grid; gap: 6px; padding: 0 22px 9px; }
+.bc-moments { list-style: none; margin: 0; padding: 7px 0 0; border-top: 1px solid var(--band-line); display: grid; gap: 3px; }
+.bc-moments li { display: flex; align-items: baseline; gap: 9px; min-width: 0; font-size: 12.5px; line-height: 1.35; color: var(--band-ink-2); }
+.bc-moments li::before { content: ""; flex: none; width: 3px; height: 11px; background: var(--band-line); align-self: center; }
+.bc-moments li.s0::before { background: var(--corner-red); }
+.bc-moments li.s1::before { background: var(--corner-blue); }
+.bc-m-t { flex: none; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--band-ink-3); }
+.bc-m-x { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-wp .chart { margin: 0; }
+.bc-wp svg { height: 28px; }
+/* On the dark band: a light line, the halves stronger than on paper. */
+.bc-wp .chart .line { stroke: var(--band-ink); stroke-width: 1.75; }
+.bc-wp .chart .mid { stroke: var(--band-line); }
+.bc-wp .chart .fill-a, .bc-wp .chart .fill-b { opacity: 0.45; }
+@media (max-height: 900px), (max-width: 640px) {
+  .bc-moments li:nth-child(n + 2) { display: none; }
+}
+
+/* Fight week on one screen (fightweek.tsx): the countdown, then each step answered in place. */
+.fw { background: var(--sheet); border: 1px solid var(--line); }
+.fw-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 24px; padding: 18px 22px; border-bottom: 1px solid var(--line); }
+.fw-count { display: grid; justify-items: center; min-width: 92px; }
+.fw-count b { font-stretch: 62%; font-weight: 900; font-size: 64px; line-height: 0.9; }
+.fw-count span { font-stretch: 75%; font-weight: 800; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); }
+.fw-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; counter-reset: fw; }
+.fw-step { position: relative; display: grid; gap: 2px; padding-top: 26px; min-width: 0; }
+.fw-step::before { content: ""; position: absolute; top: 10px; left: 0; right: -8px; height: 2px; background: var(--line-2); }
+.fw-step:last-child::before { right: 0; }
+.fw-step.done::before { background: var(--ink); }
+.fw-dot { position: absolute; top: 0; left: 0; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--sheet); border: 2px solid var(--line-2); font-size: 12px; font-weight: 900; line-height: 1; z-index: 1; }
+.fw-step.done .fw-dot { background: var(--ink); border-color: var(--ink); color: var(--sheet); }
+.fw-step.now .fw-dot { background: var(--red); border-color: var(--red); color: #fff; }
+.fw-step b { font-stretch: 75%; font-weight: 800; font-size: 13px; letter-spacing: 0.02em; text-transform: uppercase; line-height: 1.15; }
+.fw-step > span:last-child { font-size: 11.5px; color: var(--ink-3); }
+.fw-step.later b { color: var(--ink-2); }
+.fw-row { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 18px; padding: 16px 22px; border-bottom: 1px solid var(--line); }
+.fw-row:last-child { border-bottom: 0; }
+.fw-row.now { box-shadow: inset 4px 0 0 var(--red); background: var(--red-soft); }
+.fw-k { font-stretch: 75%; font-weight: 800; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; display: grid; gap: 2px; align-content: start; }
+.fw-k span { font-stretch: 100%; font-weight: 600; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--ink-3); }
+.fw-v { display: grid; gap: 8px; min-width: 0; }
+.fw-v p { margin: 0; line-height: 1.45; }
+.fw-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.fw-quote { margin: 0; font-stretch: 87%; font-weight: 800; font-size: 19px; line-height: 1.25; }
+.fw-scale { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 14px; max-width: 520px; }
+.fw-scale > div { display: grid; gap: 1px; }
+.fw-scale > div:last-child { text-align: right; }
+.fw-scale span { font-size: 12px; font-weight: 700; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fw-scale b { font-stretch: 62%; font-weight: 900; font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; }
+.fw-scale small { font-size: 11.5px; color: var(--win-ink); font-weight: 700; }
+.fw-scale .miss small { color: var(--loss-ink); }
+.fw-limit { text-align: center; padding: 0 8px 4px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+.fw-limit b { font-size: 22px; color: var(--ink-3); }
+.fw-night { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.fw-strip { margin-bottom: 16px; }
+@media (max-width: 720px) {
+  .fw-head { grid-template-columns: 1fr; gap: 14px; padding: 14px; }
+  .fw-count { grid-template-columns: auto auto; align-items: baseline; justify-content: start; gap: 8px; }
+  .fw-count b { font-size: 44px; }
+  .fw-step b { font-size: 11px; }
+  .fw-step > span:last-child { font-size: 10.5px; }
+  .fw-row { grid-template-columns: 1fr; gap: 8px; padding: 14px; }
+  .fw-scale b { font-size: 28px; }
+}
+
+/* Fight night's locker room: a teammate earlier on the card (career/lockerroom.ts). */
+.locker { margin-top: 10px; padding: 10px 12px; border-left: 3px solid var(--ink); background: var(--sheet-2); }
+.locker-k { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 4px; }
+.locker .seg { margin-top: 6px; }
+
+/* The officials on the Fight week board (world/officials.ts). */
+.fw-judges { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.fw-judges li { padding: 8px 10px; background: var(--sheet-2); border: 1px solid var(--line); display: grid; gap: 2px; }
+.fw-judges b { font-size: 13px; }
+.fw-judges span { font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--red-ink); }
+.fw-judges small { font-size: 11.5px; color: var(--ink-3); line-height: 1.3; }
+.fr-cards span small { display: block; font-size: 10px; font-weight: 600; font-stretch: 85%; color: var(--ink-3); line-height: 1.2; max-width: 9ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .fw-judges { grid-template-columns: 1fr; } }
+
+/* Walking out of the press room (career/pressbook.ts). */
+.press-walk { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+/* Fans by place on the fighter page (career/fans.ts). */
+.fans { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fans li { display: grid; grid-template-columns: minmax(0, 1fr) 72px 28px; grid-template-rows: auto auto; column-gap: 8px; align-items: center; }
+.fans-name { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fans-bar { height: 6px; background: var(--sheet-3); border-radius: 3px; overflow: hidden; }
+.fans-bar i { display: block; height: 100%; background: var(--ink); border-radius: 3px; }
+.fans li > b { font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+.fans-sub { grid-column: 1 / -1; font-size: 11px; color: var(--ink-3); }
+
+/* The life story page (career/lifestory.ts). */
+.ls { list-style: none; margin: 0; padding: 0; }
+.ls-year { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 18px; padding: 16px 0; border-top: 1px solid var(--line); }
+.ls-year:first-child { border-top: 0; padding-top: 0; }
+.ls-when b { display: block; font-size: 30px; font-weight: 900; font-stretch: 70%; line-height: 1; letter-spacing: -0.01em; }
+.ls-when span { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.ls-entries { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.ls-e { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.ls-kind { font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.ls-e.k-title .ls-kind, .ls-e.k-debut .ls-kind, .ls-e.k-medal .ls-kind { color: var(--red-ink); }
+.ls-e.k-title .ls-title { color: var(--gold); }
+.ls-title { font-size: 15px; display: block; }
+.ls-text { margin: 2px 0 0; font-size: 13.5px; color: var(--ink-2); }
+.ls-date { display: block; margin-top: 2px; font-size: 11.5px; color: var(--ink-3); }
+@media (max-width: 640px) {
+  .ls-year { grid-template-columns: 1fr; gap: 8px; }
+  .ls-when b { display: inline; font-size: 24px; margin-right: 8px; }
+  .ls-e { grid-template-columns: 1fr; gap: 2px; }
+}

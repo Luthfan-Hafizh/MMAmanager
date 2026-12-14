@@ -26,7 +26,7 @@ export function seenNum(v: number | [number, number]): number {
 /** The role's sessions now: the gym's coach, or the one of your own already hired. */
 export function roleNow(w: World, f: Fighter, role: TeamRole): number {
   const fc = w.career.fc[f.id];
-  if (role === "nutrition") return fc?.team?.nutrition ?? 0;
+  if (role === "nutrition" || role === "pr") return fc?.team?.[role] ?? 0;
   // The report's odds of a right line, in percent: your scout's, the gym's analyst's, or your own read.
   if (role === "scout") return Math.round(scoutHit(scoutOf(w, f).n) * 100);
   const g = w.gyms[f.gym];
@@ -41,13 +41,13 @@ export function roleNow(w: World, f: Fighter, role: TeamRole): number {
 function roleWith(w: World, f: Fighter, p: StaffMember): number {
   const q = seenQ(w, p);
   if (p.role === "scout") return Math.round(scoutHit(shownNums(w, p).map(seenNum) as [number, number, number]) * 100);
-  if (p.role === "nutrition" || p.role === "head") return q;
+  if (p.role === "nutrition" || p.role === "pr" || p.role === "head") return q;
   return Math.max(coachQuality(w.gyms[f.gym], p.role as "striking"), q) + oneOnOne(q);
 }
 
 /** What the role's sessions gain, in percent of their growth: below zero, a step down. */
 export function addsPct(w: World, f: Fighter, p: StaffMember): number {
-  if (p.role === "nutrition") return 0;
+  if (p.role === "nutrition" || p.role === "pr") return 0;
   // A scout: the points of a line's odds gained.
   if (p.role === "scout") return roleWith(w, f, p) - roleNow(w, f, "scout");
   const now = roleNow(w, f, p.role);
@@ -78,7 +78,7 @@ export function coachPick(w: World, f: Fighter, role: TeamRole, list: StaffMembe
   let top = -Infinity;
   for (const p of list) {
     if (p.role !== role || hireBlock(w, f, p) || !affordable(w, p)) continue;
-    const gain = role === "nutrition" ? seenQ(w, p) - (fc?.team?.nutrition ?? 0) : addsPct(w, f, p) * (yourStyle(f, p) ? 1.3 : 1);
+    const gain = role === "nutrition" || role === "pr" ? seenQ(w, p) - (fc?.team?.[role] ?? 0) : addsPct(w, f, p) * (yourStyle(f, p) ? 1.3 : 1);
     if (gain <= 0) continue;
     // A point of gain is worth about $400 a week; a head coach's share, half a point a percent.
     const score = gain - (role === "head" ? (p.cut ?? 10) * 0.5 : role === "scout" ? (p.fee ?? 0) / 600 : wageOf(p.q, p) / 400);

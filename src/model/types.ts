@@ -82,6 +82,8 @@ export interface WeightMove {
   forced?: boolean;
   /** Lost the first fight there: still out of the rankings until a win. */
   lost?: boolean;
+  /** A move back to a weight where a place was kept (career/moves.ts standingFor): a return, not a new weight. */
+  back?: boolean;
 }
 
 /** The standing left at another weight, kept eighteen months for a move back. */
@@ -531,6 +533,10 @@ export interface Bout {
   farewell?: string;
   /** Moved up to headline the card after the main event fell out (career/life.ts). */
   headline?: boolean;
+  /** How each side took a teammate's result earlier on the card (career/lockerroom.ts). */
+  lock?: Partial<Record<"a" | "b", "feed" | "block" | "fuel">>;
+  /** How each side prepared for an open-air night's heat or rain, 0..1 (career/weather.ts). */
+  wx?: Partial<Record<"a" | "b", number>>;
   /** Short-notice deals (career/snasks.ts): a main-card spot, a bonus guaranteed to one fighter, the team's travel paid. */
   feature?: boolean;
   sure?: { f: string; amount: number };
@@ -932,7 +938,7 @@ export type CampSite = "home" | "altitude" | "topgym";
 /** The part of an opponent's game a camp's partners copy (career/camp.ts drillFor). */
 export type Drill = "strike" | "grapple";
 /** A fighter's own staff (career/staff.ts): the coach's quality by role. */
-export type TeamRole = "head" | "striking" | "wrestling" | "grappling" | "sc" | "nutrition" | "scout";
+export type TeamRole = "head" | "striking" | "wrestling" | "grappling" | "sc" | "nutrition" | "scout" | "pr";
 
 /** One of the people on a fighter's own team, or in the market for one (career/people.ts). */
 export interface StaffMember {
@@ -1219,6 +1225,34 @@ export interface FighterCareer {
   fed?: { year: number; fed: "immaf" | "gamma" };
   /** A division asked for in a pitch: the move follows the signing. */
   divAsk?: DivisionId;
+  /** Predictions made to the press, and whether they came back (career/pressbook.ts). */
+  said?: SaidClaim[];
+  /** What the reporters remember: an answer each, by name (career/pressbook.ts). */
+  press?: PressMemo[];
+  /** The opponent's answer to what was said in a session, due on a day (career/pressbook.ts). */
+  replyDue?: { session: string; day: number };
+}
+
+/** A prediction to the press: the claim (win, fin:2, ko:1, sub:1), the words, and what came of it. */
+export interface SaidClaim {
+  bout: string;
+  claim: string;
+  text: string;
+  day: number;
+  /** Thrown back (a miss) or praised (a hit): asked about once. */
+  back?: boolean;
+}
+
+/** A reporter's memory of an answer. */
+export interface PressMemo {
+  who: string;
+  q: string;
+  a: string;
+  tone: AnswerTone;
+  day: number;
+  ev?: string;
+  /** Asked about again already. */
+  used?: boolean;
 }
 
 export interface Rivalry {
@@ -1228,6 +1262,21 @@ export interface Rivalry {
   notes: { day: number; text: string }[];
   /** The most heat it ever had: a real rivalry (40 or more) is kept once it cools, as history. */
   peak?: number;
+}
+
+/** The broadcast booth: the promotion, the standing with the producers, the calls made on air. */
+export interface Booth {
+  promo: PromoId;
+  since: number;
+  /** 0..100: the producers' opinion. Below 20 the seat goes to someone else. */
+  rating: number;
+  fee: number;
+  calls: number;
+  right: number;
+  /** The cards already asked about (the last few). */
+  asked: string[];
+  /** The calls waiting on a result, by bout: "a:fin", "b:dec". */
+  picks: Record<string, string>;
 }
 
 export interface Moment {
@@ -1244,7 +1293,7 @@ export interface MediaQuestion {
   who: string;
   outlet: string;
   q: string;
-  answers: { tone: AnswerTone; text: string; callout?: string }[];
+  answers: { tone: AnswerTone; text: string; callout?: string; claim?: string }[];
   picked?: number;
   /** The room's reaction, or the opponent's comeback, once answered. */
   reply?: string;
@@ -1268,6 +1317,8 @@ export interface MediaSession {
   prep: number;
   fine: number;
   scuffle?: boolean;
+  /** Walked out before the questions were done (career/pressbook.ts). */
+  walked?: boolean;
   /** The inbox message that asked for it. */
   msg?: string;
   summary?: string;
@@ -1346,6 +1397,8 @@ export interface RivalAgency {
 
 export interface Career {
   mode: "fighter" | "manager";
+  /** After retiring: a seat in a promotion's broadcast booth (career/booth.ts). */
+  booth?: Booth;
   /** The coaches and specialists looking for work, refreshed monthly (career/people.ts). */
   staffMarket?: { day: number; pool: StaffMember[]; /** 2 from 4.4: the scale that reaches the high 90s. */ scale?: number };
   /** Missing in saves from before 4.3: Normal. */
@@ -1409,6 +1462,8 @@ export interface Career {
   twists?: "calm" | "normal" | "chaos";
   /** The team answers media days and face-offs (Settings): the day runs and a note says how it went. */
   teamMedia?: boolean;
+  /** Fighters the player follows (career/follow.ts): their fights on Home, in News and after a skip. */
+  follow?: string[];
 }
 
 /** A storyline between two of the world's fighters (world/stories.ts). */
@@ -1449,6 +1504,8 @@ export interface World {
   name: string;
   created: number;
   seed: number;
+  /** The first day of named referees and judges (world/officials.ts): fights before it had judges drawn at random. */
+  offSince?: number;
   rng: number;
   day: number;
   start: number;

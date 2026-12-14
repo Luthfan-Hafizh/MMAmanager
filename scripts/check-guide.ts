@@ -10,11 +10,11 @@
 //   npm run check:guide
 
 import rosterJson from "../public/data/roster.json";
-import { createWorld, type NewGameOptions } from "../src/world/create";
+import { addControlled, createWorld, type NewGameOptions } from "../src/world/create";
 import type { RosterFile } from "../src/world/real";
 import { advanceDay, fightNight, openFightNight, quickSim, resolvePlayerBout } from "../src/sim/advance";
 import { answer } from "../src/career/actions";
-import { endGuide, GUIDE_STEPS, guideDone, guideNow, guideOk, guideSays, markOf, markOn, type GuideMark } from "../src/career/guide";
+import { AGENCY_STEPS, endGuide, GUIDE_STEPS, guideDone, guideNow, guideOk, guideSays, markOf, markOn, type GuideMark } from "../src/career/guide";
 import { findCall } from "../src/career/shortnotice";
 import { PROMOTIONS } from "../src/data/promotions";
 import { packNow, unpack } from "../src/state/codec";
@@ -51,6 +51,10 @@ const PAGE: Record<GuideMark, RegExp> = {
   corner: /^\/fightnight$/,
   why: /^\/fightnight$/,
   purse: /^\/inbox\//,
+  scout: /^\/scouting$/,
+  card: /^\/promoter$/,
+  tickets: /^\/promoter$/,
+  books: /^\/promoter$/,
 };
 
 /** A decision that isn't the guide's, answered the plain way. */
@@ -242,10 +246,28 @@ for (const seed of [11, 12]) {
   ok(`seed ${seed}: the same cards`, !cards.length, `${cards.length} differ`);
 }
 
-// An agency has no first camp.
+// An agency has no first camp: its own four steps instead, from signing a prospect, and the world
+// is the same with them or without.
 {
-  const w = createWorld(roster, { name: "A", seed: 5, mode: "manager", difficulty: "normal", agency: "Check", guide: true } as unknown as NewGameOptions);
-  ok("an agency has no guide", !w.career.guide && !guideNow(w) && guideSays(w, "offer") === "");
+  const opts = { name: "A", seed: 5, mode: "manager", difficulty: "normal", agency: "Check" };
+  const w = createWorld(roster, { ...opts, guide: true } as unknown as NewGameOptions);
+  const plain = createWorld(roster, opts as unknown as NewGameOptions);
+  const now = guideNow(w);
+  ok("an agency's guide is its own", w.career.guide?.kind === "agency" && now?.step === "sign" && now.n === 1 && now.of === AGENCY_STEPS.length && now.to === "/scouting", `${w.career.guide?.kind} ${now?.step} ${now?.to}`);
+  ok("an agency's guide marks the scouting page, not a camp's", markOn(w, "scout") && !markOn(w, "training") && !markOn(w, "team") && !w.career.fightOffers.length);
+  ok("an agency's guide draws nothing", w.rng === plain.rng && JSON.stringify(Object.keys(w.fighters)) === JSON.stringify(Object.keys(plain.fighters)), `${w.rng} ${plain.rng}`);
+  // An empty stable gets no offers: the guide stays on signing, with no button to leave it so.
+  ok("an empty stable can't be left as it is", guideOk(w, "scout") === null);
+  guideDone(w, "scout");
+  ok("an empty stable keeps the guide on signing", guideNow(w)?.step === "sign" && markOn(w, "scout"), guideNow(w)?.step);
+  const client = Object.values(w.fighters).find((f) => f.status === "active" && !f.ctrl && !f.agent && f.promo !== "ufc");
+  if (client) addControlled(w, client);
+  ok("a stable can be left as it is", !!client && guideOk(w, "scout")?.label === "Leave the stable as it is");
+  guideDone(w, "scout");
+  ok("an agency's first step, done, doesn't come back", guideNow(w)?.step === "aoffer", guideNow(w)?.step);
+  endGuide(w, "skipped");
+  ok("an agency's guide skips like a fighter's", !guideNow(w) && !markOn(w, "scout"));
+  ok("no agency guide without asking", !plain.career.guide && !guideNow(plain));
 }
 ok("seven steps", GUIDE_STEPS.length === 7);
 

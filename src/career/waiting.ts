@@ -11,7 +11,7 @@ import { fullName, recordText } from "../world/core";
 import { blocking } from "./inbox";
 import { NUTRITION_NAMES, SPARRING_NAMES } from "./camp";
 import { campLine, campWarnings, type CampLine, type FixAct } from "./campline";
-import { guideNow, GUIDE_STEPS } from "./guide";
+import { guideNow } from "./guide";
 import { SITE_NAMES } from "./staff";
 
 export type NeedKind = "guide" | "fight" | "decision" | "camp" | "report" | "team" | "money";
@@ -123,7 +123,8 @@ export function needsYou(w: World): Need[] {
     });
   }
   // An agency is its clients: with none, signing one is what there is to do.
-  if (many && !mine.length) {
+  // (The guide's first step says it already.)
+  if (many && !mine.length && guideNow(w)?.step !== "sign") {
     out.push({
       key: "sign",
       kind: "team",
@@ -192,11 +193,12 @@ export function needsYou(w: World): Need[] {
   // The guided first camp leads, and stands in for the row it's about (career/guide.ts).
   const g = guideNow(w);
   if (g?.to) {
-    const own = g.msg ? out.findIndex((n) => n.msg?.id === g.msg) : g.step === "night" ? out.findIndex((n) => n.kind === "fight") : -1;
+    const own = g.msg ? out.findIndex((n) => n.msg?.id === g.msg) : g.step === "night" || (g.step === "anight" && g.mark === "fight") ? out.findIndex((n) => n.kind === "fight") : -1;
     const was = own >= 0 ? out.splice(own, 1)[0] : undefined;
     const rest = out.filter((n) => n.kind !== "camp" && n.kind !== "report");
     out.length = 0;
-    out.push({ key: "guide", kind: "guide", fighter: w.career.guide!.f, title: was?.title ?? g.title, line: was?.line ?? g.say, by: was?.by, msg: was?.msg, from: `Guided first camp · ${g.n} of ${GUIDE_STEPS.length}`, label: "Show me", to: g.to }, ...rest);
+    const kind = w.career.guide?.kind;
+    out.push({ key: "guide", kind: "guide", fighter: w.career.guide!.f || was?.fighter, title: was?.title ?? g.title, line: was?.line ?? g.say, by: was?.by, msg: was?.msg, from: `${kind === "agency" ? "Guided first weeks" : kind === "owner" ? "Guided first card" : "Guided first camp"} · ${g.n} of ${g.of}`, label: "Show me", to: g.to }, ...rest);
   }
   if (w.career.money < 0) {
     out.push({

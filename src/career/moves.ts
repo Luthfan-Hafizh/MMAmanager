@@ -492,7 +492,7 @@ export function moveDivision(w: World, f: Fighter, to: DivisionId, opts: { prove
     const keep = (f.standing ?? []).filter((s) => s.div !== from && s.div !== to && w.day - s.day <= KEEP_STANDING);
     if (left.rank !== null || left.champ) keep.push({ promo, div: from, rank: left.rank !== null && left.rank > 0 ? left.rank : null, champ: left.champ || left.rank === 0, day: w.day });
     f.standing = keep.length ? keep : undefined;
-    f.moved = { promo, from, day: w.day, rank: st.rank, champ: st.champ || undefined, star: star || undefined, wins: xw?.beat.length || undefined, earned: earned || undefined, prove: opts.prove || undefined, forced: opts.forced || undefined };
+    f.moved = { promo, from, day: w.day, rank: st.rank, champ: st.champ || undefined, star: star || undefined, wins: xw?.beat.length || undefined, earned: earned || undefined, prove: opts.prove || undefined, forced: opts.forced || undefined, back: st.back || undefined };
   } else f.moved = undefined;
   const lastMove = DIVISIONS[to].order > DIVISIONS[from].order ? moveUpKind(f, from, to) : null;
   shiftWeight(w, f, to);

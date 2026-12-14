@@ -3,6 +3,10 @@
 // control it's about (ui/guide.tsx). What the world shows for itself (a fight signed, fight week,
 // the night, the result) is read from the world; only the rest is kept, in career.guide, so a
 // finished step never comes back. "Skip the guide" ends it at any point.
+//
+// The same notes take an agency through its first weeks (a prospect signed, the first offer, the
+// fight plan, the night) and a promotion's new owner through the first card (the main event, the
+// ticket price, the night, the books): `kind` on career.guide says which.
 
 import type { Bout, Fighter, Message, World } from "../model/types";
 import { Rng } from "../core/rng";
@@ -26,9 +30,25 @@ export const GUIDE_STEPS: { id: GuideStep; title: string }[] = [
   { id: "after", title: "After the fight" },
 ];
 
+/** An agency's first weeks, and a promotion's first card under its new owner. */
+export type GuideStepX = "sign" | "aoffer" | "aplan" | "anight" | "card" | "tickets" | "first" | "books";
+export const AGENCY_STEPS: { id: GuideStepX; title: string }[] = [
+  { id: "sign", title: "Sign a prospect" },
+  { id: "aoffer", title: "The first offer" },
+  { id: "aplan", title: "The fight plan" },
+  { id: "anight", title: "Fight night" },
+];
+export const OWNER_STEPS: { id: GuideStepX; title: string }[] = [
+  { id: "card", title: "The main event" },
+  { id: "tickets", title: "Ticket prices" },
+  { id: "first", title: "The first card" },
+  { id: "books", title: "The books" },
+];
+
 /** The controls a step points at. Each page marks its own. */
-export type GuideMark = "offer" | "training" | "team" | "report" | "plan" | "media" | "scale" | "fight" | "corner" | "why" | "purse";
-const STEP_OF: Record<GuideMark, GuideStep> = {
+type FighterMark = "offer" | "training" | "team" | "report" | "plan" | "media" | "scale" | "fight" | "corner" | "why" | "purse";
+export type GuideMark = FighterMark | "scout" | "card" | "tickets" | "books";
+const STEP_OF: Record<FighterMark, GuideStep> = {
   offer: "offer",
   training: "training",
   team: "team",
@@ -46,14 +66,20 @@ const STEP_OF: Record<GuideMark, GuideStep> = {
 export interface Guide {
   f: string;
   bout?: string;
-  did: (GuideStep | "report" | "why")[];
+  did: (GuideStep | GuideStepX | "report" | "why")[];
   over?: "done" | "skipped";
+  /** An agency's first weeks or a promotion's first card; none for a fighter's first camp. */
+  kind?: "agency" | "owner";
+  /** The day it started (an agency's or an owner's). */
+  since?: number;
 }
 
 export interface GuideNow {
-  step: GuideStep;
-  /** 1 to 7. */
+  step: GuideStep | GuideStepX;
+  /** 1 to 7 (1 to 4 for an agency's or an owner's). */
   n: number;
+  /** How many steps in all. */
+  of: number;
   title: string;
   /** What the coach says of it. */
   say: string;
@@ -67,8 +93,12 @@ export interface GuideNow {
 /** The shortest camp a first offer comes with, and the longest wait for it, in days. */
 const FIRST = { from: 28, to: 84 };
 
-/** Switch the guide on for a new fighter career: the first offer is there on the first day. */
+/** Switch the guide on for a new fighter career: the first offer is there on the first day. An agency's starts on its first day. */
 export function startGuide(w: World): void {
+  if (w.career.mode === "manager" && w.career.agency) {
+    w.career.guide = { kind: "agency", f: "", did: [], since: w.day };
+    return;
+  }
   const f = w.fighters[w.career.fighters[0]];
   if (w.career.mode !== "fighter" || !f) return;
   w.career.guide = { f: f.id, did: [] };
@@ -85,13 +115,20 @@ const openOffer = (w: World, f: Fighter) => w.career.fightOffers.find((o) => o.f
 /** The guide under way, with its fighter. */
 function running(w: World): { g: Guide; f: Fighter } | null {
   const g = w.career.guide;
-  if (!g || g.over || w.career.mode !== "fighter") return null;
+  if (!g || g.over || g.kind || w.career.mode !== "fighter") return null;
   const f = w.fighters[g.f];
   return f && w.career.fighters.includes(f.id) ? { g, f } : null;
 }
 
-/** A fight signed while the guide is on: the one it follows. */
+/** A fight signed while the guide is on: the one it follows. An agency's follows its client's first. */
 export function guideSigned(w: World, f: Fighter, b: Bout): void {
+  const g = w.career.guide;
+  if (g?.kind === "agency" && !g.over && !g.bout && w.career.fighters.includes(f.id)) {
+    g.f = f.id;
+    g.bout = b.id;
+    guideDid(w, "aoffer");
+    return;
+  }
   const on = running(w);
   if (!on || on.f.id !== f.id) return;
   on.g.bout = b.id;
@@ -99,7 +136,7 @@ export function guideSigned(w: World, f: Fighter, b: Bout): void {
 }
 
 /** A step, or a part of one, is done: it doesn't come back. */
-export function guideDid(w: World, what: GuideStep | "report" | "why"): void {
+export function guideDid(w: World, what: GuideStep | GuideStepX | "report" | "why"): void {
   const g = w.career.guide;
   if (g && !g.over && !g.did.includes(what)) g.did.push(what);
 }
@@ -111,12 +148,14 @@ export function endGuide(w: World, how: "done" | "skipped"): void {
 
 /** The step under way and what the coach says of it; nothing once the guide is over, or without it. */
 export function guideNow(w: World): GuideNow | null {
+  const x = w.career.guide;
+  if (x?.kind && !x.over) return x.kind === "agency" ? agencyNow(w, x) : ownerNow(w, x);
   const on = running(w);
   if (!on) return null;
   const { g, f } = on;
   const step = (id: GuideStep, say: string, where?: { to: string; mark: GuideMark; msg?: string }): GuideNow => {
     const n = GUIDE_STEPS.findIndex((s) => s.id === id);
-    return { step: id, n: n + 1, title: GUIDE_STEPS[n].title, say, ...where };
+    return { step: id, n: n + 1, of: GUIDE_STEPS.length, title: GUIDE_STEPS[n].title, say, ...where };
   };
   const letter = (m: Message, mark: GuideMark) => ({ to: `/inbox/${m.id}`, mark, msg: m.id });
   const b = g.bout ? w.bouts[g.bout] : undefined;
@@ -159,6 +198,11 @@ export function guideNow(w: World): GuideNow | null {
 
 /** The control a message is marked with, if the guide is at its step: the offer, the media, the scale, the purse. */
 export function markOf(w: World, m: Message): GuideMark | null {
+  const x = w.career.guide;
+  if (x?.kind === "agency" && !x.over) {
+    const now = guideNow(w);
+    return now?.mark === "offer" && now.msg === m.id ? "offer" : null;
+  }
   const on = running(w);
   if (!on || m.past) return null;
   const { g, f } = on;
@@ -175,6 +219,8 @@ export function markOf(w: World, m: Message): GuideMark | null {
 /** Whether a page's mark belongs to the step under way. */
 export function markOn(w: World, at: GuideMark): boolean {
   const now = guideNow(w);
+  if (w.career.guide?.kind) return now?.mark === at;
+  if (at === "scout" || at === "card" || at === "tickets" || at === "books") return false;
   if (!now?.mark || now.step !== STEP_OF[at]) return false;
   // Fight week's two messages and the night's two parts come one after the other; the rest of a step shows together.
   if (at === "corner") return !w.career.guide!.did.includes("night");
@@ -189,6 +235,7 @@ function purseOf(w: World, f: Fighter, b: Bout): Message | undefined {
 
 /** One line from the head coach on a control, with the facts as they stand. */
 export function guideSays(w: World, at: GuideMark): string {
+  if (w.career.guide?.kind) return xSays(w, at);
   const g = w.career.guide;
   const f = g ? w.fighters[g.f] : undefined;
   const b = g?.bout ? w.bouts[g.bout] : undefined;
@@ -242,6 +289,8 @@ export function guideSays(w: World, at: GuideMark): string {
       if (m?.facts?.some((x) => x.k === "In the bank" && x.tone === "bad")) return "The night cost more than it paid, as a small show's often does: the gross, then what the team and the costs took.";
       return "What the night paid: the gross, what the team and the costs take, and what reached the bank.";
     }
+    default:
+      return "";
   }
 }
 
@@ -256,6 +305,24 @@ function helpPrice(w: World, f: Fighter, b: Bout): number {
 
 /** The button on the coach's note, for a step that can be left as it stands: its words, and where it leads. */
 export function guideOk(w: World, at: GuideMark): { label: string; to?: string } | null {
+  if (w.career.guide?.kind) {
+    switch (at) {
+      case "scout":
+        // An empty stable gets no offers: signing someone is the only way on.
+        return w.career.fighters.length ? { label: "Leave the stable as it is" } : null;
+      case "plan":
+        return { label: "Good with this plan" };
+      case "card":
+        return { label: "Leave it to the matchmaker" };
+      case "tickets":
+        return { label: "Leave it as it is" };
+      case "why":
+      case "books":
+        return { label: "Done" };
+      default:
+        return null;
+    }
+  }
   switch (at) {
     case "training":
     case "team":
@@ -279,6 +346,16 @@ export function guideOk(w: World, at: GuideMark): { label: string; to?: string }
 
 /** The note's button pressed, or the control it marks used: the step is done. */
 export function guideDone(w: World, at: GuideMark): void {
+  const g = w.career.guide;
+  if (g?.kind) {
+    const now = guideNow(w);
+    if (!now || now.mark !== at) return;
+    guideDid(w, now.step);
+    // The last note read: the guide is over.
+    if (at === "why" || at === "books") endGuide(w, "done");
+    return;
+  }
+  if (at === "scout" || at === "card" || at === "tickets" || at === "books") return;
   if (at === "report") return guideDid(w, "report");
   if (at === "why") {
     guideDid(w, "why");
@@ -293,6 +370,131 @@ export function guideDone(w: World, at: GuideMark): void {
 /** Who says it. */
 export function guideCoach(w: World): string {
   const g = w.career.guide;
+  if (g?.kind === "agency") return "Your assistant";
+  if (g?.kind === "owner") return "Your matchmaker";
   const f = g ? w.fighters[g.f] : undefined;
   return f ? headCoachOf(w, f).name : "Your head coach";
+}
+
+/** What the guide's end says, by whose it was. */
+export function guideEndText(w: World): string {
+  const k = w.career.guide?.kind;
+  if (k === "agency") return "That was a client's first fight with you, from the offer to the night. How to play has the rest.";
+  if (k === "owner") return "That was your first card, from the main event to the books. How to play has the rest.";
+  return "That was one fight, from the offer to the purse. How to play has the rest.";
+}
+
+// ---------- an agency's first weeks ----------
+
+/** The client fight the agency's guide follows: the one signed under it, or the first booked since it began. */
+export function guideBout(w: World): Bout | undefined {
+  const g = w.career.guide;
+  if (!g || g.kind !== "agency") return g?.bout ? w.bouts[g.bout] : undefined;
+  if (g.bout && w.bouts[g.bout] && w.bouts[g.bout].status !== "cancelled") return w.bouts[g.bout];
+  let best: Bout | undefined;
+  for (const id of w.career.fighters) {
+    const f = w.fighters[id];
+    for (let k = (f?.bouts.length ?? 0) - 1; k >= 0; k--) {
+      const b = w.bouts[f!.bouts[k]];
+      if (!b || b.status === "cancelled" || b.day < (g.since ?? 0)) continue;
+      if (!best || b.day < best.day) best = b;
+    }
+  }
+  return best;
+}
+
+function xStep(list: { id: GuideStepX; title: string }[], id: GuideStepX, say: string, where?: { to: string; mark: GuideMark; msg?: string }): GuideNow {
+  const n = list.findIndex((s) => s.id === id);
+  return { step: id, n: n + 1, of: list.length, title: list[n].title, say, ...where };
+}
+
+function agencyNow(w: World, g: Guide): GuideNow | null {
+  if (w.career.mode !== "manager" || !w.career.agency) return null;
+  const step = (id: GuideStepX, say: string, where?: { to: string; mark: GuideMark; msg?: string }) => xStep(AGENCY_STEPS, id, say, where);
+  // No clients, no offers: back to signing one, however far the guide got.
+  if (!g.did.includes("sign") || !w.career.fighters.length) return step("sign", xSays(w, "scout"), { to: "/scouting", mark: "scout" });
+  const b = guideBout(w);
+  if (!b) {
+    const m = w.inbox.find((x) => x.kind === "offer" && x.needs && !x.done && !x.past && !!x.fighter && w.career.fighters.includes(x.fighter));
+    if (m) return step("aoffer", xSays(w, "offer"), { to: `/inbox/${m.id}`, mark: "offer", msg: m.id });
+    return step("aoffer", "Offers for your clients come to the inbox. Continue moves the days on, and an offer stops them.");
+  }
+  const mine = w.career.fighters.includes(b.a) ? b.a : b.b;
+  if (b.status === "booked") {
+    if (b.day <= w.day) return step("anight", xSays(w, "fight"), { to: "/fightnight", mark: "fight" });
+    if (!g.did.includes("aplan")) return step("aplan", xSays(w, "plan"), { to: `/fight/${mine}?tab=plan`, mark: "plan" });
+    return step("anight", `The camp runs itself from here. Continue until fight night: ${fmtDate(b.day, { dow: true, year: false })}.`);
+  }
+  // The night just fought: what decided it, once.
+  if (b.status === "done" && b.day >= w.day - 1 && !g.did.includes("anight")) return step("anight", xSays(w, "why"), { to: "/fightnight", mark: "why" });
+  return null;
+}
+
+// ---------- a promotion's first card ----------
+
+/** Start the owner's guide when a promotion is bought, unless a guide is under way or the player has skipped one before. */
+export function startOwnerGuide(w: World): void {
+  const g = w.career.guide;
+  if (!w.career.promoter || (g && !g.over) || g?.over === "skipped") return;
+  w.career.guide = { kind: "owner", f: "", did: [], since: w.day };
+}
+
+/** The owned promotion's next card that hasn't been run. */
+function ownerCard(w: World) {
+  const pr = w.career.promoter;
+  if (!pr) return undefined;
+  return Object.values(w.events)
+    .filter((e) => e.promo === pr.id && e.status !== "done" && e.day >= w.day)
+    .sort((a, b) => a.day - b.day)[0];
+}
+
+function ownerNow(w: World, g: Guide): GuideNow | null {
+  const pr = w.career.promoter;
+  if (!pr) return null;
+  const step = (id: GuideStepX, say: string, where?: { to: string; mark: GuideMark }) => xStep(OWNER_STEPS, id, say, where);
+  const ran = Object.values(w.events).some((e) => e.promo === pr.id && e.status === "done" && e.day >= (g.since ?? 0));
+  if (!ran) {
+    if (!g.did.includes("card") && ownerCard(w)) return step("card", xSays(w, "card"), { to: "/promoter", mark: "card" });
+    if (!g.did.includes("tickets")) return step("tickets", xSays(w, "tickets"), { to: "/promoter", mark: "tickets" });
+    const ev = ownerCard(w);
+    return step("first", ev ? `The card runs itself: Continue until ${ev.name} on ${fmtDate(ev.day, { dow: true, year: false })}, and the books come after.` : "Continue: the next card is on the calendar, and the books come after it.");
+  }
+  if (!g.did.includes("books")) return step("books", xSays(w, "books"), { to: "/promoter", mark: "books" });
+  return null;
+}
+
+/** The lines of an agency's and an owner's guide. */
+function xSays(w: World, at: GuideMark): string {
+  const a = w.career.agency;
+  const pr = w.career.promoter;
+  switch (at) {
+    case "scout": {
+      const lead = `An agency is its clients. Every fighter you could sign is here: Interest says how likely a pitch lands at your ${a?.cut ?? 20}% cut.`;
+      if (w.career.fighters.length) return `${lead} Pitch a prospect, or leave the stable as it is for now.`;
+      // Offers come for clients: with none, there is nothing to wait for.
+      return w.career.pitches.length ? `${lead} No clients yet, and offers only come for clients: pitch to someone else.` : `${lead} Pitch a prospect: offers only come for clients.`;
+    }
+    case "offer":
+      return `A fight offer for a client: who, when and for how much. ${a?.cut ?? 20}% of the purse is yours. Accept it, ask for more, or turn it down and wait for the next.`;
+    case "plan":
+      return "The coach's read of the fight and the plan that goes with it. Your client fights it: take it as it is, or change anything below.";
+    case "fight":
+      return "Your client's fight is on. Watch it live: calls come up during the rounds, and the corner has a minute between them.";
+    case "why":
+      return "What decided it, the biggest thing first. The purse, and your cut of it, is in the inbox.";
+    case "card": {
+      const ev = ownerCard(w);
+      return ev
+        ? `${ev.name} (${fmtDate(ev.day, { year: false })}) needs a main event: two of your free fighters at one weight. The popular ones sell tickets, and a champion makes it a title fight.`
+        : "The next card needs a main event: two of your free fighters at one weight.";
+    }
+    case "tickets":
+      return `A ticket costs ${money(Math.round(45 * (pr?.price ?? 1)))}. Dearer tickets thin the crowd and cheaper ones fill it: the next cards show what each price brings in.`;
+    case "books":
+      return pr
+        ? `The first card's books: the gate and the TV money in, the purses and about $15,000 for the venue out. ${pr.profit >= 0 ? `${money(pr.profit)} made so far.` : `${money(-pr.profit)} down so far: small shows often start that way.`}`
+        : "";
+    default:
+      return "";
+  }
 }

@@ -33,6 +33,9 @@ import { answerTwist } from "./twists";
 import { answerBrand } from "./brand";
 import { answerSpecial } from "../world/specialcards";
 import { answerXs } from "./xsport";
+import { answerWeather } from "./weather";
+import { answerPressbook } from "./pressbook";
+import { answerBooth } from "./booth";
 import { addStory, changes, scheduleFollow, snap } from "./eventstory";
 
 export function answer(w: World, msgId: string, action: string): string {
@@ -81,6 +84,12 @@ function answerIt(w: World, m: Message, action: string): string {
     text = answerXs(w, m, action);
   } else if (action.startsWith("ifw:")) {
     text = answerIfw(w, m, action);
+  } else if (action.startsWith("wx:")) {
+    text = answerWeather(w, m, action);
+  } else if (action.startsWith("pb:")) {
+    text = answerPressbook(w, m, action);
+  } else if (action.startsWith("booth:")) {
+    text = answerBooth(w, m, action);
   } else if (m.kind === "contract" && m.ref) {
     if (action === "sign") text = withRng(w, (rng) => signContract(w, rng, m.ref!));
     else if (action === "reject") text = rejectContract(w, m.ref);

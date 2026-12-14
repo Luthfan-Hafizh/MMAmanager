@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 const W = 600;
 
 /** A fight's chance to win: red above the middle line for the red corner, blue below for the blue one. */
-export function WinChart({ series, total, roundSec, names, marks = [], height = 110, width = W }: {
+export function WinChart({ series, total, roundSec, names, marks = [], height = 110, width = W, bare }: {
   series: [number, number][];
   /** Seconds of fight the x axis covers (the scheduled rounds, or more after an extra round). */
   total: number;
@@ -17,6 +17,8 @@ export function WinChart({ series, total, roundSec, names, marks = [], height = 
   height?: number;
   /** The drawing's width: a narrower one for a narrow column keeps the chart from flattening. */
   width?: number;
+  /** The line alone, without the names and rounds under it (the live screen's strip). */
+  bare?: boolean;
 }) {
   if (series.length < 2) return null;
   const H = height;
@@ -43,11 +45,11 @@ export function WinChart({ series, total, roundSec, names, marks = [], height = 
         <path className="line" d={line} vectorEffect="non-scaling-stroke" />
         {marks.map((m, i) => <circle key={i} className={`mark s${m.side}`} cx={x(m.at)} cy={m.side === 0 ? 8 : H - 8} r={4}><title>{m.label}</title></circle>)}
       </svg>
-      <figcaption>
+      {!bare && <figcaption>
         <span className="a">{names[0]} {Math.round(p * 100)}%</span>
         <span className="rds">{Array.from({ length: rounds }, (_, k) => <i key={k}>R{k + 1}</i>)}</span>
         <span className="b">{Math.round((1 - p) * 100)}% {names[1]}</span>
-      </figcaption>
+      </figcaption>}
     </figure>
   );
 }

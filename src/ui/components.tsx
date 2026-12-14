@@ -287,6 +287,8 @@ export interface Col<R> {
   title?: string;
   /** Left out on a phone, where the table would otherwise scroll sideways. */
   wide?: boolean;
+  /** Left out below a laptop's width too: a long table's least needed column. */
+  mid?: boolean;
 }
 
 /**
@@ -357,7 +359,7 @@ export function Table<R>({ cols, rows, rowKey, onRow, highlight, initial, compac
             {cols.map((c) => (
               <th
                 key={c.key}
-                className={`${c.sort ? "sortable" : ""} ${c.align ?? ""}${c.wide ? " sm-hide" : ""}`}
+                className={`${c.sort ? "sortable" : ""} ${c.align ?? ""}${c.wide ? " sm-hide" : ""}${c.mid ? " md-hide" : ""}`}
                 style={c.width ? { width: c.width } : undefined}
                 title={c.title}
                 onClick={c.sort ? () => setSort((s) => (s && s.key === c.key ? { key: c.key, desc: !s.desc } : { key: c.key, desc: true })) : undefined}
@@ -373,7 +375,7 @@ export function Table<R>({ cols, rows, rowKey, onRow, highlight, initial, compac
           {shown.map((r) => (
             <tr key={rowKey(r)} className={`${onRow ? "click" : ""} ${highlight?.(r) ? "me" : ""}`} {...(onRow ? rowLink(() => onRow(r)) : {})}>
               {cols.map((c) => (
-                <td key={c.key} className={`${c.align ?? ""}${c.wide ? " sm-hide" : ""}`}>
+                <td key={c.key} className={`${c.align ?? ""}${c.wide ? " sm-hide" : ""}${c.mid ? " md-hide" : ""}`}>
                   {c.render(r)}
                 </td>
               ))}

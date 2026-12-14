@@ -12,14 +12,15 @@ import { PROMOTIONS, type PromoId } from "../data/promotions";
 import { blocking, unread } from "../career/inbox";
 import { fightNight } from "../sim/advance";
 import { decisions } from "../career/waiting";
-import { guideNow, GUIDE_STEPS } from "../career/guide";
+import { guideNow } from "../career/guide";
 import { headGuide } from "./guide";
 import { continueOn } from "./continue";
-import { getState, skipAhead, useStore, useVersion } from "../state/store";
+import { getState, skipAhead, toast, useStore, useVersion } from "../state/store";
 import { underWay } from "../state/live";
 import { Icons, Logo } from "./icons";
 import { canFull, toggleFull, useFull } from "../state/screen";
 import { go, Link, useRoute } from "./router";
+import { Peek } from "./peek";
 import { findOptions, focusPanel, matchesAll } from "./findable";
 import { Band, SectionContext, type SectionNav } from "./art";
 import { Loading } from "./components";
@@ -181,11 +182,23 @@ function SkipMenu() {
   if (fightNight(w) || blocking(w).length) return null;
   const run = async (days: number, untilFight = false) => {
     if (ref.current) ref.current.open = false;
+    // A guide step done on a page comes first: the skip stops before it would pass it.
+    const g = guideNow(w);
+    if (g?.to) {
+      headGuide(g);
+      go(g.to);
+      toast(`First, step ${g.n} of the guide: ${g.title.replace(/^The /, "the ")}. Skip the guide to skip past it.`, "info");
+      return;
+    }
     const r = await skipAhead(days, untilFight);
     if (!r) return;
+    const next = guideNow(w);
     if (r.stop?.kind === "fight") go("/fightnight");
     else if (r.stop?.kind === "decision" && r.stop.ref) go(`/inbox/${r.stop.ref}`);
-    else if (r.summary) go(`/away/${r.summary}`);
+    else if (next?.to) {
+      headGuide(next);
+      go(next.to);
+    } else if (r.summary) go(`/away/${r.summary}`);
   };
   return (
     <details className="skip-menu" ref={ref}>
@@ -209,7 +222,7 @@ function SkipMenu() {
 function NowBar({ w }: { w: World }) {
   const items: { to: string; tone?: "red" | "warn" | "bad" | "guide"; icon: () => ReactNode; text: ReactNode; key: string; onClick?: () => void }[] = [];
   const g = guideNow(w);
-  if (g?.to) items.push({ key: "guide", to: g.to, tone: "guide", icon: Icons.help, text: <><b>Step {g.n} of {GUIDE_STEPS.length}</b> {g.title}</>, onClick: () => headGuide(g) });
+  if (g?.to) items.push({ key: "guide", to: g.to, tone: "guide", icon: Icons.help, text: <><b>Step {g.n} of {g.of}</b> {g.title}</>, onClick: () => headGuide(g) });
   const fn = fightNight(w);
   if (fn) items.push({ key: "fn", to: "/fightnight", tone: "red", icon: Icons.glove, text: <><b>Fight night</b> {fn.name}</> });
   const decide = blocking(w);
@@ -676,6 +689,7 @@ export function Shell() {
       </div>
       <TabBar w={w} at={at} onMenu={() => setOpen(true)} />
       {jump && <Jump w={w} onClose={() => setJump(false)} />}
+      <Peek w={w} />
     </div>
   );
 }

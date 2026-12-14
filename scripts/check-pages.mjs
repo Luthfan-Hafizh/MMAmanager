@@ -1,9 +1,10 @@
-// Every page in a real browser, on a laptop's screen and a phone's (roadmap item 46). It starts the
+// Every page in a real browser, on a laptop's screen, a small laptop's and a phone's (roadmap item 46). It starts the
 // game from the source, makes its careers from fixed seeds (a UFC fighter's third week and a year on,
 // a new amateur, an agency, a watched fight from the card to the books, and the guided first camp
 // step by step), walks every page and fails on what a reader would trip over: a page wider than the
 // screen, a table or a control past its panel's edge, text cut off, squeezed, over other text or too
-// faint to read, an error, a guide's step without its mark, a side menu that needs scrolling, or a
+// faint to read, an error, a guide's step without its mark, a side menu that needs scrolling, half a
+// row left empty where the columns fold to halves (a small laptop's screen), or a
 // Home whose first band does (item 44). First it reads the stylesheet for a small-screen rule that a
 // later rule undoes: that is how the phone's inbox once lost its one-column layout.
 //
@@ -17,6 +18,7 @@
 //   node scripts/check-pages.mjs --in ufc,agency     only these of the careers (start, guide, ufc, year, night,
 //                                                    amateur, agency)
 //   node scripts/check-pages.mjs --json out.json     the problems as data
+//   node scripts/check-pages.mjs --size medium       only this of the screens (laptop, medium, phone)
 //
 // It drives the computer's own Edge or Chrome through its DevTools port, with nothing to install.
 // Without one it says so and passes. CHROME_PATH names another browser.
@@ -50,8 +52,9 @@ if (flag("accept")) {
 
 const SIZES = [
   { id: "laptop", w: 1366, h: 768, mobile: false },
+  { id: "medium", w: 1024, h: 768, mobile: false },
   { id: "phone", w: 375, h: 812, mobile: true },
-];
+].filter((s) => !opt("size") || opt("size").split(",").includes(s.id));
 const THEMES = SHOTS || flag("night") ? ["light", "dark"] : ["light"];
 /** The colour-blind palette instead of the usual one. */
 const CB = flag("cb");
@@ -309,8 +312,10 @@ function helpers() {
     if (step === "card") return (await window.__to("fightnight", "light")) && !!button(/^Watch live$/);
     if (step === "round") {
       button(/^Watch live$/)?.click();
-      (await until(() => button(/^Fast$/)))?.click();
-      await rest(1800);
+      (await until(() => button(/^Watch$/)))?.click();
+      // A few exchanges in, then the pause: a fight that ends early (a choke half a minute in)
+      // still shows a round under way.
+      await until(() => document.querySelectorAll(".feed .line:not(.read)").length >= 3, 4000);
       button(/^Pause$/)?.click();
       await rest(100);
       return !!button(/^Resume$/);
@@ -545,6 +550,18 @@ function audit() {
       say("over", y.e, `the button "${(y.e.textContent || y.e.tagName).trim().slice(0, 20)}" over "${(x.e.textContent || x.e.tagName).trim().slice(0, 20)}"`);
     }
   }
+  // Where the twelve columns fold to halves, a half with nothing beside it leaves half the row empty.
+  if (W > 860 && W <= 1180) for (const g of document.querySelectorAll("#root .grid")) {
+    const gw = g.getBoundingClientRect().width;
+    if (gw < 400 || cs(g).display !== "grid") continue;
+    const kids = [...g.children].map((k) => ({ k, r: k.getBoundingClientRect() })).filter((x) => x.r.width && x.r.height && cs(x.k).position !== "absolute").sort((a, b) => a.r.top - b.r.top);
+    for (let i = 0; i < kids.length; ) {
+      let j = i, used = 0;
+      for (; j < kids.length && kids[j].r.top < kids[i].r.top + 2; j++) used += kids[j].r.width;
+      if (used < gw * 0.62) say("half", kids[i].k, `${Math.round(100 - (used / gw) * 100)}% of the row empty beside ${name(kids[i].k)}`);
+      i = j;
+    }
+  }
   const seen = new Set();
   return out.filter((x) => { const k = `${x.kind}|${x.at}|${x.kind === "wide" ? "" : x.text.replace(/\d+/g, "#").slice(0, 20)}`; return !seen.has(k) && seen.add(k); });
 }
@@ -638,7 +655,7 @@ function compare(was, now) {
 
 // ---------- the walk ----------
 
-const LABEL = { undone: "a small-screen rule undone", menu: "the side menu needs scrolling", wide: "wider than the screen", table: "a table wider than its panel", cut: "cut off", off: "off the screen", short: "button cut short", squeezed: "squeezed", faint: "too faint", over: "over other text", error: "error", band: "Home's first band needs scrolling" };
+const LABEL = { undone: "a small-screen rule undone", menu: "the side menu needs scrolling", wide: "wider than the screen", table: "a table wider than its panel", cut: "cut off", off: "off the screen", short: "button cut short", squeezed: "squeezed", faint: "too faint", over: "over other text", half: "half the row empty", error: "error", band: "Home's first band needs scrolling" };
 const server = await createServer({ root, configFile: join(root, "vite.config.ts"), logLevel: "error", server: { port: 5639, strictPort: false, hmr: false, watch: null, host: "127.0.0.1" } });
 await server.listen();
 const url = `http://127.0.0.1:${server.httpServer.address().port}/`;
@@ -866,5 +883,5 @@ if (list.length) {
   console.log(`\n${list.length} problem(s) on the pages`);
   process.exit(1);
 }
-console.log("Every page fits, at both sizes.");
+console.log(`Every page fits, at ${SIZES.length === 3 ? "all three sizes" : SIZES.map((s) => s.id).join(" and ")}.`);
 process.exit(0);

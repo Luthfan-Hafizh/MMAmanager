@@ -9,7 +9,7 @@
 // at a press conference can turn into a shoving match and a fine.
 
 import type { Rng } from "../core/rng";
-import { clamp, money, noticeText } from "../core/util";
+import { clamp, money, nth, noticeText } from "../core/util";
 import { ageAt, fmtDate } from "../core/time";
 import { altitudeOf, metres, townOf } from "../data/altitude";
 import { countryOf } from "../data/countries";
@@ -19,6 +19,7 @@ import { FIGHT_STYLES } from "../data/fightstyles";
 import { lowDetail, methodPhrase, roundWords } from "../engine/sim";
 import { groundScore, groupScore } from "../model/attributes";
 import type { AnswerTone, Bout, Fighter, MediaKind, MediaQuestion, MediaSession, Message, World } from "../model/types";
+import type { DivisionId } from "../data/divisions";
 import { addNews, beltsOf, fullName, isChampion, isInterim, nextId, rankOf, recordText, stageFights, touch, withRng } from "../world/core";
 import { isBeltFight } from "../world/belts";
 import { billNo } from "../world/stories";
@@ -31,6 +32,7 @@ import { calloutTargets } from "./fightweek";
 import { bmfEligible, callOut } from "./social";
 import { callSuperfight, canCallSuperfight, superfightTarget } from "./superfight";
 import { boutLimit } from "./shortnotice";
+import { afterSession, calledIt, comebackQuestions, prPop, prSoften, walkOutEffects } from "./pressbook";
 
 export const TONE_NAME: Record<AnswerTone, string> = { respect: "Respectful", confident: "Confident", trash: "Trash talk", funny: "Funny", deflect: "Deflect" };
 
@@ -68,7 +70,7 @@ function pro(text: string, f: Fighter): string {
  * opponent's words or how the last fight ended 1; small talk -1, asked only when there's room).
  * Of the questions on one `topic` (the run, the rankings, the danger, the weight, age, camp), one is asked.
  */
-type Q = { q: string; answers: { tone: AnswerTone; text: string; callout?: string }[]; first?: number; topic?: string } | null;
+type Q = { q: string; answers: { tone: AnswerTone; text: string; callout?: string; claim?: string }[]; first?: number; topic?: string; who?: string } | null;
 
 function sideOf(b: Bout, f: Fighter): "a" | "b" {
   return b.a === f.id ? "a" : "b";
@@ -694,6 +696,129 @@ function oppLastQuestion(w: World, f: Fighter, opp: Fighter, b: Bout): Q {
 }
 
 /**
+ * A fight at another weight, asked the way it is. Home is the division the fighter is in: a fight
+ * away from it is a visit (a short-notice call, a fight up for the right opponent), counted, and
+ * home stays home; a move makes the new weight home, and the first fight after it is the one at
+ * "the new weight"; a fight back home after a visit is a return. A catchweight has no question.
+ */
+function weightQuestion(w: World, f: Fighter, b: Bout, prev: Bout | undefined): Q {
+  if (b.catchweight || !DIVISIONS[b.div] || !DIVISIONS[f.div]) return null;
+  const name = (d: DivisionId) => DIVISIONS[d].name.toLowerCase();
+  const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+  const at = name(b.div);
+  const upFrom = (d: DivisionId) => DIVISIONS[b.div].limit > DIVISIONS[d].limit;
+  const gapFrom = (d: DivisionId) => ["a weight", "two weights", "three weights"][Math.abs(DIVISIONS[b.div].order - DIVISIONS[d].order) - 1] ?? "a few weights";
+  const done = f.bouts.map((id) => w.bouts[id]).filter((x): x is Bout => !!x && x.status === "done");
+  // The fights already fought at this weight, in this world.
+  const been = done.filter((x) => x.day < b.day && x.div === b.div).length;
+  // The whole record fought in this world: then a first fight at a weight is a first. A record from
+  // before it (a real fighter's) may hold fights at any weight, so then the questions don't count.
+  const known = f.rec.w + f.rec.l + f.rec.d + f.am.w + f.am.l + f.am.d <= done.length;
+  const upA: NonNullable<Q>["answers"] = [
+    { tone: "respect", text: "Better. I'm not killing myself on the cut any more." },
+    { tone: "confident", text: "Stronger, and just as fast. The big ones are in trouble." },
+    { tone: "trash", text: "{He}'s going to feel how heavy my hands are now." },
+    { tone: "funny", text: "I can eat dinner again. It's been beautiful." },
+  ];
+  const downA: NonNullable<Q>["answers"] = [
+    { tone: "respect", text: "It's a hard cut, but the team has it under control." },
+    { tone: "confident", text: "I'll be the biggest, strongest fighter at this weight." },
+    { tone: "trash", text: "{He}'s about to find out what a real big hitter feels like." },
+    { tone: "funny", text: "I haven't seen a pizza in eight weeks. Ask me how I feel." },
+  ];
+  // Away from home: a visit.
+  if (b.div !== f.div) {
+    const home = name(f.div);
+    const up = upFrom(f.div);
+    const late = b.sub === f.id || !!b.shortNotice;
+    // A night back at the weight called home before the move up.
+    if (f.home === b.div)
+      return {
+        topic: "weight",
+        q: `A night back at ${at}${late ? ", on short notice" : ""}. Is ${home} home now?`,
+        answers: [
+          { tone: "respect", text: `${cap(home)} is home now. This fight made sense, so I took it.` },
+          { tone: "confident", text: "I know this weight better than anyone in the building." },
+          { tone: "trash", text: "{He} picked the wrong night to meet me at my old weight." },
+          { tone: "deflect", text: "Whatever weight they ask, I'm there." },
+        ],
+      };
+    if (been)
+      return {
+        topic: "weight",
+        q: known ? `Your ${nth(been + 1)} fight at ${at}${late ? ", and another on short notice" : ""}. Is ${home} still home?` : `Back at ${at}${late ? ", on short notice again" : ""}. Is ${home} still home?`,
+        answers: [
+          { tone: "respect", text: `${cap(home)} is home. I take the fights that make sense.` },
+          { tone: "confident", text: "I can win at both weights, and I'm going to prove it." },
+          { tone: "trash", text: "{He} should worry about my hands, not my weight." },
+          { tone: "deflect", text: "Whatever weight they ask, I'm there." },
+        ],
+      };
+    if (late)
+      return {
+        topic: "weight",
+        q: known ? `Short notice, and ${gapFrom(f.div)} ${up ? "up" : "down"} from ${home}: your first fight at ${at}. How does it feel?` : `Short notice, and ${gapFrom(f.div)} ${up ? "up" : "down"} from ${home}. How does ${at} feel?`,
+        answers: up
+          ? [
+              { tone: "respect", text: "Strange, honestly. But this fight was too good to turn down." },
+              { tone: "confident", text: "No cut, a full tank. {He}'s the one with the problem." },
+              { tone: "trash", text: "{He}'s going to feel how heavy my hands are at this weight." },
+              { tone: "funny", text: "No cut this time. I've been eating like a king." },
+            ]
+          : [
+              { tone: "respect", text: "A hard cut on short notice. The team got me there." },
+              { tone: "confident", text: "I made the weight. Now {he} has to deal with me." },
+              { tone: "trash", text: "{He}'s about to find out what a real big hitter feels like." },
+              { tone: "funny", text: "I haven't seen a pizza in two weeks. Ask me how I feel." },
+            ],
+      };
+    return {
+      topic: "weight",
+      q: known ? `Your first fight at ${at}, ${gapFrom(f.div)} ${up ? "up" : "down"} from ${home}. Here to stay, or a one-off?` : `${cap(gapFrom(f.div))} ${up ? "up" : "down"} from ${home} for this one. Here to stay at ${at}, or a one-off?`,
+      answers: [{ tone: "respect", text: `One fight at a time. ${cap(home)} is still home for now.` }, ...(up ? upA : downA).slice(1)],
+    };
+  }
+  // Home, the first fight since a move.
+  const mv = f.moved;
+  if (mv && mv.from !== b.div && DIVISIONS[mv.from]) {
+    const up = upFrom(mv.from);
+    const from = name(mv.from);
+    // Back at the weight called home before: a return, not a new weight.
+    if (f.home === b.div || mv.back)
+      return {
+        topic: "weight",
+        q: `Back ${up ? "up" : "down"} at ${at}, after the time at ${from}. Why the move back?`,
+        answers: [
+          { tone: "respect", text: `${cap(at)} is where I fight best. The team and I agreed on it.` },
+          { tone: "confident", text: `I learned a lot at ${from}. Now I bring it home.` },
+          { tone: "trash", text: "{He} is about to meet a better version of me than the one who left." },
+          { tone: "funny", text: "The scale and I talked it over. We're back together." },
+        ],
+      };
+    if (!been)
+      return { topic: "weight", q: known ? `Your first fight at ${at}, ${up ? "up" : "down"} from ${from}. How does the new weight feel?` : `${cap(at)} now, ${up ? "up" : "down"} from ${from}. How does the weight feel?`, answers: up ? upA : downA };
+    return {
+      topic: "weight",
+      q: known ? `${cap(at)} for good now, after ${been === 1 ? "one fight" : `${been} fights`} there. Why make the move?` : `${cap(at)} for good now. Why make the move?`,
+      answers: [up ? upA[0] : downA[0], { tone: "confident", text: "I've already won at this weight. Now I want the belt here." }, ...(up ? upA : downA).slice(2)],
+    };
+  }
+  // Home again after a fight at another weight.
+  if (prev && prev.div !== b.div && DIVISIONS[prev.div])
+    return {
+      topic: "weight",
+      q: `Back at ${at} after the fight at ${name(prev.div)}. Good to be home?`,
+      answers: [
+        { tone: "respect", text: "It's where I belong. I took that fight because it made sense." },
+        { tone: "confident", text: "I proved something there. Now this division gets the best of me." },
+        { tone: "trash", text: "{He}'s going to wish I'd stayed away." },
+        { tone: "funny", text: "My bathroom scales missed me." },
+      ],
+    };
+  return null;
+}
+
+/**
  * The rest of the fight's story: a long layoff, a first night on this stage (either side), ranks or
  * odds far apart, the years between them, a new weight, a training partner across the cage, a late
  * replacement.
@@ -807,26 +932,8 @@ function storyQuestions(w: World, f: Fighter, opp: Fighter, b: Bout): Q[] {
         { tone: "deflect", text: "Age doesn't matter in there." },
       ],
     });
-  if (prev && prev.b.div !== b.div && DIVISIONS[prev.b.div] && DIVISIONS[b.div]) {
-    const up = DIVISIONS[b.div].limit > DIVISIONS[prev.b.div].limit;
-    out.push({
-      topic: "weight",
-      q: `Your first fight at ${DIVISIONS[b.div].name.toLowerCase()}, ${up ? "up" : "down"} from ${DIVISIONS[prev.b.div].name.toLowerCase()}. How does the new weight feel?`,
-      answers: up
-        ? [
-            { tone: "respect", text: "Better. I'm not killing myself on the cut any more." },
-            { tone: "confident", text: "Stronger, and just as fast. The big ones are in trouble." },
-            { tone: "trash", text: "{He}'s going to feel how heavy my hands are now." },
-            { tone: "funny", text: "I can eat dinner again. It's been beautiful." },
-          ]
-        : [
-            { tone: "respect", text: "It's a hard cut, but the team has it under control." },
-            { tone: "confident", text: "I'll be the biggest, strongest fighter at this weight." },
-            { tone: "trash", text: "{He}'s about to find out what a real big hitter feels like." },
-            { tone: "funny", text: "I haven't seen a pizza in eight weeks. Ask me how I feel." },
-          ],
-    });
-  }
+  const weight = weightQuestion(w, f, b, prev?.b);
+  if (weight) out.push(weight);
   if (f.gym && f.gym === opp.gym)
     out.push({
       first: 1,
@@ -1683,6 +1790,8 @@ function prediction(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fighter): Q {
   const belt = isBeltFight(b);
   const defending = belt && (w.promos[b.promo]?.champs[b.div] === f.id || (b.kind === "bmf" && w.promos[b.promo]?.bmf?.holder === f.id));
   const finish = r.w >= 3 && ko >= 0.45 ? `Knockout, round ${round}.` : r.w >= 3 && sub >= 0.4 ? `Submission, round ${round}.` : null;
+  const rn = round === "one" ? 1 : round === "two" ? 2 : 3;
+  const generic = pick(rng, ["A finish, inside two rounds.", `I win every round. All ${b.rounds === 5 ? "five" : "three"} of them.`, "A dominant win, however it comes."]);
   const confident =
     met?.won === true
       ? "Same as last time. Maybe quicker."
@@ -1692,13 +1801,16 @@ function prediction(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fighter): Q {
           ? `"And still." You'll hear it on the night.`
           : belt
             ? "I leave with the belt. Simple."
-            : (finish ?? pick(rng, ["A finish, inside two rounds.", `I win every round. All ${b.rounds === 5 ? "five" : "three"} of them.`, "A dominant win, however it comes."]));
+            : (finish ?? generic);
+  // What the confident call claims, for the press to hold it to after the fight (career/pressbook.ts).
+  const claim = confident === finish ? (finish.startsWith("Knockout") ? `ko:${rn}` : `sub:${rn}`) : confident.startsWith("A finish, inside two") ? "fin:2" : "win";
+  const trashSub = sub > ko;
   return {
     q: pick(rng, ["Prediction?", "How does it end?", "Give us a prediction.", "Call it. How does this one end?"]),
     answers: [
       { tone: "respect", text: pick(rng, ["I'll win. However it comes, I'm ready.", "A hard fight, and my hand raised at the end.", "It'll be tough. I'll find a way."]) },
-      { tone: "confident", text: confident },
-      { tone: "trash", text: pick(rng, sub > ko ? ["{He} taps, and early.", "{He}'ll be tapping before the crowd sits down."] : ["{He}'s not hearing the bell for round two.", "{He}'ll be looking at the lights before the halfway point."]) },
+      { tone: "confident", text: confident, claim },
+      { tone: "trash", text: pick(rng, trashSub ? ["{He} taps, and early.", "{He}'ll be tapping before the crowd sits down."] : ["{He}'s not hearing the bell for round two.", "{He}'ll be looking at the lights before the halfway point."]), claim: trashSub ? "sub:1" : "fin:1" },
       { tone: "funny", text: pick(rng, ["My mum says round one, and she's never wrong.", "A win, then I eat everything in the hotel.", "I win, and then I sleep for a week."]) },
     ],
   };
@@ -2124,12 +2236,23 @@ function shuffle<T>(rng: Rng, a: T[]): T[] {
 
 function build(rng: Rng, opp: Fighter, list: Q[]): MediaQuestion[] {
   const used = new Set<string>();
+  // A reporter named in advance (one who remembers an answer) is in the room first.
+  for (const q of list) if (q?.who) used.add(q.who);
   return list.filter((q): q is NonNullable<Q> => !!q).map((q) => {
     let who = pick(rng, REPORTERS);
     for (let k = 0; k < 4 && used.has(who); k++) who = pick(rng, REPORTERS);
-    used.add(who);
-    return { who, outlet: pick(rng, OUTLETS), q: pro(q.q, opp), answers: q.answers.map((a) => ({ ...a, text: pro(a.text, opp) })) };
+    // The draw still happens, so the questions after it come out as they did: each reporter writes for one outlet.
+    pick(rng, OUTLETS);
+    if (q.who) who = q.who;
+    else used.add(who);
+    return { who, outlet: outletOf(who), q: pro(q.q, opp), answers: q.answers.map((a) => ({ ...a, text: pro(a.text, opp) })) };
   });
+}
+
+/** The outlet a reporter writes for: always the same one. */
+export function outletOf(who: string): string {
+  const k = REPORTERS.indexOf(who);
+  return OUTLETS[(k >= 0 ? k : who.length) % OUTLETS.length];
 }
 
 export function sessionsOf(w: World): MediaSession[] {
@@ -2145,7 +2268,7 @@ export function startSession(w: World, rng: Rng, f: Fighter, b: Bout, kind: Medi
   const opp = w.fighters[b.a === f.id ? b.b : b.a];
   const otone = oppTone(w, rng, opp, f);
   let qs: Q[];
-  if (kind === "postfight") qs = b.farewell === f.id ? farewellPost(w, f, b, opp) : postQuestions(w, rng, f, b, opp);
+  if (kind === "postfight") qs = b.farewell === f.id ? farewellPost(w, f, b, opp) : [calledIt(w, f, b), ...postQuestions(w, rng, f, b, opp)];
   else {
     const pool = shuffle(rng, preQuestions(w, rng, f, b, opp, otone).filter(Boolean));
     // The farewell, the history between them, the opponent's words and how the last fight ended get
@@ -2158,7 +2281,9 @@ export function startSession(w: World, rng: Rng, f: Fighter, b: Bout, kind: Medi
     const topics = new Set<string>();
     const asked = pool.filter((q) => !q?.topic || (!topics.has(q.topic) && !!topics.add(q.topic)));
     // A farewell gets one more: it is the last time the press have the fighter.
-    qs = [...asked.slice(0, (kind === "presser" ? 4 : 3) + (b.farewell === f.id ? 1 : 0)), prediction(w, rng, f, b, opp)];
+    // The press remember: a prediction that missed, an answer a reporter wrote down (career/pressbook.ts).
+    const back = b.farewell === f.id ? [] : comebackQuestions(w, f, opp, b);
+    qs = [...back, ...asked.slice(0, Math.max(1, (kind === "presser" ? 4 : 3) + (b.farewell === f.id ? 1 : 0) - back.length)), prediction(w, rng, f, b, opp)];
   }
   const s: MediaSession = {
     id: nextId(w, "ms"),
@@ -2314,7 +2439,7 @@ export function finishSession(w: World, s: MediaSession): string {
       const p = clamp(trash * 0.12 + (f.pers.temperament < 9 ? 0.1 : 0) + (heatOf(w, f.id, opp.id) >= 50 ? 0.1 : 0) + (s.oppLines.length > 1 ? 0.06 : 0) - 0.05, 0, 0.6);
       if (rng.chance(p)) {
         s.scuffle = true;
-        s.fine = tierFine(b);
+        s.fine = Math.round(prSoften(w, f, tierFine(b)) / 50) * 50;
         s.pop += 1 * stageMul(f);
         s.heat += 10;
         if (w.career.mode === "fighter") ledger(w, { amount: -s.fine, what: `Fined after the ${KIND_NAME[s.kind].toLowerCase()} scuffle`, cat: "fine", fighter: f.id });
@@ -2344,7 +2469,8 @@ export function finishSession(w: World, s: MediaSession): string {
   });
   const last = s.kind === "postfight" && b.farewell === f.id;
   if (last) s.heat = 0;
-  const gained = addPop(f, s.pop);
+  const gained = addPop(f, prPop(w, f, s.pop));
+  afterSession(w, s);
   const heat = s.heat ? addHeat(w, f, opp, s.heat, `${KIND_NAME[s.kind]}${ev ? `, ${ev.name}` : ""}`) : heatOf(w, f.id, opp.id);
   if (s.kind !== "postfight") {
     b.mprep = { ...(b.mprep ?? {}), [side]: clamp((b.mprep?.[side] ?? 0) + s.prep, -0.06, 0.06) };
@@ -2359,10 +2485,20 @@ export function finishSession(w: World, s: MediaSession): string {
   const best = s.questions.map((q) => (q.picked !== undefined ? q.answers[q.picked] : null)).find((a) => a && (a.tone === "trash" || a.tone === "funny" || a.callout)) ?? (s.questions[0].picked !== undefined ? s.questions[0].answers[s.questions[0].picked] : null);
   if (best) addMoment(w, f, "press", `${KIND_NAME[s.kind]}${ev ? `, ${ev.name}` : ""}: "${best.text}"`, opp.id);
   const mood = s.prep > 0.008 ? "focused" : s.prep < -0.004 ? "wound up" : "settled";
-  s.summary = [`Popularity ${gained >= 0 ? "+" : ""}${gained.toFixed(1)}.`, last ? `The last words of the career, and the sport hears them.` : `Heat with ${opp.surname}: ${heat}.`, s.kind !== "postfight" ? `${f.surname} leaves ${mood}.` : "", ...parts].filter(Boolean).join(" ");
+  s.summary = [Math.abs(gained) < 0.05 ? "Popularity unchanged." : `Popularity ${gained >= 0 ? "+" : ""}${gained.toFixed(1)}.`, last ? `The last words of the career, and the sport hears them.` : `Heat with ${opp.surname}: ${heat}.`, s.kind !== "postfight" ? `${f.surname} leaves ${mood}.` : "", ...parts].filter(Boolean).join(" ");
   s.done = true;
   closeMsg(w, s, s.summary);
   touch(w);
+  return s.summary;
+}
+
+/** Walk out of the room: the questions left go unanswered (career/pressbook.ts walkOutEffects). */
+export function walkOut(w: World, s: MediaSession): string {
+  if (s.done) return s.summary ?? "";
+  const said = walkOutEffects(w, s);
+  const sum = finishSession(w, s);
+  s.summary = `Walked out. ${said} ${sum}`;
+  closeMsg(w, s, s.summary);
   return s.summary;
 }
 

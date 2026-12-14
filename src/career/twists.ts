@@ -45,7 +45,9 @@ import { declineFight } from "./offers";
 import { boutLimit } from "./shortnotice";
 import { surpriseOk, surpriseSent } from "./surprise";
 import { crowdFor } from "./broadcast";
-import { moraleBump } from "./trust";
+import { moraleBump, teamTrust } from "./trust";
+import { setOdds } from "../world/odds";
+import { dropClient } from "./agency";
 
 type Side = "a" | "b";
 const otherSide = (s: Side): Side => (s === "a" ? "b" : "a");
@@ -95,6 +97,8 @@ export interface TwistState {
   ded?: string;
   /** A legend's comeback against this fighter: who, and the bonus multiplier. */
   legend?: { id: string; mul: number };
+  /** A gym mate the fighter cornered: the favour comes back in the next camp, until this day. */
+  fav?: { who: string; until: number };
 }
 
 const LEAGUE = "Sovereign Fight League";
@@ -824,7 +828,135 @@ const WEEK: WeekDef[] = [
       return "Sweat suit and treadmill, an hour and a half of it. The weight comes off; the legs will remember.";
     },
   },
+  {
+    // The opponent falls ill in fight week: a bug, the flu, the hotel's buffet.
+    id: "oppill",
+    days: [4, 6],
+    cooldown: 540,
+    weight: (w, c) => (c.opp.ctrl ? 0 : 0.5),
+    make: (w, rng, c) => {
+      const bug = rng.pick(["a stomach bug", "the flu", "food poisoning", "a fever and a chest infection"]);
+      const p = PROMOTIONS[c.b.promo];
+      const later = isBeltFight(c.b) ? undefined : laterCard(w, c);
+      const he = c.opp.sex === "F" ? "she" : "he";
+      return {
+        subject: `${c.opp.surname} is ill`,
+        from: `${p.short} matchmaker`,
+        body: `${fullName(c.opp)} has ${bug}, ${c.days} days out. The camp says ${he}'ll be there; the doctor isn't so sure. Fight a weakened opponent, ask for someone else${later ? `, or move the fight to ${later.name}` : ""}.`,
+        facts: [
+          { k: "Fight in", v: `${c.days} days` },
+          { k: c.opp.surname, v: bug[0].toUpperCase() + bug.slice(1), tone: "warn" },
+          { k: "Show money", v: money(showOf(c.f, c.b)) },
+        ],
+        options: [
+          { id: "fight", label: `Fight ${c.opp.surname} as ${he} is`, primary: true, hint: `A drained opponent, short of sleep. If ${he} gets worse, there's no fight.` },
+          { id: "replace", label: "Ask for a replacement", hint: "Whoever the matchmaker finds at short notice, or no fight and the show money." },
+          ...(later ? [{ id: "move", label: `Move it to ${later.name}`, hint: `${fmtDate(later.day)}: the camp goes on and the purse waits.` }] : []),
+        ],
+        data: { bout: c.b.id, bug, later: later?.id ?? "" },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const them = edgeOf(c.b, otherSide(c.side));
+      const he = c.opp.sex === "F" ? "she" : "he";
+      if (opt === "move") {
+        const to = moveFight(w, c, String(data.later));
+        if (to) return `Moved to ${to.name}, ${fmtDate(to.day)}. ${c.opp.surname} gets well; the camp gets longer.`;
+      }
+      if (opt === "replace" || (opt === "fight" && rng.chance(0.15))) {
+        addNews(w, { kind: "booking", promo: c.b.promo, ev: c.ev.id, fighters: [c.opp.id, c.f.id], big: bigTier(c.tier), text: `${fullName(c.opp)} is out of ${c.ev.name}: ill.` });
+        withdraw(w, rng, c.b, c.opp.id, `ill (${data.bug})`, { quiet: true });
+        return opt === "replace" ? "The matchmaker is ringing round: a new name, or the fight is off and the show money paid." : `The next morning the doctor says no: ${c.opp.surname} is out. The matchmaker is ringing round.`;
+      }
+      them.prep = clamp((them.prep ?? 0) - 0.12, -0.4, 0.3);
+      them.cut = (them.cut ?? 0) + 0.06;
+      return `${c.opp.surname} will be there, ${he} says. Two days in bed and a cut on an empty stomach: whoever walks out won't be at ${he === "she" ? "her" : "his"} best.`;
+    },
+  },
+  {
+    // The opponent's visa is held up at the consulate.
+    id: "oppvisa",
+    days: [4, 8],
+    cooldown: 720,
+    weight: (w, c) => (c.opp.ctrl || c.opp.country === c.ev.country ? 0 : 0.35),
+    make: (w, rng, c) => {
+      const p = PROMOTIONS[c.b.promo];
+      const he = c.opp.sex === "F" ? "she" : "he";
+      const later = isBeltFight(c.b) ? undefined : laterCard(w, c);
+      return {
+        subject: `${c.opp.surname}'s visa is held up`,
+        from: `${p.short} matchmaker`,
+        body: `${fullName(c.opp)}'s visa for ${countryOf(c.ev.country).name} is stuck at the consulate. If it clears, ${he} lands two days before the weigh-in with jet lag and the cut to finish on the plane; if it doesn't, there's no fight.`,
+        facts: [
+          { k: "Fight in", v: `${c.days} days` },
+          { k: "If it clears", v: `Lands ${fmtDate(c.b.day - 2, { dow: true, year: false })}`, tone: "warn" },
+        ],
+        options: [
+          { id: "wait", label: "Wait for the visa", primary: true, hint: "Most likely a tired opponent. Maybe no opponent." },
+          { id: "replace", label: "Ask for a replacement now", hint: "A fresh opponent, at short notice, already in the country." },
+          ...(later ? [{ id: "move", label: `Move it to ${later.name}`, hint: `${fmtDate(later.day)}: time for the paperwork.` }] : []),
+        ],
+        data: { bout: c.b.id, later: later?.id ?? "" },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const them = edgeOf(c.b, otherSide(c.side));
+      const he = c.opp.sex === "F" ? "she" : "he";
+      if (opt === "move") {
+        const to = moveFight(w, c, String(data.later));
+        if (to) return `Moved to ${to.name}, ${fmtDate(to.day)}: time for the paperwork.`;
+      }
+      if (opt === "replace" || (opt === "wait" && rng.chance(0.25))) {
+        addNews(w, { kind: "booking", promo: c.b.promo, ev: c.ev.id, fighters: [c.opp.id, c.f.id], big: bigTier(c.tier), text: `${fullName(c.opp)} is out of ${c.ev.name}: visa problems.` });
+        withdraw(w, rng, c.b, c.opp.id, "visa problems", { quiet: true });
+        return opt === "replace" ? "The matchmaker looks for someone already in the country." : `The consulate says no. ${c.opp.surname} isn't coming; the matchmaker looks for someone already in the country.`;
+      }
+      them.prep = clamp((them.prep ?? 0) - 0.09, -0.4, 0.3);
+      them.cut = (them.cut ?? 0) + 0.07;
+      return `The visa clears. ${c.opp.surname} lands two days out, grey in the face, finishing the cut in a hotel bath. ${he === "she" ? "She" : "He"}'ll make it; how much is left is another matter.`;
+    },
+  },
 ];
+
+/** The next card of the promotion two to eight weeks after this one, for a fight moved back. */
+function laterCard(w: World, c: WeekCtx): MMAEvent | undefined {
+  return w.upcoming
+    .map((id) => w.events[id])
+    .filter((e): e is MMAEvent => !!e && e.promo === c.b.promo && e.status !== "done" && e.id !== c.ev.id && e.day - c.ev.day >= 14 && e.day - c.ev.day <= 56 && !e.rtu && !e.champ && e.kind !== "tournament")
+    .sort((a, b) => a.day - b.day)[0];
+}
+
+/** Move a fight to a later card of the same promotion: both sides keep their camps. */
+function moveFight(w: World, c: WeekCtx, evId: string): MMAEvent | null {
+  const to = w.events[evId];
+  if (!to || to.status === "done" || to.promo !== c.b.promo || to.day <= w.day) return null;
+  c.ev.bouts = c.ev.bouts.filter((x) => x !== c.b.id);
+  to.bouts.push(c.b.id);
+  c.b.ev = to.id;
+  c.b.day = to.day;
+  setOdds(w, c.b);
+  orderCard(w, c.ev);
+  orderCard(w, to);
+  addNews(w, { kind: "booking", promo: c.b.promo, ev: to.id, fighters: [c.f.id, c.opp.id], text: `${fullName(c.f)} vs. ${fullName(c.opp)} moves to ${to.name}.` });
+  touch(w);
+  return to;
+}
+
+/** A gym mate's fight five to three weeks away, at a card the fighter isn't on: the one who might ask for a corner. */
+function mateFight(w: World, f: Fighter): { mate: Fighter; b: Bout; ev: MMAEvent } | null {
+  if (!f.gym) return null;
+  const mine = f.booked ? w.bouts[f.booked] : undefined;
+  let best: { mate: Fighter; b: Bout; ev: MMAEvent } | null = null;
+  for (const m of gymMembers(w, f.gym)) {
+    if (m.id === f.id || m.ctrl || m.status !== "active" || w.career.fighters.includes(m.id) || !m.booked) continue;
+    const b = w.bouts[m.booked];
+    const ev = b ? w.events[b.ev] : undefined;
+    if (!b || !ev || b.status !== "booked" || b.day - w.day < 5 || b.day - w.day > 21) continue;
+    if (mine && mine.status === "booked" && Math.abs(mine.day - b.day) < 21) continue;
+    if (!best || b.day < best.b.day) best = { mate: m, b, ev };
+  }
+  return best;
+}
 
 /** The main event of the fighter's card in fight week, if it could fall out and the fighter's fight could replace it. */
 function mainSpot(w: World, c: WeekCtx): Bout | null {
@@ -1029,7 +1161,180 @@ function oldRival(w: World, f: Fighter): Fighter | null {
   return pool.filter((x) => !booked || (booked.a !== x.id && booked.b !== x.id)).sort((a, b) => b.pop - a.pop)[0] ?? null;
 }
 
+const AGENCIES = ["Apex Fight Management", "Northstar Athletes", "Ironhand Sports", "Prime Corner Agency", "Blackbelt Talent Group"];
+
+/** Manager mode only: the agency's own surprises. */
+const managing = (w: World) => w.career.mode === "manager";
+
 const LIFE: LifeDef[] = [
+  {
+    // Manager mode: a rival agency calls a client.
+    id: "rivalagency",
+    cooldown: 300,
+    weight: (w, c) => (managing(w) && w.career.fighters.length >= 2 && c.f.rec.w >= 3 && c.f.pop >= 12 ? 0.7 : 0),
+    make: (w, rng, c) => {
+      const rival = rng.pick(AGENCIES);
+      const cut = w.career.agency?.cut ?? 15;
+      const bonus = Math.max(1500, Math.round((Math.max(showOf(c.f), 8000) * 0.15) / 500) * 500);
+      return {
+        subject: `${rival} wants ${c.f.first}`,
+        from: `${c.f.first} ${c.f.surname}`,
+        body: `${fullName(c.f)} calls: ${rival} has been in touch, promising bigger fights and a smaller cut than your ${cut}%. ${c.f.first} hasn't said yes, and wants to hear what you'll do.`,
+        facts: [
+          { k: "Your cut", v: `${cut}%` },
+          { k: "Morale", v: String(Math.round(c.f.morale)), tone: c.f.morale < 45 ? "warn" : undefined },
+        ],
+        options: [
+          { id: "bonus", label: `A bonus to stay: ${money(bonus)}`, primary: true, hint: "Paid by the agency. The client stays, and knows the agency values them." },
+          { id: "talk", label: "Sit down and talk", hint: "Free. A happy client stays after a real conversation; an unhappy one may not." },
+          { id: "let", label: "Let them go", danger: true, hint: "No fight over it. One fewer client." },
+        ],
+        data: { rival, bonus },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const rival = String(data.rival);
+      if (opt === "bonus") {
+        ledger(w, { amount: -Number(data.bonus), what: `${fullName(c.f)}: a bonus to stay`, cat: "manager", fighter: c.f.id });
+        morale(c.f, c.fc, 4);
+        return `${c.f.first} stays, and tells ${rival} so. The bonus helps; being asked to stay helps more.`;
+      }
+      if (opt === "talk" && rng.chance(clamp(0.35 + c.f.morale / 100, 0.3, 0.92))) {
+        morale(c.f, c.fc, 2);
+        return `A long dinner. ${c.f.first} stays: "You've been there since the start. I'm not going anywhere."`;
+      }
+      dropClient(w, c.f);
+      return opt === "let" ? `${c.f.first} signs with ${rival}. A handshake, no hard feelings.` : `${c.f.first} listens, thanks you, and signs with ${rival} the next week.`;
+    },
+  },
+  {
+    // Manager mode: a client asks for an advance on the next purse.
+    id: "advance",
+    cooldown: 365,
+    weight: (w, c) => (managing(w) && w.career.money > 4000 && c.f.rec.w + c.f.rec.l >= 2 ? 0.6 : 0),
+    make: (w, rng, c) => {
+      const why = rng.pick(["a family bill at home", "rent that's two months behind", "a car that finally died", "a sister's wedding", "a medical bill for a parent"]);
+      const amount = Math.round(clamp(Math.max(showOf(c.f), 5000) * 0.3, 1500, 25000) / 250) * 250;
+      return {
+        subject: `${c.f.first} asks for an advance`,
+        from: `${c.f.first} ${c.f.surname}`,
+        body: `${fullName(c.f)} needs ${money(amount)} for ${why}, and asks the agency to front it against the next purse. It's awkward to ask; ${c.f.sex === "F" ? "she" : "he"} wouldn't if there were another way.`,
+        facts: [
+          { k: "Asks for", v: money(amount) },
+          { k: "Agency bank", v: money(w.career.money) },
+        ],
+        options: [
+          { id: "pay", label: `Pay it: ${money(amount)}`, primary: true, hint: "The agency's money, written off. Loyalty you can't buy any other way." },
+          { id: "half", label: `Half: ${money(Math.round(amount / 2))}`, hint: "Something, not everything." },
+          { id: "no", label: "Say no", hint: "Business is business. It will be remembered." },
+        ],
+        data: { amount },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const amount = Number(data.amount);
+      if (opt === "pay") {
+        ledger(w, { amount: -amount, what: `${fullName(c.f)}: an advance`, cat: "manager", fighter: c.f.id });
+        morale(c.f, c.fc, 5);
+        return `The money goes out the same day. ${c.f.first} doesn't say much on the phone, and doesn't have to.`;
+      }
+      if (opt === "half") {
+        ledger(w, { amount: -Math.round(amount / 2), what: `${fullName(c.f)}: half an advance`, cat: "manager", fighter: c.f.id });
+        morale(c.f, c.fc, 1);
+        return `Half of it. ${c.f.first} says thanks, and finds the rest somewhere.`;
+      }
+      morale(c.f, c.fc, -4);
+      return `"Understood." A short call. ${c.f.first} finds the money elsewhere, and remembers who didn't help.`;
+    },
+  },
+  {
+    // Manager mode: the agency's paperwork. A licence renewal never reached the commission.
+    id: "paperwork",
+    cooldown: 400,
+    weight: (w, c) => {
+      if (!managing(w)) return 0;
+      const b = c.f.booked ? w.bouts[c.f.booked] : undefined;
+      return b && b.status === "booked" && b.day - w.day >= 14 && b.day - w.day <= 45 ? 0.5 : 0;
+    },
+    make: (w, rng, c) => {
+      const b = w.bouts[c.f.booked!];
+      const fee = PROMOTIONS[b.promo].tier === "major" ? 3000 : PROMOTIONS[b.promo].tier === "league" ? 1800 : 600;
+      return {
+        subject: `${c.f.first}'s licence: the renewal never arrived`,
+        from: "The athletic commission",
+        body: `The commission has no licence renewal for ${fullName(c.f)}: the form never left the agency's office. The fight is ${b.day - w.day} days away. An express renewal costs ${money(fee)} and clears in a week; the normal way is free and usually in time.`,
+        facts: [
+          { k: "Fight in", v: `${b.day - w.day} days` },
+          { k: "Express fee", v: money(fee) },
+        ],
+        options: [
+          { id: "express", label: `Express renewal: ${money(fee)}`, primary: true, hint: "Done in a week. Nothing to worry about." },
+          { id: "normal", label: "File it the normal way", hint: "Free. Usually in time; if not, a fine and a rushed fight week." },
+        ],
+        data: { fee },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const fee = Number(data.fee);
+      if (opt === "express") {
+        ledger(w, { amount: -fee, what: `${fullName(c.f)}: express licence renewal`, cat: "manager", fighter: c.f.id });
+        return "Filed by courier; the licence clears in six days. Lesson learned in the office.";
+      }
+      if (rng.chance(0.7)) return "The renewal comes through with ten days to spare. Close enough.";
+      ledger(w, { amount: -fee * 2, what: `${fullName(c.f)}: late licence fine`, cat: "manager", fighter: c.f.id });
+      c.f.sharp = clamp(c.f.sharp - 4, 0, 100);
+      morale(c.f, c.fc, -2);
+      return `It clears two days before the weigh-in, with a ${money(fee * 2)} fine and a week of ${c.f.first}'s camp spent on the phone instead of the mats.`;
+    },
+  },
+  {
+    // A gym mate's fight: will you work the corner? The head coach takes both.
+    id: "cornermate",
+    cooldown: 150,
+    weight: (w, c) => (mateFight(w, c.f) ? 0.9 : 0),
+    make: (w, rng, c) => {
+      const x = mateFight(w, c.f);
+      if (!x) return null;
+      const away = x.ev.city !== c.f.hometown;
+      const days = away ? 4 : 2;
+      const cost = away ? Math.round(hotelCost(tierOfPromo(x.b.promo)) / 2 / 50) * 50 : 0;
+      return {
+        subject: `${x.mate.first} wants ${you(w, c.f)} in the corner`,
+        from: `${x.mate.first} ${x.mate.surname}`,
+        body: `${fullName(x.mate)} fights at ${x.ev.name} in ${x.ev.city} on ${fmtDate(x.b.day, { dow: true, year: false })} and asks ${you(w, c.f)} to work the corner with the coach: ${away ? "four days on the road" : "the weigh-in and the night"}, away from ${your(w, c.f)} own training.`,
+        facts: [
+          { k: "Training lost", v: `${days} days`, tone: "warn" },
+          ...(cost ? [{ k: "Travel", v: money(cost) }] : []),
+          { k: "Opponent", v: (() => { const o = w.fighters[x.b.a === x.mate.id ? x.b.b : x.b.a]; return o ? `${fullName(o)}, ${recordText(o)}` : "?"; })() },
+        ],
+        options: [
+          { id: "go", label: "Work the corner", primary: true, hint: `${days} days of training lost${cost ? ` and ${money(cost)}` : ""}. The gym remembers who shows up.` },
+          { id: "video", label: "Send a message instead", hint: "No time lost. It isn't the same." },
+          { id: "no", label: "Stay and train", hint: "Your own work first." },
+        ],
+        data: { mate: x.mate.id, bout: x.b.id, days, cost },
+      };
+    },
+    resolve: (w, rng, c, opt, data) => {
+      const mate = w.fighters[String(data.mate)];
+      if (!mate) return "";
+      if (opt === "go") {
+        const days = Number(data.days);
+        c.f.sharp = clamp(c.f.sharp - days * 1.5, 0, 100);
+        if (Number(data.cost)) earn(w, c.f, -Number(data.cost), `To ${mate.surname}'s corner`, "travel");
+        morale(c.f, c.fc, 3);
+        teamTrust(w, c.f, 2, `Cornered ${mate.surname}`);
+        stateOf(c.fc).fav = { who: mate.id, until: w.day + 240 };
+        addMoment(w, c.f, "life", `Worked ${mate.surname}'s corner at ${w.events[w.bouts[String(data.bout)]?.ev ?? ""]?.name ?? "a card"}.`, mate.id);
+        return `In the corner with the coach, the water bottle and the stool. ${mate.first} won't forget it: next camp, ${mate.sex === "F" ? "she" : "he"}'s the first in the room for ${your(w, c.f)} rounds.`;
+      }
+      if (opt === "video") {
+        morale(c.f, c.fc, -1);
+        return `A video from the gym: "Go get him." ${mate.first} sends a thumbs-up. It isn't the same, and both know it.`;
+      }
+      return `${mate.first} understands: the work comes first. The coach goes alone.`;
+    },
+  },
   {
     // E31: the first coach dies.
     id: "firstcoach",
@@ -1867,6 +2172,9 @@ export function twistEdge(w: World, b: Bout, f: Fighter): { prep: number; cut: n
   let prep = e?.prep ?? 0;
   // A fight dedicated to someone: more heart on the night.
   if (fc?.tw?.ded && f.ctrl) prep += 0.05;
+  // A gym mate cornered: the favour comes back as the best rounds of the camp.
+  const fav = fc?.tw?.fav;
+  if (fav && fav.until > b.day && w.fighters[fav.who]?.gym === f.gym && f.ctrl) prep += 0.02;
   return { prep, cut: e?.cut ?? 0 };
 }
 

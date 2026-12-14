@@ -13,13 +13,13 @@ import { compact, fightHype, followers, heatOf, hypeLabel, pastRivalsOf, rivalsO
 import type { Rivalry } from "../../model/types";
 import { billNo } from "../../world/stories";
 import { bmfEligible, CALL_TONES, calloutCheck, calloutChoices, callOut, makePeace, TALK_TONES, talkableFights, talkFight, type CallTone, type TalkTone } from "../../career/social";
-import { answerQuestion, bigFight, finishSession, KIND_NAME, sessionById, sessionComplete, TONE_NAME } from "../../career/media";
+import { answerQuestion, bigFight, finishSession, KIND_NAME, sessionById, sessionComplete, TONE_NAME, walkOut } from "../../career/media";
 import { bmfRace, stakeFor, stakeLabel } from "../../world/belts";
 import { fullName, withRng, nameLines } from "../../world/core";
 import { cardStanding } from "../../world/amateur";
 import { changed, toast, useWorld } from "../../state/store";
 import { Link } from "../router";
-import { Empty, FighterLink, Panel, Seg } from "../components";
+import { Empty, FighterLink, Panel, Seg, confirmBox } from "../components";
 import { Band, Mark } from "../art";
 import { FighterSwitch } from "./Training";
 
@@ -438,9 +438,32 @@ export function PressRoom({ sid }: { sid: string }) {
                 <button className="btn primary lg" onClick={() => { finishSession(w, s); changed(); setTick((t) => t + 1); }}>Leave the stage</button>
               </div>
             )}
+            {!complete && !s.done && cur > 0 && (
+              <div className="press-walk">
+                <button
+                  className="btn ghost danger"
+                  onClick={() => {
+                    void confirmBox({
+                      title: "Walk out?",
+                      body: `The questions left go unanswered. ${f.pers.controversy >= 12 ? "A fighter like this one can make a clip out of it." : "Most fans won't like it."}${s.kind !== "postfight" ? " The promotion fines walkouts before a fight." : ""} More heat with ${opp.surname}.`,
+                      ok: "Walk out",
+                      danger: true,
+                    }).then((yes) => {
+                      if (!yes) return;
+                      walkOut(w, s);
+                      changed();
+                      setTick((t) => t + 1);
+                    });
+                  }}
+                >
+                  Walk out
+                </button>
+                <span className="tiny dim">Had enough of the questions? Leave now: a clip, a fine, more heat.</span>
+              </div>
+            )}
             {s.done && !s.skipped && (
               <section className="press-sum">
-                <div className="label">How it went</div>
+                <div className="label">{s.walked ? "Walked out" : "How it went"}</div>
                 <p>{s.summary}</p>
                 <div className="row" style={{ marginTop: 12 }}>
                   <Link to="/inbox" className="btn primary">Back to the inbox</Link>

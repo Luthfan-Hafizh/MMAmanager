@@ -11,7 +11,8 @@ import { PROMOTIONS, PROMO_IDS, type PromoId } from "../data/promotions";
 import type { World } from "../model/types";
 import { notify } from "../career/inbox";
 import { UFC_BONUS } from "../career/money";
-import { addNews } from "./core";
+import { addNews, fullName } from "./core";
+import { release } from "./market";
 
 /** The UFC's Fight and Performance of the Night bonus, as it stands. */
 export function ufcBonus(w: World): number {
@@ -89,10 +90,70 @@ function backersMonthly(w: World, rng: Rng): void {
   }
 }
 
+const OWNERS = ["Copperfield Sports Group", "Redline Media Holdings", "Harbor Point Ventures", "Bluewater Entertainment", "Granite Peak Capital", "Silverline Sports"];
+const NETWORKS = ["Brightline Sports", "Combat One TV", "StreamArena", "Vortex Sports Network", "Ringside Plus"];
+
+/** A promotion's cuts: the fighters it can spare (losing runs, long idle), never a champion or one with a fight booked. */
+function cutList(w: World, id: PromoId, n: number): string[] {
+  const champs = new Set(Object.values(w.promos[id]?.champs ?? {}).filter(Boolean) as string[]);
+  return Object.values(w.fighters)
+    .filter((f) => f.promo === id && f.status === "active" && !f.ctrl && !f.booked && !champs.has(f.id) && !w.career.fighters.includes(f.id) && ((f.streak ?? 0) <= -2 || (f.lastFight !== null && w.day - f.lastFight > 400)))
+    .sort((a, b) => (a.streak ?? 0) - (b.streak ?? 0) || a.pop - b.pop)
+    .slice(0, n)
+    .map((f) => f.id);
+}
+
+function cuts(w: World, id: PromoId, n: number, why: string): string[] {
+  const out = cutList(w, id, n);
+  for (const fid of out) release(w, w.fighters[fid], why);
+  return out.map((fid) => fullName(w.fighters[fid]));
+}
+
+/** Monthly: a smaller promotion is sold, signs a broadcast deal, or makes cuts. Never two at once, never on top of a backer. */
+function shakeupsMonthly(w: World, rng: Rng): void {
+  for (const id of PROMO_IDS) {
+    const p = PROMOTIONS[id];
+    if (id === "ufc" || (p.tier !== "league" && p.tier !== "regional")) continue;
+    const ps = w.promos[id];
+    if (!ps || (ps.backer && ps.backer.until > w.day) || !rng.chance(1 / 150)) continue;
+    const r = rng.next();
+    let text: string;
+    let subject: string;
+    if (r < 0.35) {
+      // A new owner: some come to spend, some to cut.
+      const who = rng.pick(OWNERS);
+      if (rng.chance(0.55)) {
+        ps.backer = { mul: 1.15, until: w.day + 730 };
+        text = `${p.short} is sold to ${who}. The new owners talk about bigger venues and better pay: fight offers about 15% higher for two years.`;
+        subject = `${p.short} has new owners`;
+      } else {
+        ps.backer = { mul: 0.85, until: w.day + 365 };
+        const gone = cuts(w, id, rng.int(4, 8), "cuts under new owners");
+        text = `${p.short} is sold to ${who}, and the cost-cutting starts at once: fight offers about 15% lower for a year${gone.length ? `, and ${gone.length} fighters released (${gone.slice(0, 3).join(", ")}${gone.length > 3 ? " and others" : ""})` : ""}.`;
+        subject = `${p.short} changes hands`;
+      }
+    } else if (r < 0.7) {
+      const net = rng.pick(NETWORKS);
+      ps.backer = { mul: 1.25, until: w.day + 1095 };
+      text = `${p.short} signs a broadcast deal with ${net}: every card on television for three years, and fight offers about 25% higher.`;
+      subject = `${p.short} gets a TV deal`;
+    } else {
+      const gone = cuts(w, id, rng.int(5, 10), "budget cuts");
+      if (!gone.length) continue;
+      text = `${p.short} cuts ${gone.length} fighters to save money: ${gone.slice(0, 4).join(", ")}${gone.length > 4 ? " and others" : ""}.`;
+      subject = `Cuts at ${p.short}`;
+    }
+    addNews(w, { kind: "other", promo: id, text });
+    tellPlayers(w, [id], p.short, subject, text);
+  }
+}
+
 /** On the first of each month. */
 export function shiftsMonthly(w: World): void {
   const { y, m } = ymd(w.day);
   const rng = new Rng((w.seed ^ 0x5f1f7) + y * 12 + m);
   if (m === 0) rulesYearly(w, rng, y);
   backersMonthly(w, rng);
+  // Its own stream, so the backers' rolls come out as they did.
+  shakeupsMonthly(w, new Rng((w.seed ^ 0x2c9a1) + y * 12 + m));
 }

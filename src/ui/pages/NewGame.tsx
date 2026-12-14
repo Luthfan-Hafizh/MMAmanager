@@ -1,3 +1,4 @@
+import { startGuide } from "../../career/guide";
 import { CHALLENGES, type ChallengeId } from "../../career/modes";
 import { FIGHT_EFFECT } from "../../data/attreffect";
 import { DIFFICULTY_DESC, DIFFICULTY_NAMES, LEVER_ROWS, type Difficulty } from "../../career/difficulty";
@@ -410,6 +411,7 @@ export function NewGame() {
       go("/home");
     } else if (draft) {
       for (const id of picks) addControlled(draft, draft.fighters[id]);
+      if (guide) startGuide(draft);
       draft.inbox[0].body = draft.inbox[0].body.replace(/You manage \d+ fighters?/, `You manage ${picks.length} fighter${picks.length === 1 ? "" : "s"}`);
       setWorld(draft);
       void saveWorld(draft);
@@ -500,6 +502,12 @@ export function NewGame() {
             <label className="switch ng-guide">
               <input type="checkbox" checked={guide} onChange={(e) => setGuide(e.target.checked)} />
               <span><b>Guided first camp.</b> A first fight is offered on day one, and your coach walks you through it on the pages themselves: the offer, the camp, the night, the purse. Skip it whenever you like.</span>
+            </label>
+          )}
+          {mode === "manager" && (
+            <label className="switch ng-guide">
+              <input type="checkbox" checked={guide} onChange={(e) => setGuide(e.target.checked)} />
+              <span><b>Guided first weeks.</b> Your assistant walks you through the agency on the pages themselves: signing a prospect, a client's first offer, the fight plan and the night. Skip it whenever you like.</span>
             </label>
           )}
           {hasDb && (

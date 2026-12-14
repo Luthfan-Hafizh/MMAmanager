@@ -372,6 +372,29 @@ export const EVENT_WORDS: Record<string, Words> = {
   sauna: {
     why: () => "The last pounds of a cut are water, and the plan was built around one sauna.",
     more: () => "Every fighter cutting weight in the hotel heard the news at the same time.",
+  },  oppill: {
+    why: () => "Fight week, and the other camp's hotel floor has been passing the same bug around.",
+    more: (s) => lv(s, "", "On a regional card there's no list of replacements waiting by the phone.", "The promotion has a list of replacements, and a card it would rather not rewrite."),
+  },
+  oppvisa: {
+    why: () => "Fight week abroad for the other side, and the paperwork didn't keep up with the matchmaker.",
+    more: (s) => lv(s, "", "Small shows book late, and consulates don't hurry for anyone.", "Even the big promotions wait on a consulate's stamp."),
+  },
+  rivalagency: {
+    why: (s) => `${s.f.first} is ${run(s)}, and a winning client is worth calling.`,
+    more: (s) => fame(s, "Agencies watch the regional cards for exactly this.", "A name on the rise gets phone calls.", "Every agency in the sport knows this name."),
+  },
+  advance: {
+    why: (s) => `${s.days !== null ? `${s.days} days out from the next fight` : "Between fights"}, and the money from the last one has gone.`,
+    more: (s) => lv(s, "Amateur fighters live on almost nothing.", "Regional purses don't stretch far between fights.", "Even on the big stage, the money comes in lumps."),
+  },
+  paperwork: {
+    why: () => "The commission checks every licence before fight week, and one of the agency's forms never left the office.",
+    more: () => "Commissions don't bend for paperwork, whoever the fighter is.",
+  },
+  cornermate: {
+    why: (s) => `A teammate's fight is coming up, and you're ${s.days !== null ? `${s.days} days out from your own` : "between fights"}.`,
+    more: (s) => fame(s, "Teammates remember who showed up for them.", "A familiar face in the corner is something a teammate doesn't forget.", "The cameras will find you in the corner as much as the fighter."),
   },
 };
 

@@ -36,6 +36,37 @@ import { twistCorner } from "../../career/twists";
  * end of the round being fought (or the one it ended in), so the line fills the width from
  * the first exchange; `narrow` draws it for a side column.
  */
+/**
+ * Under the commentary line on the live screen: the last few big moments, newest first, and the
+ * chance to win so far as a strip (cut at the moment on screen, so it never runs ahead of the fight).
+ */
+function LiveMoments({ sim, log, t }: { sim: FightSim; log: FightSim["log"]; t: number }) {
+  const big = log.slice(0, -1).filter((l) => l.big && l.kind !== "corner").slice(-3).reverse();
+  const at = (sim.round - 1) * sim.roundSec + t;
+  const series = sim.wp.filter(([s]) => s <= at + 0.5);
+  const rounds = Math.max(1, Math.min(sim.rounds, sim.round));
+  if (!big.length && series.length < 2) return null;
+  return (
+    <div className="bc-more">
+      {big.length > 0 && (
+        <ol className="bc-moments" aria-label="Big moments so far">
+          {big.map((l, i) => (
+            <li key={`${l.r}-${l.t}-${i}`} className={l.side !== undefined ? `s${l.side}` : undefined}>
+              <span className="bc-m-t">R{l.r} {clock(l.t)}</span>
+              <span className="bc-m-x">{l.text}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {series.length > 1 && (
+        <div className="bc-wp" title="The chance to win so far: red above the line, blue below">
+          <WinChart series={series} total={rounds * sim.roundSec} roundSec={sim.roundSec} names={[sim.s[0].name, sim.s[1].name]} height={34} width={420} bare />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function FightWin({ sim, height, narrow }: { sim: FightSim; height?: number; narrow?: boolean }) {
   const marks = sim.log
     .filter((l) => l.kind === "kd" && l.side !== undefined)
@@ -47,6 +78,10 @@ import { roundSummary, totals } from "../../world/report";
 import { cornerEye } from "../../career/staff";
 import { WhyCard } from "../why";
 import { GuideMark } from "../guide";
+import { guideBout } from "../../career/guide";
+import { LockerRoom } from "../fightweek";
+import { officialsFor, surnameOf } from "../../world/officials";
+import { weatherFor, weatherWords } from "../../career/weather";
 
 /** The player's fights on a card. */
 function mineOn(w: World, ev: MMAEvent): Bout[] {
@@ -112,6 +147,8 @@ export function FightNight() {
     );
   }
   const awaiting = ev.bouts.map((id) => w.bouts[id]).filter((b) => b.awaiting);
+  const wx = weatherFor(w, ev);
+  const sky = (_b: Bout) => (wx ? weatherWords(wx) : "");
   const simulate = (b: Bout) => {
     const mine: 0 | 1 = w.fighters[b.a].ctrl ? 0 : 1;
     let out: FightOutcome;
@@ -151,6 +188,8 @@ export function FightNight() {
                   Weigh-in: {a.surname} {b.weighIn.a.toFixed(1)} lb{b.weighIn.missA ? " (missed)" : ""}, {c.surname} {b.weighIn.b.toFixed(1)} lb{b.weighIn.missB ? " (missed)" : ""}. {b.rounds} rounds of {Math.round(b.roundSec / 60)} minutes{PROMOTIONS[b.promo].tier === "amateur" ? " (amateur rules)" : ""}, {DIVISIONS[b.div].name.toLowerCase()}{b.catchweight ? `, catchweight ${b.catchweight} lb` : ""}.
                 </p>
               )}
+              {!going && <LockerRoom w={w} b={b} f={a.ctrl ? a : c} />}
+              {sky(b) && <p className="small" style={{ marginTop: 8 }}><b>Open air:</b> {sky(b)}.</p>}
               <Walkout w={w} b={b} started={!!going} />
               {going && (
                 <div className="sn-strip calm" style={{ marginTop: 10 }}>
@@ -216,7 +255,7 @@ function InTheBooks({ w, ev }: { w: World; ev: MMAEvent }) {
                 {b.farewell && w.fighters[b.farewell]?.status === "retired" && (
                   <p style={{ marginTop: 10 }}>The last fight: {fullName(w.fighters[b.farewell])} leaves the gloves in the middle of the cage and retires, {recordText(w.fighters[b.farewell])}.</p>
                 )}
-                {w.career.guide?.bout === b.id ? <GuideMark at="why"><WhyCard w={w} b={b} /></GuideMark> : <WhyCard w={w} b={b} />}
+                {guideBout(w)?.id === b.id ? <GuideMark at="why"><WhyCard w={w} b={b} /></GuideMark> : <WhyCard w={w} b={b} />}
               </Panel>
             );
           })}
@@ -612,6 +651,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
         </div>
         <div className="bc-stage">
         <Octagon sim={sim} place={place} n={shownN} listen={sound.listen} label={shownOut ? (shownOut.method === "DEC" || shownOut.method === "DRAW" ? "To the judges" : "Stopped") : betweenNow ? `End of round ${sim.round}` : posText} />
+        <div className="bc-mid">
         <div key={shownOut ? "out" : shownN} className={`bc-now${last?.side !== undefined ? ` s${last.side}` : ""}${last?.big ? " big" : ""}${shownOut ? " finish" : ""}`} aria-live="polite">
           {shownOut && <span className="bc-flag">{FINISH_FLAG[shownOut.method] ?? (shownOut.method === "DRAW" ? "Draw" : "Decision")}</span>}
           <span>
@@ -619,6 +659,8 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
               ? `${shownOut.winner ? `${fullName(shownOut.winner === "a" ? w.fighters[b.a] : w.fighters[b.b])} wins` : "A draw"}: ${methodPhrase(shownOut.method, shownOut.detail)}${shownOut.cards ? ` (${shownOut.cards.map(([x, y]) => `${x}-${y}`).join(", ")})` : ""}.`
               : last ? last.text : "The referee brings them to the centre. Touch gloves…"}
           </span>
+        </div>
+        {!shownOut && <LiveMoments sim={sim} log={shownLog} t={shownT} />}
         </div>
         <BcStats sim={sim} rounds={rounds} />
         </div>
@@ -827,7 +869,7 @@ function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: Figh
 
       {(betweenNow || overNow) && rounds.length > 0 && (
         <div className="panel"><div className="panel-b">
-          <FightReport data={{ a: sim.s[0].f, b: sim.s[1].f, rounds, rcards, jt: sim.judgeLeanings(), log: out ? sim.log : undefined, winner: out?.winner, method: out?.method, detail: out?.detail, endRound: out?.round, endTime: out?.time, roundSec: sim.roundSec, ot: sim.ot && sim.round > sim.scheduled }} title={out ? "Fight report" : "The fight so far"} />
+          <FightReport data={{ a: sim.s[0].f, b: sim.s[1].f, rounds, rcards, jt: sim.judgeLeanings(), jn: officialsFor(w, b)?.judges.map((j) => surnameOf(j.name)), log: out ? sim.log : undefined, winner: out?.winner, method: out?.method, detail: out?.detail, endRound: out?.round, endTime: out?.time, roundSec: sim.roundSec, ot: sim.ot && sim.round > sim.scheduled }} title={out ? "Fight report" : "The fight so far"} />
         </div></div>
       )}
 

@@ -6,6 +6,7 @@ import { clock } from "../core/time";
 import type { Bout, FightLogLine, Fighter, RoundStat, World } from "../model/types";
 import { roundsOf, roundSummary, roundVerdict, totals } from "../world/report";
 import { methodText } from "../engine/sim";
+import { namedOfficials, surnameOf } from "../world/officials";
 
 export interface ReportData {
   a: Fighter;
@@ -24,6 +25,9 @@ export interface ReportData {
   roundSec?: number;
   /** Each judge's leaning: d damage, v volume, g grappling. */
   jt?: string;
+  /** The judges' names, in the same order (world/officials.ts), and the referee's. */
+  jn?: string[];
+  rf?: string;
 }
 
 /** A judge's leaning, in a word and in a line. */
@@ -39,7 +43,8 @@ export function reportOf(w: World, b: Bout): ReportData | null {
   const A = w.fighters[b.a];
   const B = w.fighters[b.b];
   if (!r || !rounds || !A || !B) return null;
-  return { a: A, b: B, rounds, rcards: r.rcards, log: r.log, winner: r.winner, method: r.method, detail: r.detail, endRound: r.round, endTime: r.time, roundSec: b.roundSec, ot: r.ot, jt: r.jt };
+  const off = namedOfficials(w, b);
+  return { a: A, b: B, rounds, rcards: r.rcards, log: r.log, winner: r.winner, method: r.method, detail: r.detail, endRound: r.round, endTime: r.time, roundSec: b.roundSec, ot: r.ot, jt: r.jt, jn: off?.judges.map((j) => surnameOf(j.name)), rf: off?.ref.name };
 }
 
 const pct = (l: number, a: number) => (a ? `${Math.round((l / a) * 100)}%` : "–");
@@ -148,7 +153,7 @@ export function FightReport({ data, title = "Fight report" }: { data: ReportData
               <div className="fr-box">
                 <div className="label">Judges</div>
                 {cards?.length ? (
-                  <div className="fr-cards">{cards.map((c, j) => <span key={j} title={data.jt?.[j] ? JUDGE_LEAN[data.jt[j]]?.[1] : undefined}>{c}{data.jt?.[j] && JUDGE_LEAN[data.jt[j]] ? <i>{JUDGE_LEAN[data.jt[j]][0]}</i> : null}</span>)}</div>
+                  <div className="fr-cards">{cards.map((c, j) => <span key={j} title={data.jt?.[j] ? JUDGE_LEAN[data.jt[j]]?.[1] : undefined}>{c}{data.jt?.[j] && JUDGE_LEAN[data.jt[j]] ? <i>{JUDGE_LEAN[data.jt[j]][0]}</i> : null}{data.jn?.[j] ? <small>{data.jn[j]}</small> : null}</span>)}</div>
                 ) : (
                   <div className="small dim">{ended(sel) ? "Not scored: the fight ended in this round." : "No scores kept for this round."}</div>
                 )}

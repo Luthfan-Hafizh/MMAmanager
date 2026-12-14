@@ -25,7 +25,7 @@ import { go, Link } from "./router";
 import { FighterLink, NEWS_KIND, Panel } from "./components";
 import { Icons } from "./icons";
 import { MSG_ICON } from "./messages";
-import { guideNow, GUIDE_STEPS } from "../career/guide";
+import { guideNow } from "../career/guide";
 import { showGuide, skipGuide } from "./guide";
 
 // ---------- what needs you ----------
@@ -64,7 +64,7 @@ export function NeedsYou({ w, needs }: { w: World; needs: Need[] }) {
         <div className="need-r lead">
           <span className="need-i"><Icons.check /></span>
           <div className="need-t">
-            {guide && <div className="need-k"><span>Guided first camp · {guide.n} of {GUIDE_STEPS.length}</span></div>}
+            {guide && <div className="need-k"><span>{w.career.guide?.kind === "agency" ? "Guided first weeks" : w.career.guide?.kind === "owner" ? "Guided first card" : "Guided first camp"} · {guide.n} of {guide.of}</span></div>}
             <h2>{guide ? guide.title : "Nothing waits on you"}</h2>
             <div className="need-l">{guide ? <>{guide.say} <button className="need-skip" onClick={() => skipGuide(w)}>Skip the guide</button></> : nextLine(w)} {post}</div>
           </div>

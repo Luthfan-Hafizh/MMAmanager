@@ -10,6 +10,7 @@ import { fullName } from "../../world/core";
 import { DIVISIONS } from "../../data/divisions";
 import { Link } from "../router";
 import { Empty, Ovr, Panel } from "../components";
+import { followedResults, followLine, followWhere } from "../../career/follow";
 
 const METHOD: Record<string, string> = { KO: "KO", TKO: "TKO", SUB: "submission", DEC: "decision", DQ: "disqualification", NC: "no contest", DRAW: "draw" };
 
@@ -27,6 +28,8 @@ export function Away({ id }: { id?: string }) {
   const dm = a.money[1] - a.money[0];
   const waiting = blocking(w).filter((x) => !x.past);
   const rankText = (r: number | null) => (r === null ? "unranked" : r === 0 ? "champion" : `#${r}`);
+  // The fighters the player follows: how they did in these days.
+  const theirs = followedResults(w, a.from, a.to);
   return (
     <div className="away stack">
       <div className="away-head">
@@ -92,6 +95,24 @@ export function Away({ id }: { id?: string }) {
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div><b>{fullName(w.fighters[me])}</b> vs {opp ? fullName(opp) : "?"}</div>
                   <div className="small dim">{METHOD[r.method] ?? r.method}{r.method !== "DEC" && r.round ? `, round ${r.round}` : ""} · {w.events[b.ev]?.name ?? ""} · {fmtDate(b.day)}</div>
+                </div>
+              </Link>
+            );
+          })}
+        </Panel>
+      )}
+
+      {theirs.length > 0 && (
+        <Panel title="Fighters you follow" hint={`${theirs.length} ${theirs.length === 1 ? "fight" : "fights"}`} flush>
+          {theirs.slice(0, 12).map(({ f, b }) => {
+            const won = b.res && b.res.winner !== null && b.res.method !== "NC" && b.res.winner === (b.a === f.id ? "a" : "b");
+            const lost = b.res && b.res.winner !== null && b.res.method !== "NC" && !won;
+            return (
+              <Link key={b.id} to={`/event/${b.ev}`} className="list-row away-fight">
+                <span className={`away-wl ${won ? "w" : lost ? "l" : ""}`}>{won ? "W" : lost ? "L" : b.res?.method === "NC" ? "NC" : "D"}</span>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div><b>{fullName(f)}</b> · {followLine(w, f, b)}</div>
+                  <div className="small dim">{followWhere(f)} · {w.events[b.ev]?.name ?? ""} · {fmtDate(b.day)}</div>
                 </div>
               </Link>
             );

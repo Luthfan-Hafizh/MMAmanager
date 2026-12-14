@@ -46,6 +46,10 @@ import { specialResults } from "./specialcards";
 import { promoterAfterEvent } from "../career/modes";
 import { champResults } from "./championships";
 import { twistEdge, twistKnown, twistsAfterEvent } from "../career/twists";
+import { lockerPrep } from "../career/lockerroom";
+import { weatherEdge, weatherFor } from "../career/weather";
+import { officialsFor } from "./officials";
+import { boothAfterEvent } from "../career/booth";
 import { sizeAt, weightChoice, weightMisses } from "../career/moves";
 import { seriesOf } from "../career/rivals";
 
@@ -130,6 +134,13 @@ export function conditionFor(w: World, f: Fighter, b: Bout, rng: Rng): Partial<C
   const tw = twistEdge(w, b, f);
   if (tw.prep) c.prep = clamp((c.prep ?? 0) + tw.prep, -1, 1);
   if (tw.cut) c.cut = clamp((c.cut ?? 0) + tw.cut, 0, 0.9);
+  // A teammate's result earlier on the card, and how it was taken (career/lockerroom.ts).
+  const lk = lockerPrep(w, b, b.a === f.id ? "a" : "b");
+  if (lk) c.prep = clamp((c.prep ?? 0) + lk, -1, 1);
+  // An open-air night (career/weather.ts): the heat on the gas tank, the rain under the feet.
+  const wx = weatherEdge(w, b, f);
+  if (wx.heat) c.heat = wx.heat;
+  if (wx.wet) c.wet = wx.wet;
   return c;
 }
 
@@ -166,7 +177,21 @@ export function fightInputFor(w: World, b: Bout, rng: Rng, seed: number, log: bo
     met,
     fam: [familiarity(w, a, bb, b, met), familiarity(w, bb, a, b, met)],
     picks: [campPick(w, a, b), campPick(w, bb, b)],
+    weather: skyOf(w, b),
+    officials: officialsInput(w, b),
   };
+}
+
+/** The night's named referee and judges for the engine (world/officials.ts). */
+function officialsInput(w: World, b: Bout): FightInput["officials"] {
+  const o = officialsFor(w, b);
+  return o ? { ref: { name: o.ref.name, stop: o.ref.stop, stand: o.ref.stand }, judges: o.judges.map((j) => ({ lean: j.lean, noise: j.noise, vol: j.vol, home: j.home })) } : undefined;
+}
+
+/** An open-air night's weather for the commentary (career/weather.ts). */
+function skyOf(w: World, b: Bout): FightInput["weather"] {
+  const x = weatherFor(w, w.events[b.ev]);
+  return x ? { sky: x.sky, temp: x.temp } : undefined;
 }
 
 /**
@@ -935,6 +960,7 @@ export function finishEvent(w: World, rng: Rng, ev: MMAEvent): void {
   // Missed weight too far, or too often: a move up.
   weightMisses(w, ev);
   twistsAfterEvent(w, ev);
+  boothAfterEvent(w, ev);
   if (ev.promo === "dwcs") dwcsContracts(w, rng, ev);
   rtuResults(w, rng, ev);
   gpResults(w, ev);

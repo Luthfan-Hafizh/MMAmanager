@@ -20,6 +20,7 @@ import { changed, toast, useWorld } from "../../state/store";
 import { go } from "../router";
 import { Bar, Empty, FighterLink, Form, Modal, Ovr, Panel, PromoBadge, StickyTools, Table, type Col, confirmBox } from "../components";
 import { NeedsBoard } from "../pitch";
+import { GuideMark } from "../guide";
 
 export function Agency() {
   const w = useWorld();
@@ -43,7 +44,7 @@ export function Agency() {
     { key: "d", label: "Division", wide: true, render: (f) => DIVISIONS[f.div].short },
     { key: "r", label: "Record", wide: true, render: (f) => (f.amateur ? `${f.am.w}-${f.am.l} am` : recordText(f)), align: "r", sort: (f) => f.rec.w },
     { key: "a", label: "Age", render: (f) => ageYears(f.birth, w.day), align: "r", sort: (f) => -f.birth, wide: true },
-    { key: "f", label: "Form", wide: true, render: (f) => <Form w={w} f={f} brief /> },
+    { key: "f", label: "Form", wide: true, mid: true, render: (f) => <Form w={w} f={f} brief /> },
     { key: "n2", label: "Next", render: (f) => {
       const b = f.booked ? w.bouts[f.booked] : undefined;
       return b && !b.pending ? <span className="cl-next">{w.fighters[b.a === f.id ? b.b : b.a].surname}<span className="tiny dim">{weeksText(b.day - w.day)}</span></span> : "-";
@@ -338,9 +339,11 @@ export function Scouting() {
         </select>
         <span className="small dim">{rows.length} fighters · {w.career.fighters.length} of {clientCapacity(w)} client places used{a.roles?.scout ? ` · your scout reads the outlooks (${Math.round(acc * 100)}% sure)` : ""}</span>
       </StickyTools>
-      <div className="panel">
-        <Table cols={cols} rows={rows} rowKey={(f) => f.id} onRow={setPick} initial={tab === "watch" ? undefined : { key: "o" }} page={50} stick />
-      </div>
+      <GuideMark at="scout" value={[w.career.pitches.length, w.career.pitches[w.career.pitches.length - 1]?.fighter, w.career.fighters.length]}>
+        <div className="panel">
+          <Table cols={cols} rows={rows} rowKey={(f) => f.id} onRow={setPick} initial={tab === "watch" ? undefined : { key: "o" }} page={50} stick />
+        </div>
+      </GuideMark>
       {pick && <SignModal w={w} f={pick} onClose={() => setPick(null)} />}
     </div>
   );

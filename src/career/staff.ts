@@ -28,6 +28,7 @@ export const STAFF_ROLES: { id: TeamRole; name: string; what: string }[] = [
   { id: "sc", name: "Strength and conditioning coach", what: "Strength, cardio and recovery sessions" },
   { id: "nutrition", name: "Nutritionist", what: "Every camp's weight cut, at no extra cost" },
   { id: "scout", name: "Scout", what: "Watches the opponent's tape and writes each camp's report; paid by the camp" },
+  { id: "pr", name: "Publicist", what: "Handles the press: more popularity from press sessions, smaller fines and fallout, and the opponent's jabs answered for you" },
 ];
 
 export const STAFF_TIERS: { q: number; name: string; wage: number }[] = [

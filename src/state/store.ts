@@ -291,10 +291,19 @@ export async function skipAhead(days: number, untilFight = false): Promise<{ sto
   let why = untilFight ? "fight week" : `${days} days`;
   try {
     const { advanceSteps } = await import("../sim/advance");
+    // A guide step that's done on a page stops the skip, as a decision does (career/guide.ts).
+    const { guideNow } = await import("../career/guide");
+    const guideAt = () => guideNow(w)?.to ?? null;
+    const guide0 = guideAt();
     let left = days;
     while (left > 0) {
       const r = await runSliced(advanceSteps(w, Math.min(7, left)));
       left -= Math.max(1, r.days);
+      const g = guideAt();
+      if (g && g !== guide0 && !(r.stop && (r.stop.kind === "fight" || r.stop.kind === "decision" || r.stop.kind === "retired"))) {
+        why = "the guide's next step";
+        break;
+      }
       if (r.stop && (r.stop.kind === "fight" || r.stop.kind === "decision" || r.stop.kind === "retired")) {
         stop = r.stop;
         why = r.stop.kind === "fight" ? "fight night" : r.stop.kind === "decision" ? "a decision is waiting" : "the career is over";

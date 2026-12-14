@@ -12,6 +12,8 @@ import { upcomingOf } from "../../world/calendar";
 import { recordText } from "../../world/core";
 import { changed, toast, useWorld } from "../../state/store";
 import { Empty, FighterLink, Panel } from "../components";
+import { GuideMark } from "../guide";
+import { startOwnerGuide } from "../../career/guide";
 
 export function Promoter() {
   const w = useWorld();
@@ -37,7 +39,7 @@ export function Promoter() {
                       <td className="r">{p.prestige}</td>
                       <td className="r">{p.eventsPerYear}</td>
                       <td className="r">{money(price)}</td>
-                      <td className="r"><button className="btn sm" disabled={w.career.money < price} onClick={() => { toast(buyPromotion(w, id), "good"); changed(); }}>Buy</button></td>
+                      <td className="r"><button className="btn sm" disabled={w.career.money < price} onClick={() => { toast(buyPromotion(w, id), "good"); startOwnerGuide(w); changed(); }}>Buy</button></td>
                     </tr>
                   );
                 })}
@@ -59,20 +61,24 @@ export function Promoter() {
     <div className="grid">
       <div className="c8 stack">
         <Panel title={p.name} hint={`Owned since ${fmtDate(pr.since, { year: true })}`}>
-          <dl className="kv">
-            <dt>Prestige</dt><dd>{p.prestige}</dd>
-            <dt>Cards run</dt><dd>{pr.events}</dd>
-            <dt>Profit so far</dt><dd className={pr.profit >= 0 ? "good" : "bad"}>{money(pr.profit)}</dd>
-            <dt>Paid</dt><dd>{money(pr.paid)} · worth about {money(Math.round(promoPrice(pr.id) * 0.9))}</dd>
-          </dl>
-          <div className="row" style={{ marginTop: 10 }}>
-            <span className="small dim">Ticket price</span>
-            {[0.7, 1, 1.3, 1.6].map((x) => (
-              <button key={x} className={`btn sm${pr.price === x ? " on" : ""}`} onClick={() => { setTicketPrice(w, x); changed(); }}>{money(Math.round(45 * x))}</button>
-            ))}
-            <div style={{ flex: 1 }} />
-            <button className="btn sm danger" onClick={() => { if (window.confirm("Sell the promotion?")) { toast(sellPromotion(w), "info"); changed(); } }}>Sell</button>
-          </div>
+          <GuideMark at="books">
+            <dl className="kv">
+              <dt>Prestige</dt><dd>{p.prestige}</dd>
+              <dt>Cards run</dt><dd>{pr.events}</dd>
+              <dt>Profit so far</dt><dd className={pr.profit >= 0 ? "good" : "bad"}>{money(pr.profit)}</dd>
+              <dt>Paid</dt><dd>{money(pr.paid)} · worth about {money(Math.round(promoPrice(pr.id) * 0.9))}</dd>
+            </dl>
+          </GuideMark>
+          <GuideMark at="tickets" value={pr.price}>
+            <div className="row" style={{ marginTop: 10 }}>
+              <span className="small dim">Ticket price</span>
+              {[0.7, 1, 1.3, 1.6].map((x) => (
+                <button key={x} className={`btn sm${pr.price === x ? " on" : ""}`} onClick={() => { setTicketPrice(w, x); changed(); }}>{money(Math.round(45 * x))}</button>
+              ))}
+              <div style={{ flex: 1 }} />
+              <button className="btn sm danger" onClick={() => { if (window.confirm("Sell the promotion?")) { toast(sellPromotion(w), "info"); changed(); } }}>Sell</button>
+            </div>
+          </GuideMark>
         </Panel>
         <Panel title="The next cards" flush>
           {next.length === 0 ? <Empty title="No cards scheduled" /> : next.map((e) => {
@@ -87,6 +93,7 @@ export function Promoter() {
         </Panel>
       </div>
       <div className="c4 stack">
+        <GuideMark at="card" value={ev ? ev.bouts.length : 0}>
         <Panel title="Book a main event">
           {!ev ? <Empty title="No card to book" /> : (
             <>
@@ -103,6 +110,7 @@ export function Promoter() {
             </>
           )}
         </Panel>
+        </GuideMark>
         <Panel title="The stars" flush>
           {roster.slice(0, 10).map((f) => (
             <div key={f.id} className="list-row"><FighterLink w={w} id={f.id} /><span className="tiny dim">{DIVISIONS[f.div].short} · pop {Math.round(f.pop)}</span></div>

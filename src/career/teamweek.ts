@@ -27,7 +27,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const plural = (n: number, one: string, many = `${one}s`) => `${COUNT[n] ?? n} ${n === 1 ? one : many}`;
 const join = (a: string[]) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
 
-const JOB: Record<TeamRole, string> = { head: "Head coach", striking: "Striking coach", wrestling: "Wrestling coach", grappling: "Grappling coach", sc: "S&C coach", nutrition: "Nutritionist", scout: "Scout" };
+const JOB: Record<TeamRole, string> = { head: "Head coach", striking: "Striking coach", wrestling: "Wrestling coach", grappling: "Grappling coach", sc: "S&C coach", nutrition: "Nutritionist", scout: "Scout", pr: "Publicist" };
 const ROOM: Record<"striking" | "wrestling" | "grappling", string> = { striking: "striking", wrestling: "wrestling", grappling: "jiu-jitsu" };
 const MOVES: Record<"striking" | "wrestling" | "grappling" | "sc", readonly AttrKey[]> = { striking: ATTR_GROUPS.striking, wrestling: ATTR_GROUPS.wrestling, grappling: ATTR_GROUPS.grappling, sc: ATTR_GROUPS.physical };
 

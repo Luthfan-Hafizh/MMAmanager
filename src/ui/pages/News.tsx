@@ -3,8 +3,9 @@ import { fmtDate } from "../../core/time";
 import { PROMOTIONS } from "../../data/promotions";
 import type { News as NewsItem, NewsKind, World } from "../../model/types";
 import { useWorld } from "../../state/store";
-import { Link } from "../router";
+import { Link, useRoute } from "../router";
 import { Empty, Panel, Seg } from "../components";
+import { aboutFollowed } from "../../career/follow";
 
 const KINDS: { v: NewsKind | "all"; label: string }[] = [
   { v: "all", label: "All" },
@@ -36,9 +37,10 @@ export function isHeadline(w: World, n: NewsItem): boolean {
 export function News() {
   const w = useWorld();
   const [kind, setKind] = useState<NewsKind | "all">("all");
-  const [promo, setPromo] = useState<"all" | "top">("top");
+  const q = useRoute().query;
+  const [promo, setPromo] = useState<"all" | "top" | "follow">(q.get("show") === "follow" ? "follow" : "top");
   const [shown, setShown] = useState(PAGE);
-  const items = w.news.filter((n) => (kind === "all" || n.kind === kind) && (promo === "all" || isHeadline(w, n)));
+  const items = w.news.filter((n) => (kind === "all" || n.kind === kind) && (promo === "all" || (promo === "follow" ? aboutFollowed(w, n) : isHeadline(w, n))));
   // A heading for each day, the stories of the day under it.
   const days: { day: number; list: NewsItem[] }[] = [];
   for (const n of items.slice(0, shown)) {
@@ -50,10 +52,15 @@ export function News() {
     <div className="stack">
       <div className="row">
         <Seg value={kind} onChange={(v) => { setKind(v); setShown(PAGE); }} options={KINDS} />
-        <Seg value={promo} onChange={(v) => { setPromo(v); setShown(PAGE); }} options={[{ v: "top", label: "Headlines" }, { v: "all", label: "Every promotion" }]} />
+        <Seg value={promo} onChange={(v) => { setPromo(v); setShown(PAGE); }} options={[{ v: "top", label: "Headlines" }, { v: "all", label: "Every promotion" }, { v: "follow", label: `Followed${w.career.follow?.length ? ` (${w.career.follow.length})` : ""}` }]} />
       </div>
       <Panel title="News" hint={`${items.length} ${items.length === 1 ? "story" : "stories"}`} flush>
-        {items.length === 0 && <Empty title="No news" />}
+        {items.length === 0 &&
+          (promo === "follow" && !w.career.follow?.length ? (
+            <Empty title="No one followed yet">Press Follow on a fighter's page, or in the card that opens when you rest the pointer on a name, and the news about them gathers here.</Empty>
+          ) : (
+            <Empty title="No news" />
+          ))}
         {days.map((g) => (
           <div key={g.day}>
             <div className="news-date">{fmtDate(g.day, { dow: true })}</div>

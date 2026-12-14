@@ -26,6 +26,7 @@ const NextFighter = lazy(() => import("./NextFighter").then((m) => ({ default: m
 import { AskPicker, DeclinePicker } from "../decline";
 import { canAsk } from "../../career/snasks";
 import { becomeManager, careerRecap } from "../../career/retire";
+import { boothNext, boothOffer, joinBooth, leaveBooth } from "../../career/booth";
 import { becomeCoach, protegeOptions } from "../../career/coach";
 import { FightOfferView, InjuryCard } from "../advice";
 import { heldBelt, isBeltFight, reignLine, stakeFor } from "../../world/belts";
@@ -33,6 +34,7 @@ import { exportWorld } from "../../state/persist";
 import { ChapterPanel } from "../chapter";
 import { classLimit } from "../../career/shortnotice";
 import { Around, ComingCards, DivisionTop, NeedsYou, ReadyLine, storiesFor, TopStories, WeekCard } from "../homeparts";
+import { FollowPanel } from "../followpanel";
 
 export function Home() {
   const w = useWorld();
@@ -59,7 +61,8 @@ function AfterFighting({ w }: { w: World }) {
       <Band word={f.surname} eyebrow="Retired" first={nameLines(f).first} title={nameLines(f).last} sub={rc.lines.join(" ")} right={<Mark label="Legacy" sub={`${legacyText(rc.legacy)}${rc.goat ? ` · #${rc.goat} all-time` : ""}`}>{Math.round(rc.legacy)}</Mark>} />
       <div className="wrap page-body">
         <div className="grid">
-          <div className="c6">
+          <div className="c6 stack">
+            <BoothPanel w={w} />
             <Panel title="What's next">
               <p className="muted">Fighters become managers, coaches, commentators. Open a management company in this world with your name, your savings ({money(w.career.money)}) and a reputation built on your career, then sign the next generation.</p>
               <div className="row" style={{ marginTop: 10 }}>
@@ -83,13 +86,46 @@ function AfterFighting({ w }: { w: World }) {
               </div>
               <hr className="sep" />
               <p className="small dim">Or simply watch the sport go on: Continue keeps the world running, and the Legacy page follows the Hall of Fame.</p>
-              <Link to="/legacy" className="textlink">Legacy and the Hall of Fame</Link>
+              <div className="row">
+                <Link to={`/fighter/${f.id}/story`} className="textlink">{f.surname}'s life story</Link>
+                <Link to="/legacy" className="textlink">Legacy and the Hall of Fame</Link>
+              </div>
             </Panel>
           </div>
           <div className="c6"><TopStories w={w} items={storiesFor(w)} /></div>
         </div>
       </div>
     </>
+  );
+}
+
+/** Commentary after retirement (career/booth.ts): the seat in the booth, or the offer of one. */
+function BoothPanel({ w }: { w: World }) {
+  const bt = w.career.booth;
+  const offer = bt ? null : boothOffer(w);
+  if (!bt && !offer) return null;
+  if (!bt && offer) {
+    const p = PROMOTIONS[offer.promo];
+    return (
+      <Panel title="The booth" hint={p.short}>
+        <p className="muted" style={{ marginTop: 0 }}>{p.short}'s broadcast team wants a fighter's eye cageside: {money(offer.fee)} a card. Before each main event the producer asks for your call on air, who wins and how. Good calls build the name; too many bad ones and the seat goes to someone else.</p>
+        <button className="btn primary" onClick={() => { toast(joinBooth(w), "good"); changed(); }}>Join the booth</button>
+      </Panel>
+    );
+  }
+  const p = PROMOTIONS[bt!.promo];
+  const nx = boothNext(w);
+  return (
+    <Panel title="The booth" hint={`${p.short} · ${money(bt!.fee)} a card`}>
+      <dl className="kv">
+        <dt>Producers' opinion</dt><dd className={bt!.rating >= 60 ? "good" : bt!.rating < 35 ? "bad" : ""}>{bt!.rating}/100</dd>
+        <dt>Calls on air</dt><dd>{bt!.calls ? `${bt!.right} right of ${bt!.calls}` : "None yet"}</dd>
+        <dt>Next card</dt><dd>{nx ? <><Link to={`/event/${nx.ev.id}`}>{nx.ev.name}</Link> · {fmtDate(nx.ev.day, { year: false })}</> : "None announced"}</dd>
+      </dl>
+      <div className="row" style={{ marginTop: 10 }}>
+        <button className="btn sm ghost" onClick={() => { toast(leaveBooth(w), "info"); changed(); }}>Leave the booth</button>
+      </div>
+    </Panel>
   );
 }
 
@@ -308,6 +344,7 @@ function FighterHome({ w, f }: { w: World; f: Fighter }) {
           <div className="c4 stack">
             <ConditionPanel w={w} f={f} home />
             <ChapterPanel w={w} f={f} home />
+            <FollowPanel w={w} />
           </div>
         </div>
         <Around sum="Division, cards, news">
@@ -406,6 +443,7 @@ function ManagerHome({ w }: { w: World }) {
                 })
               )}
             </Panel>
+            <FollowPanel w={w} />
           </div>
         </div>
         <Around sum="Cards and news">
@@ -430,7 +468,9 @@ function HomeNotes({ w }: { w: World }) {
     }
   });
   // A fighter's first camp is guided step by step (career/guide.ts); an agency gets its list here.
-  const fresh = w.career.mode === "manager" && w.day - w.start < 60 && !hidden;
+  // The agency's guide (career/guide.ts) takes the place of the list while it runs.
+  const guided = w.career.guide?.kind === "agency" && !w.career.guide.over;
+  const fresh = w.career.mode === "manager" && w.day - w.start < 60 && !hidden && !guided;
   const remind = !fresh && w.day - w.start > 120 && w.day - (w.career.lastExport ?? w.start) > 240;
   if (fresh) {
     const hide = () => {

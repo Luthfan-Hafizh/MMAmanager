@@ -35,6 +35,8 @@ import { WhyList } from "../legacywhy";
 import { ChapterPanel } from "../chapter";
 import { StoryPanel } from "../story";
 import { CareerCard } from "../careercard";
+import { CareerNumbers, LifeTimeline } from "../lifestory";
+import { hasStory } from "../../career/lifestory";
 import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, masteryName, slotOf, styleFit, styleTraits, TRAIT_NAMES, type StyleId, type StyleKind, type TraitKey, combosOf } from "../../data/fightstyles";
 import { StyleEdges, huntersText } from "../stylematch";
 import { WEAK_WORD } from "../../data/matchups";
@@ -57,6 +59,9 @@ import { challengeOnMats, matsVenue, xsummary } from "../../career/xsport";
 import { XSPORTS } from "../../data/xsports";
 import type { Fighter as XF, World as XW } from "../../model/types";
 import { classLimit } from "../../career/shortnotice";
+import { followable, follows, toggleFollow, FOLLOW_MAX } from "../../career/follow";
+import { RankOverTime, rankArc } from "../rankchart";
+import { fansByPlace, fansWord } from "../../career/fans";
 
 type Tab = "overview" | "story" | "fights" | "stats" | "techniques";
 const TABS: Tab[] = ["overview", "story", "fights", "stats", "techniques"];
@@ -66,8 +71,10 @@ export function FighterPage({ id, tab }: { id: string; tab?: string }) {
   const f = w.fighters[id];
   // The tab is part of the address (#/fighter/<id>/stats): a link to a tab opens it, and
   // another fighter's page opens on the overview.
-  // Your own fighter (or the one you retired) has a story tab: the brand, the rivals, the career card.
-  const storied = !!f && (f.ctrl || f.id === w.career.retiredFighter);
+  // A story tab for anyone with a few fights: the life story year by year, and for your own fighter
+  // (or the one you retired) the brand and the career card too.
+  const storied = !!f && hasStory(w, f);
+  const mine = !!f && (f.ctrl || f.id === w.career.retiredFighter);
   const t: Tab = TABS.includes(tab as Tab) && (tab !== "story" || storied) ? (tab as Tab) : "overview";
   const setT = (x: Tab) => go(`/fighter/${id}${x === "overview" ? "" : `/${x}`}`, { keepScroll: true });
   if (!f) return <div className="wrap page-body"><Empty title="Fighter not found" /></div>;
@@ -85,9 +92,13 @@ export function FighterPage({ id, tab }: { id: string; tab?: string }) {
           )}
           {t === "story" && (
             <div className="grid">
-              <div className="c8 stack">
+              <div className="c8">
+                <LifeTimeline w={w} f={f} />
+              </div>
+              <div className="c4 stack">
                 {f.ctrl && <StoryPanel w={w} f={f} />}
-                <CareerCard w={w} f={f} />
+                <CareerNumbers w={w} f={f} />
+                {mine && <CareerCard w={w} f={f} />}
               </div>
             </div>
           )}
@@ -210,7 +221,63 @@ function HeroActs({ w, f }: { w: World; f: Fighter }) {
       {me && <Link to={`/compare/${me.id}/${f.id}`} className="btn primary sm">Compare with {me.surname}</Link>}
       {opp && <Link to={`/compare/${f.id}/${opp.id}`} className="btn primary sm">Compare with {opp.surname}</Link>}
       <Link to={`/compare/${f.id}/-`} className="btn sm">Compare with…</Link>
+      <FollowButton w={w} f={f} />
     </div>
+  );
+}
+
+/** A star for the fighter: a followed fighter's fights show on Home, in the News and after a skip (career/follow.ts). */
+function FollowButton({ w, f }: { w: World; f: Fighter }) {
+  if (!followable(w, f)) return null;
+  const on = follows(w, f.id);
+  const press = () => {
+    if (!toggleFollow(w, f.id)) return toast(`You follow ${FOLLOW_MAX} fighters already: unfollow one first.`, "bad");
+    toast(on ? `No longer following ${f.surname}` : `Following ${f.surname}: ${f.sex === "F" ? "her" : "his"} fights show on Home and in the News`, "good");
+    changed();
+  };
+  return (
+    <button type="button" className={`btn sm follow-btn${on ? " on" : ""}`} aria-pressed={on} onClick={press} title={on ? "Stop following" : "Follow: fights on Home, in the News and after a skip"}>
+      {on ? "★ Following" : "☆ Follow"}
+    </button>
+  );
+}
+
+/** Rank month by month, title reigns marked (ui/rankchart.tsx); the rankings list itself stays clean. */
+/** Fans by place (career/fans.ts): the countries and cities that follow this fighter. */
+function FansPanel({ w, f }: { w: World; f: Fighter }) {
+  const fans = fansByPlace(w, f);
+  const top = fans.countries.slice(0, 5);
+  if (!top.length) return null;
+  const cities = fans.cities.slice(0, 4);
+  return (
+    <Panel title="Fans by place" hint={fansWord(top[0].score)}>
+      <ul className="fans">
+        {top.map((c) => (
+          <li key={c.code}>
+            <span className="fans-name"><Flag code={c.code} /> {c.name}</span>
+            <span className="fans-bar" aria-hidden="true"><i style={{ width: `${c.score}%` }} /></span>
+            <b>{c.score}</b>
+            <span className="fans-sub">{c.code === f.country ? "Home" : ""}{c.code === f.country && c.fights ? " · " : ""}{c.fights ? `${c.fights} fight${c.fights === 1 ? "" : "s"}, ${c.wins} won` : c.code === f.country ? "" : "Fame travels"}</span>
+          </li>
+        ))}
+      </ul>
+      {cities.length > 0 && <p className="tiny dim" style={{ margin: "8px 0 0" }}>Cities: {cities.map((c) => `${c.city} ${c.score}`).join(" · ")}</p>}
+    </Panel>
+  );
+}
+
+function RankPanel({ w, f }: { w: World; f: Fighter }) {
+  const arc = rankArc(w, f);
+  const ranked = arc.filter((p) => p.rank !== null);
+  if (arc.length < 3 || !ranked.length) return null;
+  const best = Math.min(...ranked.map((p) => p.rank!));
+  const now = arc[arc.length - 1].rank;
+  const word = (r: number | null) => (r === null ? "unranked" : r === 0 ? "belt" : `#${r}`);
+  const hint = best === now ? `Now ${word(now)}, the best so far` : `Best ${word(best)} · now ${word(now)}`;
+  return (
+    <Panel title="Rank over time" hint={hint}>
+      <RankOverTime w={w} f={f} />
+    </Panel>
   );
 }
 
@@ -376,6 +443,7 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
             {!bouts.length && !before.length && <Empty title="No fights in this world yet" />}
           </div>
         </section>
+        <RankPanel w={w} f={f} />
       </div>
       <div className="c4 stack">
         <Panel title="Bio">
@@ -417,6 +485,7 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
             </ul>
           </Panel>
         )}
+        <FansPanel w={w} f={f} />
         {caller && <CallOutPanel w={w} f={caller} target={f} />}
         <Panel title="Scouting">
           <Profile f={f} />

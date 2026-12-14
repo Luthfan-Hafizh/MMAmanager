@@ -48,13 +48,15 @@ import { campLine } from "../../career/campline";
 import { unreadReport } from "../../career/waiting";
 import { CampTimeline, CornerPanel, ReadinessPanel, TeamWarnings } from "../camptimeline";
 import { GuideMark } from "../guide";
+import { FightWeekBoard } from "../fightweek";
 
-/** The page's three parts (team-and-camp.md 2.5): the camp, the opponent, the game plan. */
-type NfTab = "camp" | "opponent" | "plan";
+/** The page's parts (team-and-camp.md 2.5): the camp, the opponent, the game plan, and fight week on one screen. */
+type NfTab = "camp" | "opponent" | "plan" | "week";
 const NF_TABS: { id: NfTab; label: string }[] = [
   { id: "camp", label: "Camp" },
   { id: "opponent", label: "Opponent" },
   { id: "plan", label: "Game plan" },
+  { id: "week", label: "Fight week" },
 ];
 
 function savedTab(): NfTab {
@@ -135,6 +137,8 @@ export function NextFight({ id }: { id?: string }) {
       <FightHeader w={w} b={b} f={f} opp={opp} tabs={<Tabs<NfTab> tabs={NF_TABS} value={tab} onChange={setTab} />} />
       <div className="wrap page-body">
         {w.career.fighters.length > 1 && <div className="row" style={{ marginBottom: 16 }}><FighterSwitch w={w} id={fid} base="/fight" /></div>}
+        {tab !== "week" && b.day - w.day <= 3 && b.status === "booked" && <FightWeekStrip w={w} f={f} b={b} onOpen={() => setTab("week")} />}
+        {tab === "week" && <FightWeekBoard w={w} f={f} b={b} />}
         {tab === "camp" && (
           <div className="grid">
             {line && <div className="c12"><CampTimeline w={w} f={f} b={b} line={line} /></div>}
@@ -188,6 +192,19 @@ export function NextFight({ id }: { id?: string }) {
         )}
       </div>
     </>
+  );
+}
+
+/** Fight week under way: a line over the other tabs, to the one where it's all in one place. */
+function FightWeekStrip({ w, f, b, onOpen }: { w: World; f: Fighter; b: Bout; onOpen: () => void }) {
+  const wait = w.inbox.find((m) => m.ref === b.id && m.fighter === f.id && m.needs && !m.done && !m.past && (m.kind === "media" || m.kind === "weighin"));
+  const days = b.day - w.day;
+  return (
+    <div className="sn-strip calm fw-strip">
+      <b>Fight week</b>
+      <span className="sn-why">{wait ? `${wait.subject}: it waits on you.` : days <= 0 ? "Fight night is today." : `${days} ${days === 1 ? "day" : "days"} to go: media day, the scale, the face-off and the walkout in one place.`}</span>
+      <button type="button" className="btn sm primary" onClick={onOpen}>{wait ? "Answer it" : "Open fight week"}</button>
+    </div>
   );
 }
 

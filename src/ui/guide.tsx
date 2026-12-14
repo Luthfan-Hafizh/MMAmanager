@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { World } from "../model/types";
-import { endGuide, GUIDE_STEPS, guideCoach, guideDone, guideNow, guideOk, guideSays, markOn, type GuideMark as Mark, type GuideNow } from "../career/guide";
+import { endGuide, guideCoach, guideDone, guideEndText, guideNow, guideOk, guideSays, markOn, type GuideMark as Mark, type GuideNow } from "../career/guide";
 import { changed, toast, useWorld } from "../state/store";
 import { continueOn } from "./continue";
 import { go } from "./router";
@@ -31,7 +31,7 @@ export function skipGuide(w: World): void {
 }
 
 const ofAll = (now: GuideNow) => (
-  <span className="gd-n" aria-label={`Step ${now.n} of ${GUIDE_STEPS.length}`}><b>{now.n}</b>/{GUIDE_STEPS.length}</span>
+  <span className="gd-n" aria-label={`Step ${now.n} of ${now.of}`}><b>{now.n}</b>/{now.of}</span>
 );
 
 /**
@@ -76,7 +76,7 @@ function GuideNote({ w, at, now }: { w: World; at: Mark; now: GuideNow }) {
   const ok = guideOk(w, at);
   const press = () => {
     guideDone(w, at);
-    if (w.career.guide?.over === "done") toast("That was one fight, from the offer to the purse. How to play has the rest.", "good");
+    if (w.career.guide?.over === "done") toast(guideEndText(w), "good");
     changed();
     if (ok?.to) {
       const next = guideNow(w);
@@ -85,7 +85,7 @@ function GuideNote({ w, at, now }: { w: World; at: Mark; now: GuideNow }) {
     }
   };
   return (
-    <div className="gd-note" role="note" aria-label={`Guided first camp: ${now.title}`}>
+    <div className="gd-note" role="note" aria-label={`${w.career.guide?.kind === "agency" ? "Guided first weeks" : w.career.guide?.kind === "owner" ? "Guided first card" : "Guided first camp"}: ${now.title}`}>
       {ofAll(now)}
       <p><b>{guideCoach(w)}</b> {guideSays(w, at)}</p>
       <span className="gd-acts">

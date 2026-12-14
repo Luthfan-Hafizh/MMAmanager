@@ -23,6 +23,7 @@ export const STAFF_NUMS: Record<TeamRole, [string, string, string]> = {
   grappling: ["Teaching", "Technique", "Motivation"],
   sc: ["Conditioning", "Recovery", "Peaking"],
   nutrition: ["Cutting", "Planning", "Communication"],
+  pr: ["Message", "Damage control", "Contacts"],
 };
 
 /** What each number does, for the Team page and the market (career/staff.ts staffNum reads them). */
@@ -34,6 +35,7 @@ export const STAFF_NUM_HELP: Record<TeamRole, [string, string, string]> = {
   grappling: ["How fast the jiu-jitsu sessions grow the fighter", "The jiu-jitsu sessions' quality, with Teaching", "Up to 6% more from each jiu-jitsu session"],
   sc: ["The strength and cardio sessions' quality", "Less fatigue from the week's work, up to 12%", "A sharper taper: more of the camp's edge on fight night"],
   nutrition: ["The cut: the same weight off with less damage", "The walking weight moves where it should, sooner", "A fighter who sticks to the plan: fewer misses"],
+  pr: ["Lines that land: more popularity from every press session", "A walkout, a scuffle or a bad night spun into something better: smaller fines and fallout", "The opponent's jabs answered for you, in your voice"],
 };
 
 const SPECS: Record<TeamRole, string[]> = {
@@ -44,6 +46,7 @@ const SPECS: Record<TeamRole, string[]> = {
   grappling: ["Back takes", "Leg locks", "Top pressure", "Guard and sweeps", "Wrestle-grappling", "No-gi submissions"],
   sc: ["Endurance", "Explosive power", "Injury prevention", "Strength at the weight"],
   nutrition: ["Water-cut science", "Long diets", "Big cuts", "Rehydration"],
+  pr: ["Former journalist", "Social media", "Crisis management", "Sponsor deals"],
 };
 
 /** The styles each specialty teaches best: a whole group, or these styles by name. */
@@ -106,7 +109,7 @@ export function makePerson(w: World, rng: Rng, role: TeamRole, q: number, home: 
   const pool = countriesIn(region);
   const country = rng.chance(0.75) || !pool.length ? home : rng.pick(pool).code;
   const c = countryOf(country);
-  const sex = rng.chance(role === "nutrition" ? 0.35 : role === "sc" ? 0.2 : 0.08) ? "F" : "M";
+  const sex = rng.chance(role === "nutrition" || role === "pr" ? 0.4 : role === "sc" ? 0.2 : 0.08) ? "F" : "M";
   const culture = c.alt && rng.chance(c.alt[1]) ? c.alt[0] : c.culture;
   const name = makeName(rng, culture, sex);
   // Two numbers that make the quality asked, the third its own.

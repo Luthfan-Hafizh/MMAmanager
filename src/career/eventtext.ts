@@ -298,8 +298,8 @@ export const EVENT_WORDS: Record<string, Words> = {
     more: (s) => fame(s, "A legend's name would make yours overnight.", "A legend's name would put yours in front of everyone.", "Two names, one fight, and a lot of money."),
   },
   merger: {
-    why: () => "Two regional promotions are joining, and each has a champion.",
-    more: () => "Two belts, two fan bases, one card to settle it.",
+    why: () => "Two promotions in the region have made a deal, and each has a champion at this weight.",
+    more: () => "Two champions, two fan bases, one card to settle it.",
   },
   rivalcamp: {
     why: (s) => `A rival gym wants a name to spar with, and ${youre(s)}.`,

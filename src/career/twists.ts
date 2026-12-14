@@ -5,7 +5,7 @@
 // mouthguard in it, a cornerman without a licence, a shut sauna mid-cut; an accidental foul, a
 // call-out in the cage, a fight people won't stop talking about, an old training partner
 // with the belt; the first coach gone, a sibling who wants to fight, a league with oil money,
-// a legend who wants one more, two promotions merging, an ex-teammate across the cage, an
+// a legend who wants one more, two promotions' champions meeting, an ex-teammate across the cage, an
 // old rival in the gym, a coach's ultimatum.
 //
 // Every one is a decision, and every answer moves something the fight engine reads: the
@@ -1063,10 +1063,11 @@ interface LifeDef {
 }
 
 /**
- * A merger: a region's local promotion folds into its regional one. The fighter holds one of
- * the two belts at the weight and the other promotion has a champion there too: the local
- * champion moves up, and the two meet to unify. A fight the local champion still has booked at
- * the old promotion is off (leaveMerged): they never fight for the belt they left behind.
+ * A champions' deal: a region's local promotion and its regional one agree that their champions
+ * at the weight should meet. The local champion leaves the local belt behind and moves up as the
+ * regional champion's mandatory challenger; the local show runs on and fills its belt again. A
+ * fight the local champion still has booked at the old promotion is off (leaveMerged): they never
+ * fight for the belt they left behind. (The id stays "merger" for older saves.)
  */
 function mergerPartner(w: World, f: Fighter): { promo: PromoId; champ: Fighter } | null {
   if (!f.promo) return null;
@@ -1090,7 +1091,7 @@ function bookedAt(w: World, f: Fighter, promo: PromoId): Bout | null {
 }
 
 /**
- * The local champion leaves for the merged promotion: a fight still booked at the old one (the
+ * The local champion leaves for the regional promotion: a fight still booked at the old one (the
  * belt's next defence, made a fight for the vacant title when the belt went) is off, with a
  * replacement for the opponent if one can be found; an offer there lapses. What the player is told.
  */
@@ -1100,7 +1101,7 @@ function leaveMerged(w: World, rng: Rng, mover: Fighter, small: PromoId, big: Pr
   const vs = w.fighters[b.a === mover.id ? b.b : b.a];
   const ev = w.events[b.ev];
   if (b.pending) declineFight(w, b.pending, false, "moved");
-  else withdraw(w, rng, b, mover.id, `moving to ${PROMOTIONS[big].short} in the merger`);
+  else withdraw(w, rng, b, mover.id, `moving up to ${PROMOTIONS[big].short}`);
   if (mover.booked === b.id) mover.booked = null;
   const fc = w.career.fc[mover.id];
   if (fc?.camp?.bout === b.id) fc.camp = null;
@@ -1551,7 +1552,7 @@ const LIFE: LifeDef[] = [
     },
   },
   {
-    // E45: two promotions merge, and their champions meet.
+    // E45: two promotions make a deal, and their champions meet.
     id: "merger",
     cooldown: 730,
     weight: (w, c) => (mergerPartner(w, c.f) ? 0.8 : 0),
@@ -1564,20 +1565,20 @@ const LIFE: LifeDef[] = [
       // Moving over with a fight still booked at home: it's off if the answer is yes.
       const clash = mineBig ? null : bookedAt(w, c.f, c.f.promo);
       const vs = clash ? w.fighters[clash.a === c.f.id ? clash.b : clash.a] : undefined;
-      const clashText = clash && vs ? ` Unifying means pulling out of the fight with ${fullName(vs)} at ${w.events[clash.ev]?.name ?? "the booked card"} (${fmtDate(clash.day)}).` : "";
+      const clashText = clash && vs ? ` Taking it means pulling out of the fight with ${fullName(vs)} at ${w.events[clash.ev]?.name ?? "the booked card"} (${fmtDate(clash.day)}).` : "";
       return {
-        subject: `${Q.short} is merging into ${P.short}`,
+        subject: `${Q.short} and ${P.short} make a deal`,
         from: `${P.short} promoter`,
-        body: `${Q.name} is folding into ${P.name}, and the two ${DIVISIONS[c.f.div].name.toLowerCase()} champions can't both stay champion. ${mineBig ? `${fullName(m.champ)} (${recordText(m.champ)}) holds the ${Q.short} belt and comes over as the mandatory challenger.` : `${Vb(w, c.f, "come", "comes")} over with the ${Q.short} belt, straight in as ${P.short}'s mandatory challenger against ${fullName(m.champ)} (${recordText(m.champ)}).`} The promoter wants the unification next: one belt, one champion, and the biggest regional fight of the year.${clashText}`,
+        body: `${Q.name} and ${P.name} have made a deal: their two ${DIVISIONS[c.f.div].name.toLowerCase()} champions meet. ${mineBig ? `${fullName(m.champ)} (${recordText(m.champ)}) leaves the ${Q.short} belt behind and moves up as ${your(w, c.f)} mandatory challenger.` : `${Vb(w, c.f, "leave", "leaves")} the ${Q.short} belt behind and ${w.career.mode === "manager" ? "moves" : "move"} up, straight in as ${P.short}${P.short.endsWith("s") ? "'" : "'s"} mandatory challenger against ${fullName(m.champ)} (${recordText(m.champ)}).`} The promoter wants it next: champion against champion for the ${P.short} belt, and the biggest regional fight of the year. ${Q.short} carries on and crowns a new champion.${clashText}`,
         facts: [
           { k: "Their champion", v: `${fullName(m.champ)}, ${recordText(m.champ)}` },
           { k: "Overall", v: `${Math.round(ovrOf(m.champ.attrs))} vs ${Math.round(ovrOf(c.f.attrs))}` },
-          { k: "Stakes", v: "Both belts" },
-          ...(clash && vs ? [{ k: "Booked", v: `${vs.surname}, ${fmtDate(clash.day)}: off if you unify`, tone: "warn" as const }] : []),
+          { k: "Stakes", v: `The ${P.short} belt, champion against champion` },
+          ...(clash && vs ? [{ k: "Booked", v: `${vs.surname}, ${fmtDate(clash.day)}: off if you take it`, tone: "warn" as const }] : []),
         ],
         options: [
-          { id: "unify", label: "Unify the belts", primary: true },
-          { id: "money", label: "Unify, for a champion's signing bonus" },
+          { id: "unify", label: "Take the champions' fight", primary: true },
+          { id: "money", label: "Take it, for a champion's signing bonus" },
           { id: "no", label: "Defend against our own contenders instead" },
         ],
         data: { promo: m.promo, champ: m.champ.id },
@@ -1586,18 +1587,18 @@ const LIFE: LifeDef[] = [
     resolve: (w, rng, c, opt, data) => {
       const q = String(data.promo) as PromoId;
       const ch = w.fighters[String(data.champ)];
-      if (!ch || !c.f.promo || ch.status !== "active" || ch.promo !== q) return "The merger fell apart before anyone signed.";
+      if (!ch || !c.f.promo || ch.status !== "active" || ch.promo !== q) return "The deal fell apart before anyone signed.";
       if (opt === "no") {
-        adjustRapport(w, c.f, c.f.promo, -4, "Turned down the unification");
+        adjustRapport(w, c.f, c.f.promo, -4, "Turned down the champions' fight");
         addPop(c.f, -1);
-        addNews(w, { kind: "other", promo: c.f.promo, fighters: [c.f.id, ch.id], text: `The ${PROMOTIONS[q].short}-${PROMOTIONS[c.f.promo].short} merger stalls: ${fullName(c.f)} won't unify with ${fullName(ch)}.` });
-        return "The merger stalls. The promoter is annoyed, and the fans are calling it a duck.";
+        addNews(w, { kind: "other", promo: c.f.promo, fighters: [c.f.id, ch.id], text: `The ${PROMOTIONS[q].short}-${PROMOTIONS[c.f.promo].short} champions' fight stalls: ${fullName(c.f)} turns down ${fullName(ch)}.` });
+        return "The deal stalls. The promoter is annoyed, and the fans are calling it a duck.";
       }
       if (opt === "money") {
         if (rng.chance(0.55)) {
           const bonus = Math.max(3000, Math.round((showOf(c.f) * 0.6) / 500) * 500);
           earn(w, c.f, bonus, "Unification signing bonus", "bonus");
-        } else adjustRapport(w, c.f, c.f.promo, -2, "Held out for a unification bonus");
+        } else adjustRapport(w, c.f, c.f.promo, -2, "Held out for a signing bonus");
       }
       const d = c.f.div;
       // The local champion moves up to the regional promotion, as its mandatory challenger.
@@ -1616,9 +1617,9 @@ const LIFE: LifeDef[] = [
       c.fc.callout = { target: ch.id, until: w.day + 180, ok: true };
       addPop(c.f, 2 * stageMul(c.f));
       const offered = offerNamed(w, rng, c.f, ch);
-      addNews(w, { kind: "signing", promo: big, fighters: [mover.id, holder.id], big: true, text: `${PROMOTIONS[small].name} merges into ${PROMOTIONS[big].name}: champion ${fullName(mover)} comes over to unify the ${DIVISIONS[d].name.toLowerCase()} title against ${fullName(holder)}.` });
+      addNews(w, { kind: "signing", promo: big, fighters: [mover.id, holder.id], big: true, text: `${PROMOTIONS[small].short} champion ${fullName(mover)} moves up to ${PROMOTIONS[big].name} for a champion-against-champion fight with ${fullName(holder)} for the ${DIVISIONS[d].name.toLowerCase()} title.` });
       if (offered) return `It's on: champion against champion, and the fight offer is in the inbox.${off}`;
-      return mineBig ? `It's on: champion against champion. ${ch.surname} is the mandatory challenger now.` : `${Vb(w, c.f, "are", "is")} the mandatory ${PROMOTIONS[big].short} challenger now: the ${PROMOTIONS[small].short} belt against ${ch.surname}'s.${off}`;
+      return mineBig ? `It's on: champion against champion. ${ch.surname} is the mandatory challenger now.` : `${Vb(w, c.f, "are", "is")} the mandatory ${PROMOTIONS[big].short} challenger now: the old ${PROMOTIONS[small].short} champion against ${ch.surname}.${off}`;
     },
   },
   {

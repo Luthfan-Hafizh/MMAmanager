@@ -667,6 +667,9 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 /* A button on its own in a panel wraps its words sooner than it leaves the panel. */
 .panel-b > .btn { max-width: 100%; height: auto; min-height: 38px; padding-top: 6px; padding-bottom: 6px; white-space: normal; line-height: 1.2; text-align: left; }
 .panel-b > .btn.sm { min-height: 30px; padding-top: 4px; padding-bottom: 4px; }
+/* So does a message's answer, in the inbox and in fight week: some are a whole sentence. */
+.msg-body .row > .btn, .fw-acts > .btn { max-width: 100%; height: auto; min-height: 36px; padding-top: 5px; padding-bottom: 5px; white-space: normal; line-height: 1.2; text-align: left; }
+.msg-body .row > .btn.sm, .fw-acts > .btn.sm { min-height: 28px; padding-top: 3px; padding-bottom: 3px; }
 .btn.ghost { border-color: transparent; color: var(--ink-2); }
 .btn.ghost:hover { background: var(--sheet-3); color: var(--ink); }
 .btn.sm { height: 28px; padding: 0 10px; font-size: 11.5px; }
@@ -4059,7 +4062,10 @@ a.ff-name:hover { color: var(--red-ink); }
 .ff-mid b { font-stretch: 62%; font-weight: 900; font-size: 30px; line-height: 1; text-transform: uppercase; font-variant-numeric: tabular-nums; }
 .ff-mid span { font-size: var(--fs-xs); color: var(--ink-3); margin-top: 4px; line-height: 1.3; }
 .ff-res.W { color: var(--win-ink); } .ff-res.L { color: var(--loss-ink); }
-.ff-acts { display: flex; gap: var(--sp-4); padding: 8px 16px 10px; border-top: 1px solid var(--line); }
+.ff-acts { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px var(--sp-4); padding: 8px 16px 10px; border-top: 1px solid var(--line); }
+.ff-wt { font-size: var(--fs-sm); color: var(--ink-3); }
+.ff-wt b { color: var(--ink); }
+.ff-wt.away b { color: var(--weak-ink); }
 @media (max-width: 560px) {
   .ff-name { font-size: 21px; }
   .ff-mid { min-width: 70px; }
@@ -4831,6 +4837,8 @@ section.panel[data-found] { scroll-margin-top: calc(var(--stick-top) + 12px); an
 .fw-scale .miss small { color: var(--loss-ink); }
 .fw-limit { text-align: center; padding: 0 8px 4px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
 .fw-limit b { font-size: 22px; color: var(--ink-3); }
+.fw-scale .fw-limit small { color: var(--ink-3); font-weight: 600; }
+.fw-scale .fw-limit small.away { color: var(--weak-ink); }
 .fw-night { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .fw-strip { margin-bottom: 16px; }
 @media (max-width: 720px) {
@@ -4841,6 +4849,7 @@ section.panel[data-found] { scroll-margin-top: calc(var(--stick-top) + 12px); an
   .fw-step > span:last-child { font-size: 10.5px; }
   .fw-row { grid-template-columns: 1fr; gap: 8px; padding: 14px; }
   .fw-scale b { font-size: 28px; }
+  .fw-scale .fw-limit small { max-width: 92px; margin: 0 auto; }
 }
 
 /* Fight night's locker room: a teammate earlier on the card (career/lockerroom.ts). */

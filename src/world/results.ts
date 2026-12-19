@@ -31,7 +31,7 @@ import { afterFightCareer, payControlled } from "../career/afterfight";
 import { vacate } from "./titles";
 import { mediaPrep } from "../career/fightweek";
 import { checkRecords, legacyAfterFight } from "./legacy";
-import { boutLimit, cutCheck, hydrationFail, noticeHurt, sizeEdge } from "../career/shortnotice";
+import { boutLimit, cutCheck, hydrationFail, noCut, noticeHurt, sizeEdge, walkScale } from "../career/shortnotice";
 import { fightInjuryDef, hurtOnNight, makeInjury, type InjuryDef } from "../data/injuries";
 import { lc, playerInjured } from "../career/injury";
 import { handleBmf, isBeltFight, refreshDivision } from "./belts";
@@ -286,7 +286,8 @@ export function weightAllowance(b: Bout): number {
 /**
  * One AI fighter on the scale: a few percent miss, more for big cutters and late replacements.
  * For a belt they come in far better prepared: a champion who misses (Charles Oliveira in 2022)
- * is once in years, not once a season.
+ * is once in years, not once a season. Someone walking inside the limit (nearly every heavyweight)
+ * has nothing to cut: the scale says what they weigh, and they don't miss.
  */
 export function aiScale(rng: Rng, b: Bout, f: Fighter): { weight: number; miss: boolean } {
   const limit = boutLimit(b);
@@ -295,13 +296,14 @@ export function aiScale(rng: Rng, b: Bout, f: Fighter): { weight: number; miss: 
   const sub = b.shortNotice && b.sub === f.id;
   const risk = sub ? cutCheck(f, limit, b.notice ?? 14).risk : "normal";
   const title = allow === 0;
-  const p = clamp((0.012 + Math.max(0, pct - 0.1) * 0.35 + (DIVISIONS[b.div].sex === "F" ? 0.008 : 0)) * (title ? 0.3 : 1) + (sub ? (risk === "hard" ? 0.12 : risk === "normal" ? 0.04 : 0.01) : 0), 0, 0.3);
+  const bare = noCut(f, limit);
+  const p = bare ? 0 : clamp((0.012 + Math.max(0, pct - 0.1) * 0.35 + (DIVISIONS[b.div].sex === "F" ? 0.008 : 0)) * (title ? 0.3 : 1) + (sub ? (risk === "hard" ? 0.12 : risk === "normal" ? 0.04 : 0.01) : 0), 0, 0.3);
   // At ONE the hydration test comes first: a fail rehydrates, and comes in over.
-  if (b.promo === "one" && rng.chance(hydrationFail(Math.max(0, (f.walk - limit) / f.walk), 1, f.pers.professionalism) * (title ? 0.5 : 1))) {
+  if (b.promo === "one" && rng.chance(bare ? 0 : hydrationFail(Math.max(0, (f.walk - limit) / f.walk), 1, f.pers.professionalism) * (title ? 0.5 : 1))) {
     return { weight: Math.round((limit + allow + 1 + f.walk * (0.012 + rng.next() * 0.02)) * 10) / 10, miss: true };
   }
   if (rng.chance(p)) return { weight: Math.round((limit + allow + 0.3 + rng.next() * rng.next() * 5) * 10) / 10, miss: true };
-  return { weight: Math.round((limit - rng.next() * 0.8 + allow * 0.4) * 10) / 10, miss: false };
+  return { weight: bare ? walkScale(f, rng.next()) : Math.round((limit - rng.next() * 0.8 + allow * 0.4) * 10) / 10, miss: false };
 }
 
 /**

@@ -58,7 +58,7 @@ import { compact, followers, heatOf } from "../../career/rivals";
 import { challengeOnMats, matsVenue, xsummary } from "../../career/xsport";
 import { XSPORTS } from "../../data/xsports";
 import type { Fighter as XF, World as XW } from "../../model/types";
-import { classLimit } from "../../career/shortnotice";
+import { awayText, classLimit, weightText } from "../../career/shortnotice";
 import { followable, follows, toggleFollow, FOLLOW_MAX } from "../../career/follow";
 import { RankOverTime, rankArc } from "../rankchart";
 import { fansByPlace, fansWord } from "../../career/fans";
@@ -305,6 +305,8 @@ function FightFaceOff({ w, f }: { w: World; f: Fighter }) {
   );
   const days = b.day - w.day;
   const stake = stakeFor(w, b, f.id) ?? `${b.rounds} rounds`;
+  // The weight it's at, marked when it isn't the fighter's own: a short-notice spot can be a division up.
+  const away = b.limit ? "" : awayText(f, b.div);
   return (
     <section {...jump} className="ff" aria-label="Next fight">
       <div className="ff-h">
@@ -320,6 +322,7 @@ function FightFaceOff({ w, f }: { w: World; f: Fighter }) {
         {side(opp, "b")}
       </div>
       <div className="ff-acts">
+        <span className={`ff-wt${away ? " away" : ""}`}><b>{weightText(b)}{away ? `, ${away}` : ""}</b>{away ? `: ${f.surname} walks at ${Math.round(f.walk)} lb, ${opp.surname} at ${Math.round(opp.walk)} lb` : ""}</span>
         <Link to={`/compare/${f.id}/${opp.id}`} className="textlink">Compare the two</Link>
       </div>
     </section>

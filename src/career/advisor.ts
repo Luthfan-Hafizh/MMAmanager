@@ -190,7 +190,7 @@ export function adviseFight(w: World, f: Fighter, o: FightOffer): Advice {
   if (f.div !== o.div) {
     const up = neighbourDivisions(f.div).up === o.div;
     const z = sizeEdge(f, opp, limit);
-    add(up ? null : false, up ? 0.6 : 1, up ? `Up at ${limit} lb there's no real cut, but ${opp.surname} is the bigger man${z < -0.5 ? " by a lot" : ""}.` : `Down at ${limit} lb is a big ask for your body.`);
+    add(up ? null : false, up ? 0.6 : 1, up ? `Up at ${limit} lb there's no real cut, but ${opp.surname} is the bigger one${z < -0.5 ? " by a lot" : ""}.` : `Down at ${limit} lb is a big ask for your body.`);
     if (up) score += z * 0.6;
   }
   if (cut.risk === "hard") {
@@ -422,7 +422,9 @@ export function ask(w: World, f: Fighter, id: string): Answer {
     a = cut > 0.12
       ? `You walk at ${f.walk} lb for a ${lim} lb limit: ${aAn((cut * 100).toFixed(0))} ${(cut * 100).toFixed(0)}% cut. It's draining you on fight night.${nb.up ? ` Moving up to ${DIVISIONS[nb.up].name.toLowerCase()} is worth thinking about.` : ""}`
       : cut < 0.06 && nb.down
-      ? `You're barely cutting (${(cut * 100).toFixed(0)}%). If you can slim down your walking weight, ${DIVISIONS[nb.down].name.toLowerCase()} would make you the bigger man.`
+      ? `${cut <= 0 ? `You walk at ${f.walk} lb, inside the ${lim} lb limit: nothing to cut.` : `You're barely cutting (${(cut * 100).toFixed(0)}%).`} If you can slim down your walking weight, ${DIVISIONS[nb.down].name.toLowerCase()} would make you the bigger one.`
+      : cut <= 0
+      ? `Nothing to cut: ${f.walk} lb is inside the ${lim} lb limit. Stay where you are.`
       : `The cut's fine: ${f.walk} lb to ${lim} is ${(cut * 100).toFixed(0)}%. Stay where you are.`;
   } else if (id === "short") {
     const on = w.career.fc[f.id]?.shortNotice;

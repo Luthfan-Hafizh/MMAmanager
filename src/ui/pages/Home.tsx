@@ -32,7 +32,7 @@ import { FightOfferView, InjuryCard } from "../advice";
 import { heldBelt, isBeltFight, reignLine, stakeFor } from "../../world/belts";
 import { exportWorld } from "../../state/persist";
 import { ChapterPanel } from "../chapter";
-import { classLimit } from "../../career/shortnotice";
+import { awayText, classLimit, weightText } from "../../career/shortnotice";
 import { Around, ComingCards, DivisionTop, NeedsYou, ReadyLine, storiesFor, TopStories, WeekCard } from "../homeparts";
 import { FollowPanel } from "../followpanel";
 
@@ -146,6 +146,8 @@ export function NextFightCard({ w, f, home }: { w: World; f: Fighter; home?: boo
     const them = cardStanding(w, opp, ev?.promo);
     const at = home ? campOf(w, f) : null;
     const camp = w.career.fc[f.id]?.camp;
+    // Not at the fighter's own weight: a division up (or down), or a catchweight.
+    const away = awayText(f, b.div);
     return (
       <section className="broadcast" aria-label="Next fight">
         <div className="scorebug">
@@ -169,6 +171,7 @@ export function NextFightCard({ w, f, home }: { w: World; f: Fighter; home?: boo
         <div className="bc-ctrl" style={{ justifyContent: "space-between" }}>
           <span className="small" style={{ color: "var(--band-ink-2)" }}>
             <b style={{ color: "var(--band-ink)" }}>{ev?.name}</b> · {fmtDate(b.day, { dow: true })} · {ev?.venue}, {ev?.city}
+            {b.limit || away ? <> · <b style={{ color: "var(--band-ink)" }}>{weightText(b)}{!b.limit && away ? `, ${away}` : ""}</b></> : null}
             {camp && !at ? ` · Preparation: ${prepText(campPrep(w, f, b))}` : ""}
           </span>
           {days <= 0 ? <Link to="/fightnight" className="btn primary sm">Fight night</Link> : <Link to={`/fight/${f.id}`} className="btn primary sm">Fight camp</Link>}
@@ -251,7 +254,7 @@ export function NextFightCard({ w, f, home }: { w: World; f: Fighter; home?: boo
 /** `home`: with no fight booked, the card beside it gives the suspension (NextFightCard). */
 export function ConditionPanel({ w, f, home }: { w: World; f: Fighter; home?: boolean }) {
   const limit = classLimit(f.promo, f.div);
-  const over = f.walk - limit;
+  const over = Math.round((f.walk - limit) * 10) / 10;
   const wk = w.career.fc[f.id]?.week;
   const moved = wk?.from !== undefined ? Math.round(wk.fatigue) - wk.from : 0;
   const row = (k: string, v: number, kind?: "red" | "gold" | "info" | "warn", note?: string, chg = 0) => (
@@ -270,7 +273,7 @@ export function ConditionPanel({ w, f, home }: { w: World; f: Fighter; home?: bo
           const last = w.career.fc[f.id]?.moraleLog?.slice(-1)[0];
           return last ? `Last: ${last.d > 0 ? "+" : ""}${last.d}, ${last.why.charAt(0).toLowerCase()}${last.why.slice(1)}` : undefined;
         })())}
-        <div className="spread small"><span className="label">Walking weight</span><b>{f.walk} lb <span className="dim">({over > 0 ? `${over} over` : "on"} {limit})</span></b></div>
+        <div className="spread small"><span className="label">Walking weight</span><b>{f.walk} lb <span className="dim">({over > 0 ? `${over} over` : over < 0 ? `${-over} under` : "on"} {limit})</span></b></div>
         {f.injury && f.injury.until > w.day && <InjuryCard w={w} f={f} />}
         {f.susp > w.day && !(home && !f.booked) && <div className="notice warn small">{f.suspWhy ? `Suspended for ${f.suspWhy}` : "Medical suspension"} until {fmtDate(f.susp)}</div>}
       </div>

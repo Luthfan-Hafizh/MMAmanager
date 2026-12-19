@@ -1125,7 +1125,9 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
     const facts: Fact[] = [
       { k: "Notice", v: `${days} day${days === 1 ? "" : "s"} to fight night`, tone: days <= 3 ? "bad" : days <= 7 ? "warn" : undefined },
       { k: "Opponent", v: `${fullName(o)} (${rec}), ${rankLabel(w, o) || "unranked"}` },
-      { k: "Weight", v: extra.limit ? `${limit} lb catchweight` : `${DIVISIONS[d].name}, ${limit} lb${d !== f.div ? " (a division up)" : ""}` },
+      { k: "Weight", v: extra.limit ? `${limit} lb catchweight` : `${DIVISIONS[d].name}, ${limit} lb${d !== f.div ? " (a division up)" : ""}`, tone: d !== f.div && !extra.limit ? "warn" : undefined },
+      // Up a division there's no cut, and somebody bigger: how much, before the answer.
+      ...(d !== f.div && !extra.limit ? [{ k: "Walking weights", v: `${f.surname} ${Math.round(f.walk)} lb, ${o.surname} ${Math.round(o.walk)} lb`, tone: o.walk - f.walk >= 10 ? ("warn" as const) : undefined }] : []),
       { k: "The cut", v: cut.lb > 0 ? `${cut.lb} lb from ${f.walk}: ${CUT_TEXT[cut.risk]}` : "None", tone: cut.risk === "hard" ? "warn" : cut.risk === "too much" ? "bad" : undefined },
       { k: "Why you", v: why },
       { k: "Purse", v: pay.show ? `${money(pay.show)} + ${money(pay.win)} to win` : "No purse" },

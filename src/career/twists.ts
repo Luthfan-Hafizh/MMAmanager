@@ -42,7 +42,7 @@ import { staffName } from "./people";
 import { cutPlayer } from "./job";
 import { postponeBout } from "./injury";
 import { declineFight } from "./offers";
-import { boutLimit } from "./shortnotice";
+import { boutLimit, noCut } from "./shortnotice";
 import { surpriseOk, surpriseSent } from "./surprise";
 import { crowdFor } from "./broadcast";
 import { moraleBump, teamTrust } from "./trust";
@@ -421,10 +421,10 @@ const WEEK: WeekDef[] = [
     },
   },
   {
-    // E5: the official scale is broken.
+    // E5: the official scale is broken. No worry to a fighter with nothing to cut.
     id: "scale",
     days: [2, 2],
-    weight: () => 0.9,
+    weight: (w, c) => (noCut(c.f, boutLimit(c.b)) ? 0 : 0.9),
     make: (w, rng, c) => {
       const off = Math.round(rng.range(0.6, 1.8) * 10) / 10;
       const told = Math.round(clamp(off + rng.normal(0, 0.25), 0.4, 2) * 10) / 10;
@@ -479,6 +479,8 @@ const WEEK: WeekDef[] = [
     weight: (w, c) => {
       if (c.opp.ctrl || c.b.limit || isBeltFight(c.b)) return 0;
       const limit = boutLimit(c.b);
+      // A cut that stalls four to seven pounds out has to be there in the first place.
+      if (c.opp.walk - limit < 8) return 0;
       return (c.opp.walk - limit) / limit > 0.1 ? 1.2 : 0.4;
     },
     make: (w, rng, c) => {

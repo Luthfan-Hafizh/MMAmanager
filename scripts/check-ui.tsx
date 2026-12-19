@@ -105,7 +105,8 @@ import { makeBout } from "../src/world/matchmaking";
 import { askChoices, canAsk } from "../src/career/snasks";
 import { bmfPairing } from "../src/world/belts";
 import { Rng } from "../src/core/rng";
-import { applyResult, fightInputFor, signTo } from "../src/world/results";
+import { aiScale, applyResult, fightInputFor, signTo } from "../src/world/results";
+import { weighInPlayer } from "../src/career/camp";
 import { neckWork, templatePlan, trainingWeek } from "../src/career/training";
 import { eliminatorWon, justDethroned, nameContenders, updateRankings } from "../src/world/rankings";
 import { rankOf } from "../src/world/core";
@@ -791,6 +792,35 @@ if (yearDone) {
       check("Inbox (opponent missed weight)", <Inbox id={om.id} />);
       console.log(`Opponent missed weight, hold out for more: ${answer(sw2, om.id, "oppmiss:more")}`);
     }
+  }
+  // Nothing to cut (a spot a division up, a heavyweight inside the limit): the scale says what the fighter
+  // walks at and nobody misses. It used to say the limit: a 225 lb light heavyweight came in at 265.
+  {
+    const rng = new Rng(7);
+    const up = { ...b, weighIn: undefined, div: "HW", limit: undefined, kind: "regular" } as Bout;
+    const lhw = { ...me, div: "LHW", walk: 225 } as Fighter;
+    const hvy = { ...opp, div: "HW", walk: 248 } as Fighter;
+    let off = 0;
+    for (let i = 0; i < 400; i++) {
+      const p = weighInPlayer(sw2, rng, lhw, up);
+      const q = aiScale(rng, up, hvy);
+      if (!p.made || p.drain > 0 || p.weight > 225 || p.weight < 222) off++;
+      if (q.miss || q.weight > 248 || q.weight < 245) off++;
+    }
+    if (off) fail(`${off} of 800 weigh-ins with nothing to cut didn't read the walking weight`);
+    // At the fighter's own division the cut still brings the limit, or a miss.
+    for (let i = 0; i < 100; i++) {
+      const p = weighInPlayer(sw2, rng, lhw, { ...up, div: "LHW" } as Bout);
+      if (p.made ? p.weight < 204 || p.weight > 206 : p.weight <= 206) { fail(`a cut to 205 read ${p.weight} lb (${p.made ? "made" : "missed"})`); break; }
+    }
+    // The scale's message says which weight the fight is at, when it isn't the fighter's own.
+    const away = { ...b, id: "check-away", weighIn: undefined, catchweight: undefined, div: neighbourDivisions(me.div).up! } as Bout;
+    scaleDay(sw2, rng, away, { [away.a === me.id ? "a" : "b"]: { weight: 170, made: true, drain: 0, text: "" } }, { [away.a === me.id ? "b" : "a"]: { weight: 170, miss: false } });
+    const am = sw2.inbox.find((m) => m.ref === "check-away");
+    const cls = am?.facts?.find((x) => x.k === "Weight class")?.v ?? "nothing";
+    if (!/a division up$/.test(cls)) fail(`the scale of a fight a division up says "${cls}"`);
+    sw2.inbox = sw2.inbox.filter((m) => m.ref !== "check-away");
+    console.log(`Nothing to cut: 800 weigh-ins at the walking weight; the fight a division up reads "${cls}"`);
   }
   // The amateurs: no purse to fine and no catchweight, so a miss on either side calls the bout off.
   {

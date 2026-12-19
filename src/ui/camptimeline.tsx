@@ -11,7 +11,7 @@ import { campWarnings, readiness, PHASE_HELP, PHASE_NAMES, type CampLine, type F
 import { CUT_NAMES, prepText } from "../career/camp";
 import { INTENSITY_NAMES, templatePlan } from "../career/training";
 import { sharpOf, sharpWord } from "../career/intel";
-import { boutLimit, cutWord } from "../career/shortnotice";
+import { boutLimit, cutWord, noCut } from "../career/shortnotice";
 import { cornerOf, STAFF_ROLES } from "../career/staff";
 import { staffName } from "../career/people";
 import { trustOf, trustWord } from "../career/trust";
@@ -131,6 +131,7 @@ export function ReadinessPanel({ w, f, b, camp, line }: { w: World; f: Fighter; 
   const r = readiness(w, f, b, line);
   const limit = boutLimit(b);
   const cut = ((f.walk - limit) / f.walk) * 100;
+  const bare = noCut(f, limit);
   return (
     <Panel title="Readiness" hint={`On the night: ${prepText(r.night).toLowerCase()}`}>
       <div className="rd-gauge" role="img" aria-label={`Readiness now: ${prepText(r.now)}. On the night: ${prepText(r.night)}.`}>
@@ -180,8 +181,8 @@ export function ReadinessPanel({ w, f, b, camp, line }: { w: World; f: Fighter; 
           <div className="tiny dim">Sparring and film rehearse it; a big change costs it, most in fight week.</div>
         </div>
         <div>
-          <span className="dim">The cut</span> <b className={cutWord(cut).tone}>{cut.toFixed(1)}%, {cutWord(cut).text}</b>
-          <div className="tiny dim">{f.walk} lb to {limit} lb · {CUT_NAMES[camp.cut].toLowerCase()}</div>
+          <span className="dim">The cut</span> <b className={cutWord(cut).tone}>{bare ? "None" : `${cut.toFixed(1)}%, ${cutWord(cut).text}`}</b>
+          <div className="tiny dim">{bare ? `${f.walk} lb, inside the ${limit} lb limit` : `${f.walk} lb to ${limit} lb · ${CUT_NAMES[camp.cut].toLowerCase()}`}</div>
         </div>
       </div>
       <p className="tiny dim" style={{ marginBottom: 0 }}>

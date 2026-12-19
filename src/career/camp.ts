@@ -8,6 +8,7 @@ import { campReport, planFromReport, reportPrep, scoutWeek } from "./scout";
 import { nutritionOf, siteCostPerWeek, sitePrep, staffNum } from "./staff";
 import type { Rng } from "../core/rng";
 import { clamp } from "../core/util";
+import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Camp, Drill, Fighter, World } from "../model/types";
 import { STYLE_NAMES, stylePlan, suggestPlan, TAKEDOWN_TEXT } from "../engine/plan";
@@ -15,7 +16,7 @@ import { edgesFor } from "../engine/range";
 import { fullName } from "../world/core";
 import { fightStyle } from "../world/fightstyle";
 import { ledger } from "./money";
-import { boutLimit, cutCheck, hydrationFail, noticeHurt } from "./shortnotice";
+import { awayText, boutLimit, cutCheck, hydrationFail, noCut, noticeHurt, walkScale } from "./shortnotice";
 import { scaleDay, type ScaleResult } from "./weighin";
 import { twistOppScale, twistScale } from "./twists";
 import { coachRead, planOnRead } from "./coachread";
@@ -126,6 +127,9 @@ export function weighInPlayer(w: World, rng: Rng, f: Fighter, b: Bout): ScaleRes
   const title = b.kind === "title" || b.kind === "interim" || b.kind === "vacant";
   const allow = title ? 0 : 1;
   const over = (f.walk - limit) / limit; // how far the walking weight is above the limit
+  // Walking inside the limit (a heavyweight, a spot a division up) there's nothing to cut: the
+  // scale says what the fighter weighs, nobody misses, and nothing is drained.
+  const bare = noCut(f, limit);
   const weeks = camp ? (b.day - camp.start) / 7 : 2;
   const nut = nutritionOf(w, f);
   const style = camp?.cut ?? "standard";
@@ -147,7 +151,7 @@ export function weighInPlayer(w: World, rng: Rng, f: Fighter, b: Bout): ScaleRes
   // fails rehydrates to pass, and comes in over: the same end as a miss.
   if (b.promo === "one") {
     const cut = Math.max(0, (f.walk - limit) / f.walk);
-    if (rng.chance(hydrationFail(cut, nut, f.pers.professionalism))) {
+    if (rng.chance(bare ? 0 : hydrationFail(cut, nut, f.pers.professionalism))) {
       const weight = Math.round((limit + allow + 1 + f.walk * (0.012 + rng.next() * 0.02)) * 10) / 10;
       const drain = clamp(0.06 + Math.max(0, cut - 0.03) * 2, 0, 0.4);
       return {
@@ -158,13 +162,16 @@ export function weighInPlayer(w: World, rng: Rng, f: Fighter, b: Bout): ScaleRes
   }
   // The nutritionist's Communication: a fighter who understands the plan sticks to it.
   const pMiss = clamp(0.015 + Math.max(0, difficulty - 0.6) * 0.09, 0.005, 0.6) * (1 - f.pers.professionalism / 60) * (1 - (staffNum(w, f, "nutrition", 2) - 10) * 0.03);
-  const miss = rng.chance(pMiss);
-  const weight = miss ? Math.round((limit + allow + 0.2 + rng.next() * rng.next() * 4) * 10) / 10 : Math.round((limit - rng.next() * 0.6 + allow * 0.3) * 10) / 10;
+  const miss = rng.chance(bare ? 0 : pMiss);
+  const weight = bare ? walkScale(f, rng.next()) : miss ? Math.round((limit + allow + 0.2 + rng.next() * rng.next() * 4) * 10) / 10 : Math.round((limit - rng.next() * 0.6 + allow * 0.3) * 10) / 10;
   // Drain on fight night: a hard late cut costs cardio and the chin.
-  let drain = clamp(0.08 + difficulty * 0.12 + (style === "late" ? 0.06 : style === "early" ? -0.04 : 0) - nut * 0.05, 0, 0.75);
+  let drain = bare ? 0 : clamp(0.08 + difficulty * 0.12 + (style === "late" ? 0.06 : style === "early" ? -0.04 : 0) - nut * 0.05, 0, 0.75);
   if (miss) drain *= 0.7;
+  const away = b.limit ? "" : awayText(f, b.div);
   const text = miss
     ? `${fullName(f)} came in at ${weight.toFixed(1)} lb, ${(weight - limit - allow).toFixed(1)} lb over the ${title ? "title " : ""}limit. ${title ? "Only the opponent can win the belt now. " : ""}The fight goes ahead at a catchweight; part of the purse goes to the opponent.`
+    : bare
+    ? `${fullName(f)} weighed in at ${weight.toFixed(1)} lb${away ? ` for a fight at ${DIVISIONS[b.div].name.toLowerCase()} (${limit} lb), ${away}` : `, inside the ${limit} lb limit`}: nothing to cut, and fresh for fight night.`
     : `${fullName(f)} made weight at ${weight.toFixed(1)} lb.${drain > 0.35 ? " It was a hard cut: expect the gas tank to suffer." : drain < 0.12 ? " An easy cut: fresh for fight night." : ""}`;
   return { weight, made: !miss, drain, text };
 }

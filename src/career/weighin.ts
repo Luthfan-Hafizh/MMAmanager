@@ -9,6 +9,7 @@
 import { nutritionOf } from "./staff";
 import type { Rng } from "../core/rng";
 import { clamp, money } from "../core/util";
+import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fact, Fighter, Message, World } from "../model/types";
 import { addNews, fullName, touch, withRng } from "../world/core";
@@ -18,7 +19,7 @@ import { notify } from "./inbox";
 import { ledger, payShowOnly } from "./money";
 import { addHeat, addMoment, addPop, heatOf, seriesOf, stageMul } from "./rivals";
 import { adjustRapport } from "./promoter";
-import { boutLimit } from "./shortnotice";
+import { awayText, boutLimit } from "./shortnotice";
 import { tierFine } from "./media";
 
 type Side = "a" | "b";
@@ -95,9 +96,12 @@ export function scaleDay(w: World, rng: Rng, b: Bout, mine: Partial<Record<Side,
 function weighFacts(w: World, b: Bout, f: Fighter, opp: Fighter, side: Side): Fact[] {
   const lim = boutLimit(b);
   const wi = b.weighIn!;
+  // A spot taken on short notice can be a division up: the scale says which weight this one is at.
+  const away = b.limit ? "" : awayText(f, b.div);
   return [
     { k: f.surname, v: `${wi[side].toFixed(1)} lb`, tone: wi[missKey(side)] ? "bad" : "good" },
     { k: opp.surname, v: `${wi[other(side)].toFixed(1)} lb`, tone: wi[missKey(other(side))] ? "bad" : undefined },
+    ...(b.limit ? [] : [{ k: "Weight class", v: `${DIVISIONS[b.div].name}${away ? `, ${away}` : ""}`, tone: away ? ("warn" as const) : undefined }]),
     { k: "Limit", v: `${lim} lb${b.limit ? " (catchweight)" : ""}${weightAllowance(b) ? ", 1 lb allowance" : ", no allowance in a title fight"}` },
   ];
 }

@@ -43,7 +43,7 @@ import { CoachReadBox, FilmRoom, PlanRead, ScoutReport } from "../filmroom";
 import { assists } from "../../career/difficulty";
 import { campMul } from "../../career/grind";
 import { attrRange, fogWidth, setCampPlan } from "../../career/intel";
-import { boutLimit, cutWord } from "../../career/shortnotice";
+import { awayText, boutLimit, cutWord, noCut } from "../../career/shortnotice";
 import { campLine } from "../../career/campline";
 import { unreadReport } from "../../career/waiting";
 import { CampTimeline, CornerPanel, ReadinessPanel, TeamWarnings } from "../camptimeline";
@@ -217,12 +217,13 @@ function FightHeader({ w, b, f, opp, tabs }: { w: World; b: Bout; f: Fighter; op
   const myP = b.odds === undefined ? 0.5 : mine === "a" ? b.odds : 1 - b.odds;
   const me = cardStanding(w, f, ev?.promo);
   const them = cardStanding(w, opp, ev?.promo);
+  const away = awayText(f, b.div);
   return (
     <Band
       eyebrow={<>{title && <span className={`tag ${b.kind === "bmf" ? "bmf" : "gold"}`}>{stakeFor(w, b, f.id, true)}</span>}{b.farewell === f.id && <span className="tag gold">Farewell fight</span>}{storyLabel(b, w) && !b.farewell && <span className="tag">{storyLabel(b, w)}</span>}<span>{ev?.name}</span><span className="dim">·</span><span>{fmtDate(b.day, { dow: true })}</span></>}
       first={`${f.surname} vs`}
       title={`${opp.surname}${billNo(w, b)}`}
-      sub={`${ev?.venue}, ${ev?.city} · ${b.rounds} × ${b.roundSec / 60} min · ${b.limit ? `${b.limit} lb catchweight` : `${DIVISIONS[b.div].name} (${boutLimit(b)} lb)`}${b.shortNotice && b.sub === f.id ? ` · stepped in on ${b.notice !== undefined ? noticeText(b.notice) : "short notice"}` : b.shortNotice ? " · new opponent on short notice" : ""}`}
+      sub={`${ev?.venue}, ${ev?.city} · ${b.rounds} × ${b.roundSec / 60} min · ${b.limit ? `${b.limit} lb catchweight` : `${DIVISIONS[b.div].name} (${boutLimit(b)} lb)${away ? `, ${away}` : ""}`}${b.shortNotice && b.sub === f.id ? ` · stepped in on ${b.notice !== undefined ? noticeText(b.notice) : "short notice"}` : b.shortNotice ? " · new opponent on short notice" : ""}`}
       word={opp.surname}
       size="sm"
       tabs={tabs}
@@ -284,7 +285,7 @@ function TaleOfTheTape({ w, f, opp, b }: { w: World; f: Fighter; opp: Fighter; b
       <Versus label="Since last fight" a={layoff(f)} b={layoff(opp)} fmt={(v) => (v ? durationText(v) : "debut")} higher="none" />
       <TraitsVersus a={f} b={opp} />
       {(f.stance !== opp.stance || f.stance === "switch") && <p className="small dim" style={{ marginTop: 8 }}>{f.stance === "switch" || opp.stance === "switch" ? "A switch hitter takes open stance when it suits" : "Southpaw against orthodox: an open-stance fight"}: the rear straight and the body kick to the open side land more for both, the jab less. In real fights neither stance wins more.</p>}
-      {(sizeAt(f, b.div).kind === "small" || sizeAt(opp, b.div).kind === "small") && Math.abs(f.walk - opp.walk) >= 6 && <p className={`small ${f.walk < opp.walk ? "warn" : "good"}`} style={{ marginTop: 8 }}>{f.walk < opp.walk ? `Giving away about ${Math.round(opp.walk - f.walk)} lb: ${opp.surname} is the bigger, stronger fighter, and it tells on the fence and on the ground.` : `About ${Math.round(f.walk - opp.walk)} lb bigger than ${opp.surname}: the strength and the power are ${f.surname}'s.`}</p>}
+      {(f.div !== b.div || opp.div !== b.div || sizeAt(f, b.div).kind === "small" || sizeAt(opp, b.div).kind === "small") && Math.abs(f.walk - opp.walk) >= 6 && <p className={`small ${f.walk < opp.walk ? "warn" : "good"}`} style={{ marginTop: 8 }}>{f.walk < opp.walk ? `Giving away about ${Math.round(opp.walk - f.walk)} lb: ${opp.surname} is the bigger, stronger fighter, and it tells on the fence and on the ground.` : `About ${Math.round(f.walk - opp.walk)} lb bigger than ${opp.surname}: the strength and the power are ${f.surname}'s.`}</p>}
       {(ringRust(layoff(f)) > 0 || ringRust(layoff(opp)) > 0) && <p className="small warn" style={{ marginTop: 8 }}>Ring rust: a fighter back after nine months or more has the timing off early, worst in round one.</p>}
     </Panel>
   );
@@ -396,6 +397,9 @@ function CampPanel({ w, f, b, camp }: { w: World; f: Fighter; b: Bout; camp: Cam
   };
   const limit = boutLimit(b);
   const cut = ((f.walk - limit) / f.walk) * 100;
+  // Walking inside the limit (a heavyweight, a spot a division up): no cut to pay for or to plan.
+  const bare = noCut(f, limit);
+  const away = b.limit ? "" : awayText(f, b.div);
   return (
     <Panel title="Fight camp" hint={camp.paid ? "Paid: set for this camp" : `${money(camp.cost)}, paid when the camp week starts`}>
       <div className="opt-list roomy">
@@ -407,16 +411,22 @@ function CampPanel({ w, f, b, camp }: { w: World; f: Fighter; b: Bout; camp: Cam
         </OptRow>
         <DrillPick w={w} f={f} b={b} camp={camp} set={(v) => set("drill", v)} />
         <GuideMark at="team" value={camp.nutrition}>
-          <OptRow label="Weight cut support" help="A nutritionist makes the cut safer; a full team makes a big cut possible.">
+          <OptRow label="Weight cut support" help={bare ? "There's no weight to cut for this one: doing it yourself is enough." : "A nutritionist makes the cut safer; a full team makes a big cut possible."}>
             <Seg value={camp.nutrition} onChange={(v) => set("nutrition", v)} options={NUTRITION_NAMES.map((n, i) => ({ v: i as 0 | 1 | 2, label: n }))} />
           </OptRow>
         </GuideMark>
+        {bare ? (
+        <OptRow label="The cut" help={`${f.walk} lb walking, inside the ${limit} lb limit${away ? ` at ${DIVISIONS[b.div].name.toLowerCase()}, ${away}` : ""}.`}>
+          <b className="good">Nothing to cut</b>
+        </OptRow>
+        ) : (
         <OptRow label="The cut" help={<>{f.walk} lb walking, {limit} lb limit{b.kind === "title" || b.kind === "vacant" || b.kind === "interim" ? " (no allowance)" : " (+1 lb allowed)"}: <b className={cutWord(cut).tone}>{cut.toFixed(1)}% of body weight</b>, {cut > 9 ? "a" : "an"} {cutWord(cut).text} cut.</>}>
           <Seg value={camp.cut} onChange={(v) => set("cut", v)} options={(Object.keys(CUT_NAMES) as Camp["cut"][]).map((k) => ({ v: k, label: CUT_NAMES[k] }))} />
         </OptRow>
+        )}
       </div>
       <p className="tiny dim" style={{ marginTop: 10 }}>
-        Readiness on the night shows part by part beside this. Weight is checked the day before; a miss costs 20-30% of the purse.
+        Readiness on the night shows part by part beside this.{bare ? "" : " Weight is checked the day before; a miss costs 20-30% of the purse."}
       </p>
     </Panel>
   );

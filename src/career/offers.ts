@@ -8,6 +8,7 @@ import { canMove, moveDivision } from "./moves";
 import type { Rng } from "../core/rng";
 import { clamp, money, noticeText, plural } from "../core/util";
 import { fmtDate, ymd } from "../core/time";
+import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS, TIER_RANK, promoFor, type PromoId } from "../data/promotions";
 import { ovr, ovrOf } from "../model/attributes";
 import type { BidEnd, ContractOffer, Fact, FightOffer, Fighter, World } from "../model/types";
@@ -26,6 +27,7 @@ import { adjustRapport, applyDecline, dealFactor, passOn, rapport, rapportFacts,
 import { arrivalTitleShot, bestReign, longReign, marketPay, perFight, promiseTitle, reignText } from "./standing";
 import { leaveTryout, tryoutInvites } from "./tryout";
 import { amRankOf } from "../world/amateur";
+import { awayText, boutLimit, noCut } from "./shortnotice";
 import { askOnOffer, owe, thanksText, type SnAsk } from "./snasks";
 import { askOrders } from "./orders";
 import { guideSigned } from "./guide";
@@ -85,6 +87,12 @@ export function acceptFight(w: World, offerId: string): string {
   }
   guideSigned(w, f, b);
   closeMessages(w, o.id, "Accepted");
+  // A fight away from the fighter's own division: the camp's message says which weight it's at, and how much bigger the opponent is.
+  const away = b.limit ? "" : awayText(f, b.div);
+  const gap = Math.round(opp.walk - f.walk);
+  const where = away ? ` It's at ${DIVISIONS[b.div].name.toLowerCase()} (${boutLimit(b)} lb), ${away}${gap >= 10 ? `, and ${opp.surname} walks about ${gap} lb heavier` : ""}.` : "";
+  const bare = noCut(f, boutLimit(b));
+  const toSet = bare ? "the sparring partners and the game plan" : "the sparring partners, the cut and the game plan";
   if (o.shortNotice && !o.stay) {
     // Stepping up wins friends: the fans and the matchmaker remember it, and the promotion owes one.
     f.pop = clamp(f.pop + 1.5, 0, 100);
@@ -98,7 +106,7 @@ export function acceptFight(w: World, offerId: string): string {
       ref: b.id,
       from: "Head coach",
       subject: `Short-notice camp: ${fullName(opp)}, ${days <= 1 ? "tomorrow" : `${days} days`}`,
-      body: `We're in: ${fullName(f)} vs ${fullName(opp)} at ${ev?.name}. There's no time for a real camp, so forget the long game plan: make the weight safely, stay sharp, and keep the gas tank in mind. Check the cut and the plan on the Next fight page.`,
+      body: `We're in: ${fullName(f)} vs ${fullName(opp)} at ${ev?.name}.${where} There's no time for a real camp, so forget the long game plan: ${bare ? "there's no weight to make, so stay sharp and keep the gas tank in mind. Check the plan on the Next fight page." : "make the weight safely, stay sharp, and keep the gas tank in mind. Check the cut and the plan on the Next fight page."}`,
     });
   } else if (o.stay) {
     notify(w, {
@@ -117,7 +125,7 @@ export function acceptFight(w: World, offerId: string): string {
       from: "Head coach",
       // A fight signed months out: the camp itself starts six weeks out, as the coach's week runs it.
       subject: `${days > 49 ? "Fight signed" : "Camp starts"}: ${fullName(opp)}, ${fmtDate(o.day)}`,
-      body: `It's signed: ${fw ? "the last one. " : ""}${fullName(f)} vs ${fullName(opp)}${billNo(w, b)} at ${ev?.name}${rematchOf(w, b)}${fw ? ", billed as the farewell" : ""}. ${days > 49 ? `The fight is ${plural(Math.round(days / 7), "week")} away, so the normal training goes on for now: the fight camp starts six weeks out, around ${fmtDate(o.day - 42)}${fw ? ". Make it a camp to remember" : ""}. Set the sparring partners, the cut and the game plan on the Next fight page any time before then.` : `${plural(Math.max(1, Math.round(days / 7)), "week")} to get ready${fw ? ": make it a camp to remember" : ""}. Set the sparring partners, the cut and the game plan on the Next fight page.`}${w.career.fc[f.id]?.plan.custom ? " Your training week is written by hand: switch it to a fight camp when the camp starts." : " The coach turns the training week into the fight camp when it's time."}`,
+      body: `It's signed: ${fw ? "the last one. " : ""}${fullName(f)} vs ${fullName(opp)}${billNo(w, b)} at ${ev?.name}${rematchOf(w, b)}${fw ? ", billed as the farewell" : ""}.${where} ${days > 49 ? `The fight is ${plural(Math.round(days / 7), "week")} away, so the normal training goes on for now: the fight camp starts six weeks out, around ${fmtDate(o.day - 42)}${fw ? ". Make it a camp to remember" : ""}. Set ${toSet} on the Next fight page any time before then.` : `${plural(Math.max(1, Math.round(days / 7)), "week")} to get ready${fw ? ": make it a camp to remember" : ""}. Set ${toSet} on the Next fight page.`}${w.career.fc[f.id]?.plan.custom ? " Your training week is written by hand: switch it to a fight camp when the camp starts." : " The coach turns the training week into the fight camp when it's time."}`,
     });
   }
   if (fw) {

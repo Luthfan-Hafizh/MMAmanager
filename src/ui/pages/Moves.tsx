@@ -6,7 +6,7 @@ import type { Fighter, World } from "../../model/types";
 import { askFirst, askMove, canAsk, canMove, countrymen, gymFee, gymOptions, gymQuality, isElite, joinGym, moveCase, moveDivision, moveOutlook, settleDays, trainingPartners, walkRange, frameRange, sizeAt, type GymOption } from "../../career/moves";
 import { ageAt, fmtDate } from "../../core/time";
 import { compareGym, gymFit } from "../../career/gymfit";
-import { cutWord } from "../../career/shortnotice";
+import { awayText, boutLimit, cutWord, noCut, weightText } from "../../career/shortnotice";
 import { PROMOTIONS } from "../../data/promotions";
 import { rankLabel, fullName, gymPlace } from "../../world/core";
 import { changed, toast } from "../../state/store";
@@ -173,15 +173,24 @@ export function WeightPanel({ w, f }: { w: World; f: Fighter }) {
   };
   const pending = fc?.weightAsk && fc.weightAsk.outcome === undefined ? fc.weightAsk : null;
   const dirs = [nb.down, nb.up].filter((x): x is typeof f.div => !!x && canMove(w, f, x).ok);
+  // The booked fight can be at another weight than this one (a spot a division up, a catchweight): said here too.
+  const b = f.booked ? w.bouts[f.booked] : undefined;
+  const next = b && b.status === "booked" && !b.pending && (b.limit || b.div !== f.div) ? b : null;
   return (
     <Panel title="Weight class">
       <div className="spread">
         <div>
           <div className="dx" style={{ fontSize: 28 }}>{d.name}</div>
-          <div className="small dim">{d.limit} lb limit · walking at {f.walk} lb · {aAn(cut.toFixed(1))} {cut.toFixed(1)}% cut</div>
+          <div className="small dim">{d.limit} lb limit · walking at {f.walk} lb · {cut > 0 ? `${aAn(cut.toFixed(1))} ${cut.toFixed(1)}% cut` : "nothing to cut"}</div>
         </div>
         <span className={`badge ${cutWord(cut).tone === "warn" ? "" : cutWord(cut).tone}`}>{cutWord(cut).text} cut</span>
       </div>
+      {next && (
+        <p className="small" style={{ marginTop: 8 }}>
+          <b className="warn">The next fight is {next.limit ? `at a ${weightText(next)}` : `at ${DIVISIONS[next.div].name.toLowerCase()} (${boutLimit(next)} lb), ${awayText(f, next.div)}`}.</b>{" "}
+          {noCut(f, boutLimit(next)) ? `Nothing to cut from ${f.walk} lb.` : `${Math.round((f.walk - boutLimit(next)) * 10) / 10} lb to cut.`}
+        </p>
+      )}
       <hr className="sep" />
       <div className="label">Walking weight target</div>
       <div className="row" style={{ marginTop: 6 }}>

@@ -4,6 +4,7 @@
 // the quote, the weight on the scale, the stare-down.
 
 import { DOW, fmtDate, ymd } from "../core/time";
+import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fighter, Message, World } from "../model/types";
 import { answer } from "../career/actions";
@@ -11,7 +12,7 @@ import { crowdFor, setWalkout, WALKOUTS, type Walkout } from "../career/broadcas
 import { TONES, type Tone } from "../career/fightweek";
 import { markOf } from "../career/guide";
 import { openSession } from "../career/media";
-import { boutLimit } from "../career/shortnotice";
+import { awayText, boutLimit, noCut } from "../career/shortnotice";
 import { lockerChoices, lockerLine, lockerNews, type LockerTake } from "../career/lockerroom";
 import { openAir, weatherFor, weatherWords } from "../career/weather";
 import { judgeLetter, namedOfficials, refHabit } from "../world/officials";
@@ -77,6 +78,9 @@ export function FightWeekBoard({ w, f, b }: { w: World; f: Fighter; b: Bout }) {
   const days = b.day - w.day;
   const am = PROMOTIONS[b.promo].tier === "amateur";
   const limit = boutLimit(b);
+  // The weight this one is at, and whether it's the fighter's own.
+  const cls = b.limit ? "Catchweight" : DIVISIONS[b.div].name;
+  const away = b.limit ? "" : awayText(f, b.div);
 
   const mediaState: State = b.media?.[side] ? "done" : open(media) ? "now" : "later";
   const scaleState: State = open(scaleMsg) ? "now" : b.weighIn ? "done" : "later";
@@ -206,7 +210,7 @@ export function FightWeekBoard({ w, f, b }: { w: World; f: Fighter; b: Bout }) {
                 <b>{wi[side].toFixed(1)}</b>
                 <small>{missMe ? `${(wi[side] - limit).toFixed(1)} lb over` : "made weight"}</small>
               </div>
-              <div className="fw-limit"><span>Limit</span><b>{limit}</b></div>
+              <div className="fw-limit"><span>Limit</span><b>{limit}</b><small className={away ? "away" : undefined}>{cls}{away ? `, ${away}` : ""}</small></div>
               <div className={missThem ? "miss" : "made"}>
                 <span>{opp.surname}</span>
                 <b>{wi[other].toFixed(1)}</b>
@@ -214,7 +218,7 @@ export function FightWeekBoard({ w, f, b }: { w: World; f: Fighter; b: Bout }) {
               </div>
             </div>
           ) : (
-            <p className="dim">The day before: the official weigh-in at {limit} lb{b.catchweight ? " (a catchweight)" : ""}. The camp's cut decides how it goes.</p>
+            <p className="dim">The day before: the official weigh-in at {b.limit ? `a ${limit} lb catchweight` : `${cls.toLowerCase()}, ${limit} lb`}{away ? ` (${away})` : ""}. {noCut(f, limit) ? `${f.surname} walks at ${f.walk} lb, so there's nothing to cut.` : "The camp's cut decides how it goes."}</p>
           )}
         </div>
       </section>

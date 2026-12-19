@@ -7,7 +7,7 @@ import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import type { FightOffer, Fighter, World } from "../model/types";
 import { adviseFight, boutOfOffer, type Advice } from "../career/advisor";
-import { boutLimit, CUT_TEXT, cutCheck } from "../career/shortnotice";
+import { awayText, boutLimit, CUT_TEXT, cutCheck } from "../career/shortnotice";
 import { moneyline } from "../world/odds";
 import { rankIn, rankLabel, fullName } from "../world/core";
 import { cardStanding } from "../world/amateur";
@@ -68,6 +68,8 @@ export function FightOfferView({ w, o, f, compact }: { w: World; o: FightOffer; 
   const cut = cutCheck(f, limit, Math.max(1, days));
   const p = b && b.odds !== undefined ? (b.a === f.id ? b.odds : 1 - b.odds) : null;
   const weight = o.limit ? `${limit} lb catchweight` : `${DIVISIONS[o.div].name} · ${limit} lb`;
+  // Away from the fighter's own division: how much bigger the opponent is, beside the weight.
+  const gap = !o.limit && awayText(f, o.div) ? Math.round(opp.walk - f.walk) : 0;
   const advice = adviseFight(w, f, o);
   const answer = o.expires <= w.day ? "Answer today" : `Answer by ${fmtDate(o.expires, { year: false })}`;
   return (
@@ -120,7 +122,7 @@ export function FightOfferView({ w, o, f, compact }: { w: World; o: FightOffer; 
         <div>
           <div className="label">Weight</div>
           <div><b>{weight}</b></div>
-          <div className={`small ${cut.risk === "hard" || cut.risk === "too much" ? "warn" : "dim"}`}>{cut.lb > 0 ? `${cut.lb} lb to lose: ${CUT_TEXT[cut.risk]}` : "No cut"}</div>
+          <div className={`small ${cut.risk === "hard" || cut.risk === "too much" || gap >= 10 ? "warn" : "dim"}`}>{cut.lb > 0 ? `${cut.lb} lb to lose: ${CUT_TEXT[cut.risk]}` : "No cut"}{gap >= 10 ? `, but ${opp.surname} walks ${gap} lb heavier` : ""}</div>
         </div>
         <div>
           <div className="label">Camp</div>

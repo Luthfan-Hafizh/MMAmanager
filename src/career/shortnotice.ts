@@ -35,6 +35,27 @@ export function classLimit(promo: PromoId | null | undefined, div: DivisionId): 
   return promo === "one" ? ONE_LIMIT[div] : DIVISIONS[div].limit;
 }
 
+/** The weight a bout is at, as a card reads it: "Heavyweight, 265 lb", or "160 lb catchweight". */
+export function weightText(b: Pick<Bout, "div" | "limit"> & { promo?: PromoId }): string {
+  return b.limit ? `${b.limit} lb catchweight` : `${DIVISIONS[b.div].name}, ${boutLimit(b)} lb`;
+}
+
+/** A fight away from the fighter's own division: "a division up", "a division down", "2 divisions up". Empty at their own. */
+export function awayText(f: Pick<Fighter, "div">, div: DivisionId): string {
+  const n = DIVISIONS[div].order - DIVISIONS[f.div].order;
+  return n ? `${Math.abs(n) === 1 ? "a division" : `${Math.abs(n)} divisions`} ${n > 0 ? "up" : "down"}` : "";
+}
+
+/** Nothing to take off: the walking weight is inside the limit already (nearly every heavyweight, and a fight up at heavyweight). */
+export function noCut(f: Pick<Fighter, "walk">, limit: number): boolean {
+  return f.walk <= limit;
+}
+
+/** The scale with nothing to cut: what the fighter walks at, up to about 1% lighter on an empty stomach (roll 0..1). */
+export function walkScale(f: Pick<Fighter, "walk">, roll: number): number {
+  return Math.round(f.walk * (1 - roll * 0.012) * 10) / 10;
+}
+
 /**
  * ONE's hydration test: a urine specific gravity of 1.0250 or below before a fighter may step on
  * the scale, so the bigger the cut the likelier a fail. Rare under 3% of body weight, likely over
@@ -66,7 +87,7 @@ export const CUT_TEXT: Record<CutRisk, string> = {
 
 /** A cut by its size alone, in per cent of the body, with a camp to make it in: the word that goes beside the number. */
 export function cutWord(pct: number): { text: string; tone: "good" | "warn" | "bad" } {
-  return pct > 12 ? { text: "hard", tone: "bad" } : pct > 9 ? { text: "normal", tone: "warn" } : { text: "easy", tone: "good" };
+  return pct <= 0 ? { text: "no", tone: "good" } : pct > 12 ? { text: "hard", tone: "bad" } : pct > 9 ? { text: "normal", tone: "warn" } : { text: "easy", tone: "good" };
 }
 
 /** How the cut to this limit looks with this many days to go. */

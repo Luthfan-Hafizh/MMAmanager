@@ -398,7 +398,9 @@ pages(tw, "Retired fighter turned manager");
     if (msg) {
       check("Inbox (hurt in camp)", <Inbox id={msg.id} />);
       const acts = msg.actions?.map((a) => a.id).join("/");
-      const t = msg.actions?.some((a) => a.id === "postpone") ? answer(iw, msg.id, "postpone") : answer(iw, msg.id, "pull-out");
+      // Out past the fight: postpone or pull out. Healed in time after weeks lost: carry on, or ask for a later card.
+      const has = (id: string) => !!msg.actions?.some((a) => a.id === id);
+      const t = answer(iw, msg.id, has("postpone") ? "postpone" : has("camp-later") ? "camp-later" : "pull-out");
       console.log(`Hurt in camp (${me.injury?.name}, ${Math.round((me.injury!.until - b.day) / 7)} weeks past fight night, options ${acts}): ${t}${b.ev !== before ? " (moved)" : ""}`);
     } else console.log(`Hurt in camp: ${me.injury?.name}, no choice needed (${me.booked === b.id ? "heals in time" : "out of the fight"})`);
     check("Home (hurt in camp)", <Home />);
@@ -1874,7 +1876,10 @@ if (yearDone) {
     const bad: string[] = [];
     for (const p of plan) {
       const list = y.amRanks?.[p.promo]?.[p.d] ?? [];
-      if (list.join() !== p.order.slice(0, list.length).join()) bad.push(`${p.promo} ${p.d}: the list is not the plan's`);
+      // The champion on top, then the rest by the rules.
+      const champ = y.promos[p.promo]?.champs[p.d];
+      const order = champ && p.order.includes(champ) ? [champ, ...p.order.filter((id) => id !== champ)] : p.order;
+      if (list.join() !== order.slice(0, list.length).join()) bad.push(`${p.promo} ${p.d}: the list is not the plan's`);
       if (!list.length) continue;
       lists++;
       for (const id of list) if (y.fighters[id].am.w < 1) noWin++;
@@ -1882,7 +1887,7 @@ if (yearDone) {
       const meetings = amMeetings(y, p.scored);
       meetings.forEach((m, k) => {
         const later = meetings.slice(k + 1).some((n) => n.day > m.day && (n.win === m.win || n.lose === m.win || n.win === m.lose || n.lose === m.lose));
-        if (later) return;
+        if (later || m.lose === champ) return;
         last++;
         if (at.get(m.win)! > at.get(m.lose)!) bad.push(`${y.fighters[m.lose].surname} (${amRecordText(y.fighters[m.lose])}) above ${y.fighters[m.win].surname}, who beat him last`);
       });
@@ -2361,7 +2366,7 @@ if (yearDone) {
   // The question that follows a belt won: how the reign is run (career/reign.ts).
   const ask = f3.msgs.find((m) => m.actions?.some((a) => a.id.startsWith("reign:")));
   if (!r3?.subject.startsWith("Won the title") || !word || !/is the new UFC bantamweight champion/.test(word.body)) fail(`a belt won back reads "${r3?.subject}", promotion's word: ${word?.subject ?? "none"}`);
-  else if (!ask || ask.actions?.length !== 3) fail(`a belt won back brings no question about the reign: ${ask?.subject ?? "none"}`);
+  else if (!ask || ask.actions?.length !== 4) fail(`a belt won back brings no question about the reign: ${ask?.subject ?? "none"}`);
   else console.log(`Belt messages: "${r1!.subject}", "${r2!.subject}", "${r3!.subject}" (+ "${word.subject}", then "${ask.subject}"); news: "${f1.stories[0].text}"`);
   // The hero: the standing first, the other weight's place in words, the Contender Series in the bio.
   me.tags = [...(me.tags ?? []), "dwcs"];
@@ -2568,6 +2573,8 @@ if (yearDone) {
     const ps = aw.promos[promo];
     me.am = { ...me.am, w: 9, l: 0, d: 0 } as never;
     me.lastFight = aw.day - 60;
+    // No champion here: one would be on top of the list, whatever the records.
+    ps.champs[d] = null;
     updateAmRanks(aw);
     const list = aw.amRanks![promo]![d]!;
     if (list[0] !== me.id) fail(`a 9-0 amateur is #${list.indexOf(me.id) + 1} on the circuit, not #1`);

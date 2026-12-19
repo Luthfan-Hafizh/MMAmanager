@@ -10,14 +10,14 @@ import { clamp } from "../core/util";
 import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fighter, Message, MMAEvent, World } from "../model/types";
-import { addNews, fullName, touch } from "../world/core";
+import { addNews, fullName, titleWeights, touch, weightsText } from "../world/core";
 import { currentReign } from "../world/belts";
 import { readyFor } from "../world/matchmaking";
 import { vacateOne } from "../world/titles";
 import { notify } from "./inbox";
 import { ageAt } from "../core/time";
-import { frameRange, shiftWeight, sizeAt } from "./moves";
-import { walkRange as bodyWalkRange } from "../data/body";
+import { frameRange, shiftWeight, shortText, sizeAt } from "./moves";
+import { frameFit, TOO_SHORT, walkRange as bodyWalkRange } from "../data/body";
 import { addHeat, addMoment } from "./rivals";
 import { lostToRecently } from "../world/rankings";
 import { adjustRapport } from "./promoter";
@@ -122,10 +122,20 @@ function dominance(w: World, f: Fighter): { defs: number; beaten: number; finish
   return { defs: r?.defenses ?? 0, beaten, finishes };
 }
 
+/** How many fighters have been a promotion's champion at three weights, this one aside. */
+function threeWeights(w: World, f: Fighter): number {
+  const by = new Map<string, Set<DivisionId>>();
+  for (const r of w.promos[f.promo!].reigns) if (!r.interim && r.fighter !== f.id) by.set(r.fighter, (by.get(r.fighter) ?? new Set()).add(r.div));
+  return [...by.values()].filter((x) => x.size >= 3).length;
+}
+
 /**
  * The promotion's own idea: a champion who has cleared the division (three defences, or two with
  * most of the top five beaten, the finishes or the fame to sell it) is asked to go for the belt a
  * weight up, or down, keeping this one meanwhile. Asked between fights, about once a year at most.
+ * A champion who has won belts at two weights already is a double champion: never asked to go back
+ * for one of them, and a belt at a third weight is a rarer idea with a question of its own, for a
+ * long reign and a frame that fits there.
  */
 export function secondBeltMonthly(w: World, rng: Rng): void {
   for (const id of w.career.fighters) {
@@ -141,13 +151,17 @@ export function secondBeltMonthly(w: World, rng: Rng): void {
     const vacant = !held;
     const dm = dominance(w, f);
     const dominant = dm.defs >= 3 || (dm.defs >= 2 && (dm.beaten >= 3 || dm.finishes >= 2 || f.pop >= 70));
-    if (!dominant || !rng.chance(0.35)) continue;
+    const won = titleWeights(w, f);
+    const third = won.length >= 2;
+    if (won.includes(sf.div) || (third && (dm.defs < 4 || (fc.sbAsk !== undefined && w.day - fc.sbAsk < 900)))) continue;
+    if (!dominant || !rng.chance(third ? 0.15 : 0.35)) continue;
     // Up a weight, the frame has to carry it: a champion too small for the next division is
     // pitched it only as a star's gamble.
     const upward = DIVISIONS[sf.div].order > DIVISIONS[f.div].order;
     const reach = upward ? Math.min(frameRange(f, ageAt(f.birth, w.day)).hi, bodyWalkRange(sf.div)[1]) : f.walk;
     const size = sizeAt(f, sf.div, reach);
-    if (size.kind === "small" && f.pop < 75) continue;
+    const small = size.kind === "small" || (upward && frameFit(f, sf.div) < TOO_SHORT);
+    if (small && (f.pop < 75 || third)) continue;
     if (w.inbox.some((m) => m.fighter === f.id && m.data?.kind === "secondbelt" && m.needs && !m.done)) continue;
     fc.sbAsk = w.day;
     const p = PROMOTIONS[f.promo];
@@ -160,8 +174,8 @@ export function secondBeltMonthly(w: World, rng: Rng): void {
       kind: "title",
       fighter: f.id,
       from: `${p.short} matchmaker`,
-      subject: "Go for the second belt?",
-      body: `${why.replace(/^./, (c) => c.toUpperCase())}: the ${p.short} thinks ${f.surname} has cleared out ${home}. ${vacant ? `The ${dn} title is vacant, and it wants ${f.surname} in the fight for it, against ${fullName(t)}, the best of the ${dn}s` : `It wants champion against champion: ${fullName(t)}, ${dn} champion, for the ${dn} title`}, ${up ? `up at ${DIVISIONS[div].limit} lb` : `down at ${DIVISIONS[div].limit} lb`}. The ${home} belt stays with ${f.surname} until the fight; win, and there are two belts to choose between. Say yes, and it's the next fight once both are free.`,
+      subject: third ? "A belt at a third weight?" : "Go for the second belt?",
+      body: `${why.replace(/^./, (c) => c.toUpperCase())}: the ${p.short} thinks ${f.surname} has cleared out ${home}. ${third ? `A champion at ${weightsText(won)} already, ${f.surname} could try for what ${threeWeights(w, f) ? "almost nobody" : "nobody"} has done here: a title at a third weight. ` : ""}${vacant ? `The ${dn} title is vacant, and it wants ${f.surname} in the fight for it, against ${fullName(t)}, the best of the ${dn}s` : `It wants champion against champion: ${fullName(t)}, ${dn} champion, for the ${dn} title`}, ${up ? `up at ${DIVISIONS[div].limit} lb` : `down at ${DIVISIONS[div].limit} lb`}. The ${home} belt stays with ${f.surname} until the fight; win, and there are two belts to choose between. Say yes, and it's the next fight once both are free.`,
       needs: true,
       actions: [
         { id: "sbelt:yes", label: `Go for the ${dn} belt`, primary: true },
@@ -169,11 +183,12 @@ export function secondBeltMonthly(w: World, rng: Rng): void {
       ],
       data: { kind: "secondbelt", target: t.id, div, vacant: vacant ? 1 : 0 },
       facts: [
+        ...(third ? [{ k: "Champion at", v: weightsText(won), tone: "good" as const }] : []),
         { k: "Defences", v: String(dm.defs), tone: "good" },
         { k: "Top five beaten", v: `${dm.beaten} of 5` },
         { k: vacant ? `For the vacant title` : `${DIVISIONS[div].name} champion`, v: `${fullName(t)}, ${t.rec.w}-${t.rec.l}${t.rec.d ? `-${t.rec.d}` : ""}` },
         { k: "Weight", v: `${DIVISIONS[div].limit} lb (${up ? "up" : "down"} from ${DIVISIONS[f.div].limit})`, tone: up ? undefined : "warn" },
-        { k: "Size there", v: size.kind === "small" ? `Small: the frame carries about ${reach} lb, giving away around ${size.give} lb` : up ? `Fine: the frame carries about ${reach} lb` : "A harder cut", tone: size.kind === "small" ? "bad" : undefined },
+        { k: "Size there", v: up ? `${size.kind === "small" ? `Small: the frame carries about ${reach} lb, giving away around ${size.give} lb.` : `The frame carries about ${reach} lb.`} ${shortText(f, div) || "The height and the reach fit."}` : "A harder cut", tone: small ? "bad" : undefined },
       ],
     });
   }
@@ -240,7 +255,7 @@ export function aiDoubleChampsMonthly(w: World): void {
     const newest = reigns[0];
     if (!newest.r || w.day - newest.r.won < 150) continue;
     for (const { d } of reigns.slice(1)) {
-      vacateOne(w, f, f.promo, d, "vacated");
+      vacateOne(w, f, f.promo, d, "weight", newest.d);
       addNews(w, { kind: "title", promo: f.promo, fighters: [f.id], big: true, text: `${fullName(f)} gives up the ${PROMOTIONS[f.promo].short} ${DIVISIONS[d].name.toLowerCase()} title to stay at ${DIVISIONS[newest.d].name.toLowerCase()}.` });
     }
     if (f.div !== newest.d) shiftWeight(w, f, newest.d);
@@ -295,7 +310,7 @@ export function answerTwoBelts(w: World, m: Message, action: string): string {
   const held = beltsHeld(w, f);
   if (!held.includes(keep)) return "";
   const gone = held.filter((d) => d !== keep);
-  for (const d of gone) vacateOne(w, f, promo, d, "vacated");
+  for (const d of gone) vacateOne(w, f, promo, d, "weight", keep);
   if (keep !== f.div) shiftWeight(w, f, keep);
   const name = (d: DivisionId) => DIVISIONS[d].name.toLowerCase();
   for (const d of gone) addNews(w, { kind: "title", promo, fighters: [f.id], big: true, text: `${fullName(f)} gives up the ${PROMOTIONS[promo].short} ${name(d)} title to stay the ${name(keep)} champion.` });

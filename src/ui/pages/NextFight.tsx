@@ -3,8 +3,8 @@ import { traitsOf, fightStyle, gameTag } from "../../world/fightstyle";
 import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, slotOf } from "../../data/fightstyles";
 import { useEffect, useState } from "react";
 import { ageAt, fmtDate, durationText } from "../../core/time";
-import { sizeAt } from "../../data/body";
-import { heightText, money, pct, noticeText } from "../../core/util";
+import { frameFit } from "../../data/body";
+import { heightText, money, noticeText, pct, plural } from "../../core/util";
 import { DIVISIONS } from "../../data/divisions";
 import { PROMOTIONS } from "../../data/promotions";
 import { ATTR_INFO, GROUP_NAMES, PILLARS, ovr, pillarRating, type AttrKey } from "../../model/attributes";
@@ -14,7 +14,9 @@ import {
   type BottomMode, type DefMode, type FightPlan, type PlanStyle, type Target, type TopMode,
 } from "../../engine/plan";
 import { winChance } from "../../engine/sim";
-import { CUT_NAMES, NUTRITION_NAMES, SPARRING_NAMES, campCost, startCamp, drillFor, DRILL_NAMES, DRILL_WEEK } from "../../career/camp";
+import { CUT_NAMES, NUTRITION_NAMES, SPARRING_NAMES, campScale, changeCamp, pickText, startCamp, swapCost, drillFor, DRILL_NAMES, DRILL_WEEK, type CampPick } from "../../career/camp";
+import { weeksToCome } from "../../career/campmix";
+import { bestFly, canFly, chooseFly, FLIES, FLY_DAYS, FLY_NAMES, flightDay, flyCost, nightText, theirTrip, tripOf, tripText } from "../../career/trip";
 import { fightInputFor, ringRust } from "../../world/results";
 import { cardStanding } from "../../world/amateur";
 import { withRng } from "../../world/core";
@@ -41,9 +43,8 @@ import { clock } from "../../core/time";
 import { MatchupPanel, StylePlan } from "../stylematch";
 import { CoachReadBox, FilmRoom, PlanRead, ScoutReport } from "../filmroom";
 import { assists } from "../../career/difficulty";
-import { campMul } from "../../career/grind";
 import { attrRange, fogWidth, setCampPlan } from "../../career/intel";
-import { awayText, boutLimit, cutWord, noCut } from "../../career/shortnotice";
+import { awayText, boutLimit, cutWord, noCut, onNight, sizeGap } from "../../career/shortnotice";
 import { campLine } from "../../career/campline";
 import { unreadReport } from "../../career/waiting";
 import { CampTimeline, CornerPanel, ReadinessPanel, TeamWarnings } from "../camptimeline";
@@ -254,13 +255,36 @@ function FightHeader({ w, b, f, opp, tabs }: { w: World; b: Bout; f: Fighter; op
   );
 }
 
+/** The size gap, when one is there to tell: the pounds, and the height and reach of whoever is up at a weight on a short frame. */
+function SizeNote({ f, opp, b }: { f: Fighter; opp: Fighter; b: Bout }) {
+  const gap = sizeGap(f, opp, b.div, boutLimit(b));
+  if (gap === undefined || (Math.abs(gap) < 0.25 && Math.abs(f.walk - opp.walk) < 6)) return null;
+  const small = gap < 0 ? f : opp;
+  const big = gap < 0 ? opp : f;
+  const lb = Math.round(big.walk - small.walk);
+  const short = frameFit(small, b.div) < -0.7 && big.height - small.height >= 2;
+  // One fight above the weight, on a frame short for it: the tape shows the fighter as they'll be on the night.
+  const slower = small.attrs.speed - onNight(small, b).attrs.speed;
+  const carrying = slower >= 0.3 ? ` Carrying ${boutLimit(b)} lb on a ${heightText(small.height)} frame costs ${small.surname} about ${slower.toFixed(1)} of speed too: the numbers above are for this weight.` : "";
+  const parts = [lb >= 3 ? `about ${lb} lb` : "", short ? `${Math.round(big.height - small.height)}" of height${big.reach - small.reach >= 2 ? ` and ${Math.round(big.reach - small.reach)}" of reach` : ""}` : ""].filter(Boolean).join(", ");
+  if (!parts) return null;
+  return (
+    <p className={`small ${gap < 0 ? "warn" : "good"}`} style={{ marginTop: 8 }}>
+      {gap < 0 ? `Giving away ${parts}: ${opp.surname} is the bigger, stronger fighter, and it tells on the fence and on the ground.` : `${opp.surname} gives away ${parts}: the strength and the power are ${f.surname}'s.`}{carrying}
+    </p>
+  );
+}
+
 function TaleOfTheTape({ w, f, opp, b }: { w: World; f: Fighter; opp: Fighter; b: Bout }) {
   const age = (x: Fighter) => ageAt(x.birth, w.day);
   const layoff = (x: Fighter) => (x.lastFight === null ? 0 : b.day - x.lastFight);
+  // One fight above the weight costs a short frame: both as they'll be on the night.
+  const me = onNight(f, b).attrs;
+  const them = onNight(opp, b).attrs;
   // Very hard: his numbers are ranges until he is studied.
   const fog = fogWidth(w, opp);
   const est = fog ? (v: number) => `~${Math.round(v)}` : undefined;
-  const rng = (k: AttrKey) => { const [lo, hi] = attrRange(w, opp, k, fog); return { b: fog ? (lo + hi) / 2 : opp.attrs[k], fmtB: fog ? () => `${lo}–${hi}` : undefined }; };
+  const rng = (k: AttrKey) => { const [lo, hi] = attrRange(w, { ...opp, attrs: them }, k, fog); return { b: fog ? (lo + hi) / 2 : them[k], fmtB: fog ? () => `${lo}–${hi}` : undefined }; };
   return (
     <Panel title="Tale of the tape">
       <div className="versus" style={{ marginBottom: 6 }}>
@@ -268,7 +292,7 @@ function TaleOfTheTape({ w, f, opp, b }: { w: World; f: Fighter; opp: Fighter; b
         <div className="m" />
         <div className="r row tight"><Flag code={opp.country} /> {opp.surname}</div>
       </div>
-      <Versus label="Overall" a={ovr(f.attrs)} b={ovr(opp.attrs)} fmtB={est} />
+      <Versus label="Overall" a={ovr(me)} b={ovr(them)} fmtB={est} />
       <Versus label="Age" a={age(f)} b={age(opp)} fmt={(v) => v.toFixed(0)} higher="bad" />
       <Versus label="Height" a={f.height} b={opp.height} fmt={heightText} higher="none" />
       <ReachVersus a={f} b={opp} />
@@ -277,15 +301,15 @@ function TaleOfTheTape({ w, f, opp, b }: { w: World; f: Fighter; opp: Fighter; b
       <Versus label="Wins" a={f.rec.w} b={opp.rec.w} />
       <Versus label="Losses" a={f.rec.l} b={opp.rec.l} higher="bad" />
       <Versus label="Finish rate" a={f.rec.w ? (f.rec.koW + f.rec.subW) / f.rec.w : 0} b={opp.rec.w ? (opp.rec.koW + opp.rec.subW) / opp.rec.w : 0} fmt={(v) => pct(v)} />
-      {PILLARS.map((p) => <Versus key={p} label={GROUP_NAMES[p]} a={pillarRating(f.attrs, p)} b={pillarRating(opp.attrs, p)} fmtB={est} />)}
-      <Versus label="Power" a={f.attrs.power} {...rng("power")} fmt={(v) => v.toFixed(0)} />
-      <Versus label="Chin" a={f.attrs.chin} {...rng("chin")} fmt={(v) => v.toFixed(0)} />
-      <Versus label="Cardio" a={f.attrs.cardio} {...rng("cardio")} fmt={(v) => v.toFixed(0)} />
-      <Versus label="Takedown defence" a={f.attrs.tdd} {...rng("tdd")} fmt={(v) => v.toFixed(0)} />
+      {PILLARS.map((p) => <Versus key={p} label={GROUP_NAMES[p]} a={pillarRating(me, p)} b={pillarRating(them, p)} fmtB={est} />)}
+      <Versus label="Power" a={me.power} {...rng("power")} fmt={(v) => v.toFixed(0)} />
+      <Versus label="Chin" a={me.chin} {...rng("chin")} fmt={(v) => v.toFixed(0)} />
+      <Versus label="Cardio" a={me.cardio} {...rng("cardio")} fmt={(v) => v.toFixed(0)} />
+      <Versus label="Takedown defence" a={me.tdd} {...rng("tdd")} fmt={(v) => v.toFixed(0)} />
       <Versus label="Since last fight" a={layoff(f)} b={layoff(opp)} fmt={(v) => (v ? durationText(v) : "debut")} higher="none" />
       <TraitsVersus a={f} b={opp} />
       {(f.stance !== opp.stance || f.stance === "switch") && <p className="small dim" style={{ marginTop: 8 }}>{f.stance === "switch" || opp.stance === "switch" ? "A switch hitter takes open stance when it suits" : "Southpaw against orthodox: an open-stance fight"}: the rear straight and the body kick to the open side land more for both, the jab less. In real fights neither stance wins more.</p>}
-      {(f.div !== b.div || opp.div !== b.div || sizeAt(f, b.div).kind === "small" || sizeAt(opp, b.div).kind === "small") && Math.abs(f.walk - opp.walk) >= 6 && <p className={`small ${f.walk < opp.walk ? "warn" : "good"}`} style={{ marginTop: 8 }}>{f.walk < opp.walk ? `Giving away about ${Math.round(opp.walk - f.walk)} lb: ${opp.surname} is the bigger, stronger fighter, and it tells on the fence and on the ground.` : `About ${Math.round(f.walk - opp.walk)} lb bigger than ${opp.surname}: the strength and the power are ${f.surname}'s.`}</p>}
+      <SizeNote f={f} opp={opp} b={b} />
       {(ringRust(layoff(f)) > 0 || ringRust(layoff(opp)) > 0) && <p className="small warn" style={{ marginTop: 8 }}>Ring rust: a fighter back after nine months or more has the timing off early, worst in round one.</p>}
     </Panel>
   );
@@ -386,14 +410,45 @@ function Scouting({ w, opp, me }: { w: World; opp: Fighter; me: Fighter }) {
   );
 }
 
+/**
+ * The camp's choices: who helps, where, and the cut. They can be changed any time before the fight.
+ * Until the camp is paid for a change is free; after that it costs the difference for the weeks
+ * left, and the row asks before it's paid. A change counts for the weeks left (career/campmix.ts).
+ */
 function CampPanel({ w, f, b, camp }: { w: World; f: Fighter; b: Bout; camp: Camp }) {
-  const tier = PROMOTIONS[b.promo].tier;
-  const set = <K extends keyof Camp>(k: K, v: Camp[K]) => {
-    if (camp.paid && (k === "sparring" || k === "nutrition" || k === "site" || k === "drill")) return;
-    if (k === "site") camp.guest = v === "topgym" ? topGymFor(w, f)?.id : undefined;
-    (camp as Camp)[k] = v;
-    camp.cost = campCost(camp, tier, campMul(w, f, camp.site));
+  const [pend, setPend] = useState<CampPick | null>(null);
+  const opp = w.fighters[b.a === f.id ? b.b : b.a];
+  const left = weeksToCome(w.day, b.day);
+  const make = (p: CampPick) => {
+    const word = changeCamp(w, f, b, camp, p);
+    setPend(null);
+    if (word) toast(word, "good");
     changed();
+  };
+  const set = (p: CampPick) => {
+    if ((p.k === "site" ? (camp.site ?? "home") : camp[p.k]) === p.v) return setPend(null);
+    if (swapCost(w, f, b, camp, p) > 0) setPend(p);
+    else make(p);
+  };
+  /** What a row shows as chosen: the change waiting to be paid for, else what's set. */
+  const at = <K extends CampPick["k"]>(k: K) => (pend?.k === k ? pend.v : k === "site" ? (camp.site ?? "home") : camp[k as "sparring"]) as Extract<CampPick, { k: K }>["v"];
+  // The last Monday behind it, only the cut is left to settle.
+  const over = camp.paid && left === 0;
+  const pay = (k: CampPick["k"]) => {
+    if (pend?.k !== k) return null;
+    const cost = swapCost(w, f, b, camp, pend);
+    const word = pickText(w, f, opp, pend);
+    const short = cost > w.career.money;
+    return (
+      <div className="camp-pay" role="status">
+        <span>
+          <b>{word.charAt(0).toUpperCase() + word.slice(1)}{k === "nutrition" ? "" : ` for the ${plural(left, "week")} left`}:</b> {money(cost)} more.
+          {short ? ` The bank holds ${money(Math.max(0, w.career.money))}.` : " Nothing comes back for what's already paid."}
+        </span>
+        <button type="button" className="btn sm primary" disabled={short} onClick={() => make(pend)}>Pay {money(cost)}</button>
+        <button type="button" className="btn sm" onClick={() => setPend(null)}>Keep it as it is</button>
+      </div>
+    );
   };
   const limit = boutLimit(b);
   const cut = ((f.walk - limit) / f.walk) * 100;
@@ -401,27 +456,32 @@ function CampPanel({ w, f, b, camp }: { w: World; f: Fighter; b: Bout; camp: Cam
   const bare = noCut(f, limit);
   const away = b.limit ? "" : awayText(f, b.div);
   return (
-    <Panel title="Fight camp" hint={camp.paid ? "Paid: set for this camp" : `${money(camp.cost)}, paid when the camp week starts`}>
+    <Panel title="Fight camp" hint={over ? "The camp's weeks are done: only the cut is left to settle" : camp.paid ? `Change it any time: the difference for the ${plural(left, "week")} left` : `${money(camp.cost)}, paid when the camp week starts`}>
       <div className="opt-list roomy">
         <OptRow label="Sparring partners" help="Partners who move like the opponent: sharper on the night, better film work.">
-          <Seg value={camp.sparring} onChange={(v) => set("sparring", v)} options={SPARRING_NAMES.map((n, i) => ({ v: i as 0 | 1 | 2, label: n }))} />
+          <Seg value={at("sparring")} disabled={over} onChange={(v) => set({ k: "sparring", v })} options={SPARRING_NAMES.map((n, i) => ({ v: i as 0 | 1 | 2, label: n }))} />
         </OptRow>
+        {pay("sparring")}
         <OptRow label="Where" help={camp.site === "altitude" ? "Weeks at altitude build the gas tank: better prepared on the night." : camp.site === "topgym" ? `The camp at ${w.gyms[camp.guest ?? ""]?.name ?? "a top gym"}: its coaches count where they're better than yours, and the room sharpens you.` : "The usual room, the usual coaches, no travel."}>
-          <Seg value={camp.site ?? "home"} onChange={(v) => set("site", v)} options={(["home", "altitude", "topgym"] as CampSite[]).map((k) => ({ v: k, label: k === "topgym" ? `${topGymFor(w, f)?.name ?? "A top gym"}` : SITE_NAMES[k] }))} />
+          <Seg value={at("site")} disabled={over} onChange={(v) => set({ k: "site", v })} options={(["home", "altitude", "topgym"] as CampSite[]).map((k) => ({ v: k, label: k === "topgym" ? `${topGymFor(w, f)?.name ?? "A top gym"}` : SITE_NAMES[k] }))} />
         </OptRow>
-        <DrillPick w={w} f={f} b={b} camp={camp} set={(v) => set("drill", v)} />
+        {pay("site")}
+        <DrillPick w={w} f={f} b={b} camp={camp} value={at("drill")} disabled={over} set={(v) => set({ k: "drill", v })} />
+        {pay("drill")}
+        <TravelRow w={w} f={f} b={b} camp={camp} />
         <GuideMark at="team" value={camp.nutrition}>
           <OptRow label="Weight cut support" help={bare ? "There's no weight to cut for this one: doing it yourself is enough." : "A nutritionist makes the cut safer; a full team makes a big cut possible."}>
-            <Seg value={camp.nutrition} onChange={(v) => set("nutrition", v)} options={NUTRITION_NAMES.map((n, i) => ({ v: i as 0 | 1 | 2, label: n }))} />
+            <Seg value={at("nutrition")} onChange={(v) => set({ k: "nutrition", v })} options={NUTRITION_NAMES.map((n, i) => ({ v: i as 0 | 1 | 2, label: n }))} />
           </OptRow>
         </GuideMark>
+        {pay("nutrition")}
         {bare ? (
         <OptRow label="The cut" help={`${f.walk} lb walking, inside the ${limit} lb limit${away ? ` at ${DIVISIONS[b.div].name.toLowerCase()}, ${away}` : ""}.`}>
           <b className="good">Nothing to cut</b>
         </OptRow>
         ) : (
         <OptRow label="The cut" help={<>{f.walk} lb walking, {limit} lb limit{b.kind === "title" || b.kind === "vacant" || b.kind === "interim" ? " (no allowance)" : " (+1 lb allowed)"}: <b className={cutWord(cut).tone}>{cut.toFixed(1)}% of body weight</b>, {cut > 9 ? "a" : "an"} {cutWord(cut).text} cut.</>}>
-          <Seg value={camp.cut} onChange={(v) => set("cut", v)} options={(Object.keys(CUT_NAMES) as Camp["cut"][]).map((k) => ({ v: k, label: CUT_NAMES[k] }))} />
+          <Seg value={camp.cut} onChange={(v) => set({ k: "cut", v })} options={(Object.keys(CUT_NAMES) as Camp["cut"][]).map((k) => ({ v: k, label: CUT_NAMES[k] }))} />
         </OptRow>
         )}
       </div>
@@ -503,6 +563,7 @@ export function PlanEditor({ plan, onChange, suggest, me, opp, compact, hideAdvi
           <div className="spread small"><span className="dim">Takedowns</span><b>{TAKEDOWN_TEXT[plan.takedowns]}</b></div>
           <input type="range" min={0} max={4} step={1} value={plan.takedowns} onChange={(e) => set({ ...plan, takedowns: Number(e.target.value) })} aria-label="Takedowns" />
           {way && <WayNote text={`${way.tdBy}: ${TAKEDOWN_TEXT[way.td].toLowerCase()}`} ok={Math.abs(plan.takedowns - way.td) <= 1} />}
+          {plan.takedowns === 0 && <div className="tiny dim" style={{ marginTop: 4 }}>Never means never: no shots, throws or sweeps off a caught kick, whatever the corner or instinct says. Only your own call to take it down changes that.</div>}
         </div>
         <div className="c6">
           <div className="small dim" style={{ marginBottom: 4 }}>Target</div>
@@ -599,15 +660,54 @@ function Odds({ w, b, f }: { w: World; b: Bout; f: Fighter }) {
 export { FighterLink };
 
 /** Partners who fight like the opponent, copying the part of his game the camp expects to see. */
-function DrillPick({ w, f, b, camp, set }: { w: World; f: Fighter; b: Bout; camp: Camp; set: (v: Drill | undefined) => void }) {
+/**
+ * A fight abroad, or up in thin air: fly in for fight week like most do, or go early and settle in
+ * (career/trip.ts). Free to change until the plane leaves; an early trip is paid for that day.
+ */
+function TravelRow({ w, f, b, camp }: { w: World; f: Fighter; b: Bout; camp: Camp }) {
+  const t = tripOf(w, f, b);
+  if (!t) return null;
+  const opp = w.fighters[b.a === f.id ? b.b : b.a];
+  const theirs = opp ? theirTrip(w, opp, b) : null;
+  const left = b.day - w.day;
+  const fly = camp.fly ?? "week";
+  const there = camp.flew !== undefined;
+  const days = b.day - flightDay(b, camp);
+  const best = bestFly(t, left);
+  const cost = flyCost(w, b, fly);
+  const say = (k: typeof fly) => `${FLY_NAMES[k].toLowerCase()} (${money(flyCost(w, b, k))})`;
+  return (
+    <OptRow
+      label={`The trip to ${t.to.city}`}
+      help={
+        <>
+          {tripText(t)}. {there ? `The team has been there since ${fmtDate(camp.flew!, { year: false })}` : fly === "week" ? "Flying in for fight week" : `Flying on ${fmtDate(flightDay(b, camp), { year: false })}`}: <b className={nightText(t, days).startsWith("settled") ? "good" : "warn"}>{nightText(t, days)}</b>.
+          {!there && fly !== "week" ? ` ${money(cost)}, paid the day you fly.` : ""}
+          {!there && fly === "week" ? (best === "week" ? " Fight week is enough for this one, and the promotion pays." : ` Settle in first: ${FLIES.filter((k) => k !== "week" && canFly(k, left)).map(say).join(" or ")}.`) : ""}
+          {opp && theirs && (theirs.trip.hours || theirs.trip.high) ? ` ${opp.surname} has a trip to make too.` : opp && !theirs ? ` ${opp.surname} lives on local time.` : ""}
+        </>
+      }
+    >
+      <Seg
+        value={fly}
+        disabled={there}
+        onChange={(v) => {
+          toast(chooseFly(w, f, b, v), "good");
+          changed();
+        }}
+        options={FLIES.map((k) => ({ v: k, label: k !== "week" && left <= FLY_DAYS[k] && canFly(k, left) && !there ? "Fly now" : FLY_NAMES[k], off: canFly(k, left) ? undefined : "Too late to go that early" })).filter((o, i, all) => o.label !== "Fly now" || all.findIndex((x) => x.label === "Fly now") === i)}
+      />
+    </OptRow>
+  );
+}
+
+function DrillPick({ w, f, b, camp, value, disabled, set }: { w: World; f: Fighter; b: Bout; camp: Camp; value: Drill | undefined; disabled?: boolean; set: (v: Drill | undefined) => void }) {
   const opp = w.fighters[b.a === f.id ? b.b : b.a];
   if (!opp) return null;
   const rec = drillFor(f, opp);
   const his = opp.sex === "F" ? "her" : "his";
   const His = opp.sex === "F" ? "Her" : "His";
-  const tier = PROMOTIONS[b.promo].tier;
-  const scale = tier === "major" || tier === "league" ? 1 : tier === "regional" || tier === "tryout" ? 0.55 : 0.3;
-  const week = money(Math.round(DRILL_WEEK * scale));
+  const week = money(Math.round(DRILL_WEEK * campScale(PROMOTIONS[b.promo].tier)));
   return (
     <OptRow
       label={`Partners who fight like ${opp.surname}`}
@@ -616,7 +716,8 @@ function DrillPick({ w, f, b, camp, set }: { w: World; f: Fighter; b: Bout; camp
         : `The coaches expect ${opp.surname}'s ${rec.plan}: partners who copy ${his} ${DRILL_NAMES[rec.k]} cost ${week} a week.`}
     >
       <Seg
-        value={camp.drill ?? "none"}
+        value={value ?? "none"}
+        disabled={disabled}
         onChange={(v) => set(v === "none" ? undefined : (v as Drill))}
         options={[{ v: "none", label: "None" }, { v: "strike", label: `${His} striking` }, { v: "grapple", label: `${His} wrestling and grappling` }]}
       />

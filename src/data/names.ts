@@ -258,6 +258,8 @@ export function makeName(rng: Rng, culture: string, sex: Sex): { first: string; 
   const pool = cultureNames(culture);
   const first = rng.pick(sex === "F" ? pool.f : pool.m);
   let last = rng.pick(pool.l);
+  // Nobody is called Thomas Thomas: the next surname on the list (and the dice fall as before).
+  if (last === first) last = pool.l[(pool.l.indexOf(last) + 1) % pool.l.length];
   if (sex === "F" && FEMALE_SUFFIX[culture]) last = FEMALE_SUFFIX[culture](last);
   return { first, last };
 }

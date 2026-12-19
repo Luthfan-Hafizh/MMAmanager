@@ -48,6 +48,7 @@ import { crowdFor } from "./broadcast";
 import { moraleBump, teamTrust } from "./trust";
 import { setOdds } from "../world/odds";
 import { dropClient } from "./agency";
+import { tripMoved } from "./trip";
 
 type Side = "a" | "b";
 const otherSide = (s: Side): Side => (s === "a" ? "b" : "a");
@@ -670,7 +671,7 @@ const WEEK: WeekDef[] = [
     // E12: a storm moves the card.
     id: "storm",
     days: [5, 8],
-    weight: (w, c) => (c.ev.real || c.ev.kind === "tournament" || c.ev.kind === "amateur" || c.ev.special ? 0 : 0.5),
+    weight: (w, c) => (c.ev.real || c.ev.kind === "tournament" || c.ev.kind === "amateur" || c.ev.special || c.ev.home ? 0 : 0.5),
     make: (w, rng, c) => {
       const to = stormMove(w, rng, c.ev);
       if (!to) return null;
@@ -839,7 +840,7 @@ const WEEK: WeekDef[] = [
     make: (w, rng, c) => {
       const bug = rng.pick(["a stomach bug", "the flu", "food poisoning", "a fever and a chest infection"]);
       const p = PROMOTIONS[c.b.promo];
-      const later = isBeltFight(c.b) ? undefined : laterCard(w, c);
+      const later = isBeltFight(c.b) || c.ev.home === c.f.id ? undefined : laterCard(w, c);
       const he = c.opp.sex === "F" ? "she" : "he";
       return {
         subject: `${c.opp.surname} is ill`,
@@ -884,7 +885,7 @@ const WEEK: WeekDef[] = [
     make: (w, rng, c) => {
       const p = PROMOTIONS[c.b.promo];
       const he = c.opp.sex === "F" ? "she" : "he";
-      const later = isBeltFight(c.b) ? undefined : laterCard(w, c);
+      const later = isBeltFight(c.b) || c.ev.home === c.f.id ? undefined : laterCard(w, c);
       return {
         subject: `${c.opp.surname}'s visa is held up`,
         from: `${p.short} matchmaker`,
@@ -932,10 +933,12 @@ function laterCard(w: World, c: WeekCtx): MMAEvent | undefined {
 function moveFight(w: World, c: WeekCtx, evId: string): MMAEvent | null {
   const to = w.events[evId];
   if (!to || to.status === "done" || to.promo !== c.b.promo || to.day <= w.day) return null;
+  c.b.headline = undefined;
   c.ev.bouts = c.ev.bouts.filter((x) => x !== c.b.id);
   to.bouts.push(c.b.id);
   c.b.ev = to.id;
   c.b.day = to.day;
+  tripMoved(w, c.b);
   setOdds(w, c.b);
   orderCard(w, c.ev);
   orderCard(w, to);
@@ -1257,7 +1260,7 @@ const LIFE: LifeDef[] = [
     weight: (w, c) => {
       if (!managing(w)) return 0;
       const b = c.f.booked ? w.bouts[c.f.booked] : undefined;
-      return b && b.status === "booked" && b.day - w.day >= 14 && b.day - w.day <= 45 ? 0.5 : 0;
+      return b && b.status === "booked" && !b.pending && b.day - w.day >= 14 && b.day - w.day <= 45 ? 0.5 : 0;
     },
     make: (w, rng, c) => {
       const b = w.bouts[c.f.booked!];
@@ -1355,7 +1358,7 @@ const LIFE: LifeDef[] = [
         facts: [
           { k: "First coach", v: name },
           { k: "Morale", v: `${Math.round(c.f.morale)}` },
-          ...(c.f.booked ? [{ k: "Next fight", v: `${Math.max(0, (w.bouts[c.f.booked]?.day ?? w.day) - w.day)} days` }] : []),
+          ...(c.f.booked && !w.bouts[c.f.booked]?.pending ? [{ k: "Next fight", v: `${Math.max(0, (w.bouts[c.f.booked]?.day ?? w.day) - w.day)} days` }] : []),
         ],
         options: [
           { id: "dedicate", label: "Dedicate the next fight to him", primary: true },

@@ -4,7 +4,7 @@
 // works every camp at no extra cost. And the camp's location: at home, at altitude
 // for the gas tank, or at a top gym with its coaches for the weeks before the fight.
 
-import type { Bout, Camp, CampSite, Fighter, Gym, StaffMember, TeamRole, World } from "../model/types";
+import type { Bout, CampSite, Fighter, Gym, StaffMember, TeamRole, World } from "../model/types";
 import { Rng } from "../core/rng";
 import { money } from "../core/util";
 import { makePerson, qualityWord, specFits, staffName, wageFor } from "./people";
@@ -162,10 +162,6 @@ export const SITE_NAMES: Record<CampSite, string> = { home: "Home gym", altitude
 /** The camp's location, by the week: altitude for the gas tank, a top gym for its coaches. */
 export function siteCostPerWeek(site: CampSite | undefined): number {
   return site === "altitude" ? 1500 : site === "topgym" ? 2000 : 0;
-}
-
-export function sitePrep(camp: Camp | null | undefined): number {
-  return camp?.site === "altitude" ? 0.07 : camp?.site === "topgym" ? 0.05 : 0;
 }
 
 type Area = SessionDef["area"];

@@ -10,12 +10,12 @@ import { PROMOTIONS, PROMO_IDS } from "../../data/promotions";
 import { ARTS } from "../../data/styles";
 import { MASTERY_NAMES, TECHNIQUES, TECH_IDS, type TechId } from "../../data/techniques";
 import { ATTRS, ATTR_GROUPS, ATTR_INFO, ATTR_WEIGHT, GROUP_NAMES, PILLARS, ovr, ovrBand, pillarRating, type AttrKey, type Pillar } from "../../model/attributes";
-import type { Bout, Fighter, ReignPlan, World } from "../../model/types";
+import type { Bout, Fighter, World } from "../../model/types";
 import { JumpPage, useJumpProps } from "../jump";
 import { amateurBout } from "../../career/weighin";
 import { methodText, roundShort } from "../../engine/sim";
 import { beltNote, heldBelt, isBeltFight, reignLine, stakeLabel } from "../../world/belts";
-import { isDoubleChamp, boutsOf, isChampion, otherRanks, p4pRank, rankLabel, recordText, resultFor, amRecordText, fullName, nameLines, nickLine } from "../../world/core";
+import { isDoubleChamp, boutsOf, isChampion, otherRanks, p4pRank, rankLabel, recordText, resultFor, amRecordText, fullName, nameLines, nickLine, signedFight } from "../../world/core";
 import { earlyDeveloper, potentialText, primeText, primeWindow } from "../../world/development";
 import { PrimeChart } from "../primechart";
 import { clockRead } from "../../world/bodyclock";
@@ -23,7 +23,7 @@ import { SIGNATURES, signaturesOf, topSignatures } from "../../world/traits";
 import { changed, toast, useWorld } from "../../state/store";
 import { retirePlayer } from "../../career/retire";
 import { defenceGap } from "../../world/matchmaking";
-import { REIGN_PLANS, planLabel, planNote, setReignPlan } from "../../career/reign";
+import { ReignPick } from "../team";
 import { askFarewell, callOffFarewell, farewellBout, farewellCase, farewellChoice, farewellOf } from "../../career/farewell";
 import { go, Link } from "../router";
 import { Empty, FighterLink, Flag, Form, Panel, Seg, Stars, Tabs, confirmBox } from "../components";
@@ -49,7 +49,7 @@ import { finishLine, finishTally } from "../../world/finishes";
 import { provenOf } from "../../engine/ways";
 import { useHistory, realTitleWin, farewellPast, type FighterHistory } from "../../state/history";
 import { pastDate, pastReignsOf, useLineage } from "../../state/lineage";
-import { amRankLabel, bestMedal, medalTitle } from "../../world/amateur";
+import { amChampion, amRankLabel, bestMedal, medalTitle } from "../../world/amateur";
 import { pedigreeText } from "../../world/pedigree";
 import { agencyById } from "../../world/agencies";
 import { dayOf } from "../../core/time";
@@ -60,6 +60,7 @@ import { XSPORTS } from "../../data/xsports";
 import type { Fighter as XF, World as XW } from "../../model/types";
 import { awayText, classLimit, weightText } from "../../career/shortnotice";
 import { followable, follows, toggleFollow, FOLLOW_MAX } from "../../career/follow";
+import { reignOver } from "../../world/titles";
 import { RankOverTime, rankArc } from "../rankchart";
 import { fansByPlace, fansWord } from "../../career/fans";
 
@@ -157,7 +158,7 @@ function Hero({ w, f, tabs }: { w: World; f: Fighter; tabs: React.ReactNode }) {
         </>
       }
       first={f.nick ? nickLine(f.fam ? "" : f.first, f.nick, f.nickAt) : nameLines(f).first}
-      title={f.nick || f.fam ? fullName(f) : f.surname}
+      title={nameLines(f).last}
       word={f.surname}
       size="sm"
       right={
@@ -191,7 +192,7 @@ function Hero({ w, f, tabs }: { w: World; f: Fighter; tabs: React.ReactNode }) {
           <span key={t.id} className={`tag sig${t.good ? "" : " weak"}`} title={`${t.desc}${t.effect ? ` ${t.effect}` : ""}`}>{t.name}</span>
         ))}
         {thinkingFighter(f) && <span className="tag sig iq" title={iqSentence(f)}>{thinkingFighter(f) === "style" ? "Thinking style" : "Fight IQ twist"}</span>}
-        {amRankLabel(w, f) && <Link to={`/amateur/rankings/${f.promo}`} className="tag am">{amRankLabel(w, f)}</Link>}
+        {amRankLabel(w, f) && !amChampion(w, f) && <Link to={`/amateur/rankings/${f.promo}`} className="tag am">{amRankLabel(w, f)}</Link>}
         {bestMedal(f) && bestMedal(f)!.kind !== "other" && <span className={`tag medal ${bestMedal(f)!.color}`} title={(f.medals ?? []).map(medalTitle).join(", ")}>{medalTitle(bestMedal(f)!)}</span>}
       </div>
       <div className="hero-stats">
@@ -420,7 +421,7 @@ function Overview({ w, f }: { w: World; f: Fighter }) {
     <div className="grid">
       <div className="c8 stack">
         {f.ctrl && w.career.mode === "manager" && <ChapterPanel w={w} f={f} />}
-        {f.ctrl && f.status === "active" && (rankLabel(w, f) === "C" || rankLabel(w, f) === "IC") && <ReignPanel w={w} f={f} />}
+        {f.ctrl && f.status === "active" && !f.amateur && (rankLabel(w, f) === "C" || rankLabel(w, f) === "IC") && <ReignPanel w={w} f={f} />}
         <FightFaceOff w={w} f={f} />
         <AttrPanel w={w} f={f} />
         <Panel title="Record" acts={<span className="row tight"><Link to={`/compare/${w.career.fighters[0] && w.career.fighters[0] !== f.id && w.fighters[w.career.fighters[0]] ? `${w.career.fighters[0]}/${f.id}` : `${f.id}/-`}`} className="btn sm">Compare</Link></span>}>
@@ -536,28 +537,16 @@ function EventLog({ w, f }: { w: World; f: Fighter }) {
 }
 
 /**
- * A champion's plan for the reign (career/reign.ts): how often the belt is defended, and who says
- * yes. At the top of the page, where a champion looks; the manager asks it the day the belt is won.
+ * A champion's plan for the reign (career/reign.ts): how often the belt is defended. At the top of
+ * the page, where a champion looks; the manager asks it the day the belt is won.
  */
 function ReignPanel({ w, f }: { w: World; f: Fighter }) {
   const fc = w.career.fc[f.id];
   if (!fc || !f.promo) return null;
-  const plan = fc.reign;
   const from = f.lastFight === null ? null : f.lastFight + defenceGap(w, f, PROMOTIONS[f.promo].tier) - 20;
-  // A pace asked for before the plans: shown until a plan is picked.
-  const old = !plan && fc.defPace ? fc.defPace : 0;
   return (
-    <Panel title="Champion's plan" hint={f.booked && w.bouts[f.booked]?.status === "booked" ? "next fight booked" : from !== null ? `next defence from ${fmtDate(Math.max(from, w.day))}` : undefined}>
-      <Seg<ReignPlan | "">
-        value={plan ?? (old ? "" : "usual")}
-        options={REIGN_PLANS.map((x) => ({ v: x, label: planLabel(f, x) }))}
-        onChange={(v) => {
-          if (!v) return;
-          toast(setReignPlan(w, f, v));
-          changed();
-        }}
-      />
-      <p className="small pace-note">{old ? `${old === 1 ? "One defence" : `${old} defences`} a year, asked for before the plans: pick a plan to change it.` : planNote(w, f, plan ?? "usual")}</p>
+    <Panel title="Champion's plan" hint={signedFight(w, f) ? "next fight booked" : f.booked ? "a fight on offer" : from !== null ? `next defence from ${fmtDate(Math.max(from, w.day))}` : undefined}>
+      <ReignPick w={w} f={f} />
     </Panel>
   );
 }
@@ -721,7 +710,7 @@ function MiniBout({ w, b, f }: { w: World; b: Bout; f: Fighter }) {
 /** Every belt a fighter has held in this world (and the real ones before it), with the BMF. */
 function Belts({ w, f, hist }: { w: World; f: Fighter; hist: FighterHistory | null }) {
   const lin = useLineage();
-  const rows: { belt: string; interim: boolean; bmf?: boolean; won: number; lost?: number; how: string; ended?: string; defenses: number; to: string; real?: boolean; past?: { won: string; until: string; why?: string } }[] = [];
+  const rows: { belt: string; interim: boolean; bmf?: boolean; won: number; lost?: number; how: string; ended?: string; over?: string; defenses: number; to: string; real?: boolean; past?: { won: string; until: string; why?: string } }[] = [];
   // The reigns before the world began, from the champions lists.
   if (f.real && lin) {
     for (const { promo, div, r } of pastReignsOf(lin, f.id)) {
@@ -737,7 +726,7 @@ function Belts({ w, f, hist }: { w: World; f: Fighter; hist: FighterHistory | nu
       // A reign the world began with: if the record shows a different date, the reign data is from an estimate.
       const real = r.won < w.start && hist ? realTitleWin(hist, PROMOTIONS[id].short) : null;
       rows.push({
-        belt: `${PROMOTIONS[id].short} ${DIVISIONS[r.div].name}`, interim: !!r.interim, won: r.won, lost: r.lost, how: r.how, ended: r.ended,
+        belt: `${PROMOTIONS[id].short} ${DIVISIONS[r.div].name}`, interim: !!r.interim, won: r.won, lost: r.lost, how: r.how, ended: r.ended, over: reignOver(r.ended, r.div, r.to),
         defenses: r.defenses, to: `/titles/${id}/${r.div}`, real: !!real && real.date !== undefined && dayFrom(real.date) === r.won,
       });
     }
@@ -747,7 +736,6 @@ function Belts({ w, f, hist }: { w: World; f: Fighter; hist: FighterHistory | nu
   }
   if (!rows.length) return null;
   rows.sort((a, b) => b.won - a.won);
-  const ENDED: Record<string, string> = { lost: "Lost it", vacated: "Vacated", stripped: "Stripped", retired: "Retired", moved: "Left", unified: "Unified", injury: "Vacated (injury)" };
   return (
     <section className="sec">
       <div className="sec-h"><h2>Belts</h2><span className="hint">{rows.length} reign{rows.length === 1 ? "" : "s"}</span></div>
@@ -762,7 +750,7 @@ function Belts({ w, f, hist }: { w: World; f: Fighter; hist: FighterHistory | nu
                     <td><Link to={r.to}><b>{r.belt}</b></Link> {r.interim ? <span className="badge">Interim</span> : <span className="badge gold">Champion</span>}</td>
                     <td className="nowrap">{r.past.won}<span className="tiny dim"> (before this world)</span></td>
                     <td className="nowrap">{r.past.until}</td>
-                    <td className={`small${r.ended === "stripped" ? " bad" : ""}`} title={r.past.why}>{ENDED[r.ended ?? ""] ?? r.ended ?? ""}</td>
+                    <td className={`small${r.ended === "stripped" ? " bad" : ""}`} title={r.past.why}>{reignOver(r.ended)}</td>
                     <td className="c"><b className="num">{r.defenses}</b></td>
                   </tr>
                 ) : (
@@ -770,7 +758,7 @@ function Belts({ w, f, hist }: { w: World; f: Fighter; hist: FighterHistory | nu
                     <td><Link to={r.to}><b>{r.belt}</b></Link> {r.bmf ? <span className="badge bmf">BMF</span> : r.interim ? <span className="badge">Interim</span> : <span className="badge gold">Champion</span>}</td>
                     <td className="nowrap">{fmtDate(r.won)}{r.real ? <span className="tiny dim"> (real)</span> : null}</td>
                     <td className="nowrap">{r.lost === undefined ? <b>Current</b> : fmtDate(r.lost)}</td>
-                    <td className={`small${r.ended === "stripped" ? " bad" : ""}`}>{r.lost === undefined ? "" : ENDED[r.ended ?? ""] ?? r.ended ?? ""}</td>
+                    <td className={`small${r.ended === "stripped" ? " bad" : ""}`}>{r.lost === undefined ? "" : r.over ?? reignOver(r.ended)}</td>
                     <td className="c"><b className="num">{r.defenses}</b></td>
                   </tr>
                 ),

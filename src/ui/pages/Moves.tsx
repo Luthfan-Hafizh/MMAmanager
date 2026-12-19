@@ -3,7 +3,7 @@ import { aAn, money, plainName } from "../../core/util";
 import { countryOf, REGIONS, type RegionId } from "../../data/countries";
 import { DIVISIONS, neighbourDivisions } from "../../data/divisions";
 import type { Fighter, World } from "../../model/types";
-import { askFirst, askMove, canAsk, canMove, countrymen, gymFee, gymOptions, gymQuality, isElite, joinGym, moveCase, moveDivision, moveOutlook, settleDays, trainingPartners, walkRange, frameRange, sizeAt, type GymOption } from "../../career/moves";
+import { askFirst, askMove, canAsk, canMove, countrymen, gymFee, gymOptions, gymQuality, isElite, joinGym, moveCase, moveDivision, moveOutlook, settleDays, STAY_OFF, trainingPartners, walkRange, frameRange, sizeAt, type GymOption } from "../../career/moves";
 import { ageAt, fmtDate } from "../../core/time";
 import { compareGym, gymFit } from "../../career/gymfit";
 import { awayText, boutLimit, cutWord, noCut, weightText } from "../../career/shortnotice";
@@ -209,6 +209,7 @@ export function WeightPanel({ w, f }: { w: World; f: Fighter }) {
       </div>
       {pending && <p className="tiny" style={{ marginTop: 6 }}>Asked the {short} about {DIVISIONS[pending.to].name.toLowerCase()}: the answer comes by {fmtDate(pending.due)}.</p>}
       {ask && !pending && fc?.weightAsk?.outcome === "no" && w.day < fc.weightAsk.day + 90 && <p className="tiny warn" style={{ marginTop: 6 }}>The {short} said no on {fmtDate(fc.weightAsk.day)}: ask again from {fmtDate(fc.weightAsk.day + 90)}.</p>}
+      {ask && !pending && fc?.weightAsk?.outcome === "stay" && w.day < fc.weightAsk.day + STAY_OFF && <p className="tiny dim" style={{ marginTop: 6 }}>Stayed here on {fmtDate(fc.weightAsk.day)} when the {short} named a first fight at {DIVISIONS[fc.weightAsk.to].name.toLowerCase()}: the matchmaker talks about it again from {fmtDate(fc.weightAsk.day + STAY_OFF)}.</p>}
       {f.promo && PROMOTIONS[f.promo].rankSize > 0 && dirs.map((to) => {
         const o = moveOutlook(w, f, to);
         const c = ask ? moveCase(w, f, to) : null;
@@ -219,7 +220,7 @@ export function WeightPanel({ w, f }: { w: World; f: Fighter }) {
               {o.gives.map((g) => <li key={g}>Gives up: {g}</li>)}
               {o.size && <li>{o.size}</li>}
               <li>{o.ranks}</li>
-              <li>First fight: {o.first}</li>
+              <li>If it were today, the first fight: <b>{o.first}</b></li>
               {c && <li>The {short} is likely to say <b className={c.verdict === "yes" ? "good" : c.verdict === "prove" ? "warn" : "bad"}>{c.verdict === "yes" ? "yes" : c.verdict === "prove" ? "yes, after a test" : "no"}</b> ({c.score} of 100{c.reasons[0] ? `: ${c.reasons[0].text.toLowerCase()}` : ""})</li>}
             </ul>
           </div>

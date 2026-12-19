@@ -197,7 +197,8 @@ function readOffer(w: World, o: FightOffer): Read {
 export function declineChoices(w: World, o: FightOffer): DeclineChoice[] {
   const x = readOffer(w, o);
   const s = x.opp.surname;
-  const raise = x.valuable && !o.raised && x.r >= 40 && !o.stay;
+  // One round of haggling over the money: not after it was asked for outright (career/snasks.ts).
+  const raise = x.valuable && !o.raised && o.asked !== "money" && x.r >= 40 && !o.stay;
   const list: DeclineChoice[] = [
     x.hurt
       ? { id: "hurt", label: "I'm carrying an injury", take: "They know: get healthy and they'll come back to you.", tone: "good", cost: 0 }
@@ -216,11 +217,15 @@ export function declineChoices(w: World, o: FightOffer): DeclineChoice[] {
       : { id: "matchup", label: "The styles are wrong for us", take: `Against ${s}? It looks like ducking${x.notable ? ", and the fans will hear about it" : ""}.`, tone: "bad", cost: 8, ducking: x.notable },
     raise
       ? { id: "money", label: "Not for this money", take: "You're worth it to them: expect a better number for the same fight.", tone: "warn", cost: 1, raise: true }
-      : { id: "money", label: "Not for this money", take: o.raised ? "That was their best number: they'll move on." : "That's the number: they'll find someone who wants it.", tone: "bad", cost: 4 },
+      : { id: "money", label: "Not for this money", take: o.raised || o.asked === "money" ? "That was their best number: they'll move on." : "That's the number: they'll find someone who wants it.", tone: "bad", cost: 4 },
     { id: "rest", label: "I need some time off", take: "Fine: no offers for about two months, unless you ask for a fight.", tone: "warn", cost: 2 },
   ];
-  // A title fight turned down costs twice as much, unless the fighter is hurt.
-  if (x.title) for (const c of list) if (c.cost && !(c.id === "hurt" && x.hurt)) c.cost *= 2;
+  // A title fight turned down costs twice as much, unless the fighter is hurt or it was a favour asked on short notice.
+  if (x.title && !o.shortNotice) for (const c of list) if (c.cost && !(c.id === "hurt" && x.hurt)) c.cost *= 2;
+  // The named contender's main event at home: waiting for the belt instead is fine by everybody.
+  if (o.home === "contender") for (const c of list) if (c.cost && !c.raise) Object.assign(c, { cost: 0, ducking: undefined, tone: "good" as const, take: "Understood: the belt comes first. The title shot is still yours." });
+  // A champion asked to save a card: a favour, and a no to it is as fair as a yes.
+  if (o.rescue) for (const c of list) if (c.cost && !c.raise) Object.assign(c, { cost: 0, ducking: undefined, tone: "good" as const, take: "Fair enough: it was a favour to ask. The belt and the next defence stay as they are." });
   // The promotion owes one for a short-notice save: this no costs nothing.
   if (owedNo(w, o)) for (const c of list) if (c.cost && !c.raise) { c.cost = 0; c.take = `They owe you one for stepping in, so no hard feelings. ${c.take}`; }
   const honest = list.filter((c) => c.tone !== "bad");

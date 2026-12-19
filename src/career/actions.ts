@@ -18,6 +18,9 @@ import { answerChapter } from "./chapters";
 import { answerRtu } from "../world/roadtoufc";
 import { answerChamp } from "../world/championships";
 import { answerIfw } from "./ifw";
+import { answerMoveUp } from "./rescue";
+import { answerFly } from "./trip";
+import { answerHome } from "./homenight";
 import { answerSecondBelt, answerTwoBelts } from "./superfight";
 import { answerReign } from "./reign";
 import { answerOrders } from "./orders";
@@ -137,6 +140,12 @@ function answerIt(w: World, m: Message, action: string): string {
     text = answerMicrophone(w, w.fighters[m.fighter], action);
   } else if (action.startsWith("sbelt:")) {
     text = answerSecondBelt(w, m, action);
+  } else if (action.startsWith("fly:")) {
+    text = answerFly(w, m, action);
+  } else if (action.startsWith("home:")) {
+    text = answerHome(w, m, action);
+  } else if (action.startsWith("moveup:")) {
+    text = answerMoveUp(w, m, action);
   } else if (action.startsWith("belts:keep:")) {
     text = answerTwoBelts(w, m, action);
   } else if (m.kind === "injury" && m.fighter && m.actions?.length) {

@@ -682,6 +682,9 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 .seg button { flex: 1 1 auto; border: 0; background: var(--sheet); color: var(--ink-2); padding: 6px 11px; cursor: pointer; font-stretch: 75%; font-weight: 700; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; transition: background 0.15s, color 0.15s; }
 .seg button:hover { color: var(--ink); background: var(--sheet-2); }
 .seg button.on { background: var(--ink); color: var(--sheet); }
+.seg button:disabled { cursor: default; color: var(--ink-3); }
+.seg button:disabled:hover { background: var(--sheet); }
+.seg button.on:disabled, .seg button.on:disabled:hover { background: var(--ink-3); color: var(--sheet); }
 /* The option the fighter's style would pick: a red dot after the label. */
 .seg button.way::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--red); vertical-align: 1px; }
 /* Under a plan control: what the style would choose. Quiet when the plan follows it. */
@@ -1243,6 +1246,16 @@ div.field { display: flex; flex-direction: column; gap: 6px; }
 .rp-rows { display: flex; flex-direction: column; gap: 8px; }
 .rp-row { display: grid; grid-template-columns: 92px minmax(0, 1fr) 76px; align-items: center; gap: 12px; }
 .rp-row b { font-stretch: 75%; font-weight: 800; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; text-align: right; }
+/* A main event at home: the place, how it looks, why, and the ask. */
+.rp-home { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); display: grid; gap: 10px; justify-items: start; }
+.rp-home-h { width: 100%; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 4px 16px; }
+.rp-home-h .label { display: block; }
+.rp-home-h .dx { font-size: 24px; line-height: 1.05; }
+.rp-home-odds { font-size: 13px; }
+.rp-home p { margin: 0; }
+.rp-why { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; }
+.rp-why li { font-size: 13px; }
+@media (max-width: 560px) { .rp-why { grid-template-columns: minmax(0, 1fr); } }
 .rp-log { list-style: none; margin: 12px 0 0; padding: 10px 0 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .rp-log li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; }
 .rp-log li .dim { font-size: 11.5px; white-space: nowrap; }
@@ -1377,9 +1390,10 @@ div.field { display: flex; flex-direction: column; gap: 6px; }
 .switch input { margin-top: 3px; accent-color: var(--red); width: 16px; height: 16px; flex-shrink: 0; }
 
 /* ---------- facts and injuries ---------- */
-.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); grid-auto-flow: row dense; gap: 6px; margin: 14px 0 16px; }
-.facts > div { background: var(--sheet-2); padding: 9px 12px; min-width: 0; border-radius: 3px; }
-.facts > div.wide { grid-column: span 2; }
+/* Rows that always fill the width: a long fact takes two places (and the gap between them), and what's left over is shared out. */
+.facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 16px; }
+.facts > div { flex: 1 1 170px; background: var(--sheet-2); padding: 9px 12px; min-width: 0; border-radius: 3px; }
+.facts > div.wide { flex: 2 1 346px; }
 .facts dt { font-stretch: 75%; font-weight: 700; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
 .facts dd { margin: 3px 0 0; font-weight: 600; font-size: 13.5px; line-height: 1.4; }
 .facts dd.good { color: var(--win-ink); }
@@ -1494,7 +1508,6 @@ div.field { display: flex; flex-direction: column; gap: 6px; }
 }
 @media (max-width: 520px) {
   .offer-grid { grid-template-columns: 1fr; }
-  .facts > div.wide { grid-column: auto; }
   .team-card { grid-template-columns: 44px minmax(0, 1fr); }
   .team-card .btn { grid-column: 2; justify-self: start; }
   .attr-cols { grid-template-columns: 1fr; }
@@ -3810,6 +3823,9 @@ body.pad-mode { cursor: none; }
   .opt-row { grid-template-columns: 1fr; }
   .opt-v { justify-content: flex-start; }
 }
+/* A change to a paid camp, waiting for a yes: what it costs, under the row it belongs to. */
+.camp-pay { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; margin: -4px 0 14px; background: var(--gold-soft); border-left: 3px solid var(--gold); border-radius: 2px; font-size: 13px; line-height: 1.45; }
+.camp-pay > span { flex: 1 1 240px; min-width: 0; }
 /* Choices with long labels (the fight camp): the control takes the wider side, its options in one line. */
 .opt-list.roomy .opt-row { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.5fr); }
 .opt-list.roomy .opt-v .seg { display: flex; flex-wrap: nowrap; width: 100%; }
@@ -3895,6 +3911,13 @@ a.tile.kt:focus-visible, button.tile.kt:focus-visible { outline: 2px solid var(-
 .now-it.red b { color: var(--red-ink); }
 .now-it.warn { background: var(--gold-soft); border-color: transparent; color: var(--gold-ink); }
 .now-it.warn b { color: var(--gold-ink); }
+/* The fight camp under way: dark, with the weeks filling up behind the words. */
+.now-it.camp { position: relative; overflow: hidden; background: var(--band); border-color: transparent; color: var(--band-ink-2); }
+.now-it.camp:hover { background: var(--band-3); }
+.now-it.camp b { color: var(--band-ink); }
+.now-it.camp > * { position: relative; }
+.now-it.camp .now-fill { position: absolute; inset: auto 0 0 0; height: 3px; background: var(--band-line); }
+.now-it.camp .now-fill i { display: block; height: 100%; background: var(--red); }
 .now-it.bad { background: var(--loss-soft); border-color: transparent; color: var(--loss-ink); }
 .now-it.bad b { color: var(--loss-ink); }
 @media (max-width: 720px) { .now-bar { padding: 6px 12px; } .now-bar .now-l { display: none; } }

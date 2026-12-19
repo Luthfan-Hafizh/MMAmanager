@@ -24,6 +24,7 @@ import { setupChallenge } from "../career/modes";
 import { fillGyms } from "./gymfill";
 import { applyRealAmateur, currentStreak, potentialNoise, prospectRoom, realFighter, realGym, realStartLegacy, rosterContext, type RosterFile, leagueBalance } from "./real";
 import { entryElo, p4pOf, refitRankings, updateP4P, updateRankings } from "./rankings";
+import { refitReigns } from "./titles";
 import { managerPerson } from "../career/advisor";
 import { initBmf, isBeltFight } from "./belts";
 import { fileAway, notify } from "../career/inbox";
@@ -49,7 +50,7 @@ import { initAgencies } from "./agencies";
 import { monthlyNeeds } from "./needs";
 import { ensureStaff } from "../career/people";
 import { saneFighter } from "./sane";
-import { gymFee, gymOptions, gymQuality, isUfcPI } from "../career/moves";
+import { gymFee, gymOptions, gymQuality, isUfcPI, settleClimbs } from "../career/moves";
 
 // The save format's version lives in world/saveversion.ts, so the title screen can read it
 // without this module: bump it there, with a migrate step here.
@@ -591,6 +592,10 @@ export function repair(w: World): World {
       r.ended = "vacated";
     }
   }
+  // A champion who changed weight used to read as one who had left the promotion.
+  refitReigns(w);
+  // Fighters who went up a weight on a frame too short for it used to pay nothing for it.
+  settleClimbs(w);
   // Champions used to be booked in fights with no belt on the line: a fighter who
   // beat the champion in one is first in line for the title.
   for (const [pid, ps] of Object.entries(w.promos)) {
@@ -1057,7 +1062,9 @@ function populate(w: World, rng: Rng, promo: PromoId): void {
     // The champion: the best of them, usually, unless the belt is really held or really empty
     // (seatRegional). The count of reigns is for the UFC, the PFL and ONE, so it stays as it is.
     if (ps.champs[d] === undefined && (p.tier !== "amateur" || rng.chance(0.8))) {
-      const champ = members.slice().sort((a, b) => ovrOf(b.attrs) + b.rec.w * 0.3 - (ovrOf(a.attrs) + a.rec.w * 0.3))[rng.chance(0.75) ? 0 : 1];
+      // An amateur champion is the one with the record: nobody wins a circuit at 2-7.
+      const merit = (x: Fighter) => (p.tier === "amateur" ? x.am.w * 10 - x.am.l * 12 + ovrOf(x.attrs) * 0.5 : ovrOf(x.attrs) + x.rec.w * 0.3);
+      const champ = members.slice().sort((a, b) => merit(b) - merit(a))[rng.chance(0.75) ? 0 : 1];
       if (champ) {
         ps.champs[d] = champ.id;
         champ.elo += 60;

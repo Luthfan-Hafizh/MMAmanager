@@ -21,6 +21,8 @@ import { staffName } from "./people";
 import { cap } from "./trust";
 import { headCoachOf } from "./staff";
 import { grindFatigue, lostSlots } from "./grind";
+import { mixOf } from "./campmix";
+import { bestFly, FLY_DAYS, FLY_NAMES, flightDay, flyCost, nightText, tripOf, tripText } from "./trip";
 
 /** The coach's phases (career/coachweek.ts): the base, six weeks of fight-specific work, the last hard week, the taper. */
 export type Phase = "base" | "specific" | "sharpen" | "fight";
@@ -75,6 +77,9 @@ export function campLine(w: World, f: Fighter, b: Bout): CampLine | null {
   const midDay = len >= 21 ? b.day - Math.floor(len / 2) : null;
   const scout = scoutOf(w, f);
   const opp = w.fighters[b.a === f.id ? b.b : b.a];
+  // A fight abroad: the week the team flies.
+  const trip = tripOf(w, f, b);
+  const plane = trip ? flightDay(b, camp) : null;
   // The first week that isn't the base: the partners arrive.
   let partnersIn = false;
   const arrivals = (day: number, n: number, phase: Phase): string[] => {
@@ -88,6 +93,7 @@ export function campLine(w: World, f: Fighter, b: Bout): CampLine | null {
       else if (camp.sparring > 0) a.push("Partners arrive");
     }
     if (!scout.you && midDay !== null && midDay >= day && midDay < end && phase !== "fight") a.push("Report update");
+    if (trip && plane !== null && plane >= day && plane < end) a.push(`Fly to ${trip.to.city}`);
     if (phase === "fight") a.push(...(scout.you ? [] : ["Final report"]), "Media day", "Weigh-in", "Fight night");
     if (f.injury?.start !== undefined && f.injury.start >= day && f.injury.start < end && f.injury.start <= w.day) a.push(`Hurt: ${f.injury.name.toLowerCase()}`);
     return a;
@@ -166,11 +172,18 @@ export function readiness(w: World, f: Fighter, b: Bout, line: CampLine): { part
     row("partners", "Partners", (p) => p.partners, camp.sparring ? `${["", "Brought-in", "Elite"][camp.sparring]} partners${camp.drill ? `, copying ${his} game` : ""}` : "Gym partners only"),
     row("read", "Opponent read", (p) => p.film + p.read, `${Math.round(camp.study * 100)}% of the tape studied (about ${Math.round(line.night.study * 100)}% by the night); ${read}`),
   ];
-  if (camp.site && camp.site !== "home") parts.push(row("site", "Where", (p) => p.site, camp.site === "altitude" ? "Altitude: the gas tank" : "A top gym's room and coaches"));
+  if ((camp.site && camp.site !== "home") || mixOf(camp).site > 0)
+    parts.push(row("site", "Where", (p) => p.site, camp.site === "altitude" ? "Altitude: the gas tank" : camp.site === "topgym" ? "A top gym's room and coaches" : "Back home, after the weeks away"));
+  const trip = tripOf(w, f, b);
+  if (trip) {
+    const days = b.day - flightDay(b, camp);
+    const told = nightText(trip, days);
+    parts.push(row("trip", "The trip", (p) => p.trip, `${trip.to.city}, ${camp.flew !== undefined && camp.fly && camp.fly !== "week" ? "there early" : FLY_NAMES[camp.fly ?? "week"].toLowerCase()}: ${told}`));
+  }
   return { parts, now: prepSum(now), night: prepSum(night) };
 }
 
-export type FixAct = "early" | "train" | "team" | "tape" | "coach" | "campweek";
+export type FixAct = "early" | "train" | "team" | "tape" | "coach" | "campweek" | "fly";
 
 export interface CampWarning {
   from: string;
@@ -211,6 +224,17 @@ export function campWarnings(w: World, f: Fighter, b: Bout, line: CampLine): Cam
     out.push({ from: "Film room", tone: "warn", text: `Nobody reads ${him} for you on this difficulty: the tape you watch is the report. Watch ${his} fights, or hire a scout.`, fix: { label: "Watch the tape", act: "tape" } });
   else if (rep && !s.you && rep.footage < 0.35)
     out.push({ from: s.own ? staffName(s.own) : s.name, tone: "warn", text: `Little tape on ${him}: the report is mostly hunches. Watch ${his} fights yourself, or pay for a scout with a network.`, fix: { label: "Watch the tape", act: "tape" } });
+  // A fight abroad that fight week alone won't settle, until somebody has chosen when to fly.
+  const trip = tripOf(w, f, b);
+  const left = b.day - w.day;
+  const fly = trip && camp.flew === undefined && camp.fly === undefined ? bestFly(trip, left) : "week";
+  if (trip && fly !== "week")
+    out.push({
+      from: headCoachOf(w, f).name,
+      tone: "warn",
+      text: `${tripText(trip)}. Flying in for fight week leaves ${nightText(trip, FLY_DAYS.week)} on the night.`,
+      fix: { label: `${left <= FLY_DAYS[fly] ? "Fly now" : `Fly ${FLY_NAMES[fly].toLowerCase()}`} (${money(flyCost(w, b, fly))})`, act: "fly" },
+    });
   if (!camp.paid && camp.cost > w.career.money) out.push({ from: "The bank", tone: "bad", text: `The camp costs ${money(camp.cost)} and the bank holds ${money(Math.max(0, w.career.money))}.` });
   return out;
 }

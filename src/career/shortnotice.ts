@@ -8,6 +8,7 @@
 // exposure, and a loss that is forgiven more easily than most.
 
 import { clamp } from "../core/util";
+import { DRAG, frameFit, payFrame, shortFor, sizeAt } from "../data/body";
 import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, TIER_RANK, type PromoId } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
@@ -99,9 +100,40 @@ export function cutCheck(f: Fighter, limit: number, days: number): { lb: number;
   return { lb: Math.round(lb * 10) / 10, pct, risk };
 }
 
-/** The size gap on the night, from the walking weights: positive for the bigger fighter. */
-export function sizeEdge(me: Fighter, opp: Fighter, limit: number): number {
-  return clamp((me.walk - opp.walk) / (limit * 0.12), -1, 1);
+/** Fighting above the weight they started at. */
+function above(f: Fighter, d: DivisionId): boolean {
+  return DIVISIONS[d].order > DIVISIONS[f.home ?? f.div].order;
+}
+
+/**
+ * The size gap on the night, positive for the bigger fighter: the walking weights, and for anyone
+ * fighting above the weight they started at, how short the frame is for it. Undefined when there
+ * is none to tell: two fighters at their own weight, the right size for it.
+ */
+export function sizeGap(me: Fighter, opp: Fighter, d: DivisionId, limit: number): number | undefined {
+  const small = (f: Fighter) => sizeAt(f, d).kind === "small" || (above(f, d) && frameFit(f, d) < -0.7);
+  if (me.div === d && opp.div === d && !small(me) && !small(opp)) return undefined;
+  const frame = (f: Fighter) => (above(f, d) ? Math.min(0, frameFit(f, d)) : 0);
+  return clamp((me.walk - opp.walk) / (limit * 0.12) + 0.4 * (frame(me) - frame(opp)), -1, 1);
+}
+
+/**
+ * The fighter on the night of a fight above their own weight. A short frame pays for carrying it
+ * just as it does for moving there (career/moves.ts carry), so one title fight a weight up is no
+ * way around it; a catchweight is part of the way. Called in at short notice there was no time to
+ * put the weight on: the speed stays, and the size is given away all the same. Anybody else, and
+ * a frame that fits, is the fighter they always are.
+ */
+export function onNight(f: Fighter, b: { div: DivisionId; limit?: number; promo?: PromoId; shortNotice?: boolean; sub?: string }): Fighter {
+  if (DIVISIONS[b.div].order <= DIVISIONS[f.div].order) return f;
+  const own = classLimit(b.promo, f.div);
+  const short = shortFor(f, b.div) * clamp((boutLimit(b) - own) / Math.max(1, classLimit(b.promo, b.div) - own), 0, 1);
+  const small = Math.max(0, short - (f.small ?? 0));
+  const drag = b.shortNotice && b.sub === f.id ? 0 : Math.max(0, short * DRAG - (f.drag ?? 0));
+  if (small < 0.05 && drag < 0.05) return f;
+  const up = { ...f, attrs: { ...f.attrs } };
+  payFrame(up.attrs, drag, small);
+  return up;
 }
 
 /** A catchweight on the 5 lb. */

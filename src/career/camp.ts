@@ -5,12 +5,15 @@
 import { assists } from "./difficulty";
 import { campMul } from "./grind";
 import { campReport, planFromReport, reportPrep, scoutWeek } from "./scout";
-import { nutritionOf, siteCostPerWeek, sitePrep, staffNum } from "./staff";
+import { earlyOver, mixOf, mixWeek, partnersOver, siteOver, weeksToCome } from "./campmix";
+import { notify } from "./inbox";
+import { nutritionOf, siteCostPerWeek, SITE_NAMES, staffNum, topGymFor } from "./staff";
 import type { Rng } from "../core/rng";
-import { clamp } from "../core/util";
+import { fmtDate } from "../core/time";
+import { clamp, money, plural } from "../core/util";
 import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
-import type { Bout, Camp, Drill, Fighter, World } from "../model/types";
+import type { Bout, Camp, CampSite, Drill, Fighter, World } from "../model/types";
 import { STYLE_NAMES, stylePlan, suggestPlan, TAKEDOWN_TEXT } from "../engine/plan";
 import { edgesFor } from "../engine/range";
 import { fullName } from "../world/core";
@@ -19,16 +22,26 @@ import { ledger } from "./money";
 import { awayText, boutLimit, cutCheck, hydrationFail, noCut, noticeHurt, walkScale } from "./shortnotice";
 import { scaleDay, type ScaleResult } from "./weighin";
 import { twistOppScale, twistScale } from "./twists";
+import { flyText, planTrip, tripNight, tripOf } from "./trip";
 import { coachRead, planOnRead } from "./coachread";
 
 export const SPARRING_NAMES = ["Gym partners", "Brought-in partners", "Elite partners"];
 export const NUTRITION_NAMES = ["Do it yourself", "Nutritionist", "Full cut team"];
 export const CUT_NAMES: Record<Camp["cut"], string> = { early: "Diet down early", standard: "Standard water cut", late: "Big late cut" };
 
+/** What each choice costs at the top level: the partners by the week, the cut support once. */
+const SPAR_WEEK = [0, 900, 2600];
+const CUT_HELP = [0, 1500, 4500];
+
+/** A smaller promotion's camp costs less. */
+export function campScale(tier: string): number {
+  return tier === "major" || tier === "league" ? 1 : tier === "regional" || tier === "tryout" ? 0.55 : 0.3;
+}
+
 export function campCost(c: Pick<Camp, "sparring" | "nutrition" | "weeks" | "site" | "drill">, tier: string, mul = 1): number {
-  const scale = tier === "major" || tier === "league" ? 1 : tier === "regional" || tier === "tryout" ? 0.55 : 0.3;
-  const spar = [0, 900, 2600][c.sparring] * c.weeks * scale;
-  const nut = [0, 1500, 4500][c.nutrition] * (scale < 0.5 ? 0.5 : 1);
+  const scale = campScale(tier);
+  const spar = SPAR_WEEK[c.sparring] * c.weeks * scale;
+  const nut = CUT_HELP[c.nutrition] * (scale < 0.5 ? 0.5 : 1);
   const away = siteCostPerWeek(c.site) * c.weeks * Math.max(0.6, scale);
   const drill = c.drill ? DRILL_WEEK * c.weeks * scale : 0;
   return Math.round(((spar + nut + away + drill) * mul) / 50) * 50;
@@ -38,6 +51,80 @@ export function campCost(c: Pick<Camp, "sparring" | "nutrition" | "weeks" | "sit
 export const DRILL_WEEK = 2000;
 
 export const DRILL_NAMES: Record<Drill, string> = { strike: "striking", grapple: "wrestling and grappling" };
+
+/** One choice about the camp. */
+export type CampPick =
+  | { k: "sparring"; v: Camp["sparring"] }
+  | { k: "nutrition"; v: Camp["nutrition"] }
+  | { k: "site"; v: CampSite }
+  | { k: "drill"; v: Drill | undefined }
+  | { k: "cut"; v: Camp["cut"] };
+
+function rateOf(p: CampPick): number {
+  return p.k === "sparring" ? SPAR_WEEK[p.v] : p.k === "nutrition" ? CUT_HELP[p.v] : p.k === "site" ? siteCostPerWeek(p.v) : p.k === "drill" && p.v ? DRILL_WEEK : 0;
+}
+
+/** The dearest choice paid for in each part of the camp (an older save's camp: what it has). */
+function hadOf(c: Camp): NonNullable<Camp["had"]> {
+  return c.had ?? { sparring: SPAR_WEEK[c.sparring], nutrition: CUT_HELP[c.nutrition], site: siteCostPerWeek(c.site), drill: c.drill ? DRILL_WEEK : 0 };
+}
+
+/**
+ * What a change costs once the camp is paid for: the difference for the weeks left (the cut support
+ * has one price), nothing back for a cheaper choice, and nothing again for one already paid for.
+ * In an agency, the agency's share of it.
+ */
+export function swapCost(w: World, f: Fighter, b: Bout, camp: Camp, p: CampPick): number {
+  if (!camp.paid || p.k === "cut") return 0;
+  const scale = campScale(PROMOTIONS[b.promo].tier);
+  const more = Math.max(0, rateOf(p) - hadOf(camp)[p.k]);
+  const by = p.k === "nutrition" ? (scale < 0.5 ? 0.5 : 1) : weeksToCome(w.day, b.day) * (p.k === "site" ? Math.max(0.6, scale) : scale);
+  const share = w.career.mode === "fighter" ? 1 : 0.35;
+  return Math.round((more * by * campMul(w, f, p.k === "site" ? p.v : camp.site) * share) / 50) * 50;
+}
+
+/** A choice in words, inside a sentence: "elite partners", "the camp at altitude". */
+export function pickText(w: World, f: Fighter, opp: Fighter | undefined, p: CampPick): string {
+  if (p.k === "sparring") return SPARRING_NAMES[p.v].toLowerCase();
+  if (p.k === "nutrition") return ["the cut on your own", "a nutritionist for the cut", "a full cut team"][p.v];
+  if (p.k === "site") return p.v === "altitude" ? "the camp at altitude" : p.v === "topgym" ? `the camp at ${topGymFor(w, f)?.name ?? "a top gym"}` : "the camp at the home gym";
+  if (p.k === "drill") return p.v ? `partners who copy ${opp ? `${opp.surname}'s ` : "the "}${DRILL_NAMES[p.v]}` : "no partners copying the opponent";
+  return CUT_NAMES[p.v].toLowerCase();
+}
+
+/**
+ * A change to the camp, any time before the fight: free until the camp is paid for, the difference
+ * for the weeks left after that. It counts for those weeks: the ones behind stay as they went.
+ */
+export function changeCamp(w: World, f: Fighter, b: Bout, camp: Camp, p: CampPick): string {
+  const cost = swapCost(w, f, b, camp, p);
+  const opp = w.fighters[b.a === f.id ? b.b : b.a];
+  const left = weeksToCome(w.day, b.day);
+  if (camp.paid) {
+    camp.mix = mixOf(camp);
+    if (p.k !== "cut") {
+      const had = hadOf(camp);
+      camp.had = { ...had, [p.k]: Math.max(had[p.k], rateOf(p)) };
+    }
+    const what = pickText(w, f, opp, p);
+    if (cost > 0) ledger(w, { amount: -cost, what: `Fight camp, changed: ${what}`, cat: "camp", fighter: f.id });
+  }
+  if (p.k === "sparring") camp.sparring = p.v;
+  else if (p.k === "nutrition") camp.nutrition = p.v;
+  else if (p.k === "drill") camp.drill = p.v;
+  else if (p.k === "cut") camp.cut = p.v;
+  else {
+    camp.site = p.v;
+    camp.guest = p.v === "topgym" ? topGymFor(w, f)?.id : undefined;
+  }
+  if (!camp.paid) {
+    camp.cost = campCost(camp, PROMOTIONS[b.promo].tier, campMul(w, f, camp.site));
+    return "";
+  }
+  const word = pickText(w, f, opp, p);
+  const named = `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+  return `${named}${p.k === "nutrition" || p.k === "cut" ? "" : ` for the ${plural(left, "week")} left`}${cost > 0 ? `: ${money(cost)} paid.` : "."}`;
+}
 
 /**
  * What the camp's partners should copy: the opponent's grappling when his likely game
@@ -87,6 +174,7 @@ export function startCamp(w: World, f: Fighter, b: Bout): Camp {
     fc.weighed = undefined;
     fc.campCut = undefined;
     fc.campPrep = undefined;
+    planTrip(w, f, b);
   }
   return camp;
 }
@@ -108,10 +196,14 @@ export function campWeek(w: World, f: Fighter, filmSessions: number, sparSession
   camp.sharp = clamp((camp.sharp ?? 0.35) + 0.12 + sparSessions * 0.015 + filmSessions * 0.02 + (staffNum(w, f, "sc", 2) - 10) * 0.004, 0, 1);
   // The scout: the fee, and each report as it comes.
   scoutWeek(w, f, camp, b);
+  // What this week's choices are worth on the night (career/campmix.ts).
+  mixWeek(camp);
   // The week as it went, for the camp's timeline (career/campline.ts).
   camp.log = [...(camp.log ?? []), { f: Math.round(f.fatigue), s: Math.round(f.sharp), sp: sparSessions, i: intensity }].slice(-14);
-  if (!camp.paid && camp.cost > 0) {
+  if (!camp.paid) {
+    camp.had = hadOf(camp);
     camp.paid = true;
+    if (camp.cost <= 0) return;
     const opp = w.fighters[b.a === f.id ? b.b : b.a];
     const drill = camp.drill && opp ? `, partners for ${opp.surname}'s ${DRILL_NAMES[camp.drill]}` : "";
     if (w.career.mode === "fighter") ledger(w, { amount: -camp.cost, what: `Fight camp: ${SPARRING_NAMES[camp.sparring].toLowerCase()}, ${NUTRITION_NAMES[camp.nutrition].toLowerCase()}${drill}`, cat: "camp", fighter: f.id });
@@ -133,6 +225,8 @@ export function weighInPlayer(w: World, rng: Rng, f: Fighter, b: Bout): ScaleRes
   const weeks = camp ? (b.day - camp.start) / 7 : 2;
   const nut = nutritionOf(w, f);
   const style = camp?.cut ?? "standard";
+  // Dieting down early counts by the weeks it was done; a big late cut is the last week's doing.
+  const early = camp ? earlyOver(camp, 0) : 0;
   // On short notice the clock matters most: what can come off in the days there were.
   const sub = !!b.shortNotice && b.sub === f.id;
   // So does any fight taken inside three weeks: 174 lb to 155 in four days is no easier for
@@ -143,7 +237,7 @@ export function weighInPlayer(w: World, rng: Rng, f: Fighter, b: Bout): ScaleRes
   const risk = cutCheck(f, limit, daysHad).risk;
   const rush = sub ? RUSH[risk] + 0.4 * noticeHurt(b.notice) : daysHad < 21 ? Math.max(0, RUSH[risk]) : 0;
   // The bigger the cut, the shorter the camp and the worse the support, the harder it is.
-  let difficulty = over * 10 - (nut * 0.5) - Math.min(weeks, 10) * 0.07 + rush + (style === "late" ? 0.25 : style === "early" ? -0.2 : 0);
+  let difficulty = over * 10 - (nut * 0.5) - Math.min(weeks, 10) * 0.07 + rush + (style === "late" ? 0.25 : 0) - 0.2 * early;
   // The nutritionist's Cutting: the same weight, taken off with less damage.
   difficulty -= (staffNum(w, f, "nutrition", 0) - 10) * 0.03;
   difficulty = clamp(difficulty, -1, 4);
@@ -165,7 +259,7 @@ export function weighInPlayer(w: World, rng: Rng, f: Fighter, b: Bout): ScaleRes
   const miss = rng.chance(bare ? 0 : pMiss);
   const weight = bare ? walkScale(f, rng.next()) : miss ? Math.round((limit + allow + 0.2 + rng.next() * rng.next() * 4) * 10) / 10 : Math.round((limit - rng.next() * 0.6 + allow * 0.3) * 10) / 10;
   // Drain on fight night: a hard late cut costs cardio and the chin.
-  let drain = bare ? 0 : clamp(0.08 + difficulty * 0.12 + (style === "late" ? 0.06 : style === "early" ? -0.04 : 0) - nut * 0.05, 0, 0.75);
+  let drain = bare ? 0 : clamp(0.08 + difficulty * 0.12 + (style === "late" ? 0.06 : 0) - 0.04 * early - nut * 0.05, 0, 0.75);
   if (miss) drain *= 0.7;
   const away = b.limit ? "" : awayText(f, b.div);
   const text = miss
@@ -187,6 +281,8 @@ export interface PrepParts {
   /** The scout's report, right or wrong (career/scout.ts). */
   read: number;
   site: number;
+  /** A fight abroad or up in thin air: the body clock and the lungs, by when the team flies (career/trip.ts). */
+  trip: number;
 }
 
 /** Arriving fresh: fatigue under 45, better under 25. */
@@ -203,24 +299,71 @@ export function prepParts(w: World, f: Fighter, b: Bout, at?: { fatigue: number;
   const weeks = camp ? (b.day - camp.start) / 7 : 1;
   const full = clamp(Math.sqrt(weeks / 8), 0, 1);
   const opp = w.fighters[b.a === f.id ? b.b : b.a];
+  const left = weeksToCome(w.day, b.day);
   return {
     length: -0.45 + full * 0.55,
     sharp: (((at?.sharp ?? f.sharp) - 50) / 100) * 0.5,
     fresh: freshOf(at?.fatigue ?? f.fatigue),
-    partners: camp ? [0, 0.12, 0.22][camp.sparring] : 0,
+    partners: camp ? partnersOver(camp, left) : 0,
     film: camp ? (at?.study ?? camp.study) * 0.25 : 0,
     read: opp ? reportPrep(w, f, opp, b, !!believed, believed?.stage ?? 2) : 0,
-    site: sitePrep(camp),
+    site: camp ? siteOver(camp, left) : 0,
+    trip: tripNight(w, f, b),
   };
 }
 
 export function prepSum(p: PrepParts): number {
-  return clamp(p.length + p.sharp + p.fresh + p.partners + p.film + p.read + p.site, -1, 1);
+  return clamp(p.length + p.sharp + p.fresh + p.partners + p.film + p.read + p.site + p.trip, -1, 1);
 }
 
 /** Preparation on fight night, -1..1: camp length, sharpness, freshness, partners, film, the report. */
 export function campPrep(w: World, f: Fighter, b: Bout): number {
   return prepSum(prepParts(w, f, b));
+}
+
+/** The camp as it's set, in facts: who helps, where, and the cut. */
+export function campFacts(w: World, f: Fighter, b: Bout, camp: Camp): { k: string; v: string }[] {
+  const opp = w.fighters[b.a === f.id ? b.b : b.a];
+  const bare = noCut(f, boutLimit(b));
+  const trip = tripOf(w, f, b);
+  return [
+    { k: "Sparring partners", v: SPARRING_NAMES[camp.sparring] },
+    { k: "Where", v: camp.site === "topgym" ? (w.gyms[camp.guest ?? ""]?.name ?? SITE_NAMES.topgym) : SITE_NAMES[camp.site ?? "home"] },
+    { k: `Partners like ${opp?.surname ?? "the opponent"}`, v: camp.drill ? `Copying the ${DRILL_NAMES[camp.drill]}` : "None" },
+    { k: "The cut", v: bare ? "Nothing to cut" : `${CUT_NAMES[camp.cut]}, ${["on your own", "with a nutritionist", "with a full cut team"][camp.nutrition]}` },
+    ...(trip ? [{ k: `The trip to ${trip.to.city}`, v: flyText(camp, trip, b) }] : []),
+  ];
+}
+
+/**
+ * The camp proper begins six weeks out, when the coach turns the training to the fight. For a fight
+ * signed long before, this says so, with the camp as it's set: Continue stops for it, so a camp
+ * never goes by unseen. (A fight signed inside seven weeks says it at the signing: career/offers.ts.)
+ */
+export function campDaily(w: World): void {
+  if (w.career.mode !== "fighter") return;
+  for (const id of w.career.fighters) {
+    const f = w.fighters[id];
+    const camp = w.career.fc[id]?.camp;
+    const b = f?.booked ? w.bouts[f.booked] : undefined;
+    if (!f || !camp || camp.opened || !b || b.status !== "booked" || b.pending || camp.bout !== b.id) continue;
+    const days = b.day - w.day;
+    if (days > 42) continue;
+    camp.opened = true;
+    if (days < 28 || b.day - camp.start <= 49) continue;
+    const opp = w.fighters[b.a === f.id ? b.b : b.a];
+    const ev = w.events[b.ev];
+    notify(w, {
+      kind: "camp",
+      fighter: f.id,
+      ref: b.id,
+      from: "Head coach",
+      stop: true,
+      subject: `Fight camp starts: ${fullName(opp)}, ${plural(Math.round(days / 7), "week")} out`,
+      body: `This is the camp now: ${plural(Math.round(days / 7), "week")} to ${fullName(opp)} at ${ev?.name ?? "the fight"}, ${fmtDate(b.day)}. Hard sparring and the game plan first, then one last hard week, then the taper. ${w.career.fc[id]?.plan.custom ? "Your training week is written by hand, so switch it to a fight camp yourself. " : ""}Below is how it's set. Change any of it on the camp page when you like${camp.paid ? ": you pay the difference for the weeks left, and it counts for those weeks" : ""}.`,
+      facts: campFacts(w, f, b, camp),
+    });
+  }
 }
 
 /** Day before the fight: both fighters on the scale, the final numbers for the engine, then a decision. */

@@ -6,7 +6,7 @@ import { ovr } from "../../model/attributes";
 import type { Fighter, World } from "../../model/types";
 import { answer } from "../../career/actions";
 import { askForFight } from "../../career/offers";
-import { planLabel, planOf } from "../../career/reign";
+import { paceText } from "../../career/reign";
 import { formOf, isDoubleChamp, fullName, isChampion, otherRanks, p4pRank, rankLabel, recordText, nameLines } from "../../world/core";
 import { billNo } from "../../world/stories";
 import { changed, toast, useWorld } from "../../state/store";
@@ -236,10 +236,9 @@ export function NextFightCard({ w, f, home }: { w: World; f: Fighter; home?: boo
       <Empty title="No fight booked">
         {f.injury && f.injury.until > w.day ? (home ? "None until the injury heals." : `Injured until ${fmtDate(f.injury.until)}.`) : f.susp > w.day ? `${f.suspWhy ? "Suspended" : "Medically suspended"} until ${fmtDate(f.susp)}${f.suspWhy ? ` for ${f.suspWhy}` : ""}.` : offer ? `The ${PROMOTIONS[offer.promo].short} offer waits for your answer.` : waiting ?? (!f.promo ? "No contract: offers arrive at the start of each month." : fc?.asked ? "The matchmaker knows you want a fight." : "Offers come when the next cards are made.")}
       </Empty>
-      {f.status === "active" && (rankLabel(w, f) === "C" || rankLabel(w, f) === "IC") && (
+      {f.status === "active" && !f.amateur && (rankLabel(w, f) === "C" || rankLabel(w, f) === "IC") && (
         <p className="small dim center">
-          Champion's plan: {planLabel(f, planOf(w, f) ?? "usual")}
-          {!planOf(w, f) && fc?.defPace ? ` (${fc.defPace} a year)` : ""} · <Link to={`/fighter/${f.id}`} className="textlink">Change</Link>
+          Champion's plan: {paceText(w, f)} · <Link to={`/fighter/${f.id}`} className="textlink">Change</Link>
         </p>
       )}
       {!offer && !fc?.asked && f.promo && !(f.injury && f.injury.until > w.day) && f.susp <= w.day && (

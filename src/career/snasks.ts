@@ -1,25 +1,27 @@
-// A short-notice call is the one time the fighter holds the cards: the promotion
-// has a hole in its card and days to fill it. So, as in real life, the manager
-// can ask for something before saying yes: more money, a catchweight so the cut
-// is safe, or a ranked opponent next time. One ask per call. The matchmaker
-// answers yes, meets you halfway or says no, and the closer the fight and the
-// better the relationship, the likelier a yes. A no never takes the fight away:
-// the offer stands as it was.
+// Before saying yes to a fight the manager can ask for something, as in real life: more
+// money, a guaranteed bonus, the main card, a step up next time, a later card. One ask an
+// offer. The matchmaker answers yes, meets you halfway or says no; a champion, a ranked
+// name and good terms make a yes likelier. A no never takes the fight away: the offer
+// stands as it was.
+//
+// A short-notice call is the one time the fighter holds the cards: the promotion has a hole
+// in its card and days to fill it, so it pays more, agrees to a catchweight when the cut
+// can't be made in time, and the closer the fight the likelier a yes.
 //
 // And the promotion remembers who saved its card: the fighter who steps in is
 // owed a favour, paid back as a better purse on the next offer and one fight
 // that can be turned down without a word against them.
 
 import type { Rng } from "../core/rng";
-import { clamp, money, noticeText } from "../core/util";
+import { clamp, money, noticeText, plural } from "../core/util";
 import { fmtDate } from "../core/time";
 import { PROMOTIONS, type PromoId } from "../data/promotions";
-import type { Fact, FightOffer, Fighter, FighterCareer, World } from "../model/types";
-import { fullName, isChampion, rankOf } from "../world/core";
+import type { Bout, Fact, FightOffer, Fighter, FighterCareer, MMAEvent, World } from "../model/types";
+import { availableFrom, fullName, isChampion, isInterim, rankOf } from "../world/core";
 import { boutLimit, classLimit, cutCheck, noticeHurt } from "./shortnotice";
 import { adjustRapport, rapport } from "./promoter";
 
-export type SnAsk = "money" | "catch" | "next" | "spot" | "bonus" | "travel";
+export type SnAsk = "money" | "catch" | "next" | "spot" | "bonus" | "travel" | "later";
 
 export interface AskChoice {
   id: SnAsk;
@@ -41,8 +43,19 @@ function leverage(w: World, o: FightOffer, f: Fighter): number {
   const r = rapport(w, f.id, o.promo);
   const rk = rankOf(w, f);
   const valuable = (rk !== null && rk <= 10) || isChampion(w, f) || f.pop >= 45;
+  // An ordinary offer, with months to find somebody else: what counts is who is asking. A belt most
+  // of all, then a place in the top five, a following and a run of wins; a raise last time counts against another.
+  if (!o.shortNotice) {
+    const belt = isChampion(w, f) || isInterim(w, f);
+    return (r - 50) / 120 + (belt ? 0.2 : rk !== null && rk <= 5 ? 0.12 : valuable ? 0.06 : 0) + (f.pop >= 65 ? 0.08 : 0) + (f.streak >= 3 ? 0.05 : f.streak < 0 ? -0.08 : 0) - (raisedLately(w, o) ? 0.12 : 0);
+  }
   // The closer the fight, the more they need you; a debut call has less to give.
   return 0.25 * noticeHurt(days) + (r - 50) / 120 + (valuable ? 0.1 : 0) - (o.debut ? 0.1 : 0);
+}
+
+/** More money got out of this promotion for a fight in the last ten months: the next ask meets a harder face. */
+function raisedLately(w: World, o: FightOffer): boolean {
+  return w.career.fightOffers.some((x) => x.id !== o.id && x.fighter === o.fighter && x.promo === o.promo && x.status === "accepted" && w.day - x.made < 300 && (x.raised || x.asked === "money"));
 }
 
 function band(p: number): AskChoice["odds"] {
@@ -51,18 +64,55 @@ function band(p: number): AskChoice["odds"] {
 
 export const CATCH_LB = (limit: number) => (limit <= 135 ? 3 : limit <= 170 ? 5 : 8);
 
-/** Whether this call can be bargained over at all. */
+/** The fight behind an open offer. */
+function boutFor(w: World, o: FightOffer): Bout | undefined {
+  return Object.values(w.bouts).find((x) => x.pending === o.id);
+}
+
+/**
+ * Whether this offer can be bargained over at all. Not an amateur's, a tryout's or a bracket's
+ * fight (the terms are the same for everyone in it), a new opponent in a fight already signed, or
+ * twice over the same offer.
+ */
 export function canAsk(w: World, o: FightOffer): boolean {
-  return o.status === "open" && o.shortNotice && !o.stay && !o.asked && PROMOTIONS[o.promo].tier !== "amateur" && o.show > 0;
+  const tier = PROMOTIONS[o.promo].tier;
+  if (o.status !== "open" || o.stay || o.asked || tier === "amateur" || tier === "tryout" || o.show <= 0) return false;
+  if (o.shortNotice) return true;
+  const b = boutFor(w, o);
+  return !!b && !b.rtu && !b.gp && !b.am && !b.farewell;
 }
 
 function chances(w: World, o: FightOffer, f: Fighter): Record<SnAsk, number> {
   const lev = leverage(w, o, f);
+  // The promotion can wait on an ordinary offer: money and guarantees come harder.
+  if (!o.shortNotice)
+    return {
+      money: clamp(0.3 + lev, 0.08, 0.8), catch: 0, next: clamp(0.42 + lev, 0.12, 0.85),
+      spot: clamp(0.4 + lev, 0.12, 0.85), bonus: clamp(0.14 + lev, 0.04, 0.7), travel: clamp(0.6 + lev, 0.2, 0.92), later: clamp(0.5 + lev, 0.2, 0.88),
+    };
   return {
     money: clamp(0.4 + lev, 0.1, 0.9), catch: clamp(0.62 + lev, 0.2, 0.95), next: clamp(0.5 + lev, 0.15, 0.9),
     // A better slot costs the promotion little; a guaranteed bonus is real money; travel is cheap and usual.
-    spot: clamp(0.5 + lev, 0.15, 0.9), bonus: clamp(0.32 + lev, 0.08, 0.85), travel: clamp(0.72 + lev, 0.3, 0.95),
+    spot: clamp(0.5 + lev, 0.15, 0.9), bonus: clamp(0.32 + lev, 0.08, 0.85), travel: clamp(0.72 + lev, 0.3, 0.95), later: 0,
   };
+}
+
+/**
+ * A later card this fight could go on: the promotion's next ones from `from` to `to` days past the
+ * date offered, a UFC title fight only on a numbered card, with the opponent free that long.
+ */
+function laterCard(w: World, o: FightOffer, from: number, to: number): MMAEvent | null {
+  const title = o.kind === "title" || o.kind === "interim" || o.kind === "vacant";
+  const opp = w.fighters[o.opp];
+  if (!opp || availableFrom(opp) > o.day) return null;
+  for (const id of w.upcoming) {
+    const e = w.events[id];
+    if (!e || e.promo !== o.promo || e.id === o.ev || e.status === "done" || e.real || e.day < o.day + from) continue;
+    if (e.day > o.day + to) break;
+    if (title && o.promo === "ufc" && e.kind !== "numbered") continue;
+    return e;
+  }
+  return null;
 }
 
 /** The bonus asked for: half a performance bonus in the UFC, half the show money elsewhere. */
@@ -70,10 +120,37 @@ export function sureBonus(o: FightOffer): number {
   return o.promo === "ufc" ? 25000 : Math.max(1000, Math.round((o.show * 0.5) / 500) * 500);
 }
 
+/** The asks open on an ordinary offer: no hole in the card to lean on, so smaller asks and longer odds. */
+function ordinaryAsks(w: World, o: FightOffer, f: Fighter): AskChoice[] {
+  const p = chances(w, o, f);
+  const short = PROMOTIONS[o.promo].short;
+  const tier = PROMOTIONS[o.promo].tier;
+  const big = tier === "major" || tier === "league";
+  const title = o.kind === "title" || o.kind === "interim" || o.kind === "vacant" || o.kind === "bmf";
+  const belt = isChampion(w, f) || isInterim(w, f);
+  const rk = rankOf(w, f);
+  const out: AskChoice[] = [];
+  if (!o.raised) {
+    const say = belt ? "The champion sells the card: pay like it." : rk !== null && rk <= 5 ? "That's a top-five fight. Pay a top-five purse." : f.streak >= 3 ? `${f.streak} wins in a row says the old number is old.` : "We like the fight. We'd like it more with a better number.";
+    const last = raisedLately(w, o);
+    out.push({ id: "money", label: "More money", say, odds: band(p.money), take: `About 15% more to show and to win. Meeting halfway is common.${last ? ` You got a raise for the last one, and they remember.` : ""}` });
+  }
+  if (big) out.push({ id: "bonus", label: `A ${money(sureBonus(o))} bonus, guaranteed`, say: "Guarantee a bonus and it's signed today.", odds: band(p.bonus), take: "Paid whatever happens in the fight. Rare outside a short-notice save: champions and stars get it." });
+  else out.push({ id: "travel", label: "Travel paid for the team", say: "Cover the coaches' flights and the hotel.", odds: band(p.travel), take: "The travel and hotel off your purse. Regional promotions agree to this most of the time." });
+  const b = boutFor(w, o);
+  if (b && big && b.order > 4 && !title) out.push({ id: "spot", label: "A main-card spot", say: "Put it where people can see it.", odds: band(p.spot), take: "The fight moves up to the main card: more viewers and more popularity, win or lose." });
+  if (!belt && (rk === null || rk > 3)) out.push({ id: "next", label: "A ranked opponent next", say: "We take this one, you give us a step up after.", odds: band(p.next), take: "A promise about the next fight, win or lose: a name ranked above you." });
+  // A main event at home was asked for with its night: there's no later one to take it to.
+  const to = o.home ? null : laterCard(w, o, 21, 91);
+  if (to) out.push({ id: "later", label: "A later card", say: "Same fight, more time to get ready.", odds: band(p.later), take: `${to.name}, ${fmtDate(to.day)}, or the first card after the one offered if they meet you halfway. ${short} keeps the purse as it is.` });
+  return out;
+}
+
 /** The asks open on this call, each with how the matchmaker is likely to take it. */
 export function askChoices(w: World, o: FightOffer): AskChoice[] {
   if (!canAsk(w, o)) return [];
   const f = w.fighters[o.fighter];
+  if (!o.shortNotice) return ordinaryAsks(w, o, f);
   const p = chances(w, o, f);
   const days = Math.max(1, o.day - w.day);
   const limit = boutLimit(o);
@@ -117,14 +194,14 @@ export function askOnOffer(w: World, rng: Rng, o: FightOffer, ask: SnAsk): { tex
   const facts: Fact[] = [];
   let text: string;
   if (ask === "money") {
-    if (answer === "no") text = `${p.short} won't move on the money: "${money(o.show)} is already short-notice pay." The offer stands as it was.`;
+    if (answer === "no") text = `${p.short} won't move on the money: "${money(o.show)} is ${o.shortNotice ? "already short-notice pay" : "what the fight pays"}." The offer stands as it was.`;
     else {
-      const k = answer === "yes" ? 1.3 : 1.15;
+      const k = o.shortNotice ? (answer === "yes" ? 1.3 : 1.15) : answer === "yes" ? 1.15 : 1.07;
       const from = o.show;
       o.show = Math.round((o.show * k) / 100) * 100;
       o.win = Math.round((o.win * k) / 100) * 100;
       const purse = `${money(o.show)} to show${o.win ? ` and ${money(o.win)} to win` : ""}`;
-      text = answer === "yes" ? `Done: ${p.short} pays ${purse}. They need the fight.` : `They meet you halfway: ${purse}, up from ${money(from)}. "That's as far as it goes."`;
+      text = answer === "yes" ? `Done: ${p.short} pays ${purse}, up from ${money(from)}. ${o.shortNotice ? "They need the fight." : "You're worth it to them."}` : `They meet you halfway: ${purse}, up from ${money(from)}. "That's as far as it goes."`;
       facts.push({ k: "Purse", v: o.win ? `${money(o.show)} + ${money(o.win)} to win` : money(o.show), tone: "good" });
     }
   } else if (ask === "catch") {
@@ -138,6 +215,22 @@ export function askOnOffer(w: World, rng: Rng, o: FightOffer, ask: SnAsk): { tex
       const cut = cutCheck(f, o.limit, Math.max(1, o.day - w.day));
       text = `${opp.surname}'s team agrees to ${o.limit} lb${answer === "half" ? ` (not the ${limit + full} you asked for)` : ""}. ${cut.lb > 0 ? `That leaves ${cut.lb} lb to cut.` : "There's no cut left to make."}`;
       facts.push({ k: "Weight", v: `${o.limit} lb catchweight`, tone: "good" });
+    }
+  } else if (ask === "later") {
+    const ev = w.events[o.ev];
+    const to = answer === "yes" ? laterCard(w, o, 21, 91) : answer === "half" ? laterCard(w, o, 7, 91) : null;
+    if (!to || !b || !ev) text = `"That's the card we need it on." The date stays ${fmtDate(o.day)}; the offer stands as it was.`;
+    else {
+      ev.bouts = ev.bouts.filter((x) => x !== b.id);
+      to.bouts.push(b.id);
+      b.ev = to.id;
+      b.day = to.day;
+      o.ev = to.id;
+      o.day = to.day;
+      orderCardFn?.(w, ev);
+      orderCardFn?.(w, to);
+      text = `${answer === "yes" ? "Done" : "Not as late as you wanted, but later"}: the fight goes on ${to.name}, ${fmtDate(to.day)} in ${to.city}. That's ${plural(Math.round((to.day - w.day) / 7), "week")} to get ready.`;
+      facts.push({ k: "Now at", v: `${to.name}, ${fmtDate(to.day)}`, tone: "good" }, { k: "Was", v: `${ev.name}, ${fmtDate(ev.day)}` });
     }
   } else if (ask === "spot") {
     if (answer === "no" || !b) text = `"The main card is set." The fight stays where it is on the prelims; the offer stands as it was.`;
@@ -173,7 +266,7 @@ export function askOnOffer(w: World, rng: Rng, o: FightOffer, ask: SnAsk): { tex
     }
   }
   // A refusal costs nothing on short notice, but asking is noticed by a matchmaker who's already strained.
-  if (answer === "no" && rapport(w, f.id, o.promo) < 40) adjustRapport(w, f, o.promo, -1, `Bargained over the short-notice call against ${opp.surname}`);
+  if (answer === "no" && rapport(w, f.id, o.promo) < (o.shortNotice ? 40 : 50)) adjustRapport(w, f, o.promo, -1, `Bargained over the ${o.shortNotice ? "short-notice call against" : "fight with"} ${opp.surname}`);
   facts.push({ k: "Answer by", v: o.expires <= w.day ? "Today" : fmtDate(o.expires) });
   return { text, facts, tone: answer === "yes" ? "good" : answer === "half" ? "warn" : "bad" };
 }

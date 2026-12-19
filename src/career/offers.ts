@@ -35,6 +35,18 @@ import { levers } from "./difficulty";
 
 // ---------- fights ----------
 
+/**
+ * A fight signed without being asked, on a standing order or a champion's plan: the camp's message
+ * says so, and Continue stops for it, so the camp isn't missed.
+ */
+export function campNotice(w: World, fighter: string, why: string): void {
+  if (w.career.mode !== "fighter") return;
+  const m = w.inbox.find((x) => x.kind === "camp" && x.fighter === fighter && x.day === w.day && !x.read);
+  if (!m) return;
+  m.stop = true;
+  m.body = `Signed for you: ${why}. ${m.body}`;
+}
+
 export function acceptFight(w: World, offerId: string): string {
   const o = w.career.fightOffers.find((x) => x.id === offerId);
   if (!o || o.status !== "open") return "This offer is no longer open.";
@@ -137,7 +149,12 @@ export function acceptFight(w: World, offerId: string): string {
   return "Fight accepted.";
 }
 
-/** Bargain over a short-notice call before answering: the reply comes as a fresh offer message. */
+const ASK_DONE: Record<SnAsk, string> = {
+  money: "Asked for more money", catch: "Asked for a catchweight", next: "Asked for a ranked fight next", spot: "Asked for the main card",
+  bonus: "Asked for a guaranteed bonus", travel: "Asked for the travel to be paid", later: "Asked for a later card",
+};
+
+/** Bargain over an offer before answering: the reply comes as a fresh offer message. */
 export function askFight(w: World, offerId: string, ask: SnAsk): string {
   const o = w.career.fightOffers.find((x) => x.id === offerId);
   if (!o || o.status !== "open" || o.asked) return "You've already asked.";
@@ -145,19 +162,19 @@ export function askFight(w: World, offerId: string, ask: SnAsk): string {
   const opp = w.fighters[o.opp];
   const p = PROMOTIONS[o.promo];
   const out = withRng(w, (rng) => askOnOffer(w, rng, o, ask));
-  closeMessages(w, o.id, ask === "money" ? "Asked for more money" : ask === "catch" ? "Asked for a catchweight" : "Asked for a ranked fight next");
+  closeMessages(w, o.id, ASK_DONE[ask]);
   notify(w, {
     kind: "offer",
     fighter: f.id,
     ref: o.id,
     from: `${p.short} matchmaker`,
-    subject: `Re: short notice, ${fullName(opp)}`,
+    subject: `Re: ${o.shortNotice ? "short notice, " : ""}${fullName(opp)}`,
     body: `${out.text} ${o.expires <= w.day ? "They need an answer today." : `Answer by ${fmtDate(o.expires)}.`}`,
     needs: true,
     facts: out.facts,
     actions: [
-      { id: "accept", label: "Take the fight", primary: true },
-      { id: "decline", label: "Turn it down", danger: true },
+      { id: "accept", label: o.yes ? "Sign it" : "Take the fight", primary: true },
+      { id: "decline", label: o.yes ? "Not this one" : "Turn it down", danger: true },
     ],
   });
   touch(w);
@@ -223,7 +240,8 @@ export function declineFight(w: World, offerId: string, auto = false, reason?: D
   closeMessages(w, o.id, auto ? "Expired" : "Declined");
   if (reply) notify(w, { kind: "info", fighter: f.id, from: `${p.short} matchmaker`, subject: `Re: ${opp.surname}`, body: reply, facts: rapportFacts(w, f, o.promo) });
   // A champion turning down defences, or an interim champion the fights for the belts, loses the belt on the second.
-  const holder = o.kind === "title" && isChampion(w, f) ? "champ" : (o.kind === "title" || o.kind === "interim") && isInterim(w, f) ? "interim" : null;
+  // A no on short notice isn't one: saving somebody else's card is a favour, and nobody has to take a new opponent days out.
+  const holder = o.shortNotice ? null : o.kind === "title" && isChampion(w, f) ? "champ" : (o.kind === "title" || o.kind === "interim") && isInterim(w, f) ? "interim" : null;
   if (holder === "interim") {
     fc && (fc.goals = [...fc.goals.filter((g) => !g.startsWith("refused:")), `refused:${(Number(fc.goals.find((g) => g.startsWith("refused:"))?.split(":")[1] ?? 0) + 1)}`]);
     const n = Number(fc?.goals.find((g) => g.startsWith("refused:"))?.split(":")[1] ?? 0);
@@ -277,8 +295,8 @@ export function expireOffers(w: World): void {
 export function askForFight(w: World, f: Fighter): string {
   const fc = w.career.fc[f.id];
   if (!fc) return "";
-  if (f.booked) return "There is already a fight booked.";
   if (w.career.fightOffers.some((o) => o.fighter === f.id && o.status === "open")) return "There is an offer waiting in the inbox.";
+  if (f.booked) return "There is already a fight booked.";
   fc.asked = true;
   fc.lastAsk = undefined;
   return "The matchmaker knows you want a fight. Expect an offer when the next card is being made.";
@@ -711,7 +729,7 @@ export function signContract(w: World, rng: Rng, offerId: string): string {
     touch(w);
     return `Signed: ${fullName(f)} joins the ${PROMOTIONS[o.promo].short} when the ${PROMOTIONS[from].short} deal is done (${left} fight${left === 1 ? "" : "s"} left).`;
   }
-  if (f.booked && f.promo !== o.promo) return "Finish the fight that is booked first.";
+  if (f.booked && f.promo !== o.promo) return w.bouts[f.booked]?.pending ? "Answer the fight offer on the table first." : "Finish the fight that is booked first.";
   void rng;
   o.status = "accepted";
   recordBid(w, o, "signed");

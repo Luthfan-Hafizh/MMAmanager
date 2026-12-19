@@ -276,7 +276,7 @@ function invite(w: World, t: AmBracket, f: Fighter, day: number, title: string):
       ? `${country}'s federation has picked ${who} for the national team at the ${title}${t.age === "junior" ? " (juniors, 18 to 20)" : ""}: the best-ranked ${country} amateur at ${DIVISIONS[t.div].name.toLowerCase()}, and one of the eight best in the world.`
       : t.kind === "gamma"
         ? `GAMMA wants ${who} at the ${title}: eight at ${DIVISIONS[t.div].name.toLowerCase()}, one from each country. Saying yes commits ${w.career.mode === "manager" ? "the fighter" : "you"} to GAMMA for the year: no IMMAF World Championships in November.`
-        : `${rank ? `#${rank.rank} on ${PROMOTIONS[rank.promo].name}, ` : ""}${who} ${w.career.mode === "manager" ? "is" : "are"} in the top four going to the ${title} at ${DIVISIONS[t.div].name.toLowerCase()}: the semifinal on the Saturday, the final on the Sunday.`;
+        : `${rank ? `${rank.champ ? `Champion of ${PROMOTIONS[rank.promo].name}` : `#${rank.rank} on ${PROMOTIONS[rank.promo].name}`}, ` : ""}${who} ${w.career.mode === "manager" ? "is" : "are"} in the top four going to the ${title} at ${DIVISIONS[t.div].name.toLowerCase()}: the semifinal on the Saturday, the final on the Sunday.`;
   notify(w, {
     kind: "contract",
     fighter: f.id,
@@ -614,13 +614,14 @@ export function qualifyLine(w: World, f: Fighter): string | null {
   }
   const rank = amRankOf(w, f);
   const next = nextChamp(w, f);
-  if (!next) return rank ? `#${rank.rank} on ${PROMOTIONS[rank.promo].name}.` : null;
+  const standing = rank ? (rank.champ ? `${PROMOTIONS[rank.promo].name} champion` : `#${rank.rank} on ${PROMOTIONS[rank.promo].name}`) : "Unranked";
+  if (!next) return rank ? `${standing}.` : null;
   const named = next.day - FIELD_LEAD[next.champ!.kind];
   const pick =
     next.champ!.kind === "continental"
       ? `the top four go to the ${champTitle("continental", next.champ!.year, next.champ!.circuit)} (${fmtDate(next.day, { year: false })})`
       : `each country's best-ranked amateur at the weight goes to the ${champTitle(next.champ!.kind, next.champ!.year)} (${fmtDate(next.day, { year: false })})`;
-  return `${rank ? `#${rank.rank} on ${PROMOTIONS[rank.promo].name}` : "Unranked"}: ${pick}, picked from the rankings on ${fmtDate(Math.max(w.day, named), { year: false })}.`;
+  return `${standing}: ${pick}, picked from the rankings on ${fmtDate(Math.max(w.day, named), { year: false })}.`;
 }
 
 /** The next championship a fighter could go to: their circuit's, or a world championship. */

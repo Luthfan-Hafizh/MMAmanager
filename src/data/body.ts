@@ -8,6 +8,7 @@
 // weight is the oldest bargain in the sport, size on fight night against a harder
 // cut, which drains the cardio and the chin and risks missing weight.
 
+import { clamp } from "../core/util";
 import { DIVISIONS, typicalWalk, type DivisionId } from "./divisions";
 import type { AttrKey } from "../model/attributes";
 
@@ -112,6 +113,37 @@ export function apeBand(ape: number): { label: string; note: string; tone: "" | 
   if (ape >= 0) return { label: "Average", note: 'The UFC median is +1.5".', tone: "" };
   if (ape >= -1) return { label: "Short", note: "Shorter than most fighters of that height.", tone: "short" };
   return { label: "Very short", note: "The bottom 2% of the UFC.", tone: "short" };
+}
+
+/**
+ * How a frame, the height and the reach, sits among a division's: 0 is its average, and one in ten
+ * is under about -0.7. Nobody on the October 2026 welterweight roster is under -1.25 (a 5'9"
+ * fighter with a 69" reach); Ilia Topuria, 5'7" with a 69" reach, would be at -1.6 there.
+ */
+export function frameFit(f: { height: number; reach: number }, d: DivisionId): number {
+  const def = DIVISIONS[d];
+  return (0.5 * (f.height - def.height)) / 3 + (0.5 * (f.reach - def.reach)) / 3.5;
+}
+
+/** Under this a frame is too short for a division to be sent there: among the shortest few who fight at it. */
+export const TOO_SHORT = -0.9;
+
+/** How short a frame is for a division, 0 where it fits to 1.2: from 1, almost nobody that size fights there. */
+export function shortFor(f: { height: number; reach: number }, d: DivisionId): number {
+  return clamp((-0.3 - frameFit(f, d)) / 0.9, 0, 1.2);
+}
+
+/** Points of speed it costs to carry a division's weight on a frame all the way short for it (shortFor of 1). */
+export const DRAG = 2.7;
+/** What goes with each point of speed: the extra weight slows the feet and empties the tank. */
+const CARRYING: Partial<Record<AttrKey, number>> = { speed: 1, footwork: 0.5, cardio: 0.35 };
+/** What being the small man costs there, on a frame all the way short: bigger opponents are harder to take down, to hold and to hurt, and they hit harder. */
+const GIVING_SIZE: Partial<Record<AttrKey, number>> = { strength: 2, takedowns: 1.9, tdd: 1.9, clinchControl: 1.9, topControl: 1.5, power: 1.5, chin: 1 };
+
+/** Take the cost of a short frame off the attributes (or give it back, with numbers under nothing): `drag` points of speed and what goes with them, `small` shares of the size given away. */
+export function payFrame(a: Record<AttrKey, number>, drag: number, small: number): void {
+  for (const [k, v] of Object.entries(CARRYING) as [AttrKey, number][]) a[k] = clamp(a[k] - v * drag, 1, 20);
+  for (const [k, v] of Object.entries(GIVING_SIZE) as [AttrKey, number][]) a[k] = clamp(a[k] - v * small, 1, 20);
 }
 
 /**

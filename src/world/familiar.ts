@@ -8,6 +8,7 @@ import { clamp } from "../core/util";
 import type { Bout, Fighter, World } from "../model/types";
 import type { Fam } from "../engine/sim";
 import type { StyleId } from "../data/fightstyles";
+import { drillOver, weeksToCome } from "../career/campmix";
 import { fightStyle } from "./fightstyle";
 
 /** Each style's share of the world's active fighters, worked out once a day. */
@@ -59,7 +60,7 @@ export function familiarity(w: World, x: Fighter, y: Fighter, b: Bout, met: numb
   const sx = fightStyle(x);
   // What the camp did about it: partners who copied the opponent, the tape.
   const camp = w.career.fc[x.id]?.camp;
-  const prepared = camp?.bout === b.id ? 0.35 * (camp.drill ? 1 : 0) + 0.35 * clamp(camp.study ?? 0, 0, 1) : 0;
+  const prepared = camp?.bout === b.id ? 0.35 * (drillOver(camp, weeksToCome(w.day, b.day))?.share ?? 0) + 0.35 * clamp(camp.study ?? 0, 0, 1) : 0;
   let style = 0;
   for (const id of [sy.s, sy.w, sy.g]) {
     const r = rarity(w, id);

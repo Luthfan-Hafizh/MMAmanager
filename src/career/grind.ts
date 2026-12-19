@@ -108,7 +108,7 @@ export const ADVANCE_FEE = 0.05;
 
 export function advanceFor(w: World, f: Fighter): { b: Bout; amount: number } | null {
   const b = f.booked ? w.bouts[f.booked] : undefined;
-  if (!b || b.status !== "booked" || PROMOTIONS[b.promo].tier === "amateur") return null;
+  if (!b || b.status !== "booked" || b.pending || PROMOTIONS[b.promo].tier === "amateur") return null;
   if ((w.career.advances ?? []).some((a) => a.bout === b.id && a.fighter === f.id)) return null;
   const pay = (b.a === f.id ? b.purses?.a : b.purses?.b) ?? null;
   const show = pay?.show ?? f.contract?.show ?? 0;

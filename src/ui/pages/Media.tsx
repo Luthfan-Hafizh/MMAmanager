@@ -191,7 +191,7 @@ function Moments({ w, f }: { w: World; f: Fighter }) {
 function RivalHistory({ w, f, o, r }: { w: World; f: Fighter; o: Fighter; r: Rivalry }) {
   const s = seriesOf(w, f.id, o.id);
   const next = f.booked ? w.bouts[f.booked] : null;
-  const booked = next && (next.a === o.id || next.b === o.id);
+  const booked = next && !next.pending && (next.a === o.id || next.b === o.id);
   const name = seriesName(s.fights.length, s.w === s.l);
   type Line = { day: number; text: string; fight?: boolean; won?: boolean | null };
   const lines: Line[] = [

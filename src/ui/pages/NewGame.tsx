@@ -847,7 +847,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
                       <span className="body-h"><span>Walking weight</span><b>{walk} lb · {Math.round(walk * 0.4536)} kg</b></span>
                       <input type="range" min={walkLo} max={walkHi} value={walk} onChange={(e) => set("walk", Number(e.target.value))} />
                       <span className="field-note">{cutText}</span>
-                      <span className="field-note">{frameLine(cf.height, walk, cf.div, build, cf.age)}</span>
+                      <span className="field-note">{frameLine(cf.height, walk, cf.div, build, cf.age, cf.reach)}</span>
                     </label>
                   </div>
                   <div className="c6 body-col">

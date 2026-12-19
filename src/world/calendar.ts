@@ -58,6 +58,28 @@ function smallVenue(city: string, promo: PromoId, rng?: Rng): string {
   return `${city} Arena`;
 }
 
+/** The hall a promotion would take in a city: its famous arena for a big show, else one that fits. */
+export function hallFor(city: string, promo: PromoId, numbered: boolean): string {
+  const list = VENUES[city];
+  if (promo === "ufc" && city === "Las Vegas") return numbered ? "T-Mobile Arena" : "Meta APEX";
+  const famous = bigShow(promo) ? list?.find((v) => v !== "Meta APEX") : undefined;
+  return famous ?? smallVenue(city, promo);
+}
+
+/** A planned card goes to another city: the place, the hall, and the name where the show is named for its city. */
+export function takeTo(w: World, ev: MMAEvent, city: string, country: string, venue: string): void {
+  ev.city = city;
+  ev.country = country;
+  ev.venue = venue;
+  const p = PROMOTIONS[ev.promo];
+  if (p.naming !== "city") return;
+  const ps = w.promos[ev.promo];
+  const key = `${ymd(ev.day).y}:${city}`;
+  const k = (ps.cityCount[key] ?? 0) + 1;
+  ps.cityCount[key] = k;
+  ev.name = `${p.short} ${city}${k > 1 ? ` ${k}` : ""}`;
+}
+
 /** Saves from before the fix: an amateur open or a local card booked into a famous arena moves to a hall. */
 export function fixVenues(w: World): void {
   const famous = new Set(Object.values(VENUES).flat());

@@ -240,11 +240,13 @@ export function Inbox({ id }: { id?: string }) {
                   </div>
                 ) : null;
               })()}
-              {cur.actions && !cur.done && asking === cur.id && cur.kind === "offer" && (() => {
+              {cur.actions && !cur.done && cur.kind === "offer" && (() => {
                 const o = w.career.fightOffers.find((x) => x.id === cur.ref && x.status === "open");
-                return o && canAsk(w, o) ? (
+                // A fight a standing order said yes to is a question about the terms: they're open from the start.
+                const open = !!o && (asking === cur.id || (!!o.yes && picking !== cur.id));
+                return o && open && canAsk(w, o) ? (
                   <div style={{ marginTop: 18 }}>
-                    <AskPicker w={w} o={o} onCancel={() => setAsking(null)} onPick={(k) => { setAsking(null); act(`ask:${k}`); }} />
+                    <AskPicker w={w} o={o} onCancel={o.yes ? undefined : () => setAsking(null)} onPick={(k) => { setAsking(null); act(`ask:${k}`); }} />
                   </div>
                 ) : null;
               })()}
@@ -286,12 +288,13 @@ export function Inbox({ id }: { id?: string }) {
                   ))}
                   {cur.kind === "offer" && cur.ref && asking !== cur.id && (() => {
                     const o = w.career.fightOffers.find((x) => x.id === cur.ref);
-                    return o && canAsk(w, o) ? <button className="btn" onClick={() => { setPicking(null); setAsking(cur.id); }}>Ask for…</button> : null;
+                    return o && !o.yes && canAsk(w, o) ? <button className="btn" onClick={() => { setPicking(null); setAsking(cur.id); }}>Ask for…</button> : null;
                   })()}
                   {cur.kind === "offer" && cur.ref && (() => {
                     const o = w.career.fightOffers.find((x) => x.id === cur.ref);
                     return o ? <Link to={`/fighter/${o.opp}`} className="btn ghost">Scout the opponent</Link> : null;
                   })()}
+                  {cur.kind === "contract" && cur.data?.first && w.fighters[String(cur.data.first)] && <Link to={`/fighter/${cur.data.first}`} className="btn ghost">Scout {w.fighters[String(cur.data.first)].surname}</Link>}
                 </MarkRow>
               )}
               {cur.outcome && (
@@ -310,6 +313,11 @@ export function Inbox({ id }: { id?: string }) {
               {cur.data?.away && (
                 <div style={{ marginTop: 16 }}>
                   <Link to={`/away/${cur.id}`} className="btn primary">See the summary</Link>
+                </div>
+              )}
+              {cur.kind === "camp" && cur.ref && cur.fighter && w.bouts[cur.ref]?.status === "booked" && w.career.fighters.includes(cur.fighter) && (
+                <div style={{ marginTop: 16 }}>
+                  <Link to={`/fight/${cur.fighter}?tab=camp`} className={`btn${cur.stop ? " primary" : ""}`}>Open the fight camp</Link>
                 </div>
               )}
               {cur.kind === "result" && cur.ref && w.bouts[cur.ref] && (

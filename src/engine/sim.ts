@@ -43,6 +43,8 @@ export interface Condition {
   injuryArea?: string;
   /** Partners in camp who fought like the opponent: that part of his game is no surprise. */
   drill?: Drill;
+  /** How much of the camp they were there for, 0..1: all of it when left out. */
+  drilled?: number;
   /** Yesterday's fight in a tournament, still in the legs, 0..0.35 (world/championships.ts). */
   tired?: number;
   /** The corner's way with a fighter between rounds, -1..1: a private head coach's Motivation (career/staff.ts). */
@@ -96,6 +98,11 @@ export interface FightInput {
   overtime?: boolean;
   /** AI corners adjust plans between rounds. Off for a side the player corners. */
   aiCorner?: [boolean, boolean];
+  /**
+   * The sides fighting to a game plan the player set. "Never" on the takedowns is kept there: no
+   * corner, instinct or opening shoots for them. Only the player's own call does.
+   */
+  own?: [boolean, boolean];
   /** An open-air night's weather (career/weather.ts), for the commentary: the conditions themselves come in each side's Condition. */
   weather?: { sky: "heat" | "rain"; temp: number };
   /**
@@ -1019,6 +1026,7 @@ export class FightSim {
    */
   private open = false;
   private aiCorner: [boolean, boolean];
+  private own: [boolean, boolean];
   /** Live corner calls: when each kind was last given, the calls made, and the follow-ups waiting. */
   private adviceAt: [Record<string, number>, Record<string, number>] = [{}, {}];
   private lastAdvice: [number, number] = [-9999, -9999];
@@ -1051,6 +1059,7 @@ export class FightSim {
     this.am = !!input.amateur;
     this.logOn = !!input.log;
     this.aiCorner = input.aiCorner ?? [true, true];
+    this.own = input.own ?? [false, false];
     const reachDiff = input.a.reach - input.b.reach;
     const [ra, rb] = readFight(input);
     this.s = [this.side(input.a, 0, ra.plan, input.condA, ra.traits, ra.at, ra.edge), this.side(input.b, 1, rb.plan, input.condB, rb.traits, rb.at, rb.edge)];
@@ -1289,7 +1298,7 @@ export class FightSim {
     // The other corner brought in partners who fight like this one.
     const seen = this.s[1 - s.i].cond.drill;
     // An unorthodox fighter can't be copied: the partners never looked like that.
-    if (seen && DRILLED[seen].has(k)) v *= 1 - (1 - DRILL_BLUNT[seen]) * (1 - 0.7 * s.tr.unread);
+    if (seen && DRILLED[seen].has(k)) v *= 1 - (1 - DRILL_BLUNT[seen]) * (this.s[1 - s.i].cond.drilled ?? 1) * (1 - 0.7 * s.tr.unread);
     if (s.cond.home && (k === "composure" || k === "heart")) v *= 1.04;
     // Taken legs: slower feet, a weaker base against the shot, less spring in the shots.
     if (k === "footwork" || k === "tdd" || k === "speed") v *= 0.62 + 0.38 * (s.legs / 100);
@@ -1775,6 +1784,11 @@ export class FightSim {
     if (focus === "tactics") s.sv = Math.min(1, s.sv + 0.06 * (0.3 + this.e(s, "fightIQ")));
   }
 
+  /** Told never to shoot, by the player: the plan as it stands says no takedowns (a change between rounds counts at once). */
+  private noShots(s: Side): boolean {
+    return this.own[s.i] && s.base.takedowns <= 0;
+  }
+
   private aiAdjust(s: Side) {
     // Reset any shout, then tweak for the state of the fight.
     s.shouts = {};
@@ -1802,7 +1816,7 @@ export class FightSim {
     const tdAgainst = o.rs.reduce((a, r) => a + r.tdL, 0);
     if (tdAgainst >= 2 && p.takedowns <= 1) p.defense = "tdd";
     // A grappler losing on the feet shoots more.
-    if (behind && s.n.takedowns > o.n.tdd + 0.08) p.takedowns = clamp(p.takedowns + 1, 0, 4);
+    if (behind && s.n.takedowns > o.n.tdd + 0.08 && !this.noShots(s)) p.takedowns = clamp(p.takedowns + 1, 0, 4);
     // Legs chopped: stop kicking, move in.
     if (s.legs < 55 && p.range < 1) p.range += 1;
     // The range battle: beaten where it was fought, go where the edge is.
@@ -2006,7 +2020,9 @@ export class FightSim {
     const left = this.roundSec - this.t;
     const r = this.round - 1;
     const active = (sh: Shout | null) => !!sh && Object.values(me.shouts).includes(sh);
-    const make = (key: string, cooldown: number, urgent: boolean, lasts: number, text: string, options: AdviceOption[]): LiveAdvice | null => {
+    const noShots = this.noShots(me);
+    const make = (key: string, cooldown: number, urgent: boolean, lasts: number, text: string, all: AdviceOption[]): LiveAdvice | null => {
+      const options = noShots ? all.filter((x) => x.shout !== "takedown") : all;
       if (now - (this.adviceAt[i][key] ?? -9999) < cooldown) return null;
       if (active(options[0].shout)) return null;
       this.adviceAt[i][key] = now;
@@ -2044,7 +2060,7 @@ export class FightSim {
     if (this.pos === "dist" && this.fence === me.i && this.quiet === 0) return make("fence", 75, true, 12, "You're on the fence! Get off it!", [
       { label: "Circle off the fence", shout: "circle" }, { label: `Tie ${him} up`, shout: "clinch" },
     ]);
-    if (this.pos === "dist" && this.fence === o.i && this.e(me, "takedowns") > this.e(o, "tdd") - 0.02) return make("tdChance", 70, true, 10, `${He}'s on the fence. Take ${him} down!`, [
+    if (this.pos === "dist" && this.fence === o.i && !noShots && this.e(me, "takedowns") > this.e(o, "tdd") - 0.02) return make("tdChance", 70, true, 10, `${He}'s on the fence. Take ${him} down!`, [
       { label: `Take ${him} down!`, shout: "takedown" }, { label: "Keep striking", shout: null },
     ]);
     // The end of the round and the cards.
@@ -2952,7 +2968,7 @@ export class FightSim {
     // The kick caught in the arms: a pat, not a landed shot.
     const caught: ShotSound = { w: "kick", z: sd.zone, p: 0, miss: "block", by: k.i };
     const sweep = clamp(0.5 * Math.exp(1.6 * (0.5 * this.e(c, "takedowns") + 0.5 * this.e(c, "strength") - 0.6 * this.e(k, "tdd") - 0.4 * this.e(k, "footwork"))) * (1 + 0.3 * c.tr.throw), 0.12, 0.8);
-    if (this.rng.chance(sweep)) {
+    if (!this.noShots(c) && this.rng.chance(sweep)) {
       sc.tdA++;
       sc.tdL++;
       c.gimp[this.round - 1] += 1.1;
@@ -3694,7 +3710,7 @@ export class FightSim {
     const r = this.rng.next() * (wStrike + wTd + wBreak + wHold + wRev);
     if (r < wStrike) {
       // A thrower waits for the knee: a fighter who grabs the neck to knee gives up the hips.
-      if (foe.tr.throw > 0.1 && actor.tr.clinch > 0.1 && foe.stun <= 0 && this.rng.chance(clamp(0.4 * foe.tr.throw * (actor.tr.clinch + 0.4), 0, 0.35))) {
+      if (foe.tr.throw > 0.1 && actor.tr.clinch > 0.1 && foe.stun <= 0 && !this.noShots(foe) && this.rng.chance(clamp(0.4 * foe.tr.throw * (actor.tr.clinch + 0.4), 0, 0.35))) {
         this.say(this.pickText([`${actor.name} reaches for the neck to knee, and ${foe.name} turns in for the hip throw.`, `${foe.name} feels the knee coming and steps in under it for the throw.`]), foe.i);
         return this.shoot(foe, actor, true, 0, 1.3);
       }

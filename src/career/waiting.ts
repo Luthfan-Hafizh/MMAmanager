@@ -143,8 +143,10 @@ export function needsYou(w: World): Need[] {
     const { b, line } = at;
     const opp = w.fighters[b.a === f.id ? b.b : b.a];
     const page = w.career.fighters.length > 1 ? `/fight/${f.id}` : "/fight";
-    // The camp's first decision: who helps, where, the cut; it stands from the first Monday.
-    if (!camp.paid && !camp.looked && w.day - camp.start < 7 && b.day - w.day > 7) {
+    // The camp's first decision: who helps, where, the cut. It's asked in the first week after the
+    // signing, and again when the camp proper starts six weeks out, until the page has been opened.
+    const out6 = b.day - w.day;
+    if (!camp.looked && out6 > 7 && (w.day - camp.start < 7 || (out6 <= 42 && out6 > 28))) {
       const with_ = [SPARRING_NAMES[camp.sparring].toLowerCase(), NUTRITION_NAMES[camp.nutrition].toLowerCase()];
       if (camp.site && camp.site !== "home") with_.push(SITE_NAMES[camp.site].toLowerCase());
       out.push({
@@ -153,7 +155,7 @@ export function needsYou(w: World): Need[] {
         fighter: f.id,
         from: many ? `${f.surname}'s camp` : "The camp",
         title: `${of(f)}Set up the camp for ${opp?.surname ?? "the fight"}`,
-        line: camp.cost > 0 ? `${money(camp.cost)} from the bank on ${fmtDate(nextDow(w.day + 1, 0), { dow: true, year: false })}: ${with_.join(", ")}.` : `As it stands: ${with_.join(", ")}.`,
+        line: camp.paid ? `As it stands: ${with_.join(", ")}. Change any of it when you like.` : camp.cost > 0 ? `${money(camp.cost)} from the bank on ${fmtDate(nextDow(w.day + 1, 0), { dow: true, year: false })}: ${with_.join(", ")}.` : `As it stands: ${with_.join(", ")}.`,
         label: "Set it up",
         to: `${page}?tab=camp`,
       });

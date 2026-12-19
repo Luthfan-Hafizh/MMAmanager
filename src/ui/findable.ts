@@ -5,6 +5,7 @@
 
 import { plainName } from "../core/util";
 import type { World } from "../model/types";
+import { mayHeadline } from "../career/homenight";
 
 export interface Findable {
   label: string;
@@ -31,6 +32,8 @@ export const FINDABLE: Findable[] = [
   { label: "Contract and buyout", to: "/contracts", panel: ["Current deal"], keys: "contract deal buyout buy out release renegotiate clauses champion clause out clause fights left" },
   { label: "Contract offers", to: "/contracts", panel: ["Offers"], keys: "sign promotion offer bidding war free agency counter" },
   { label: "Matchmakers", to: "/contracts", panel: ["Matchmakers"], keys: "matchmaker relationship rapport ask for a fight request turned down decline" },
+  { label: "Headline a card at home", to: "/contracts", panel: ["Matchmakers"], keys: "main event home country city card headline ask promoter homecoming", when: (w) => w.career.fighters.some((id) => !!w.fighters[id] && mayHeadline(w, w.fighters[id])) },
+  { label: "Fly early for a fight abroad", to: "/fight", panel: ["Fight camp"], keys: "travel trip flight fly jet lag time zone abroad altitude settle" },
   { label: "Road to the UFC", to: "/contracts", panel: ["Road to the UFC"], keys: "ufc contender series dwcs get signed what it looks for" },
   { label: "Job security", to: "/contracts", panel: ["Job security"], keys: "cut released job safe warned", mode: "fighter" },
   { label: "Call someone out", to: "/media", panel: ["Call someone out"], keys: "callout call out challenge rival want next" },

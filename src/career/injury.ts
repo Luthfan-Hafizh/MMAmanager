@@ -1,7 +1,9 @@
 // Injuries in a career: what the doctor says, and the decisions that follow.
 // Hurt in camp, a fighter can fight through it (if it's the kind that can be
 // fought through, and nearly healed), ask the promotion to postpone (it moves
-// most main events, about half the rest), or pull out. A champion facing
+// most main events, about half the rest), or pull out. One that heals in time
+// but eats the camp, a concussion above all, can be asked about too: there a no
+// leaves the fight where it is. A champion facing
 // months out decides whether to keep the belt, and the promotion makes an
 // interim title, or to vacate it, with a title shot waiting when fit.
 
@@ -10,15 +12,17 @@ import { fmtDate } from "../core/time";
 import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import { defOf, hurtOnNight, makeInjury, SEVERITY_TEXT, type InjuryDef } from "../data/injuries";
-import type { Bout, Fact, Fighter, Injury, World } from "../model/types";
+import type { Bout, Fact, Fighter, Injury, MMAEvent, World } from "../model/types";
 import { addNews, fullName, isChampion } from "../world/core";
 import { orderCard, withdraw } from "../world/matchmaking";
 import { setOdds } from "../world/odds";
 import { vacate } from "../world/titles";
+import { homeLeft } from "./homenight";
 import { notify } from "./inbox";
 import { adjustRapport } from "./promoter";
 import { plural } from "../core/util";
 import { piLine } from "./rehab";
+import { tripMoved } from "./trip";
 
 /** "Torn ACL" in a sentence: "torn ACL". */
 export function lc(name: string): string {
@@ -58,6 +62,15 @@ const AREA_TEXT: Record<string, string> = {
   head: "the head: the chin and composure",
 };
 
+/**
+ * Healed in time, but at the camp's expense: a concussion whenever it comes, a fortnight or less
+ * of full training left, or anything moderate with under four weeks left after it.
+ */
+function eatsTheCamp(inj: Injury, bout: Bout): boolean {
+  const clear = bout.day - inj.until;
+  return inj.id === "concussion" || clear < 14 || (defOf(inj).sev >= 2 && clear < 28);
+}
+
 /** A player's fighter is hurt: tell them everything, and ask what needs asking. */
 export function playerInjured(w: World, rng: Rng, f: Fighter, def: InjuryDef, from: Injury["from"], where = "in training"): Injury {
   const inj = makeInjury(rng, def, w.day, from);
@@ -73,6 +86,9 @@ export function playerInjured(w: World, rng: Rng, f: Fighter, def: InjuryDef, fr
   const b = f.booked ? w.bouts[f.booked] : undefined;
   const bout = b && b.status === "booked" && !b.pending ? b : undefined;
   const longOut = inj.until - w.day >= 110;
+  // "Concussion in sparring" says where by itself.
+  if (/ in sparring$/.test(def.name) && where === "in training") where = "";
+  const hurtIt = `${lc(def.name)}${where ? ` ${where}` : ""}`;
   if (bout && inj.until > bout.day - 3) {
     const ev = w.events[bout.ev];
     const days = bout.day - w.day;
@@ -86,7 +102,7 @@ export function playerInjured(w: World, rng: Rng, f: Fighter, def: InjuryDef, fr
         fighter: f.id,
         from: "Team doctor",
         subject: `Out of the fight: ${lc(def.name)}`,
-        body: `${fullName(f)} suffered a ${lc(def.name)} ${where}, ${plural(days, "day")} before ${ev?.name}. ${def.treat} There's no fighting on this and no point asking to postpone: the fight is off, and the promotion will find your opponent someone else.${piLine(w, f)}`,
+        body: `${fullName(f)} suffered a ${hurtIt}, ${plural(days, "day")} before ${ev?.name}. ${def.treat} There's no fighting on this and no point asking to postpone: the fight is off, and the promotion will find your opponent someone else.${piLine(w, f)}`,
         facts: [...facts, { k: "The fight", v: `Off: ${ev?.name}, ${fmtDate(bout.day)}`, tone: "bad" }],
       });
       withdraw(w, rng, bout, f.id, lc(def.name));
@@ -96,35 +112,59 @@ export function playerInjured(w: World, rng: Rng, f: Fighter, def: InjuryDef, fr
       if (canFight) actions.push({ id: "fight-hurt", label: "Fight through it", primary: true });
       if (canPostpone) actions.push({ id: "postpone", label: "Ask to postpone", primary: !canFight });
       actions.push({ id: "pull-out", label: "Pull out", danger: true });
-      const night = late <= 0 ? `healed ${-late} days before fight night, though the camp suffers` : `still ${weeksOf(late)} from fit on fight night`;
+      const night = late <= 0 ? `be healed ${plural(-late, "day")} before fight night, though the camp suffers` : `still be ${weeksOf(late)} from fit on fight night`;
       notify(w, {
         kind: "injury",
         fighter: f.id,
         ref: bout.id,
         from: "Team doctor",
         subject: `Hurt in camp: ${lc(def.name)}`,
-        body: `${fullName(f)} suffered a ${lc(def.name)} ${where}, ${plural(days, "day")} before ${ev?.name}. ${def.treat} You'd be ${night}. ${canFight ? "You can fight through it, " : ""}${canPostpone ? `${canFight ? "ask" : "Ask"} the promotion to move the fight to a later date, ` : ""}or pull out.${piLine(w, f)}`,
+        body: `${fullName(f)} suffered a ${hurtIt}, ${plural(days, "day")} before ${ev?.name}. ${def.treat} You'd ${night}. ${canFight ? "You can fight through it, " : ""}${canPostpone ? `${canFight ? "ask" : "Ask"} the promotion to move the fight to a later date, ` : ""}or pull out.${piLine(w, f)}`,
         facts: [
           ...facts,
           { k: "Fight night", v: `${ev?.name}, ${fmtDate(bout.day)} (${plural(days, "day")})` },
           { k: "If you fight", v: canFight ? (hurt > 0 ? `About ${Math.round(hurt * 22)}% down in ${AREA_TEXT[inj.area] ?? "the injured area"}, and it may get worse.` : "Healed by then; only the camp suffers.") : "The doctors won't clear it.", tone: canFight ? (hurt > 0.3 ? "warn" : undefined) : "bad" },
-          { k: "If you postpone", v: canPostpone ? "The promotion looks for a later card: it moves most title fights and main events, about half the rest." : "Out too long for a postponement.", tone: canPostpone ? undefined : "bad" },
+          { k: "If you postpone", v: canPostpone ? `The promotion looks for a later card: it moves most title fights and main events, about half the rest.${ev?.home === f.id ? ` The night in ${ev.city} isn't moved with it.` : ""}` : "Out too long for a postponement.", tone: canPostpone ? undefined : "bad" },
         ],
         needs: true,
         actions,
       });
     }
+  } else if (bout && eatsTheCamp(inj, bout)) {
+    const ev = w.events[bout.ev];
+    const days = bout.day - w.day;
+    const clear = bout.day - inj.until;
+    const later = laterDate(w, bout, inj.until);
+    const head = inj.id === "concussion";
+    const actions = [{ id: "camp-on", label: "Carry on with the camp", primary: !later || (!head && clear >= 21) }];
+    const ask = later ? [{ id: "camp-later", label: "Ask to postpone", primary: head || clear < 21 }] : [];
+    notify(w, {
+      kind: "injury",
+      fighter: f.id,
+      ref: bout.id,
+      from: "Team doctor",
+      subject: `Injury in camp: ${lc(def.name)}`,
+      body: `${fullName(f)} picked up a ${hurtIt}, ${plural(days, "day")} before ${ev?.name}. ${def.treat} ${def.limits} It should heal ${plural(clear, "day")} before the fight, so the fight can stand, on what's left of the camp. ${head ? "A head injury isn't one to rush: the commission wants a doctor's clearance, and nobody will think less of you for asking for time. " : ""}${later ? "You can carry on, ask the promotion for a later date (a no leaves the fight where it is), or pull out." : "There's no later card to ask for: carry on, or pull out."}${piLine(w, f)}`,
+      facts: [
+        ...facts,
+        { k: "Fight night", v: `${ev?.name}, ${fmtDate(bout.day)} (${plural(days, "day")})` },
+        { k: "If you carry on", v: clear < 7 ? "No full training before the fight: less sharp on the night." : `${plural(Math.max(1, Math.round(clear / 7)), "week")} of full training before the fight: less sharp on the night.`, tone: clear < 21 ? "warn" : undefined },
+        { k: "If you ask", v: later ? `The next card that fits is ${later.name}, ${fmtDate(later.day)}${ev?.home === f.id ? `, in ${later.city} and not at home` : ""}. Chance of a yes: about ${Math.round(laterChance(w, bout, inj) * 100)}%. A no changes nothing.` : "There's no later card to move it to.", tone: later ? undefined : "bad" },
+      ],
+      needs: true,
+      actions: [...actions, ...ask, { id: "pull-out", label: "Pull out", primary: false, danger: true }],
+    });
   } else if (bout) {
     notify(w, {
       kind: "injury",
       fighter: f.id,
       from: "Team doctor",
       subject: `Injury in camp: ${lc(def.name)}`,
-      body: `${fullName(f)} picked up a ${lc(def.name)} ${where}. It will heal ${Math.round((bout.day - inj.until) / 7) || 1} week${Math.round((bout.day - inj.until) / 7) === 1 ? "" : "s"} before the fight; the camp loses some work.${piLine(w, f)}`,
+      body: `${fullName(f)} picked up a ${hurtIt}. It will heal ${Math.round((bout.day - inj.until) / 7) || 1} week${Math.round((bout.day - inj.until) / 7) === 1 ? "" : "s"} before the fight; the camp loses some work.${piLine(w, f)}`,
       facts,
     });
   } else {
-    notify(w, { kind: "injury", fighter: f.id, from: "Team doctor", subject: `Injury: ${lc(def.name)}`, body: `${fullName(f)} picked up a ${lc(def.name)} ${where}. ${def.treat}${piLine(w, f)}`, facts });
+    notify(w, { kind: "injury", fighter: f.id, from: "Team doctor", subject: `Injury: ${lc(def.name)}`, body: `${fullName(f)} picked up a ${hurtIt}. ${def.treat}${piLine(w, f)}`, facts });
   }
   if (longOut && isChampion(w, f)) champDecision(w, f, inj);
   return inj;
@@ -183,7 +223,60 @@ export function answerInjury(w: World, rng: Rng, f: Fighter, action: string, ref
     return "Pulled out of the fight. The promotion will find your opponent someone else.";
   }
   if (action === "postpone") return postponeBout(w, rng, b, f);
+  if (action === "camp-later") return askLater(w, rng, b, f);
+  if (action === "camp-on") return "The camp goes on: light work until the doctors clear you, then everything that's left.";
   return "Fighting through it. The doctors will look again in fight week.";
+}
+
+const isTitle = (b: Bout) => b.kind === "title" || b.kind === "interim" || b.kind === "vacant";
+
+/** The first later card that fits: three weeks after healing at least; a UFC title fight goes on a numbered card. */
+function laterDate(w: World, b: Bout, heal: number): MMAEvent | undefined {
+  const day = w.events[b.ev]?.day ?? w.day;
+  return w.upcoming
+    .map((id) => w.events[id])
+    .filter((e) => e && e.promo === b.promo && e.status !== "done" && e.id !== b.ev && e.day > day && e.day >= heal + 21 && e.day <= Math.max(heal + 70, day + 120) && !(isTitle(b) && b.promo === "ufc" && e.kind !== "numbered"))
+    .sort((x, y) => x.day - y.day)[0];
+}
+
+/** How often the promotion moves a fight: most title fights and main events, about half the rest. */
+function moveChance(w: World, b: Bout): number {
+  const ev = w.events[b.ev];
+  const main = ev ? ev.bouts.filter((id) => w.bouts[id]?.status === "booked").sort((x, y) => w.bouts[x].order - w.bouts[y].order).slice(0, 2).includes(b.id) : false;
+  return isTitle(b) ? 0.9 : main ? 0.75 : b.kind === "eliminator" ? 0.7 : 0.5;
+}
+
+/** The same question with the fight still on: more often yes for a head injury, the one a commission asks about. */
+function laterChance(w: World, b: Bout, inj: Injury | null | undefined): number {
+  return Math.min(0.95, moveChance(w, b) + (inj?.id === "concussion" ? 0.15 : 0));
+}
+
+/** Ask for a later date with the fight still on: a yes moves it, a no changes nothing. */
+function askLater(w: World, rng: Rng, b: Bout, f: Fighter): string {
+  const opp = w.fighters[b.a === f.id ? b.b : b.a];
+  const ev = w.events[b.ev];
+  const target = laterDate(w, b, f.injury?.until ?? w.day);
+  if (ev && target && !opp.ctrl && rng.chance(laterChance(w, b, f.injury))) return moveTo(w, b, f, target);
+  const p = PROMOTIONS[b.promo];
+  const days = b.day - w.day;
+  notify(w, {
+    kind: "injury",
+    fighter: f.id,
+    ref: b.id,
+    from: `${p.short} matchmaker`,
+    subject: "No later date: the fight stands",
+    body: `${p.short} can't move it: ${opp.surname} is ready and ${ev?.name} is sold on the fight. It stays on ${fmtDate(b.day)}, ${plural(days, "day")} away, and nobody holds the question against you. Fight on the camp you get, or pull out.`,
+    facts: [
+      { k: "Fit by", v: fmtDate(f.injury?.until ?? w.day) },
+      { k: "Fight night", v: `${ev?.name}, ${fmtDate(b.day)}` },
+    ],
+    needs: true,
+    actions: [
+      { id: "camp-on", label: "Carry on with the camp", primary: true },
+      { id: "pull-out", label: "Pull out", danger: true },
+    ],
+  });
+  return "The promotion can't move it. The fight stands where it is.";
 }
 
 /** Ask the promotion to move the fight to a later card. */
@@ -191,41 +284,10 @@ export function postponeBout(w: World, rng: Rng, b: Bout, f: Fighter): string {
   const ev = w.events[b.ev];
   const opp = w.fighters[b.a === f.id ? b.b : b.a];
   const heal = f.injury?.until ?? w.day;
-  const title = b.kind === "title" || b.kind === "interim" || b.kind === "vacant";
-  const main = ev ? ev.bouts.filter((id) => w.bouts[id]?.status === "booked").sort((x, y) => w.bouts[y].order - w.bouts[x].order).slice(0, 2).includes(b.id) : false;
-  const chance = title ? 0.9 : main ? 0.75 : b.kind === "eliminator" ? 0.7 : 0.5;
-  const target = w.upcoming
-    .map((id) => w.events[id])
-    .filter((e) => e && e.promo === b.promo && e.status !== "done" && e.id !== b.ev && e.day >= heal + 21 && e.day <= Math.max(heal + 70, (ev?.day ?? w.day) + 120))
-    .sort((x, y) => x.day - y.day)[0];
+  const target = laterDate(w, b, heal);
   const fc = w.career.fc[f.id];
   const p = PROMOTIONS[b.promo];
-  if (ev && target && !opp.ctrl && rng.chance(chance)) {
-    const from = ev.day;
-    ev.bouts = ev.bouts.filter((x) => x !== b.id);
-    target.bouts.push(b.id);
-    b.ev = target.id;
-    b.day = target.day;
-    setOdds(w, b);
-    orderCard(w, ev);
-    orderCard(w, target);
-    if (p.tier === "major" || p.tier === "league" || title) addNews(w, { kind: "booking", promo: b.promo, ev: target.id, fighters: [f.id, opp.id], text: `${fullName(f)} vs. ${fullName(opp)} moves from ${ev.name} to ${target.name} after ${fullName(f)}'s ${lc(f.injury?.name ?? "injury")}.` });
-    notify(w, {
-      kind: "camp",
-      fighter: f.id,
-      ref: b.id,
-      from: `${p.short} matchmaker`,
-      subject: `Postponed: ${opp.surname} on ${fmtDate(target.day)}`,
-      body: `${p.short} has moved the fight. ${fullName(opp)} agreed to wait: it's now at ${target.name} on ${fmtDate(target.day)}. Heal first, then build the camp back up.`,
-      facts: [
-        { k: "Was", v: `${ev.name}, ${fmtDate(from)}` },
-        { k: "Now", v: `${target.name}, ${fmtDate(target.day)}`, tone: "good" },
-        { k: "Fit by", v: fmtDate(heal) },
-        { k: "Camp after healing", v: plural(Math.round((target.day - heal) / 7), "week") },
-      ],
-    });
-    return `Postponed to ${target.name}, ${fmtDate(target.day)}.`;
-  }
+  if (ev && target && !opp.ctrl && rng.chance(moveChance(w, b))) return moveTo(w, b, f, target);
   withdraw(w, rng, b, f.id, lc(f.injury?.name ?? "injury"));
   if (fc) fc.camp = null;
   notify(w, {
@@ -237,6 +299,49 @@ export function postponeBout(w: World, rng: Rng, b: Bout, f: Fighter): string {
     facts: [{ k: "Fit by", v: fmtDate(heal) }],
   });
   return "The promotion couldn't move the fight. You're out of it.";
+}
+
+/** The fight moves to a later card, and the camp with it. */
+function moveTo(w: World, b: Bout, f: Fighter, target: MMAEvent): string {
+  const ev = w.events[b.ev];
+  const opp = w.fighters[b.a === f.id ? b.b : b.a];
+  const heal = f.injury?.until ?? w.day;
+  const title = isTitle(b);
+  const p = PROMOTIONS[b.promo];
+  const from = ev.day;
+  const sold = ev.name;
+  const rounds = b.rounds;
+  // Top of the bill on the old card says nothing about the new one.
+  b.headline = undefined;
+  const home = homeLeft(w, f, b, ev, target);
+  ev.bouts = ev.bouts.filter((x) => x !== b.id);
+  target.bouts.push(b.id);
+  b.ev = target.id;
+  b.day = target.day;
+  tripMoved(w, b);
+  // Far enough off, the camp starts over when it's six weeks out, and says so (career/camp.ts campDaily).
+  const camp = w.career.fc[f.id]?.camp;
+  if (camp && camp.bout === b.id && target.day - w.day > 42) camp.opened = undefined;
+  setOdds(w, b);
+  orderCard(w, ev);
+  orderCard(w, target);
+  if (p.tier === "major" || p.tier === "league" || title) addNews(w, { kind: "booking", promo: b.promo, ev: target.id, fighters: [f.id, opp.id], text: `${fullName(f)} vs. ${fullName(opp)} moves from ${sold} to ${target.name} after ${fullName(f)}'s ${lc(f.injury?.name ?? "injury")}.` });
+  notify(w, {
+    kind: "camp",
+    fighter: f.id,
+    ref: b.id,
+    from: `${p.short} matchmaker`,
+    subject: `Postponed: ${opp.surname} on ${fmtDate(target.day)}`,
+    body: `${p.short} has moved the fight. ${fullName(opp)} agreed to wait: it's now at ${target.name} on ${fmtDate(target.day)}.${home} Heal first, then build the camp back up.`,
+    facts: [
+      { k: "Was", v: `${sold}, ${fmtDate(from)}` },
+      { k: "Now", v: `${target.name}, ${fmtDate(target.day)}`, tone: "good" },
+      ...(b.rounds !== rounds ? [{ k: "Rounds", v: `${b.rounds}, not ${rounds}: ${b.order === 0 ? "it's the main event there" : "it isn't the main event there"}` }] : []),
+      { k: "Fit by", v: fmtDate(heal) },
+      { k: "Camp after healing", v: plural(Math.round((target.day - heal) / 7), "week") },
+    ],
+  });
+  return `Postponed to ${target.name}, ${fmtDate(target.day)}.`;
 }
 
 /** The day the injury heals: a vacated champion gets the promised title shot. */

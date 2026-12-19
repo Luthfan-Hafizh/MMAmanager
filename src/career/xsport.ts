@@ -265,7 +265,7 @@ export function permission(w: World, rng: Rng, f: Fighter, plan: XPlan): { yes: 
   const gap = b && b.status === "booked" ? b.day - plan.day : Infinity;
   if (f.injury) return { yes: false, why: `Not while ${f.surname} is injured.` };
   const need = risk === "grappling" ? 42 : 90;
-  if (gap < need) return { yes: false, why: `There's a fight booked ${Math.max(0, Math.round(gap / 7))} weeks after it: the ${short} won't risk the card.` };
+  if (gap < need) return { yes: false, why: `There's a fight ${b?.pending ? "on offer" : "booked"} ${Math.max(0, Math.round(gap / 7))} weeks after it: the ${short} won't risk the card.` };
   const r = rapport(w, f.id, promo);
   const ease = PROMO_EASE[promo] ?? 1.5;
   let p: number;

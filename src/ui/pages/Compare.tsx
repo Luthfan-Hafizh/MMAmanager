@@ -14,6 +14,7 @@ import { ATTR_GROUPS, ATTR_INFO, GROUP_NAMES, ovr, type AttrGroup, type AttrKey 
 import type { Bout, Fighter, World } from "../../model/types";
 import { methodText, simulate } from "../../engine/sim";
 import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, slotOf } from "../../data/fightstyles";
+import { onNight, sizeGap } from "../../career/shortnotice";
 import { fightStyle } from "../../world/fightstyle";
 import { rankLabel, recordText, resultFor, fullName } from "../../world/core";
 import { useWorld } from "../../state/store";
@@ -225,17 +226,21 @@ const WAY_NAMES: Record<Way, string> = { KO: "KO/TKO", SUB: "Submission", DEC: "
  */
 function Odds({ A, B }: { A: Fighter; B: Fighter }) {
   const N = 60;
+  const div = DIVISIONS[A.div].limit >= DIVISIONS[B.div].limit ? A.div : B.div;
   const [res, setRes] = useState<{ n: number; a: Record<Way, number>; b: Record<Way, number>; draw: number } | null>(null);
   useEffect(() => {
     let alive = true;
-    const div = DIVISIONS[A.div].limit >= DIVISIONS[B.div].limit ? A.div : B.div;
     const seed = hashString(`${A.id}:${B.id}`);
+    // Whoever comes up a weight for it gives away the size, and a short frame pays for carrying it.
+    const a = onNight(A, { div });
+    const b = onNight(B, { div });
+    const size = sizeGap(A, B, div, DIVISIONS[div].limit);
     const acc = { n: 0, a: { KO: 0, SUB: 0, DEC: 0 }, b: { KO: 0, SUB: 0, DEC: 0 }, draw: 0 };
     setRes(null);
     const batch = () => {
       if (!alive) return;
       for (let k = 0; k < 10 && acc.n < N; k++, acc.n++) {
-        const o = simulate({ a: A, b: B, rounds: 3, roundSec: 300, div, seed: (seed + acc.n * 7919) >>> 0, log: false, tier: 5 });
+        const o = simulate({ a, b, condA: size === undefined ? undefined : { size }, condB: size === undefined ? undefined : { size: -size }, rounds: 3, roundSec: 300, div, seed: (seed + acc.n * 7919) >>> 0, log: false, tier: 5 });
         const way: Way = o.method === "SUB" ? "SUB" : o.method === "KO" || o.method === "TKO" ? "KO" : "DEC";
         if (o.winner === "a") acc.a[way]++;
         else if (o.winner === "b") acc.b[way]++;
@@ -254,7 +259,7 @@ function Odds({ A, B }: { A: Fighter; B: Fighter }) {
   const p = res && res.n ? (sum(res.a) + res.draw / 2) / res.n : 0.5;
   const line = (q: number) => (q >= 0.5 ? `-${Math.round((q / Math.max(0.01, 1 - q)) * 100)}` : `+${Math.round(((1 - q) / Math.max(0.01, q)) * 100)}`);
   return (
-    <Panel title="The odds" hint={res && res.n < N ? `Playing the fight… ${res.n} of ${N}` : `${N} simulated fights, three rounds`}>
+    <Panel title="The odds" hint={res && res.n < N ? `Playing the fight… ${res.n} of ${N}` : `${N} simulated fights, three rounds${A.div === B.div ? "" : ` at ${DIVISIONS[div].name.toLowerCase()}`}`}>
       <div className="cmp-odds">
         <div><div className="big">{Math.round(p * 100)}%</div><div className="small dim">{A.surname} · {line(p)}</div></div>
         <div className="r2"><div className="big">{Math.round((1 - p) * 100)}%</div><div className="small dim">{B.surname} · {line(1 - p)}</div></div>

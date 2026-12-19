@@ -39,15 +39,15 @@ export function DeclinePicker({ w, o, onPick, onCancel }: { w: World; o: FightOf
   );
 }
 
-/** A short-notice call: one thing to ask for before saying yes. */
-export function AskPicker({ w, o, onPick, onCancel }: { w: World; o: FightOffer; onPick: (a: SnAsk) => void; onCancel: () => void }) {
+/** One thing to ask for before saying yes: on a short-notice call, or on an ordinary offer. Without `onCancel` it stands open beside the answer. */
+export function AskPicker({ w, o, onPick, onCancel }: { w: World; o: FightOffer; onPick: (a: SnAsk) => void; onCancel?: () => void }) {
   const choices = askChoices(w, o);
   const ODDS = { likely: ["good", "Likely yes"], even: ["warn", "Could go either way"], long: ["bad", "Long shot"] } as const;
   return (
     <div className="decline" role="group" aria-label="Ask for something">
       <div className="decline-h">
-        <b>They need you: ask for one thing</b>
-        <span className="small">One ask per call. A no keeps the offer as it was.</span>
+        <b>{o.shortNotice ? "They need you: ask for one thing" : o.yes ? "Before you sign: anything to ask for?" : "Ask for one thing first"}</b>
+        <span className="small">One ask per {o.shortNotice ? "call" : "offer"}. A no keeps the offer as it was.</span>
       </div>
       <div className="decline-list">
         {choices.map((c) => (
@@ -59,8 +59,8 @@ export function AskPicker({ w, o, onPick, onCancel }: { w: World; o: FightOffer;
         ))}
       </div>
       <div className="row" style={{ marginTop: 10 }}>
-        <button type="button" className="btn sm ghost" onClick={onCancel}>Don't ask</button>
-        <span className="tiny dim">The closer the fight and the better your terms with the matchmaker, the likelier a yes.</span>
+        {onCancel && <button type="button" className="btn sm ghost" onClick={onCancel}>Don't ask</button>}
+        <span className="tiny dim">{o.shortNotice ? "The closer the fight and the better your terms with the matchmaker, the likelier a yes." : "A belt, a place in the top five, a following and good terms with the matchmaker make a yes likelier."}</span>
       </div>
     </div>
   );

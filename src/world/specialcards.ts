@@ -56,7 +56,7 @@ export function specialLabel(ev: Pick<MMAEvent, "special" | "country">): string 
 function pickNight(w: World, rng: Rng, from: number, to: number, kinds: MMAEvent["kind"][]): MMAEvent | null {
   const list = w.upcoming
     .map((id) => w.events[id])
-    .filter((e) => e && e.promo === "ufc" && e.status === "planned" && !e.special && !e.rtu && !e.real && e.day >= from && e.day <= to && kinds.includes(e.kind) && e.bouts.length === 0);
+    .filter((e) => e && e.promo === "ufc" && e.status === "planned" && !e.special && !e.rtu && !e.real && !e.home && e.day >= from && e.day <= to && kinds.includes(e.kind) && e.bouts.length === 0);
   return list.length ? rng.pick(list) : null;
 }
 

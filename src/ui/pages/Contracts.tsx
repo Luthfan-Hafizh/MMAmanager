@@ -20,6 +20,8 @@ import { Fragment } from "react";
 import { JOB_NAMES, jobSecurity } from "../../world/jobsecurity";
 import { PaperDialog, SignDialog } from "../contractpaper";
 import { FavourChip } from "../decline";
+import { askHome, canAskHome, homeOutlook, homePlace, mayHeadline } from "../../career/homenight";
+import { countryOf } from "../../data/countries";
 
 /** How safe the place on the roster is, and why (world/jobsecurity.ts). */
 function JobPanel({ w, f }: { w: World; f: Fighter }) {
@@ -290,7 +292,44 @@ function MatchmakerPanel({ w, f }: { w: World; f: Fighter }) {
           ))}
         </ul>
       )}
+      <HomeNight w={w} f={f} />
     </Panel>
+  );
+}
+
+/** A main event at home (career/homenight.ts): where it would be, how the promotion would take it, and the ask. */
+function HomeNight({ w, f }: { w: World; f: Fighter }) {
+  if (!f.promo || !mayHeadline(w, f)) return null;
+  const place = homePlace(f, f.promo);
+  if (!place) return null;
+  const short = PROMOTIONS[f.promo].short;
+  const chk = canAskHome(w, f);
+  const h = w.career.fc[f.id]?.homeNight;
+  const agreed = h?.outcome === "yes" && h.ev && w.events[h.ev]?.status !== "done" && w.events[h.ev]?.day >= w.day;
+  const look = chk.ok ? homeOutlook(w, f) : null;
+  return (
+    <div className="rp-home">
+      <div className="rp-home-h">
+        <div>
+          <span className="label">A main event {place.near ? "near home" : "at home"}</span>
+          <b className="dx">{place.city}{place.near ? "" : `, ${countryOf(place.country).name}`}</b>
+        </div>
+        {look && <span className="rp-home-odds"><span className="dim">How it looks</span> <b className={look.tone}>{look.word}</b></span>}
+      </div>
+      {place.near && <p className="tiny dim">The {short} isn't taking cards to {countryOf(f.country).name}: {place.city} is as close as it goes.</p>}
+      {look && (
+        <ul className="why-lines rp-why">
+          {look.c.reasons.slice(0, 4).map((r) => (
+            <li key={r.text} className={r.d > 0 ? "why-good" : "why-bad"}><span className="why-mark" aria-hidden="true">{r.d > 0 ? "+" : "−"}</span><span>{r.text}</span></li>
+          ))}
+        </ul>
+      )}
+      {chk.ok ? (
+        <button type="button" className="btn sm primary" onClick={() => { toast(askHome(w, f), "good"); changed(); }}>Ask the {short} to headline there</button>
+      ) : (
+        <p className={`small ${agreed ? "good" : "dim"}`}>{chk.why}</p>
+      )}
+    </div>
   );
 }
 

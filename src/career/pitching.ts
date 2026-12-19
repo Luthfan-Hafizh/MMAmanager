@@ -25,6 +25,7 @@ import { needsFor } from "../world/needs";
 import { elitePedigree, pedigreeText, prospectValue, straightToRegional } from "../world/pedigree";
 import { amRankOf, bestMedal, medalTitle } from "../world/amateur";
 import { canMove, moveDivision } from "./moves";
+import { mayHeadline } from "./homenight";
 import { notify } from "./inbox";
 import { exclusiveDeal, makeContractOffer, ufcInterest } from "./offers";
 import { adjustRapport, adjustTies, rapport, RAPPORT_START, ties, TIES_START } from "./promoter";
@@ -66,7 +67,8 @@ export function asksFor(w: World, f: Fighter, promo: PromoId): PitchAskKind[] {
   const own = f.promo === promo;
   const out: PitchAskKind[] = [];
   if (own) {
-    out.push("opponent", "home", "weight");
+    // A ranked fighter asks for more than a place on the card: the main event (career/homenight.ts).
+    out.push("opponent", ...(mayHeadline(w, f) ? [] : ["home" as const]), "weight");
     if (f.contract && f.contract.left <= 1) out.push("deal");
     return out;
   }
@@ -234,7 +236,7 @@ export function readPitch(w: World, f: Fighter, promo: PromoId, ask: PitchAskKin
     const r = amRankOf(w, f);
     if (r) {
       s += (11 - r.rank) * 0.02;
-      good(`#${r.rank} on the ${PROMOTIONS[r.promo].name} rankings`);
+      good(r.champ ? `${PROMOTIONS[r.promo].name} champion` : `#${r.rank} on the ${PROMOTIONS[r.promo].name} rankings`);
     }
     if (p.tier === "regional" && !straightToRegional(f, year, age)) {
       s -= 0.35;

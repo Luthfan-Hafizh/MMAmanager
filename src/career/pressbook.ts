@@ -156,7 +156,17 @@ export function calledIt(w: World, f: Fighter, b: Bout): PressQ | null {
 
 // ---- The reporters' memory ----------------------------------------------------------------------
 
-/** Keep the answers worth remembering, by the reporter who asked. */
+/** A line that still means something months later: a claim about the division, the belt or the fighter's own future. */
+const LASTING = /\b(nobody|no one|anyone|best|belts?|champion|division|until|not done|be back|first of many|this weight|both weights|baddest|on top|comebacks)\b/i;
+/** And one that doesn't: about that night, that opponent, or an answer to the press's own memory. */
+const PASSING = /\b(he|him|his|she|her|hers|tonight|tomorrow|this one|fight night|this fight|on the night|judges|payday|that fight|in the gym|my night|me here)\b|^(Every word|I'd say it|Everyone laughed|Win this|Ask )/i;
+
+/** Whether a reporter can come back to this answer: "Do you still stand by that?" has to make sense. */
+export function quotable(text: string): boolean {
+  return LASTING.test(text) && !PASSING.test(text);
+}
+
+/** Keep the answers worth remembering, by the reporter who asked: never an answer about an earlier answer. */
 function keepMemos(w: World, s: MediaSession): void {
   const fc = w.career.fc[s.fighter];
   if (!fc) return;
@@ -164,7 +174,7 @@ function keepMemos(w: World, s: MediaSession): void {
   const memos = (fc.press ??= []);
   for (const q of s.questions) {
     const a = q.picked !== undefined ? q.answers[q.picked] : undefined;
-    if (!a || a.claim || (a.tone !== "trash" && a.tone !== "confident" && !a.callout)) continue;
+    if (!a || a.claim || q.back || (a.tone !== "trash" && a.tone !== "confident") || !quotable(a.text)) continue;
     memos.push({ who: q.who, q: q.q, a: a.text, tone: a.tone, day: w.day, ev: b?.ev });
   }
   fc.press = memos.slice(-MAX_MEMO);
@@ -173,19 +183,25 @@ function keepMemos(w: World, s: MediaSession): void {
 /** A reporter who wrote an answer down months ago asks about it again. */
 function memoQuestion(w: World, f: Fighter): PressQ | null {
   const fc = w.career.fc[f.id];
-  const m = (fc?.press ?? []).filter((x) => !x.used && w.day - x.day >= 60 && w.day - x.day <= 720).pop();
+  // Saves from before the rule keep lines that can't be asked about ("Every word. Write it down again."): passed over.
+  const m = (fc?.press ?? []).filter((x) => !x.used && quotable(x.a) && w.day - x.day >= 60 && w.day - x.day <= 720).pop();
   if (!m) return null;
   m.used = true;
   const ev = m.ev ? w.events[m.ev] : undefined;
-  const months = Math.max(2, Math.round((w.day - m.day) / 30));
+  const months = Math.max(2, Math.round((w.day - m.day) / 30.4));
+  const ago = months >= 22 ? "Two years ago" : months >= 17 ? "A year and a half ago" : months >= 11 && months <= 13 ? "A year ago" : `${months} months ago`;
+  // How the fights have gone since decides what there is to stand by.
+  const since = f.bouts.map((id) => w.bouts[id]).filter((x) => x?.res && x.day >= m.day);
+  const lost = since.filter((x) => x.res!.winner && x.res!.winner !== (x.a === f.id ? "a" : "b")).length;
+  const long = months >= 11;
   return {
     first: 1.5,
     topic: "memo",
     who: m.who,
-    q: `${months} months ago${ev ? `, at ${ev.name}` : ""}, you told me ${quote(m.a)} Do you still stand by that?`,
+    q: `${ago}${ev ? `, at ${ev.name}` : ""}, you told me ${quote(m.a)} ${lost ? "It hasn't all gone that way since. Do you still believe it?" : "Do you still stand by that?"}`,
     answers: [
-      { tone: "confident", text: "Every word. Write it down again." },
-      { tone: "respect", text: "I'd say it differently now. I was younger." },
+      { tone: "confident", text: lost ? "I do. One bad night doesn't change it." : "Every word. Write it down again." },
+      { tone: "respect", text: long ? "I'd say it differently now. I've learned a lot since." : "I'd say it with less noise now. The work hasn't changed." },
       { tone: "trash", text: "I'd say it louder." },
       { tone: "funny", text: "You keep notes? I need a better PR team." },
       { tone: "deflect", text: "That was then. Ask me about this fight." },

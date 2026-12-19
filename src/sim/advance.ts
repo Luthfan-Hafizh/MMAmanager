@@ -29,11 +29,13 @@ import { bookingPass, campInjuries, fillGaps } from "../world/matchmaking";
 import { applyResult, fightInputFor, runEvent, runEventSteps } from "../world/results";
 import { updateP4P, updateRankings } from "../world/rankings";
 import { simulate, type FightOutcome } from "../engine/sim";
-import { campWeek, fightEve } from "../career/camp";
+import { campDaily, campWeek, fightEve } from "../career/camp";
 import { blocking, notify } from "../career/inbox";
 import { monthlyMoney } from "../career/money";
 import { careerInterest, expireOffers, startSignedDeals, trialDeals } from "../career/offers";
 import { weightAskDaily } from "../career/moves";
+import { tripDaily } from "../career/trip";
+import { homeNightDaily } from "../career/homenight";
 import { planName, trainingWeek } from "../career/training";
 import { rankAchievements } from "../career/achievements";
 import { monthlySponsors, weeklySponsors } from "../career/sponsors";
@@ -332,6 +334,7 @@ export function* advanceDaySteps(w: World): Steps<Stop[]> {
     startSignedDeals(w);
     trialDeals(w, rng);
     weightAskDaily(w);
+    homeNightDaily(w, own(w, "homenight"));
     farewellDaily(w);
     xsportDaily(w);
     hofDaily(w);
@@ -340,9 +343,11 @@ export function* advanceDaySteps(w: World): Steps<Stop[]> {
     challengeDaily(w);
     campInjuries(w, rng);
     bookingPass(w, rng);
-    // Every challenger: a champion's defences accepted the day they're offered; and the standing orders, offers they take.
+    // A busy champion's defences and the standing orders: the answer is yes, the terms are still asked (career/orders.ts).
     reignDaily(w);
     ordersDaily(w);
+    campDaily(w);
+    tripDaily(w);
     cwaDaily(w);
     ticketsDaily(w);
     rtuDaily(w, rng);
@@ -420,7 +425,7 @@ export function* advanceSteps(w: World, max = 7, onDay?: (w: World) => void): St
     onDay?.(w);
     yield;
     if (stops.length) return { days, stop: stops[0] };
-    const fresh = w.inbox.filter((m) => !before.has(m.id) && !m.read && (m.needs || m.kind === "result" || m.kind === "injury" || m.kind === "contract"));
+    const fresh = w.inbox.filter((m) => !before.has(m.id) && !m.read && (m.needs || m.stop || m.kind === "result" || m.kind === "injury" || m.kind === "contract"));
     if (fresh.length) return { days, stop: { kind: fresh[0].needs ? "decision" : "message", text: fresh[0].subject, ref: fresh[0].id } };
   }
   return { days, stop: { kind: "week", text: "A week has passed." } };

@@ -2245,7 +2245,8 @@ function build(rng: Rng, opp: Fighter, list: Q[]): MediaQuestion[] {
     pick(rng, OUTLETS);
     if (q.who) who = q.who;
     else used.add(who);
-    return { who, outlet: outletOf(who), q: pro(q.q, opp), answers: q.answers.map((a) => ({ ...a, text: pro(a.text, opp) })) };
+    const back = q.topic === "memo" || q.topic === "prediction-back" || q.topic === "called-it";
+    return { who, outlet: outletOf(who), q: pro(q.q, opp), answers: q.answers.map((a) => ({ ...a, text: pro(a.text, opp) })), ...(back ? { back } : {}) };
   });
 }
 

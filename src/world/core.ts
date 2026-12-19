@@ -7,6 +7,7 @@ import { Rng } from "../core/rng";
 import { countryOf, type RegionId } from "../data/countries";
 import { DIVISIONS, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, TIER_RANK, type PromoId, type Tier } from "../data/promotions";
+import { PAST_TITLES } from "../data/pasttitles";
 import { ovr } from "../model/attributes";
 import type { Bout, Fighter, Gym, LegacyWhy, MMAEvent, News, World } from "../model/types";
 
@@ -346,8 +347,9 @@ export function beltsOf(w: World, f: Fighter): DivisionId[] {
  */
 export function titleWeights(w: World, f: Fighter, promo = f.promo): DivisionId[] {
   const ps = promo ? w.promos[promo] : undefined;
-  if (!ps) return [];
-  return [...new Set(ps.reigns.filter((r) => r.fighter === f.id && !r.interim).map((r) => r.div))].sort((a, b) => DIVISIONS[a].limit - DIVISIONS[b].limit);
+  if (!ps || !promo) return [];
+  const before = f.real ? PAST_TITLES[promo]?.[f.id] ?? [] : [];
+  return [...new Set([...before, ...ps.reigns.filter((r) => r.fighter === f.id && !r.interim).map((r) => r.div)])].sort((a, b) => DIVISIONS[a].limit - DIVISIONS[b].limit);
 }
 
 /** A champion at two weights or more at the promotion they fight for. */
@@ -438,6 +440,18 @@ export function amRecordText(f: Fighter): string {
 /** Days until a fighter could fight again (injury, suspension). */
 export function availableFrom(f: Fighter): number {
   return Math.max(f.injury ? f.injury.until : 0, f.susp || 0);
+}
+
+/** The fight signed for, if there is one. `booked` is set while an offer waits for its answer too: that's no fight yet. */
+export function signedFight(w: World, f: Fighter): Bout | undefined {
+  const b = f.booked ? w.bouts[f.booked] : undefined;
+  return b && b.status === "booked" && !b.pending ? b : undefined;
+}
+
+/** A fight on offer, waiting for a yes or a no. */
+export function offeredFight(w: World, f: Fighter): Bout | undefined {
+  const b = f.booked ? w.bouts[f.booked] : undefined;
+  return b && b.status === "booked" && b.pending ? b : undefined;
 }
 
 export function isAvailable(f: Fighter, day: number): boolean {

@@ -1,0 +1,70 @@
+// The weights real fighters had been a promotion's undisputed champion at before the world began,
+// for those in the game: from the same lists as the title history (public/data/lineage.json, by
+// scripts/build-lineage.mjs; scripts/check-career.ts compares the two). The belts held when the world
+// begins are in its own reigns. Ilia Topuria, a champion at featherweight and lightweight, is a
+// double champion from the first day, and isn't asked to go for "the second belt".
+
+import type { DivisionId } from "./divisions";
+import type { PromoId } from "./promotions";
+
+export const PAST_TITLES: Partial<Record<PromoId, Record<string, DivisionId[]>>> = {
+  ufc: {
+    "ufc-alex-pereira": ["MW", "LHW"],
+    "ufc-alexa-grasso": ["WFLY"],
+    "ufc-alexander-volkanovski": ["FW"],
+    "ufc-alexandre-pantoja": ["FLY"],
+    "ufc-aljamain-sterling": ["BW"],
+    "ufc-amanda-nunes": ["WBW"],
+    "ufc-belal-muhammad": ["WW"],
+    "ufc-brandon-moreno": ["FLY"],
+    "ufc-charles-oliveira": ["LW"],
+    "ufc-cody-garbrandt": ["BW"],
+    "ufc-conor-mcgregor": ["FW", "LW"],
+    "ufc-deiveson-figueiredo": ["FLY"],
+    "ufc-dricus-du-plessis": ["MW"],
+    "ufc-ilia-topuria": ["FW", "LW"],
+    "ufc-islam-makhachev": ["LW"],
+    "ufc-israel-adesanya": ["MW"],
+    "ufc-jack-della-maddalena": ["WW"],
+    "ufc-jamahal-hill": ["LHW"],
+    "ufc-jan-blachowicz": ["LHW"],
+    "ufc-jessica-andrade": ["WSW"],
+    "ufc-jiri-prochazka": ["LHW"],
+    "ufc-jon-jones": ["LHW", "HW"],
+    "ufc-julianna-pena": ["WBW"],
+    "ufc-kamaru-usman": ["WW"],
+    "ufc-khamzat-chimaev": ["MW"],
+    "ufc-leon-edwards": ["WW"],
+    "ufc-magomed-ankalaev": ["LHW"],
+    "ufc-max-holloway": ["FW"],
+    "ufc-merab-dvalishvili": ["BW"],
+    "ufc-miesha-tate": ["WBW"],
+    "ufc-petr-yan": ["BW"],
+    "ufc-rafael-dos-anjos": ["LW"],
+    "ufc-raquel-pennington": ["WBW"],
+    "ufc-robert-whittaker": ["MW"],
+    "ufc-rose-namajunas": ["WSW"],
+    "ufc-sean-omalley": ["BW"],
+    "ufc-sean-strickland": ["MW"],
+    "ufc-tom-aspinall": ["HW"],
+    "ufc-valentina-shevchenko": ["WFLY"],
+    "ufc-zhang-weili": ["WSW"],
+  },
+  pfl: {
+    "pfl-vadim-nemkov": ["HW"],
+  },
+  ksw: {
+    "ksw-ibragim-chuzhigaev": ["LHW"],
+    "ksw-mamed-khalidov": ["LHW", "MW"],
+    "ksw-marian-ziolkowski": ["LW"],
+    "ksw-rafal-haratyk": ["LHW"],
+    "ksw-sebastian-przybysz": ["BW"],
+    "ufc-dricus-du-plessis": ["WW"],
+    "ufc-jakub-wiklacz": ["BW"],
+    "ufc-jan-blachowicz": ["LHW"],
+    "ufc-karolina-kowalkiewicz": ["WSW"],
+    "ufc-mateusz-gamrot": ["FW", "LW"],
+    "ufc-roberto-soldic": ["WW", "MW"],
+    "ufc-salahdine-parnasse": ["FW", "LW"],
+  },
+};

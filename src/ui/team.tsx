@@ -9,8 +9,10 @@ import type { Fighter, World } from "../model/types";
 import { adviserOf, ask, QUESTIONS } from "../career/advisor";
 import { fireManager, hireManager, valueOf } from "../career/offers";
 import { changed, toast } from "../state/store";
-import { OFFER_ORDERS, orderLabel, orderNote, orderOf, setOfferOrder } from "../career/orders";
-import type { OfferOrder } from "../model/types";
+import { asksTerms, OFFER_ORDERS, orderLabel, orderNote, orderOf, setOfferOrder, setTerms } from "../career/orders";
+import { noPlanNote, planLabel, planNote, planOf, REIGN_PLANS, setReignPlan } from "../career/reign";
+import type { OfferOrder, ReignPlan } from "../model/types";
+import { isChampion, isInterim } from "../world/core";
 import { confirmBox, Seg } from "./components";
 
 const STYLE_TEXT = { bold: "Likes a gamble", careful: "Protects the record", steady: "Plays it straight" } as const;
@@ -31,8 +33,28 @@ function split(a: string): [string, string] {
   return m ? [m[1], (m[2] ?? "").trim()] : [a, ""];
 }
 
+/** How active a champion wants to be (career/reign.ts): four plans, and what the one chosen means. */
+export function ReignPick({ w, f }: { w: World; f: Fighter }) {
+  const plan = planOf(w, f);
+  return (
+    <>
+      <Seg<ReignPlan | "">
+        value={plan ?? ""}
+        options={REIGN_PLANS.map((x) => ({ v: x, label: planLabel(x) }))}
+        onChange={(v) => {
+          if (!v) return;
+          toast(setReignPlan(w, f, v));
+          changed();
+        }}
+      />
+      <p className="small pace-note">{plan ? planNote(w, f, plan) : noPlanNote(w, f)}</p>
+    </>
+  );
+}
+
 export function TeamPanel({ w, f }: { w: World; f: Fighter }) {
   const fc = w.career.fc[f.id];
+  const belt = isChampion(w, f) || isInterim(w, f);
   const [qid, setQid] = useState<string | null>(null);
   const adv = adviserOf(w, f);
   const m = w.career.mode === "fighter" ? fc?.manager : null;
@@ -91,15 +113,30 @@ export function TeamPanel({ w, f }: { w: World; f: Fighter }) {
         {fc && (
           <div className="team-sec">
             <div className="label">Standing orders</div>
-            <div className="orders-row">
-              <span className="orders-k">Fight offers</span>
-              <Seg<OfferOrder>
-                value={orderOf(w, f)}
-                options={OFFER_ORDERS.map((o) => ({ v: o, label: orderLabel(w, f, o) }))}
-                onChange={(o) => { toast(setOfferOrder(w, f, o)); changed(); }}
-              />
-              <p className="small pace-note">{orderNote(w, f, orderOf(w, f))} Short-notice calls, other weights and teammates always come to {w.career.mode === "manager" ? "the agency" : "you"}.</p>
-            </div>
+            {belt ? (
+              <div className="orders-row">
+                <span className="orders-k">How active a champion</span>
+                <ReignPick w={w} f={f} />
+              </div>
+            ) : (
+              <div className="orders-row">
+                <span className="orders-k">Fight offers</span>
+                <Seg<OfferOrder>
+                  value={orderOf(w, f)}
+                  options={OFFER_ORDERS.map((o) => ({ v: o, label: orderLabel(w, f, o) }))}
+                  onChange={(o) => { toast(setOfferOrder(w, f, o)); changed(); }}
+                />
+                <p className="small pace-note">{orderNote(w, f, orderOf(w, f))} Short-notice calls, other weights and teammates always come to {w.career.mode === "manager" ? "the agency" : "you"}.</p>
+              </div>
+            )}
+            <label className="toggle" style={{ marginBottom: 12 }}>
+              <input type="checkbox" role="switch" checked={asksTerms(w, f)} onChange={(e) => { toast(setTerms(w, f, e.target.checked)); changed(); }} />
+              <span className="toggle-ui" aria-hidden="true" />
+              <span className="toggle-t">
+                <b>Ask about the terms first</b>
+                <span>A fight that gets an automatic yes still comes to {w.career.mode === "manager" ? "the agency" : "you"} before it's signed: more money, a bonus, a later card. Off, it's signed the day it's offered.</span>
+              </span>
+            </label>
             <label className="toggle">
               <input type="checkbox" role="switch" checked={!!fc.shortNotice} onChange={(e) => { fc.shortNotice = e.target.checked; changed(); }} />
               <span className="toggle-ui" aria-hidden="true" />

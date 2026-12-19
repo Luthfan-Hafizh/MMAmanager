@@ -180,7 +180,7 @@ function PeekCard({ w, f }: { w: World; f: Fighter }) {
   const rank = rankWords(w, f);
   const pro = f.rec.w + f.rec.l + f.rec.d > 0;
   const next = f.booked ? w.bouts[f.booked] : undefined;
-  const opp = next && next.status === "booked" ? w.fighters[next.a === f.id ? next.b : next.a] : undefined;
+  const opp = next && next.status === "booked" && !next.pending ? w.fighters[next.a === f.id ? next.b : next.a] : undefined;
   const ev = next ? w.events[next.ev] : undefined;
   const can = followable(w, f);
   const on = follows(w, f.id);

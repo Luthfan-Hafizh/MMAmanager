@@ -146,8 +146,16 @@ export function amRankPlan(w: World): { promo: PromoId; d: DivisionId; scored: {
   return out;
 }
 
-/** The rules the lists are made by: 3 is the record first, with the professional head to head (a winner takes the place of a fighter beaten above him). */
-export const AM_RANK_RULES = 3;
+/**
+ * The rules the lists are made by: 3 is the record first, with the professional head to head (a
+ * winner takes the place of a fighter beaten above him); 4 puts the circuit's champion on top.
+ */
+export const AM_RANK_RULES = 4;
+
+/** Whether a fighter holds their amateur circuit's belt. */
+export function amChampion(w: World, f: Fighter): boolean {
+  return !!f.promo && PROMOTIONS[f.promo].tier === "amateur" && w.promos[f.promo]?.champs[f.div] === f.id;
+}
 
 /** Who can hold an amateur ranking: active, still amateur, with a win on the circuit (0-2 is not ranked). */
 function rankable(w: World, f: Fighter): boolean {
@@ -162,7 +170,11 @@ export function updateAmRanks(w: World, keepPrev = false): void {
   const next: NonNullable<World["amRanks"]> = {};
   for (const promo of CIRCUITS) next[promo] = {};
   for (const plan of amRankPlan(w)) {
-    const list = plan.order.slice(0, AM_RANK_SIZE);
+    // The champion is at the top of the list, as in every ranking with a belt; the rest follow by the rules.
+    const champ = w.promos[plan.promo]?.champs[plan.d];
+    const top = !!champ && plan.order.includes(champ);
+    const order = top ? [champ, ...plan.order.filter((id) => id !== champ)] : plan.order;
+    const list = order.slice(0, AM_RANK_SIZE + (top ? 1 : 0));
     if (list.length) next[plan.promo]![plan.d] = list;
   }
   // Re-made on loading an old save: last month's list stays the one the arrows compare with.
@@ -171,18 +183,26 @@ export function updateAmRanks(w: World, keepPrev = false): void {
   w.amRanks = next;
 }
 
-/** A fighter's place on their circuit's ranking (1 is the top), or null. */
-export function amRankOf(w: World, f: Fighter): { promo: PromoId; div: DivisionId; rank: number } | null {
-  if (!f.amateur || !f.promo || PROMOTIONS[f.promo].tier !== "amateur") return null;
-  const list = w.amRanks?.[f.promo]?.[f.div];
-  const i = list ? list.indexOf(f.id) : -1;
-  return i >= 0 ? { promo: f.promo, div: f.div, rank: i + 1 } : null;
+/** The place written beside a name on a circuit's list: "C" for the champion, and the numbers for the rest (a belt won since the list was made counts at once). */
+export function amPlace(w: World, promo: PromoId, d: DivisionId, id: string): string {
+  const champ = w.promos[promo]?.champs[d];
+  if (champ === id) return "C";
+  const i = (w.amRanks?.[promo]?.[d] ?? []).filter((x) => x !== champ).indexOf(id);
+  return i >= 0 ? String(i + 1) : "";
 }
 
-/** "IMMAF Europe #3", or null. */
+/** A fighter's place on their circuit's ranking (1 is the top, the champion above it), or null. */
+export function amRankOf(w: World, f: Fighter): { promo: PromoId; div: DivisionId; rank: number; champ?: boolean } | null {
+  if (!f.amateur || !f.promo || PROMOTIONS[f.promo].tier !== "amateur") return null;
+  if (amChampion(w, f)) return { promo: f.promo, div: f.div, rank: 1, champ: true };
+  const n = Number(amPlace(w, f.promo, f.div, f.id));
+  return n > 0 ? { promo: f.promo, div: f.div, rank: n } : null;
+}
+
+/** "IMMAF EE #3", "IMMAF EE champion", or null. */
 export function amRankLabel(w: World, f: Fighter): string | null {
   const r = amRankOf(w, f);
-  return r ? `${PROMOTIONS[r.promo].short} #${r.rank}` : null;
+  return r ? `${PROMOTIONS[r.promo].short} ${r.champ ? "champion" : `#${r.rank}`}` : null;
 }
 
 /**
@@ -196,8 +216,11 @@ export function cardStanding(w: World, f: Fighter, promo?: PromoId): { rec: stri
 
 /** The move since last month: up (positive), down, "new", or 0. */
 export function amMove(w: World, promo: PromoId, d: DivisionId, id: string): number | "new" {
-  const now = w.amRanks?.[promo]?.[d]?.indexOf(id) ?? -1;
-  const before = w.amPrev?.[promo]?.[d]?.indexOf(id) ?? -1;
+  // Places among the numbered contenders: the champion above them doesn't count.
+  const champ = w.promos[promo]?.champs[d];
+  const numbered = (list: string[] | undefined) => (list ?? []).filter((x) => x !== champ);
+  const now = numbered(w.amRanks?.[promo]?.[d]).indexOf(id);
+  const before = numbered(w.amPrev?.[promo]?.[d]).indexOf(id);
   if (now < 0) return 0;
   if (before < 0) return "new";
   return before - now;

@@ -84,6 +84,8 @@ export interface WeightMove {
   lost?: boolean;
   /** A move back to a weight where a place was kept (career/moves.ts standingFor): a return, not a new weight. */
   back?: boolean;
+  /** The opponent named when the move was agreed (career/firstfight.ts): the first fight there, if it can still be made. */
+  opp?: string;
 }
 
 /** The standing left at another weight, kept eighteen months for a move back. */
@@ -161,7 +163,9 @@ export interface Reign {
   defenses: number;
   interim?: boolean;
   how: string; // "won", "promoted", "vacant"
-  ended?: "lost" | "vacated" | "stripped" | "retired" | "moved" | "unified" | "injury";
+  /** "moved" is a champion who left the promotion; "weight" one who went to another weight (`to`). */
+  ended?: "lost" | "vacated" | "stripped" | "retired" | "moved" | "unified" | "injury" | "weight";
+  to?: DivisionId;
 }
 
 export interface CareerTotals {
@@ -266,6 +270,10 @@ export interface Fighter {
    * a second move up for missing weight needs a cut that still drains.
    */
   home?: DivisionId;
+  /** Points of speed given up to carry a division's weight on a frame short for it (career/moves.ts carry): back on the way down. */
+  drag?: number;
+  /** And the share of the size given away to bigger opponents there (data/body.ts payFrame): strength, wrestling, power and chin. */
+  small?: number;
   /** Told to move up after a miss, with a fight already booked: the move comes after that fight. */
   upNext?: { to: DivisionId; why: string };
   stats: CareerTotals;
@@ -573,6 +581,8 @@ export interface MMAEvent {
   special?: "stadium" | "debut" | "charity";
   /** A real card from the world's first months (world/realcards.ts): its real fights are booked when both fighters are free. */
   real?: boolean;
+  /** Taken to a fighter's home, with them in the main event (career/homenight.ts): nothing else moves it. */
+  home?: string;
 }
 
 /** The amateur championships: a circuit's own, IMMAF's world championships, GAMMA's. */
@@ -723,6 +733,8 @@ export interface Message {
   facts?: Fact[];
   /** From an earlier career in this world (the fighter who retired): kept, but filed apart. */
   past?: string;
+  /** It asks for nothing, but Continue stops for it: a fight camp starting. */
+  stop?: boolean;
   /** What a decision needs to remember (the event behind it, the people in it). */
   data?: Record<string, string | number>;
   /** An event's decision once made: the choice and each change it brought (career/eventstory.ts). */
@@ -771,8 +783,14 @@ export interface FightOffer {
   raised?: boolean;
   /** A first fight here against a ranked opponent, and the record elsewhere that earned it. */
   rankedDebut?: string;
-  /** On a short-notice call, what the manager asked for before answering (career/snasks.ts). */
-  asked?: "money" | "catch" | "next" | "spot" | "bonus" | "travel";
+  /** What was asked for before answering (career/snasks.ts): one ask an offer. */
+  asked?: "money" | "catch" | "next" | "spot" | "bonus" | "travel" | "later";
+  /** A standing order, or the plan for the reign, has said yes already: the terms are still the fighter's to settle (career/orders.ts). */
+  yes?: OfferOrder | "reign";
+  /** A champion asked to save a card whose main event fell out: the fight that was lost. A no costs the reign nothing. */
+  rescue?: string;
+  /** The main event at home that was asked for (career/homenight.ts); for the named contender, who can wait for the belt instead at no cost. */
+  home?: "main" | "contender";
   /** The purse carries the promotion's thank-you for an earlier short-notice save. */
   thanks?: boolean;
 }
@@ -932,6 +950,28 @@ export interface Camp {
   log?: { f: number; s: number; sp?: number; i?: 0 | 1 | 2 }[];
   /** How many times the head coach argued a change to his plan this camp (career/coachread.ts: ego). */
   argued?: number;
+  /** The weeks so far by what was chosen in them: choices can change on the way (career/campmix.ts). */
+  mix?: CampMix;
+  /** The dearest choice paid for in each part of the camp: going back to it costs nothing more (career/camp.ts). */
+  had?: { sparring: number; nutrition: number; site: number; drill: number };
+  /** The message that the camp proper has begun, six weeks out, has gone (career/camp.ts campDaily). */
+  opened?: boolean;
+  /** A fight abroad (career/trip.ts): when to fly, fight week unless chosen; the day the team flew; the coach has asked. */
+  fly?: Fly;
+  flew?: number;
+  flyAsked?: boolean;
+}
+
+/** When to fly to a fight abroad: for fight week, or ten days or three weeks before it, to settle in. */
+export type Fly = "week" | "ten" | "three";
+
+/** A camp's weeks, added up by what was chosen in each. */
+export interface CampMix {
+  n: number;
+  partners: number;
+  site: number;
+  early: number;
+  drill: Partial<Record<Drill, number>>;
 }
 
 export type CampSite = "home" | "altitude" | "topgym";
@@ -1024,8 +1064,11 @@ export interface Farewell {
   past?: FarewellPast;
 }
 
-/** A champion's plan for the reign (career/reign.ts). */
-export type ReignPlan = "usual" | "active" | "big";
+/**
+ * A champion's plan for the reign (career/reign.ts): two defences a year, three, four or more, or
+ * the one big fight. "usual" and "active" are the names older saves carry (world/matchmaking.ts, reignPlan).
+ */
+export type ReignPlan = "safe" | "steady" | "max" | "big" | "usual" | "active";
 /** How ordinary fight offers are answered: asked each time, every one taken, only ranked opponents, or as the adviser would. */
 export type OfferOrder = "ask" | "all" | "ranked" | "adviser";
 
@@ -1149,6 +1192,8 @@ export interface FighterCareer {
   reign?: ReignPlan;
   /** Standing orders for ordinary fight offers (career/orders.ts); unset, each one is asked. */
   offers?: OfferOrder;
+  /** Whether a fight an order takes still comes to be signed, with something to ask for first. Unset: yes in a fighter's career, no in an agency. */
+  terms?: boolean;
   favour?: { promo: PromoId; day: number; opp: string; ev: string; paid?: boolean; used?: boolean };
   /** What each promotion last offered and how it ended: a promotion coming back starts from there. */
   bids?: Partial<Record<PromoId, Bid>>;
@@ -1159,7 +1204,7 @@ export interface FighterCareer {
   /** The Contender Series: this season's invitation, the answer, and the week. */
   tryout?: { season: number; day: number; yes?: boolean; ev?: string; done?: boolean };
   /** A move of weight put to the promotion: the answer comes on the due day. */
-  weightAsk?: { to: DivisionId; day: number; due: number; outcome?: "yes" | "prove" | "no" };
+  weightAsk?: { to: DivisionId; day: number; due: number; outcome?: "yes" | "prove" | "no" | "stay" };
   /** A Road to UFC invitation: the bracket, the day asked, the answer. */
   rtu?: { id: string; day: number; yes?: boolean };
   /** Teammates already talked about, gyms of a five-year bond, the last coach departure and poaching (career/circle.ts). */
@@ -1214,6 +1259,10 @@ export interface FighterCareer {
   cwaAlways?: boolean;
   /** A card at home asked for in a pitch: the next one in the country, until the day given. */
   homeAsk?: { promo: PromoId; until: number };
+  /** A main event at home asked of the promotion (career/homenight.ts): when, the answer, and the card. */
+  homeNight?: { day: number; due: number; outcome?: "yes" | "later" | "no" | "off"; ev?: string; was?: { city: string; country: string; venue: string } };
+  /** The day the manager first said the promotion would listen. */
+  homeTip?: number;
   /** On next summer's Contender Series list after a pitch, or Dana White's word after a win without a contract. */
   dwcsList?: number;
   dwcsNote?: { season: number; need: "finish" | "dominance"; wins: number };
@@ -1297,6 +1346,8 @@ export interface MediaQuestion {
   picked?: number;
   /** The room's reaction, or the opponent's comeback, once answered. */
   reply?: string;
+  /** A question about something said before: its answer isn't one to bring back in turn. */
+  back?: boolean;
 }
 
 export interface MediaSession {

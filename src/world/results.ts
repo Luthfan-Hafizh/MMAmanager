@@ -13,6 +13,7 @@ import type { Bout, BoutResult, Camp, Fighter, FighterCareer, MMAEvent, Reign, W
 import { suggestPlan, type FightPlan } from "../engine/plan";
 import { assists } from "../career/difficulty";
 import { predictability, preparedPlan, sharpOf } from "../career/intel";
+import { drillOver } from "../career/campmix";
 import { reportMisread } from "../career/scout";
 import { trustOf } from "../career/trust";
 import { cornerOf } from "../career/staff";
@@ -31,7 +32,7 @@ import { afterFightCareer, payControlled } from "../career/afterfight";
 import { vacate } from "./titles";
 import { mediaPrep } from "../career/fightweek";
 import { checkRecords, legacyAfterFight } from "./legacy";
-import { boutLimit, cutCheck, hydrationFail, noCut, noticeHurt, sizeEdge, walkScale } from "../career/shortnotice";
+import { boutLimit, cutCheck, hydrationFail, noCut, noticeHurt, onNight, sizeGap, walkScale } from "../career/shortnotice";
 import { fightInjuryDef, hurtOnNight, makeInjury, type InjuryDef } from "../data/injuries";
 import { lc, playerInjured } from "../career/injury";
 import { handleBmf, isBeltFight, refreshDivision } from "./belts";
@@ -50,7 +51,8 @@ import { lockerPrep } from "../career/lockerroom";
 import { weatherEdge, weatherFor } from "../career/weather";
 import { officialsFor } from "./officials";
 import { boothAfterEvent } from "../career/booth";
-import { sizeAt, weightChoice, weightMisses } from "../career/moves";
+import { weightChoice, weightMisses } from "../career/moves";
+import { theirTrip } from "../career/trip";
 import { seriesOf } from "../career/rivals";
 
 export { ringRust } from "./core";
@@ -73,10 +75,9 @@ export function conditionFor(w: World, f: Fighter, b: Bout, rng: Rng): Partial<C
     notice: sub ? b.notice : undefined,
   };
   const opp = w.fighters[b.a === f.id ? b.b : b.a];
-  // Outside the usual division, the size gap tells.
-  if (opp && (f.div !== b.div || opp.div !== b.div)) c.size = sizeEdge(f, opp, boutLimit(b));
-  // In the division but walking under what its fighters carry (moved up past what the frame holds): the size gap tells all the same.
-  else if (opp && (sizeAt(f, b.div).kind === "small" || sizeAt(opp, b.div).kind === "small")) c.size = sizeEdge(f, opp, boutLimit(b));
+  // Outside the usual division, walking light for it, or up on a frame short for it: the size gap tells.
+  const gap = opp ? sizeGap(f, opp, b.div, boutLimit(b)) : undefined;
+  if (gap !== undefined) c.size = gap;
   const fc = w.career.fc[f.id];
   const hurt = f.injury && f.injury.until > b.day ? f.injury : null;
   if (fc && fc.camp && fc.camp.bout === b.id) {
@@ -91,7 +92,12 @@ export function conditionFor(w: World, f: Fighter, b: Bout, rng: Rng): Partial<C
     if (sc) c.breath = clamp((sc.n[1] - 10) / 25, -0.4, 0.4);
     // Partners who fought like the opponent, unless the opponent changed.
     // A scout's report that got the kind of fighter wrong brought partners who fight like somebody else.
-    if (fc.camp.drill && !(b.shortNotice && b.sub && b.sub !== f.id) && !(opp && reportMisread(w, f, opp, b))) c.drill = fc.camp.drill;
+    const dr = drillOver(fc.camp);
+    if (dr && !(b.shortNotice && b.sub && b.sub !== f.id) && !(opp && reportMisread(w, f, opp, b))) {
+      c.drill = dr.k;
+      // Brought in part of the way through the camp: that much less of it is learned.
+      if (dr.share < 1) c.drilled = dr.share;
+    }
     // Fighting on an injury: it hurts what that part of the body does.
     c.injury = hurt ? hurtOnNight(hurt, b.day) : 0;
     if (hurt) c.injuryArea = hurt.area;
@@ -103,6 +109,8 @@ export function conditionFor(w: World, f: Fighter, b: Bout, rng: Rng): Partial<C
       c.cut = clamp(c.cut + (risk === "hard" ? 0.15 : risk === "normal" ? 0.05 : 0) + 0.05 * noticeHurt(b.notice), 0, 0.9);
     }
     c.prep = clamp(rng.normal(0, 0.3) - (sub ? 0.1 + 0.2 * noticeHurt(b.notice) : 0), -1, 0.6);
+    // Against one of the player's, the opponent has a trip to make too, unless they live there (career/trip.ts).
+    if (opp?.ctrl) c.prep = clamp(c.prep + (theirTrip(w, f, b)?.prep ?? 0), -1, 0.6);
     if (hurt) {
       c.injury = hurtOnNight(hurt, b.day);
       c.injuryArea = hurt.area;
@@ -154,11 +162,12 @@ export function fightInputFor(w: World, b: Bout, rng: Rng, seed: number, log: bo
   const plans = planSetup(w, b, a, bb);
   const met = metBefore(w, b) + metOnMats(w, b);
   return {
-    a,
-    b: bb,
+    a: onNight(a, b),
+    b: onNight(bb, b),
     planA: plans.planA,
     planB: plans.planB,
     fit: plans.fit,
+    own: plans.own,
     condA: conditionFor(w, a, b, rng),
     condB: conditionFor(w, bb, b, rng),
     rounds: b.rounds,
@@ -206,7 +215,7 @@ export function quickInputFor(w: World, b: Bout, rng: Rng, seed: number): FightI
   saneFighter(a);
   saneFighter(bb);
   const tierRank = { amateur: 0, local: 1, regional: 2, tryout: 3, league: 4, major: 5 }[PROMOTIONS[b.promo].tier];
-  return { a, b: bb, condA: conditionFor(w, a, b, rng), condB: conditionFor(w, bb, b, rng), rounds: b.rounds, roundSec: b.roundSec, div: b.div, seed, tier: tierRank, amateur: tierRank === 0 };
+  return { a: onNight(a, b), b: onNight(bb, b), condA: conditionFor(w, a, b, rng), condB: conditionFor(w, bb, b, rng), rounds: b.rounds, roundSec: b.roundSec, div: b.div, seed, tier: tierRank, amateur: tierRank === 0 };
 }
 
 /** The style a camp picked for this fight, if any. */
@@ -238,7 +247,7 @@ export function metBefore(w: World, b: Bout): number {
  * drilled it, its edge taken off by how predictable you've been when the other camp studied you
  * (Very hard); the other camp's plan built for the opponent and, on Very hard, for your habits too.
  */
-export function planSetup(w: World, b: Bout, a: Fighter, bb: Fighter): { planA?: FightPlan; planB?: FightPlan; fit?: [FitSide, FitSide] } {
+export function planSetup(w: World, b: Bout, a: Fighter, bb: Fighter): { planA?: FightPlan; planB?: FightPlan; fit?: [FitSide, FitSide]; own?: [boolean, boolean] } {
   const fcA = w.career.fc[a.id];
   const fcB = w.career.fc[bb.id];
   const campA = fcA?.camp?.bout === b.id ? fcA.camp : null;
@@ -265,7 +274,8 @@ export function planSetup(w: World, b: Bout, a: Fighter, bb: Fighter): { planA?:
   };
   const A = side(a, bb, campA, mineA, fcB);
   const B = side(bb, a, campB, mineB, fcA);
-  return { planA: A.plan, planB: B.plan, fit: [A.fit, B.fit] };
+  // A plan the player set is kept to the letter where it says "never" (engine/sim.ts, noShots).
+  return { planA: A.plan, planB: B.plan, fit: [A.fit, B.fit], own: [mineA && !!campA?.plan, mineB && !!campB?.plan] };
 }
 
 /** The allowance over the limit: a pound, none in a title fight. */

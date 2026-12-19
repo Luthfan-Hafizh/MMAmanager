@@ -215,11 +215,11 @@ export function Bar({ v, max = 100, kind, thin, title }: { v: number; max?: numb
 }
 
 /** `mark` puts a dot on one option (the one a fighter's style would pick, in the game plan); `markTitle` says why. */
-export function Seg<T extends string | number>({ value, options, onChange, mark, markTitle }: { value: T; options: { v: T; label: string }[]; onChange: (v: T) => void; mark?: T; markTitle?: string }) {
+export function Seg<T extends string | number>({ value, options, onChange, mark, markTitle, disabled }: { value: T; options: { v: T; label: string; /** Why it can't be picked now. */ off?: string }[]; onChange: (v: T) => void; mark?: T; markTitle?: string; disabled?: boolean }) {
   return (
     <div className="seg" role="radiogroup">
       {options.map((o) => (
-        <button key={String(o.v)} className={[o.v === value ? "on" : "", o.v === mark ? "way" : ""].filter(Boolean).join(" ")} onClick={() => onChange(o.v)} role="radio" aria-checked={o.v === value} title={o.v === mark ? markTitle : undefined}>
+        <button key={String(o.v)} className={[o.v === value ? "on" : "", o.v === mark ? "way" : ""].filter(Boolean).join(" ")} onClick={() => onChange(o.v)} role="radio" aria-checked={o.v === value} disabled={disabled || (!!o.off && o.v !== value)} title={o.off ?? (o.v === mark ? markTitle : undefined)}>
           {o.label}
         </button>
       ))}

@@ -45,7 +45,7 @@ export function followedNext(w: World): { f: Fighter; b: Bout }[] {
   const out: { f: Fighter; b: Bout }[] = [];
   for (const f of followed(w)) {
     const b = f.booked ? w.bouts[f.booked] : undefined;
-    if (b && b.status === "booked") out.push({ f, b });
+    if (b && b.status === "booked" && !b.pending) out.push({ f, b });
   }
   return out.sort((x, y) => x.b.day - y.b.day);
 }

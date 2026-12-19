@@ -7,12 +7,13 @@
 
 import { FightSim, type FightInput, type Tape } from "../engine/sim";
 import type { Bout, World } from "../model/types";
+import { onNight } from "../career/shortnotice";
 import { boutRng } from "../sim/advance";
 import { fightInputFor } from "../world/results";
 import { saneFighter } from "../world/sane";
 
 // Bumped when the engine changes: an old tape would play back as a different fight.
-const VERSION = 17;
+const VERSION = 18;
 
 type Setup = Omit<FightInput, "a" | "b">;
 
@@ -89,7 +90,7 @@ export function liveFight(w: World, b: Bout): FightSim {
   if (kept) {
     saneFighter(w.fighters[b.a]);
     saneFighter(w.fighters[b.b]);
-    const sim = FightSim.replay({ ...kept.input, a: w.fighters[b.a], b: w.fighters[b.b] }, kept.tape);
+    const sim = FightSim.replay({ ...kept.input, a: onNight(w.fighters[b.a], b), b: onNight(w.fighters[b.b], b) }, kept.tape);
     running.set(id, { sim, input: kept.input, wid: w.id, bid: b.id, day: w.day, written: mark(sim) });
     return sim;
   }

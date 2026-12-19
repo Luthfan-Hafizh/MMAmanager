@@ -5,7 +5,7 @@ import { money } from "../core/util";
 import { countryOf } from "../data/countries";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fact, Fighter, Message, World } from "../model/types";
-import { fullName } from "../world/core";
+import { fullName, signedFight } from "../world/core";
 import { notify } from "./inbox";
 import { ledger } from "./money";
 import { CWA_DAYS, CWA_FEE, CWA_HOLD, GROUP_NAMES, taxGroup, taxHome, US_HOLD, yearBooks, yearTax } from "./tax";
@@ -63,8 +63,8 @@ export function cwaDaily(w: World): void {
   for (const id of w.career.fighters) {
     const f = w.fighters[id];
     const fc = w.career.fc[id];
-    const b = f?.booked ? w.bouts[f.booked] : undefined;
-    if (!f || !fc || !b || b.cwa !== undefined || b.status !== "booked") continue;
+    const b = f ? signedFight(w, f) : undefined;
+    if (!f || !fc || !b || b.cwa !== undefined) continue;
     const ev = w.events[b.ev];
     if (!ev || ev.country !== "US" || PROMOTIONS[b.promo].tier === "amateur" || taxGroup(taxHome(w, f)) === "us") continue;
     if (ev.day - w.day < CWA_DAYS) {

@@ -8,6 +8,7 @@ import { PROMOTIONS, PROMO_IDS, type PromoId } from "../../data/promotions";
 import type { Reign, World } from "../../model/types";
 import { fullName } from "../../world/core";
 import { isBeltFight, stripDeadline } from "../../world/belts";
+import { reignOver } from "../../world/titles";
 import { useWorld } from "../../state/store";
 import { LINEAGES, pastDate, pastOf, useLineage, type PastReign, type Season } from "../../state/lineage";
 import { go, Link } from "../router";
@@ -17,7 +18,6 @@ import { Band } from "../art";
 const HOW: Record<string, string> = { won: "Won it", vacant: "Won the vacant title", promoted: "Promoted from interim", interim: "Won the interim title", inaugural: "Won the inaugural title", awarded: "Awarded the inaugural title" };
 /** Real reigns shown before "Show all". */
 const PAST_SHOWN = 10;
-const ENDED: Record<string, string> = { lost: "Lost it", vacated: "Vacated", stripped: "Stripped", retired: "Retired", moved: "Left the promotion", unified: "Unified", injury: "Vacated (injury)" };
 
 export function Titles({ promo, div }: { promo?: string; div?: string }) {
   const w = useWorld();
@@ -126,7 +126,7 @@ function PastRow({ w, r, beat }: { w: World; r: PastReign; beat?: string }) {
       </td>
       <td className="nowrap">{r.u ? pastDate(r.u) : "—"}</td>
       <td className={`small${r.e === "stripped" ? " bad" : ""}`} title={r.why}>
-        {ENDED[r.e ?? ""] ?? ""}
+        {reignOver(r.e)}
         {reason ? <div className="tiny dim why">{reason}</div> : null}
       </td>
       <td className="c"><b className="num">{r.d}</b></td>
@@ -218,7 +218,7 @@ function Lineage({ w, promo, d }: { w: World; promo: PromoId; d: DivisionId }) {
                       <td className="nowrap">{fmtDate(r.won)}</td>
                       <td className="small">{howText(r.how, beaten.get(`${r.won}:${r.fighter}`) ?? (r.won < w.start && !r.interim ? firstBeat : undefined))}</td>
                       <td className="nowrap">{now ? <b>Current</b> : fmtDate(r.lost!)}</td>
-                      <td className={`small${r.ended === "stripped" ? " bad" : ""}`}>{now ? "" : ENDED[r.ended ?? ""] ?? r.ended ?? ""}</td>
+                      <td className={`small${r.ended === "stripped" ? " bad" : ""}`}>{now ? "" : reignOver(r.ended, r.div, r.to)}</td>
                       <td className="c"><b className="num">{r.defenses}</b></td>
                     </tr>
                   );
@@ -276,7 +276,7 @@ function BmfLineage({ w }: { w: World }) {
                     <td className="nowrap">{fmtDate(r.won)}</td>
                     <td className="small">{r.at ?? ""}</td>
                     <td className="nowrap">{now ? <b>Current</b> : fmtDate(r.lost!)}</td>
-                    <td className="small">{now ? "" : ENDED[r.ended ?? ""] ?? ""}</td>
+                    <td className="small">{now ? "" : reignOver(r.ended)}</td>
                     <td className="c"><b className="num">{r.defenses}</b></td>
                   </tr>
                 );

@@ -15,6 +15,7 @@ import { decisions } from "../career/waiting";
 import { guideNow } from "../career/guide";
 import { headGuide } from "./guide";
 import { continueOn } from "./continue";
+import { weeksToCome } from "../career/campmix";
 import { getState, skipAhead, toast, useStore, useVersion } from "../state/store";
 import { underWay } from "../state/live";
 import { Icons, Logo } from "./icons";
@@ -56,7 +57,7 @@ const Amateur = lazy(() => import("./pages/Amateur").then((m) => ({ default: m.A
 const Away = lazy(() => import("./pages/Away").then((m) => ({ default: m.Away })));
 
 import type { World } from "../model/types";
-import { fOvr, fullName, recordText } from "../world/core";
+import { amRecordText, fOvr, fullName, recordText } from "../world/core";
 
 
 interface PageDef {
@@ -194,7 +195,7 @@ function SkipMenu() {
     if (!r) return;
     const next = guideNow(w);
     if (r.stop?.kind === "fight") go("/fightnight");
-    else if (r.stop?.kind === "decision" && r.stop.ref) go(`/inbox/${r.stop.ref}`);
+    else if ((r.stop?.kind === "decision" || r.stop?.kind === "message") && r.stop.ref) go(`/inbox/${r.stop.ref}`);
     else if (next?.to) {
       headGuide(next);
       go(next.to);
@@ -208,7 +209,7 @@ function SkipMenu() {
         <button className="btn sm" onClick={() => void run(14)}>Two weeks</button>
         <button className="btn sm" onClick={() => void run(30)}>A month</button>
         <button className="btn sm" onClick={() => void run(91)}>Three months</button>
-        <p className="tiny dim">Stops early for a fight night or a decision.</p>
+        <p className="tiny dim">Stops early for a fight night, a decision or a fight camp starting.</p>
       </div>
     </details>
   );
@@ -220,7 +221,7 @@ function SkipMenu() {
  * gets done. Nothing waiting: the bar says so and offers the matchmaker.
  */
 function NowBar({ w }: { w: World }) {
-  const items: { to: string; tone?: "red" | "warn" | "bad" | "guide"; icon: () => ReactNode; text: ReactNode; key: string; onClick?: () => void }[] = [];
+  const items: { to: string; tone?: "red" | "warn" | "bad" | "guide" | "camp"; icon: () => ReactNode; text: ReactNode; key: string; fill?: number; onClick?: () => void }[] = [];
   const g = guideNow(w);
   if (g?.to) items.push({ key: "guide", to: g.to, tone: "guide", icon: Icons.help, text: <><b>Step {g.n} of {g.of}</b> {g.title}</>, onClick: () => headGuide(g) });
   const fn = fightNight(w);
@@ -241,8 +242,12 @@ function NowBar({ w }: { w: World }) {
     if (days > 0) items.push({ key: `b-${f.id}`, to, tone: days <= 7 ? "red" : undefined, icon: Icons.calendar, text: <>{one ? "" : `${f.surname}: `}<b>{days === 1 ? "tomorrow" : `${days} days`}</b> to {opp ? opp.surname : "the fight"}</> });
     const camp = w.career.fc[f.id]?.camp;
     if (camp && camp.bout === b!.id && w.day >= camp.start) {
-      const wk = Math.min(camp.weeks, Math.floor((w.day - camp.start) / 7) + 1);
-      items.push({ key: `c-${f.id}`, to, icon: Icons.training, text: <>{one ? "Camp" : `${f.surname}'s camp`}: week <b>{wk}</b> of {camp.weeks}</> });
+      // Counted as the camp's timeline counts them: a training week each Monday from the signing to the fight.
+      const all = Math.max(1, weeksToCome(camp.start, b!.day));
+      const wk = Math.max(1, all - weeksToCome(w.day, b!.day));
+      // Inside seven weeks it's the fight camp proper, and the chip says so from any page.
+      const on = days > 0 && days <= 49;
+      items.push({ key: `c-${f.id}`, to: `${to}?tab=camp`, tone: on ? "camp" : undefined, fill: on ? wk / all : undefined, icon: Icons.training, text: <>{on ? <b>{one ? "Fight camp" : `${f.surname}'s camp`}</b> : one ? "Camp" : `${f.surname}'s camp`}{on ? " " : ": "}week <b>{wk}</b> of {all}</> });
     }
   }
   if (one && mine[0] && !booked.length && !fn) items.push({ key: "nofight", to: "/fight", icon: Icons.glove, text: <>No fight booked: <b>ask the matchmaker</b></> });
@@ -260,6 +265,7 @@ function NowBar({ w }: { w: World }) {
         <Link key={it.key} to={it.to} className={`now-it${it.tone ? ` ${it.tone}` : ""}`} onClick={it.onClick}>
           <it.icon />
           <span>{it.text}</span>
+          {it.fill !== undefined && <span className="now-fill" aria-hidden="true"><i style={{ width: `${Math.round(it.fill * 100)}%` }} /></span>}
         </Link>
       ))}
     </nav>
@@ -400,7 +406,7 @@ function SideCard({ w }: { w: World }) {
       <span className="side-me-ovr">{o}</span>
       <span className="side-me-t">
         <b>{fullName(me)}</b>
-        <small>{recordText(me)} · {DIVISIONS[me.div].short}{me.promo ? ` · ${PROMOTIONS[me.promo].short}` : ""}</small>
+        <small>{me.amateur ? amRecordText(me) : recordText(me)} · {DIVISIONS[me.div].short}{me.promo ? ` · ${PROMOTIONS[me.promo].short}` : ""}</small>
       </span>
     </Link>
   );

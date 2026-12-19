@@ -19,7 +19,7 @@ import { fullName, isChampion, isInterim, rankOf } from "../world/core";
 import { outlookRoom } from "../world/development";
 import { betterGyms } from "./gymfit";
 import { preview, winProb } from "../world/odds";
-import { boutLimit, cutCheck, noticeHurt, sizeEdge } from "./shortnotice";
+import { boutLimit, cutCheck, noticeHurt, onNight, sizeGap } from "./shortnotice";
 import { INJURY } from "../data/injuries";
 
 const INJURY_FOR = (id?: string) => (id ? INJURY[id] : undefined);
@@ -125,10 +125,10 @@ export function adviseFight(w: World, f: Fighter, o: FightOffer): Advice {
   let score = 0;
 
   // The chances, as this adviser reads them.
-  let pw = winProb(w, f, opp, o.day);
+  let pw = winProb(w, onNight(f, { div: o.div, limit: o.limit, promo: o.promo, shortNotice: o.shortNotice && !o.stay, sub: f.id }), opp, o.day);
   if (o.shortNotice && !o.stay) pw -= 0.02 + 0.06 * noticeHurt(days);
   if (o.shortNotice && o.stay) pw += 0.01 + 0.03 * noticeHurt(days);
-  if (f.div !== o.div) pw += 0.03 * sizeEdge(f, opp, limit);
+  pw += 0.08 * (sizeGap(f, opp, o.div, limit) ?? 0);
   const est = clamp(pw + err(`${o.id}:p:${adv.name}`, adv.quality) * 0.12, 0.05, 0.95);
   const pct = Math.round(est * 100);
   score += (est - 0.5) * 6;
@@ -189,7 +189,7 @@ export function adviseFight(w: World, f: Fighter, o: FightOffer): Advice {
   const cut = cutCheck(f, limit, Math.max(1, days));
   if (f.div !== o.div) {
     const up = neighbourDivisions(f.div).up === o.div;
-    const z = sizeEdge(f, opp, limit);
+    const z = sizeGap(f, opp, o.div, limit) ?? 0;
     add(up ? null : false, up ? 0.6 : 1, up ? `Up at ${limit} lb there's no real cut, but ${opp.surname} is the bigger one${z < -0.5 ? " by a lot" : ""}.` : `Down at ${limit} lb is a big ask for your body.`);
     if (up) score += z * 0.6;
   }
@@ -355,7 +355,19 @@ export function adviseInjury(w: World, f: Fighter, actions: string[], ref?: stri
   const d = INJURY_FOR(inj.id);
   const hurt = late > 0 && d ? Math.round(Math.min(1, (d.fightable ?? 0.3) * 3) * 22) : 0;
   let pick: string;
-  if (actions.includes("fight-hurt") && late <= 0) {
+  if (actions.includes("camp-on")) {
+    // Fit again before the fight: is what's left of the camp enough?
+    const clear = -late;
+    const left = clear < 7 ? "a few days" : plural(Math.round(clear / 7), "week");
+    if (actions.includes("camp-later") && (inj.id === "concussion" || clear < 21)) {
+      add(true, 2, inj.id === "concussion" ? "A concussion isn't one to rush. Ask for a later date: if they say no, the fight is still yours." : `You'd have ${left} of full training. Ask for a later date: a no costs nothing.`);
+      add(false, 1, `Carry on and it's ${left} of full training before the fight.`);
+      pick = "camp-later";
+    } else {
+      add(true, 2, clear < 21 ? `It's ${left} of full training, and the date won't move. You'll be fit: fight the fight that's there.` : `You'll be fit with ${left} to spare. The camp loses some work, nothing more.`);
+      pick = "camp-on";
+    }
+  } else if (actions.includes("fight-hurt") && late <= 0) {
     add(true, 2, "It'll be healed by fight night. The camp loses some work, but fight.");
     pick = "fight-hurt";
   } else if (actions.includes("fight-hurt") && late <= 10 && hurt <= 15 && !title) {
@@ -371,7 +383,7 @@ export function adviseInjury(w: World, f: Fighter, actions: string[], ref?: stri
     pick = "pull-out";
   }
   const verdict: Verdict = pick === "pull-out" ? "pass" : "take";
-  const label = pick === "fight-hurt" ? "Fight" : pick === "postpone" ? "Postpone" : "Pull out";
+  const label = pick === "fight-hurt" ? "Fight" : pick === "postpone" || pick === "camp-later" ? "Ask to postpone" : pick === "camp-on" ? "Carry on" : "Pull out";
   const a = finish(verdict, reasons, adv);
   return { ...a, label, headline: `${label}. ${reasons.find((r) => r.good === true)?.text ?? reasons[0].text}` };
 }

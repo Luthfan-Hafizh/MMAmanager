@@ -241,7 +241,32 @@ export function rankMove(w: World, promo: PromoId, d: DivisionId, id: string): n
   return before - now;
 }
 
-/** Pound for pound in a promotion: rating against the division, plus the belt and recent form. */
+/** How long a contender's win over somebody keeps them above pound for pound: four years. */
+const P4P_HEAD = 1460;
+
+/**
+ * Whether `x` has the better of `y` pound for pound: they met, `x` won the last one and hasn't lost
+ * since. A champion's win counts for as long as that lasts; a contender's for four years, and never
+ * over a champion.
+ */
+function better(w: World, x: Fighter, y: Fighter, champs: Set<string>): boolean {
+  if (champs.has(y.id) && !champs.has(x.id)) return false;
+  for (let k = x.bouts.length - 1; k >= 0; k--) {
+    const b = w.bouts[x.bouts[k]];
+    if (!b?.res || b.am || PROMOTIONS[b.promo]?.tier === "amateur") continue;
+    if (w.day - b.day > P4P_HEAD && !champs.has(x.id)) return false;
+    const side = b.a === x.id ? "a" : "b";
+    const won = b.res.winner === side;
+    if (b.a === y.id || b.b === y.id) return won;
+    if (b.res.winner && !won) return false;
+  }
+  return false;
+}
+
+/**
+ * Pound for pound in a promotion: rating against the division, plus the belt and recent form; then
+ * head to head, as the panel has it. Nobody stands above a fighter who beat them in their last meeting.
+ */
 export function p4pOf(w: World, promo: PromoId, n: number): string[] {
   const scored: { id: string; s: number }[] = [];
   const ps = w.promos[promo];
@@ -263,7 +288,17 @@ export function p4pOf(w: World, promo: PromoId, n: number): string[] {
     }
   }
   scored.sort((a, b) => b.s - a.s);
-  return scored.slice(0, n).map((x) => x.id);
+  const champs = new Set(Object.values(ps.champs).filter((x): x is string => !!x));
+  const order: string[] = [];
+  for (const { id } of scored.slice(0, n + 10)) {
+    const x = w.fighters[id];
+    const beaten = order.findIndex((y) => better(w, x, w.fighters[y], champs));
+    let at = beaten < 0 ? order.length : beaten;
+    // Where three have beaten each other in a ring, not over somebody who holds a win over them.
+    for (let i = at; i < order.length; i++) if (better(w, w.fighters[order[i]], x, champs)) at = i + 1;
+    order.splice(at, 0, id);
+  }
+  return order.slice(0, n);
 }
 
 /** The UFC's pound-for-pound top fifteen and the PFL's top ten. */

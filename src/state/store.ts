@@ -309,6 +309,12 @@ export async function skipAhead(days: number, untilFight = false): Promise<{ sto
         why = r.stop.kind === "fight" ? "fight night" : r.stop.kind === "decision" ? "a decision is waiting" : "the career is over";
         break;
       }
+      // A fight camp starting stops a skip of weeks too; "to fight week" means past the camp.
+      if (!untilFight && r.stop?.kind === "message" && w.inbox.some((m) => m.id === r.stop!.ref && m.stop)) {
+        stop = r.stop;
+        why = "a fight camp has started";
+        break;
+      }
       if (r.days === 0) break;
       if (untilFight && w.career.fighters.some((id) => {
         const b = w.fighters[id]?.booked ? w.bouts[w.fighters[id].booked!] : null;

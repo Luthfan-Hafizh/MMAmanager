@@ -15,7 +15,8 @@ import { currentWeek } from "../career/coachweek";
 import { INTENSITY_NAMES, planName, SESSIONS, SLOT_NAMES } from "../career/training";
 import { JOBS, jobOf, lostSlots } from "../career/grind";
 import { teamWeek } from "../career/teamweek";
-import { rankLabel, rankNumber } from "../world/core";
+import { rankLabel, rankNumber, signedFight } from "../world/core";
+import { amPlace } from "../world/amateur";
 import { upcomingOf } from "../world/calendar";
 import { qualifyLine } from "../world/championships";
 import { useStore } from "../state/store";
@@ -273,9 +274,9 @@ export function DivisionTop({ w, f }: { w: World; f: Fighter }) {
         {list.length > 0 && (
           <div className="rk-list">
             {list.slice(0, 5).map((id, i) => (
-              <div key={id} className={`rk-item${id === f.id ? " me" : ""}${i === 3 && list.length > 4 ? " cut" : ""}`}><span className="n">{i + 1}</span><FighterLink w={w} id={id} /><span className="tiny dim">{i === 3 && list.length > 4 ? "Top four qualify" : ""}</span></div>
+              <div key={id} className={`rk-item${id === f.id ? " me" : ""}${i === 3 && list.length > 4 ? " cut" : ""}`}>{amPlace(w, f.promo!, f.div, id) === "C" ? <span className="rank c">C</span> : <span className="n">{amPlace(w, f.promo!, f.div, id)}</span>}<FighterLink w={w} id={id} /><span className="tiny dim">{i === 3 && list.length > 4 ? "Top four qualify" : ""}</span></div>
             ))}
-            {me >= 5 && <div className="rk-item me far"><span className="n">{me + 1}</span><FighterLink w={w} id={f.id} /><span /></div>}
+            {me >= 5 && <div className="rk-item me far"><span className="n">{amPlace(w, f.promo!, f.div, f.id)}</span><FighterLink w={w} id={f.id} /><span /></div>}
           </div>
         )}
       </Panel>
@@ -314,7 +315,7 @@ export function ComingCards({ w, promos }: { w: World; promos: string[] }) {
     .filter((e) => !seen.has(e.id) && seen.add(e.id))
     .sort((a, b) => a.day - b.day)
     .slice(0, 5);
-  const mine = new Set(w.career.fighters.map((id) => w.bouts[w.fighters[id]?.booked ?? ""]?.ev).filter(Boolean));
+  const mine = new Set(w.career.fighters.map((id) => (w.fighters[id] ? signedFight(w, w.fighters[id])?.ev : undefined)).filter(Boolean));
   return (
     <Panel title="Coming cards" acts={<Link to="/events" className="textlink">Events</Link>} flush>
       {list.length === 0 && <p className="small muted" style={{ padding: "12px 18px", margin: 0 }}>No cards announced yet.</p>}

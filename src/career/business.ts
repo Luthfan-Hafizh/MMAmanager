@@ -8,7 +8,7 @@ import { countryOf } from "../data/countries";
 import { makeName } from "../data/names";
 import { PROMOTIONS } from "../data/promotions";
 import type { Fighter, Gym, World } from "../model/types";
-import { addNews, fullName, isChampion, isInterim, touch, touchRoster } from "../world/core";
+import { addNews, fullName, isChampion, isInterim, offeredFight, touch, touchRoster } from "../world/core";
 import { notify } from "./inbox";
 import { ledger } from "./money";
 import { startSignedDeals, toFreeAgency } from "./offers";
@@ -256,6 +256,7 @@ export function buyoutCost(f: Fighter): number | null {
 export function cantBuyOut(w: World, f: Fighter): string | null {
   const cost = buyoutCost(f);
   if (cost === null || w.career.mode !== "fighter") return "There's no contract to buy out.";
+  if (offeredFight(w, f)) return "Answer the fight offer on the table first.";
   if (f.booked && w.bouts[f.booked]?.status === "booked") return "Not with a fight booked: finish it first.";
   if (w.career.money < cost) return `That takes ${money(cost)} in the bank.`;
   return null;

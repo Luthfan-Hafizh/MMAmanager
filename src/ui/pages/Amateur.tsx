@@ -8,7 +8,7 @@ import { countryOf } from "../../data/countries";
 import { DIVISIONS, type DivisionId } from "../../data/divisions";
 import { CIRCUITS, PROMOTIONS, type PromoId } from "../../data/promotions";
 import type { AmBracket, ChampKind, Fighter, Medal, MMAEvent, World } from "../../model/types";
-import { amDivisions, amMove, bestMedal, medalTitle } from "../../world/amateur";
+import { amDivisions, amMove, amPlace, bestMedal, medalTitle } from "../../world/amateur";
 import { bracketsOf, champTitle, medalTable, nextChamp, qualifyLine } from "../../world/championships";
 import { FIELD_LEAD } from "../../world/champdates";
 import { fullName } from "../../world/core";
@@ -95,24 +95,26 @@ function AmRankings({ w, circuit }: { w: World; circuit?: string }) {
 
 function AmColumn({ w, promo, d }: { w: World; promo: PromoId; d: DivisionId }) {
   const list = w.amRanks?.[promo]?.[d] ?? [];
+  // The champion stands over the numbers.
+  const top = list.length - (list[0] && amPlace(w, promo, d, list[0]) === "C" ? 1 : 0);
   return (
     <article className="rk-col am-col">
       <div className="am-head">
         <span className="am-div">{DIVISIONS[d].name}</span>
-        <span className="am-n">{list.length ? `Top ${list.length}` : "Unranked"}</span>
+        <span className="am-n">{top ? `Top ${top}` : list.length ? "Champion" : "Unranked"}</span>
       </div>
       <div className="rk-list">
         {list.length === 0 ? (
           <div className="rk-item"><span /><span className="tiny dim">Nobody ranked yet</span><span /></div>
         ) : (
-          list.map((id, i) => {
+          list.map((id) => {
             const f = w.fighters[id];
             if (!f) return null;
             const mv = amMove(w, promo, d, id);
             const m = bestMedal(f);
             return (
               <Link key={id} to={`/fighter/${id}`} className={f.ctrl ? "me" : undefined}>
-                <span className="n">{i + 1}</span>
+                {amPlace(w, promo, d, id) === "C" ? <span className="rank c" title={`${PROMOTIONS[promo].short} champion`}>C</span> : <span className="n">{amPlace(w, promo, d, id)}</span>}
                 <span className="rk-name"><Flag code={f.country} /> <span className="ellip">{fullName(f)}</span>{m && m.kind !== "other" && <span className={`medal-dot ${m.color}`} title={medalTitle(m)} />}</span>
                 <span className="am-rec tiny dim">{f.am.w}-{f.am.l}{mv === "new" ? <b className="mv up"> new</b> : mv > 0 ? <b className="mv up"> ▲{mv}</b> : mv < 0 ? <b className="mv down"> ▼{-mv}</b> : null}</span>
               </Link>

@@ -4,7 +4,7 @@
 
 import type { Bout, Camp, Fighter, World } from "../model/types";
 import { fmtShort } from "../core/time";
-import { changed } from "../state/store";
+import { changed, toast } from "../state/store";
 import { go, Link } from "./router";
 import { Panel } from "./components";
 import { campWarnings, readiness, PHASE_HELP, PHASE_NAMES, type CampLine, type FixAct } from "../career/campline";
@@ -15,6 +15,7 @@ import { boutLimit, cutWord, noCut } from "../career/shortnotice";
 import { cornerOf, STAFF_ROLES } from "../career/staff";
 import { staffName } from "../career/people";
 import { trustOf, trustWord } from "../career/trust";
+import { bestFly, chooseFly, tripOf } from "../career/trip";
 
 /** A part of readiness in points (the fight's -1..1 as -100..100). */
 const pts = (v: number) => {
@@ -45,7 +46,13 @@ export function fixWarning(w: World, f: Fighter, act: FixAct, onTape: () => void
     if (camp) camp.cut = "early";
     changed();
   } else if (act === "coach") toCoach(w, f);
-  else if (act === "campweek") setWeeks(w, f, "camp");
+  else if (act === "fly") {
+    // The early flight the warning names (career/trip.ts).
+    const b = camp ? w.bouts[camp.bout] : undefined;
+    const t = b ? tripOf(w, f, b) : null;
+    if (b && t) toast(chooseFly(w, f, b, bestFly(t, b.day - w.day)), "good");
+    changed();
+  } else if (act === "campweek") setWeeks(w, f, "camp");
   else if (act === "train") go(trainingPath(w, f));
   else if (act === "team") go("/team");
   else onTape();

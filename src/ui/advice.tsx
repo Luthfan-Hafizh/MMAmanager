@@ -19,7 +19,7 @@ import { piOffer, PI_FASTER, rehabAtPI } from "../career/rehab";
 import { changed, toast } from "../state/store";
 
 /** The adviser's verdict, the headline and the reasons for and against. */
-const ASKED: Record<NonNullable<FightOffer["asked"]>, string> = { money: "more money", catch: "a catchweight", next: "a ranked fight next", spot: "a main-card spot", bonus: "a guaranteed bonus", travel: "travel paid" };
+const ASKED: Record<NonNullable<FightOffer["asked"]>, string> = { money: "more money", catch: "a catchweight", next: "a ranked fight next", spot: "a main-card spot", bonus: "a guaranteed bonus", travel: "travel paid", later: "a later card" };
 
 export function AdviceCard({ a, compact }: { a: Advice; compact?: boolean }) {
   const initials = a.who.split(/[\s,]+/).filter((x) => x && x[0] === x[0].toUpperCase()).slice(0, 2).map((x) => x[0]).join("");
@@ -76,13 +76,20 @@ export function FightOfferView({ w, o, f, compact }: { w: World; o: FightOffer; 
     <div className="offer-view">
       {o.shortNotice && (
         <div className={`sn-strip${days <= 3 ? " hot" : ""}`}>
-          <b>{o.stay ? "New opponent" : "Short notice"}</b>
+          <b>{o.stay ? "New opponent" : o.rescue ? "Save the card" : "Short notice"}</b>
           <span>{days <= 1 ? "Fight tomorrow" : `${days} days out`}</span>
           {o.debut && <span>{PROMOTIONS[o.debut].short} debut</span>}
           {f.div !== o.div && <span>Up a division</span>}
           {o.limit && <span>Catchweight</span>}
           {o.asked && <span>Asked: {ASKED[o.asked]}</span>}
           <span className="sn-ans">{answer}</span>
+        </div>
+      )}
+      {!o.shortNotice && (o.yes || o.asked) && (
+        <div className="sn-strip calm">
+          {o.yes && <b>{o.yes === "reign" ? "A busy champion: the answer is yes" : "Standing order: the answer is yes"}</b>}
+          {o.yes && !o.asked && <span>Nothing is signed yet</span>}
+          {o.asked && <span>Asked: {ASKED[o.asked]}</span>}
         </div>
       )}
       {!o.shortNotice && (o.rankedDebut || o.div !== f.div) && (() => {

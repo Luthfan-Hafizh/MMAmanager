@@ -30,12 +30,12 @@ const AMATEUR = PROMO_IDS.filter((id) => PROMOTIONS[id].tier === "amateur").leng
 
 /** What changed in this version: the newest few, a line each. */
 const WHATS_NEW: { h: string; t: string }[] = [
-  { h: "Fight week on one screen", t: "Media day, the scale, the officials, the weather and the walkout." },
-  { h: "Referees and judges", t: "The same names card after card: early stoppages, judges who lean." },
-  { h: "A press that remembers", t: "Reporters come back, predictions return and opponents answer." },
-  { h: "Your story", t: "A life-story tab, your rank over time, and where your fans are." },
-  { h: "Follow anyone", t: "Hover a name for a quick look, and follow fighters into the news." },
-  { h: "After the gloves", t: "Retire to the commentary booth and call the main events." },
+  { h: "A champion's pace", t: "Two defences a year, three, four or more, or only the big fights. And a call when a card needs saving." },
+  { h: "Before you sign", t: "Even with a yes to every fight, ask for money, a bonus or a later card." },
+  { h: "A camp you can change", t: "Partners, place and the cut, any week: you pay the difference." },
+  { h: "Abroad and at home", t: "Fly out early to settle in, and ask for a main event in your own country." },
+  { h: "A new weight", t: "The matchmaker names your first opponent. Tall frames go up well; short ones pay in speed and strength." },
+  { h: "Hurt in camp", t: "Ask for a later date before you think about pulling out." },
 ];
 
 const PATHS: { to: string; icon: keyof typeof Icons; h: string; t: string }[] = [

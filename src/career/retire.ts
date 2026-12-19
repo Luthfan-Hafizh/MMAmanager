@@ -7,7 +7,7 @@ import { ageAt, fmtDate } from "../core/time";
 import { clamp, money } from "../core/util";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fighter, World } from "../model/types";
-import { addNews, coachOf, fullName, touch, touchRoster } from "../world/core";
+import { addNews, coachOf, fullName, offeredFight, touch, touchRoster } from "../world/core";
 import { vacate } from "../world/titles";
 import { endKind, hitsTheChin } from "../engine/sim";
 import { goatRank, legacyText } from "../world/legacy";
@@ -116,6 +116,7 @@ function farewellResult(w: World, f: Fighter, b: Bout): string {
 }
 
 export function retirePlayer(w: World, f: Fighter, opts: { farewell?: Bout } = {}): string {
+  if (offeredFight(w, f)) return "Answer the fight offer on the table first.";
   if (f.booked && w.bouts[f.booked]?.status === "booked") return "Fight the booked fight or pull out of it first.";
   vacate(w, f, "retired");
   f.status = "retired";

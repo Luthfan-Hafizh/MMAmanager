@@ -11,6 +11,7 @@
 //   node scripts/check-pages.mjs                  the layout, light (about a minute)
 //   node scripts/check-pages.mjs --night          the night theme too
 //   node scripts/check-pages.mjs --cb             in the colour-blind palette
+//   node scripts/check-pages.mjs --plain          without the web typeface, as a first visit starts and some networks stay
 //   node scripts/check-pages.mjs --shots          a picture of every page, light and night, compared
 //                                                 with the last ones accepted; a report to open
 //   node scripts/check-pages.mjs --accept         the last pictures become the ones to compare with
@@ -460,6 +461,10 @@ try {
   await still(true);
   const size = (s) => br.cdp("Emulation.setDeviceMetricsOverride", { width: s.w, height: s.h, deviceScaleFactor: 1, mobile: s.mobile });
   await size(SIZES[0]);
+  if (flag("plain")) {
+    await br.cdp("Network.enable");
+    await br.cdp("Network.setBlockedURLs", { urls: ["*fonts.googleapis.com*", "*fonts.gstatic.com*"] });
+  }
   await br.cdp("Page.navigate", { url });
   for (let i = 0; i < 200 && !(await br.run(`!!document.querySelector("#root > *") && !!window.__make`).catch(() => false)); i++) await wait(100);
   if (CB) await br.run(`document.documentElement.dataset.cb = ""`);
@@ -470,7 +475,8 @@ try {
   /** What's wrong on the page as it stands, and its picture when asked. */
   const look = async (world, p, s, theme, tall) => {
     pages++;
-    for (const x of await br.run(`(${audit})()`)) found.push({ ...x, page: here });
+    // (The stand-in letters are smaller in their line: only Archivo is held to one line.)
+    for (const x of await br.run(`(${audit})()`)) if (x.kind !== "line" || !flag("plain")) found.push({ ...x, page: here });
     if (!SHOTS) return;
     // The bar at the phone's foot would sit in the middle of the picture.
     await br.run(`{ const b = document.querySelector(".tabbar"); if (b) b.style.visibility = "hidden"; }`);

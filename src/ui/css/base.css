@@ -10,6 +10,17 @@
    Lines stand 1.45 apart in text, 1.35 in rows, 1.2 and 1.1 in titles, 1 and 0.9 in capitals.
    scripts/check-ui.tsx holds every stylesheet to these steps. */
 
+/* On a first visit Archivo arrives a quarter of a second after the words (on some networks never).
+   Until then the device's own Arial or Roboto stands in, made as wide as Archivo is at each of its four
+   widths: no title runs off the screen, and nothing jumps when the real letters come. */
+@font-face { font-family: "Archivo stand-in"; font-stretch: 62%; font-weight: 100 599; size-adjust: 65%; src: local("Arial"), local("ArialMT"), local("Roboto"), local("Roboto-Regular"), local("Liberation Sans"); }
+@font-face { font-family: "Archivo stand-in"; font-stretch: 62%; font-weight: 600 900; size-adjust: 69%; src: local("Arial Bold"), local("Arial-BoldMT"), local("Roboto Bold"), local("Roboto-Bold"), local("Liberation Sans Bold"); }
+@font-face { font-family: "Archivo stand-in"; font-stretch: 75%; font-weight: 100 599; size-adjust: 78%; src: local("Arial"), local("ArialMT"), local("Roboto"), local("Roboto-Regular"), local("Liberation Sans"); }
+@font-face { font-family: "Archivo stand-in"; font-stretch: 75%; font-weight: 600 900; size-adjust: 80%; src: local("Arial Bold"), local("Arial-BoldMT"), local("Roboto Bold"), local("Roboto-Bold"), local("Liberation Sans Bold"); }
+@font-face { font-family: "Archivo stand-in"; font-stretch: 100%; font-weight: 100 599; size-adjust: 98%; src: local("Arial"), local("ArialMT"), local("Roboto"), local("Roboto-Regular"), local("Liberation Sans"); }
+@font-face { font-family: "Archivo stand-in"; font-stretch: 100%; font-weight: 600 900; size-adjust: 95%; src: local("Arial Bold"), local("Arial-BoldMT"), local("Roboto Bold"), local("Roboto-Bold"), local("Liberation Sans Bold"); }
+@font-face { font-family: "Archivo stand-in"; font-stretch: 110%; font-weight: 600 900; size-adjust: 112%; src: local("Arial Bold"), local("Arial-BoldMT"), local("Roboto Bold"), local("Roboto-Bold"), local("Liberation Sans Bold"); }
+
 :root {
   --page: #f3f3f0;
   --sheet: #ffffff;
@@ -97,7 +108,7 @@
   --r-lg: 0px;
   --pill: 99px;
   --field: 10px;
-  --text: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --text: "Archivo", "Archivo stand-in", "Helvetica Neue", Arial, sans-serif;
   --max: 1360px;
   --gutter: 32px;
   --bar-h: 64px;

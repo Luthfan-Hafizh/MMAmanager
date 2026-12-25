@@ -2914,7 +2914,7 @@ const linesOf = (el: JSX.Element, quotes = true): string[] => {
   };
   let rules = 0;
   for (const file of readdirSync("src/ui/css").filter((x) => x.endsWith(".css"))) {
-    const css = readFileSync(`src/ui/css/${file}`, "utf8").replace(/\/\*[\s\S]*?\*\//g, (x) => x.replace(/[^\n]/g, ""));
+    const css = readFileSync(`src/ui/css/${file}`, "utf8").replace(/\/\*[\s\S]*?\*\/|@font-face\s*\{[^}]*\}/g, (x) => x.replace(/[^\n]/g, ""));
     const line = (i: number) => css.slice(0, i).split("\n").length;
     const off = (i: number, what: string) => { failures++; console.log(`  FAIL ${file}:${line(i)} leaves the type's steps: ${what}`); };
     for (const m of css.matchAll(/(?<![\w-])(font-size|font-weight|font-stretch|line-height):\s*([^;}]+)/g)) {

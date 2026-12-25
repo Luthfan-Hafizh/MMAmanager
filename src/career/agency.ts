@@ -2,24 +2,31 @@
 // purses (10-20% is the norm in MMA) and 20% of their sponsorship, and build a
 // reputation that lands better deals and better clients.
 
-import type { Rng } from "../core/rng";
-import { aAn, clamp } from "../core/util";
+import { Rng } from "../core/rng";
+import { lowerStart, aAn, clamp, countWord, money } from "../core/util";
 import { ageAt } from "../core/time";
-import { PROMOTIONS, TIER_RANK } from "../data/promotions";
+import { PROMOTIONS, TIER_RANK, the } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Agency, Fighter, StaffRole, World } from "../model/types";
 import { addControlled } from "../world/create";
 import { fullName, isChampion, rankOf, touch } from "../world/core";
+import { withdraw } from "../world/matchmaking";
 import { poacher, rivalFor } from "../world/agencies";
-import { notify } from "./inbox";
+import { dropQuestions, notify } from "./inbox";
+import { lc } from "./injury";
 import { makePromise, PROMISE, type PromiseKind } from "./promises";
+import { clientPull } from "../story/standing";
 
 /** The specialists: what each does, and a month's pay per level (up to three). */
 export const ROLES: Record<StaffRole, { name: string; does: string; cost: number }> = {
   scout: { name: "Scout", does: "Reads prospects at events: truer outlooks on Scouting, and the amateurs' potential.", cost: 2800 },
   liaison: { name: "Matchmaking liaison", does: "Has the matchmakers' ear: better odds on every pitch, and hears what promotions need before it's public.", cost: 3500 },
-  lawyer: { name: "Contract lawyer", does: "Writes better deals: promotions go a little further, and at level two the PFL's right to match stays out.", cost: 4000 },
+  lawyer: { name: "Contract lawyer", get does() { return `Writes better deals: promotions go a little further, and at level two ${the("pfl")}'s right to match stays out.`; }, cost: 4000 },
 };
+
+/** An agent's month, and how many desks there are. Each one makes room for two more clients. */
+export const AGENT_COST = 3200;
+export const AGENTS_MAX = 6;
 
 /** A month of the specialists' pay. */
 export function rolesCost(a: Agency | undefined): number {
@@ -82,7 +89,7 @@ export function pitchChance(w: World, f: Fighter, cut: number, promise?: Promise
   const champs = clients.filter((c) => isChampion(w, c)).length;
   if (champs) {
     p += 0.08 * champs;
-    add(`${champs} champion${champs > 1 ? "s" : ""} in the stable`, "good");
+    add(`${champs > 1 ? `${countWord(champs)} champions` : "A champion"} in the stable`, "good");
   }
   const sameDiv = clients.filter((c) => c.div === f.div && c.promo === f.promo).length;
   if (sameDiv) {
@@ -108,17 +115,17 @@ export function pitchChance(w: World, f: Fighter, cut: number, promise?: Promise
   }
   if (promise) {
     p += PROMISE[promise].lift;
-    add(`The promise: ${PROMISE[promise].label.toLowerCase()}`, "good");
+    add(`The promise: ${lowerStart(PROMISE[promise].label)}`, "good");
   }
   return { p: clamp(p, 0.02, 0.95), why, tones };
 }
 
-export function pitch(w: World, rng: Rng, f: Fighter, cut: number, promise?: PromiseKind): string {
+/** The papers on the table. `lift`: what a meeting before it has moved (career/signing.ts). */
+export function pitch(w: World, rng: Rng, f: Fighter, cut: number, promise?: PromiseKind, lift = 0): string {
   const c = w.career;
   if (c.fighters.length >= clientCapacity(w)) return "The agency is full. Hire staff to take on more clients.";
   if (c.pitches.some((x) => x.fighter === f.id && w.day - x.day < 60)) return `${fullName(f)} said no recently. Try again later.`;
-  const { p } = pitchChance(w, f, cut, promise);
-  const ok = rng.chance(p);
+  const ok = rng.chance(clamp(pitchChance(w, f, cut, promise).p + lift, 0.02, 0.95));
   c.pitches.push({ fighter: f.id, day: w.day, ok });
   if (c.pitches.length > 200) c.pitches.shift();
   if (!ok) {
@@ -132,6 +139,7 @@ export function pitch(w: World, rng: Rng, f: Fighter, cut: number, promise?: Pro
   }
   f.agent = undefined;
   addControlled(w, f);
+  c.fc[f.id].share = cut;
   notify(w, { kind: "client", fighter: f.id, from: fullName(f), subject: `${fullName(f)} signs with the agency`, body: `${fullName(f)} joins ${c.agency?.name} at ${cut}% of purses.` });
   const promised = promise ? ` ${makePromise(w, f, promise)}` : "";
   touch(w);
@@ -145,6 +153,10 @@ export function dropClient(w: World, f: Fighter): void {
   f.ctrl = false;
   c.fightOffers.filter((o) => o.fighter === f.id && o.status === "open").forEach((o) => (o.status = "withdrawn"));
   c.contractOffers.filter((o) => o.fighter === f.id && o.status === "open").forEach((o) => (o.status = "withdrawn"));
+  dropQuestions(w, f.id, "No longer your client");
+  // Fighting through an injury was your call: whoever looks after them now takes them off the card.
+  const b = f.booked ? w.bouts[f.booked] : undefined;
+  if (b?.status === "booked" && !b.pending && f.injury && f.injury.until > b.day) withdraw(w, new Rng(`${w.seed}:${w.day}:${f.id}:out`), b, f.id, lc(f.injury.name));
   if (c.agency) c.agency.rep = clamp(c.agency.rep - 1, 0, 100);
   touch(w);
 }
@@ -152,9 +164,27 @@ export function dropClient(w: World, f: Fighter): void {
 export function hireStaff(w: World): string {
   const a = w.career.agency;
   if (!a) return "";
-  if (a.staff >= 6) return "The office is full.";
+  if (a.staff >= AGENTS_MAX) return "Every desk is taken.";
   a.staff++;
-  return `Hired a new agent. Staff: ${a.staff}. Each costs $3,200 a month.`;
+  touch(w);
+  return `${a.staff === 1 ? "A first agent" : `Agent number ${a.staff}`} at the desk: room for two more clients, ${money(AGENT_COST)} a month.`;
+}
+
+/** Why an agent can't be let go, or null: not while the clients need the desk. */
+export function cantLetAgentGo(w: World): string | null {
+  const a = w.career.agency;
+  if (!a || a.staff <= 0) return "There's nobody to let go.";
+  const over = w.career.fighters.length - (clientCapacity(w) - 2);
+  return over > 0 ? `${countWord(over)} ${over === 1 ? "client" : "clients"} too many for a smaller office.` : null;
+}
+
+export function letAgentGo(w: World): string {
+  const a = w.career.agency;
+  const no = cantLetAgentGo(w);
+  if (!a || no) return no ?? "";
+  a.staff--;
+  touch(w);
+  return `A desk is cleared. ${a.staff ? `${countWord(a.staff)} ${a.staff === 1 ? "agent" : "agents"} left` : "You run the office alone now"}, and ${money(AGENT_COST)} a month saved.`;
 }
 
 /** Monthly: reputation follows the stable's results; unhappy clients leave. */
@@ -173,7 +203,8 @@ export function monthlyAgency(w: World, rng: Rng): void {
     score += tier * 4 + (rankOf(w, f) !== null ? 6 : 0) + (isChampion(w, f) ? 12 : 0) + Math.max(-2, Math.min(4, f.streak));
     const fc = w.career.fc[id];
     const unhappy = (fc?.morale ?? 60) < 25 || (f.streak <= -3 && rng.chance(0.3));
-    if (unhappy && rng.chance(0.25) && ageAt(f.birth, w.day) < 38) {
+    // How they stand with the office tips it: trust waits a bad year out (story/standing.ts).
+    if (unhappy && rng.chance(0.25 * clientPull(w, f)) && ageAt(f.birth, w.day) < 38) {
       dropClient(w, f);
       // Another agency was listening.
       const to = poacher(w, rng, f);

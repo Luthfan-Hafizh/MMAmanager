@@ -26,7 +26,7 @@ export function showGuide(now: GuideNow | null): void {
 
 export function skipGuide(w: World): void {
   endGuide(w, "skipped");
-  toast("The guide is off. How to play has the whole game in one page.", "info");
+  toast("The guided start is off. Guide, in the bar, answers everything it would have said.", "info");
   changed();
 }
 

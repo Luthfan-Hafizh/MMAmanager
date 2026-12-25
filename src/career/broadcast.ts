@@ -11,6 +11,8 @@ import { stakeLabel } from "../world/belts";
 import { notify } from "./inbox";
 import { ledger } from "./money";
 import { fansIn } from "./fans";
+import { checkRecords } from "../world/legacy";
+import { youOr } from "./clientwords";
 
 export type Walkout = "calm" | "crowd" | "stare";
 
@@ -29,10 +31,10 @@ export function crowdFor(w: World, b: Bout, f: Fighter): { mood: "home" | "warm"
   // A following built here over the years (career/fans.ts): flags in the stands, even abroad.
   const fans = here ? fansIn(w, f, here) : 0;
   if (opp && here && opp.country === here) {
-    if (fans >= 55) return { mood: "warm", text: `${ev!.city} is here for ${opp.surname}, but not all of it: ${f.surname}'s fans from the fights here make themselves heard.` };
+    if (fans >= 55) return { mood: "warm", text: `${ev!.city} is here for ${opp.surname}, but not all of it: ${w.career.mode === "manager" ? `${f.surname}'s` : "your"} fans from the fights here make themselves heard.` };
     return { mood: "hostile", text: `${ev!.city} is here for ${opp.surname}. The boos start with the first bars of the walkout song.` };
   }
-  if (fans >= 50 && ev) return { mood: "warm", text: `${ev.city} remembers ${f.surname}: flags in the stands and the song sung back, a following built here fight by fight.` };
+  if (fans >= 50 && ev) return { mood: "warm", text: `${ev.city} remembers ${w.career.mode === "manager" ? f.surname : "you"}: flags in the stands and the song sung back, a following built here fight by fight.` };
   if (f.pop >= 55) return { mood: "warm", text: `A big name walking out: the arena knows the song and sings along.` };
   if (f.pop >= 30) return { mood: "warm", text: `A good part of the arena knows who this is: some cheers, a few flags.` };
   return { mood: "cold", text: `Polite applause from the early crowd: most of them came for the main event.` };
@@ -44,9 +46,13 @@ export function setWalkout(w: World, b: Bout, f: Fighter, v: Walkout): void {
   touch(w);
 }
 
+/** How a fighter walks out: the way picked, and for one of yours nobody picked for, calm, as the page shows it. */
+export const walkoutOf = (b: Bout, f: Fighter): Walkout | undefined => b.walkout?.[b.a === f.id ? "a" : "b"] ?? (f.ctrl ? "calm" : undefined);
+
 /** The walkout's effect on the night: calm sharpens, a stare across the cage rattles the other side. */
-export function walkoutPrep(b: Bout, side: "a" | "b"): number {
-  const mine = b.walkout?.[side];
+export function walkoutPrep(b: Bout, f: Fighter): number {
+  const side = b.a === f.id ? "a" : "b";
+  const mine = walkoutOf(b, f);
   const theirs = b.walkout?.[side === "a" ? "b" : "a"];
   return (mine === "calm" ? 0.04 : 0) - (theirs === "stare" ? 0.03 : 0);
 }
@@ -126,19 +132,21 @@ export function verdictAfterFight(w: World, b: Bout, o: FightOutcome): void {
   const ev = w.events[b.ev];
   addNews(w, { kind: "result", promo: b.promo, ev: b.ev, fighters: [W.id, L.id], big: tier === "major" || tier === "league", text: `Controversy at ${ev?.name ?? "the card"}: ${fullName(W)} gets the ${o.verdict ?? ""} decision over ${fullName(L)}, who landed ${sum(o, o.winner === "a" ? 1 : 0)} significant strikes to ${sum(o, o.winner === "a" ? 0 : 1)}. The scorecards are trending.`.replace("the  decision", "the decision") });
   if (L.ctrl) {
-    const fee = tier === "major" ? 15_000 : tier === "league" ? 8_000 : 3_000;
+    // An agency pays its share of the lawyers, as it does of a camp.
+    const client = w.career.mode === "manager";
+    const fee = Math.round(((tier === "major" ? 15_000 : tier === "league" ? 8_000 : 3_000) * (client ? 0.35 : 1)) / 50) * 50;
     notify(w, {
       kind: "result",
       fighter: L.id,
       ref: `verdict:${b.id}`,
       from: "The team",
       subject: "Robbed?",
-      body: `${fullName(L)} out-landed ${fullName(W)} ${sum(o, o.winner === "a" ? 1 : 0)} to ${sum(o, o.winner === "a" ? 0 : 1)} and still lost the ${o.verdict ?? ""} decision. The media is on ${w.career.mode === "manager" ? "the fighter's" : "your"} side. An appeal to the commission costs ${money(fee)} and rarely works, but it has. Or ask for the rematch while everyone is talking.`,
+      body: `${youOr(w, L)} landed more than ${fullName(W)}, ${sum(o, o.winner === "a" ? 1 : 0)} to ${sum(o, o.winner === "a" ? 0 : 1)}, and still lost the ${o.verdict ?? ""} decision. The media is on ${client ? "the fighter's" : "your"} side. An appeal to the commission costs ${client ? `the agency ${money(fee)} as its share` : money(fee)} and rarely works, but it has. Or ask for the rematch while everyone is talking.`,
       data: { bout: b.id, fee },
       actions: [
-        { id: "verdict:appeal", label: `Appeal (${money(fee)})` },
-        { id: "verdict:rematch", label: "Call for the rematch", primary: true },
-        { id: "verdict:move", label: "Move on" },
+        { id: "verdict:appeal", label: `Appeal (${money(fee)})`, hint: "About one in eight ends in a no contest, and the loss comes off the record." },
+        { id: "verdict:rematch", label: "Call for the rematch", primary: true, hint: `${W.surname} is the name the matchmaker hears for the next eight months.` },
+        { id: "verdict:move", label: "Move on", hint: "Nothing changes: the loss stays, and so does the public's sympathy." },
       ],
     });
     L.pop = clamp(L.pop + 1.5, 0, 100);
@@ -175,6 +183,8 @@ export function answerVerdict(w: World, m: Message, action: string): string {
   lr.nc = (lr.nc ?? 0) + 1;
   b.res = { ...b.res, winner: null, method: "NC", detail: "Overturned on appeal", verdict: undefined };
   void winSide;
+  // A win that counted toward a record doesn't any more.
+  checkRecords(w, b.promo, undefined, true);
   addNews(w, { kind: "result", promo: b.promo, fighters: [L.id, W.id], big: true, text: `The athletic commission overturns ${fullName(W)}'s decision over ${fullName(L)}: a scoring error on the cards. It goes in the books as a no contest.` });
   touch(w);
   return "Overturned! The loss is wiped: a no contest.";

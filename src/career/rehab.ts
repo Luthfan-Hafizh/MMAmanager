@@ -6,9 +6,10 @@
 
 import { fmtDate } from "../core/time";
 import { money } from "../core/util";
-import { countryOf } from "../data/countries";
+import { countryOf, latin } from "../data/countries";
 import type { Fighter, Gym, World } from "../model/types";
 import { ledger } from "./money";
+import { cantPay } from "./bank";
 
 /** How much sooner the PI has a fighter back: about 15% of the time left (a game number). */
 export const PI_FASTER = 0.15;
@@ -51,8 +52,7 @@ function siteFor(w: World, f: Fighter): { gym: Gym; city: string; local: boolean
   }
   const country = own?.country ?? f.country;
   const c = countryOf(country);
-  const latin = c.region === "sa" || (c.region === "na" && c.culture === "hispanic");
-  const site = c.region === "ea" || c.region === "oc" ? SITES[2] : latin ? SITES[1] : SITES[0];
+  const site = c.region === "ea" || c.region === "oc" ? SITES[2] : latin(country) ? SITES[1] : SITES[0];
   return at(site.id) ? { gym: at(site.id), city: site.city, local: false } : null;
 }
 
@@ -66,22 +66,24 @@ export function piOffer(w: World, f: Fighter): PiOffer | null {
   const sooner = Math.max(1, Math.round(left * PI_FASTER));
   const until = inj.until - sooner;
   const weeks = Math.max(1, Math.ceil((until - w.day) / 7));
-  return { ...site, sooner, until, weeks, cost: site.local ? 0 : weeks * PI_WEEK };
+  return { ...site, sooner, until, weeks, cost: site.local ? 0 : Math.round((weeks * PI_WEEK * (w.career.mode === "fighter" ? 1 : 0.35)) / 50) * 50 };
 }
 
 /** Rehab at the PI: back sooner, and the travel and housing paid now. */
 export function rehabAtPI(w: World, f: Fighter): string {
   const o = piOffer(w, f);
   if (!o || !f.injury) return "Rehab at the Performance Institute isn't open to this fighter now.";
+  const no = cantPay(w, o.cost);
+  if (no) return no;
   f.injury.until = o.until;
   f.injury.pi = o.gym.id;
   if (o.cost > 0) ledger(w, { amount: -o.cost, what: `Rehab at the UFC Performance Institute, ${o.city}: travel and housing, ${o.weeks} week${o.weeks === 1 ? "" : "s"}`, cat: "travel", fighter: f.id });
-  return `${f.surname} rehabs at the UFC Performance Institute in ${o.city}: fight-ready ${fmtDate(o.until)}, ${o.sooner} day${o.sooner === 1 ? "" : "s"} sooner. ${o.cost > 0 ? `Travel and housing: ${money(o.cost)}.` : "No travel: it's in the same city."}`;
+  return `${w.career.mode === "manager" ? `${f.surname} rehabs` : "You rehab"} at the UFC Performance Institute in ${o.city}: fight-ready ${fmtDate(o.until)}, ${o.sooner} day${o.sooner === 1 ? "" : "s"} sooner. ${o.cost > 0 ? `Travel and housing: ${money(o.cost)}.` : "No travel: it's in the same city."}`;
 }
 
 /** A line for the doctor's message: the PI is there for a UFC athlete. */
 export function piLine(w: World, f: Fighter): string {
   const o = piOffer(w, f);
   if (!o) return "";
-  return ` As a UFC athlete, ${f.surname} can rehab at the Performance Institute in ${o.city}: about ${Math.round(PI_FASTER * 100)}% sooner back${o.cost ? `, ${money(o.cost)} in travel and housing` : ", no travel"}. The choice is on the injury card.`;
+  return ` As a UFC athlete, you can rehab at the Performance Institute in ${o.city}: about ${Math.round(PI_FASTER * 100)}% sooner back${o.cost ? `, ${money(o.cost)} in travel and housing` : ", no travel"}. The choice is on the injury card.`;
 }

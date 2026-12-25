@@ -10,9 +10,9 @@
 // which follow the plan for the reign (career/reign.ts). Asked when a deal is signed, and set
 // on the Contracts page with the other standing orders (in an agency, on the Agency page too).
 
-import { PROMOTIONS } from "../data/promotions";
+import { PROMOTIONS, the, The } from "../data/promotions";
 import type { FightOffer, Fighter, Message, OfferOrder, World } from "../model/types";
-import { fullName, isChampion, isInterim, rankOf, touch } from "../world/core";
+import { firstName, fullName, isChampion, isInterim, rankOf, touch } from "../world/core";
 import { adviseFight, adviserOf } from "./advisor";
 import { notify } from "./inbox";
 import { acceptFight, campNotice } from "./offers";
@@ -42,19 +42,21 @@ export function orderLabel(w: World, f: Fighter, o: OfferOrder): string {
 /** What an order does, in a line. */
 export function orderNote(w: World, f: Fighter, o: OfferOrder): string {
   const p = f.promo ? PROMOTIONS[f.promo] : null;
-  const short = p?.short ?? "your promotion";
+  const short = p ? the(p.id) : "your promotion";
+  const Short = p ? The(p.id) : "Your promotion";
   const you = w.career.mode === "manager" ? f.surname : "you";
+  const desk = w.career.mode === "manager" ? "the agency" : "you";
   const terms = asksTerms(w, f);
   if (o === "all") return `The answer to every ordinary offer from ${short} is yes. ${terms ? "It still comes to you to sign, with something to ask for first." : "It's signed the day it arrives, and you never see a bad matchup coming."}`;
   if (o === "ranked") {
     const none = p && !p.rankSize;
-    return `Yes to every ranked opponent${terms ? ", with the terms still yours to settle" : ", signed the day they're offered"}; the rest come to ${you}.${none ? ` ${short} keeps no rankings, so for now every offer comes to ${you}.` : ""}`;
+    return `Yes to every ranked opponent${terms ? ", with the terms still yours to settle" : ", signed the day they're offered"}; the rest come to ${desk}.${none ? ` ${Short} keeps no rankings, so for now every offer comes to ${desk}.` : ""}`;
   }
   if (o === "adviser") {
     const a = adviserOf(w, f);
-    return `${a.name} answers for ${you}: yes to a fight they'd say "take it" to${terms ? ", with the terms still yours to settle" : ", signed that day"}; the rest come to ${you}. Only as good as their read.`;
+    return `${a.name} answers for ${you}: yes to a fight they'd say "take it" to${terms ? ", with the terms still yours to settle" : ", signed that day"}; the rest come to ${desk}. Only as good as their read.`;
   }
-  return `Every offer waits in the inbox for ${w.career.mode === "manager" ? "the agency" : "you"} to answer, as now.`;
+  return `Every offer waits in the messages until ${desk === "you" ? "you've" : "the agency has"} answered it.`;
 }
 
 /** Why no order answers an offer, or null when one may. */
@@ -176,7 +178,7 @@ export function askOrders(w: World, f: Fighter): void {
     from: mgr ? fullName(f) : adviserOf(w, f).name,
     subject: mgr ? `${f.surname}: offers under the ${p.short} deal` : `Offers under the ${p.short} deal`,
     body: mgr
-      ? `${f.first} is signed with the ${p.short} and asks how the agency wants fight offers handled: each one brought in, or answered on the day. Short-notice calls, other weights and title defences still come in. It can be changed any time on the Contracts page or the Agency page.`
+      ? `${firstName(f)} is signed with ${the(p.id)} and asks how the agency wants fight offers handled: each one brought in, or answered on the day. Short-notice calls, other weights and title defences still come in. It can be changed any time on the Contracts page, or beside the name on the Clients page.`
       : `The deal's done. How do you want ${p.short} fight offers handled? I can bring you each one to weigh up, or say yes for you; before anything is signed I'll still ask whether you want more money or anything else. Short-notice calls, other weights and title defences always come to you. It can be changed any time on the Contracts page.`,
     needs: true,
     actions: list.map((o, i) => ({ id: `order:${o}`, label: orderLabel(w, f, o), primary: i === 0, hint: orderNote(w, f, o) })),

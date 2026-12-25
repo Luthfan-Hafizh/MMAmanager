@@ -1,398 +1,159 @@
-import { useMemo, useState } from "react";
-import { ageYears, fmtDate, weeksText } from "../../core/time";
-import { money } from "../../core/util";
-import { REGIONS } from "../../data/countries";
-import { DIVISIONS, DIVISION_IDS, type DivisionId } from "../../data/divisions";
-import { PROMOTIONS, TIER_NAME, type PromoId, type Tier } from "../../data/promotions";
-import { ovr } from "../../model/attributes";
-import type { Fighter, OfferOrder, StaffRole, World } from "../../model/types";
-import { OFFER_ORDERS, orderLabel, orderNote, orderOf, setOfferOrder } from "../../career/orders";
-import { clientCapacity, dropClient, fireRole, hireRole, pitch, pitchChance, ROLES, rolesCost, scoutAccuracy } from "../../career/agency";
-import { cantPromise, makePromise, openPromise, PROMISE, promisesOf, type PromiseKind } from "../../career/promises";
-import { ties } from "../../career/promoter";
-import { IFW_COST } from "../../career/ifw";
-import { agencyById, agencyStable } from "../../world/agencies";
-import { amRankLabel, bestMedal, medalTitle, prospectWatch } from "../../world/amateur";
-import { fullName, rankLabel, recordText, withRng } from "../../world/core";
-import { outlookRoom, potentialText } from "../../world/development";
-import { pedigreeText } from "../../world/pedigree";
+// The agency, in three tabs (/agency?tab=office): the stable, with what's most pressing on the stage; the
+// office, with what it asks, employs and costs; and the market, with the promotions' needs and the
+// other agencies.
+
+import { useMemo, type ReactNode } from "react";
+import { AGENT_COST, AGENTS_MAX, clientCapacity, hireRole, hireStaff, ROLES, rolesCost } from "../../career/agency";
+import { broughtIn, leads, monthlyIn, stableNotes, standings, yesAt } from "../../career/stable";
+import { capital, countWord, listText, money, nth, plural } from "../../core/util";
+import { PROMOTIONS, The } from "../../data/promotions";
+import type { World } from "../../model/types";
 import { changed, toast, useWorld } from "../../state/store";
-import { go } from "../router";
-import { Bar, Empty, FighterLink, Form, Modal, Ovr, Panel, PromoBadge, StickyTools, Table, type Col, confirmBox } from "../components";
-import { NeedsBoard } from "../pitch";
-import { GuideMark } from "../guide";
+import { offeredFight, signedFight } from "../../world/core";
+import { ClientsPanel, FightWeekPanel, PromisesPanel, WaitingPanel } from "../agency/clients";
+import { AgenciesPanel, TiesPanel } from "../agency/market";
+import { CutPanel, OfficeMoney, StaffPanel } from "../agency/office";
+import { Fig } from "../art";
+import { Empty, Tabs } from "../components";
+import { focusPanel } from "../findable";
+import { Flow } from "../flow";
+import { NeedsBoard, postedNeeds } from "../pitch";
+import { go, Link, useRoute } from "../router";
+import { NextUp, Stage, type StageText } from "../stage";
+
+type AgencyTab = "clients" | "office" | "market";
+const TABS: { id: AgencyTab; label: string }[] = [
+  { id: "clients", label: "Clients" },
+  { id: "office", label: "The office" },
+  { id: "market", label: "The market" },
+];
+
+const clientsOf = (w: World) => w.career.fighters.map((id) => w.fighters[id]).filter((f) => f?.status === "active");
+
+/** The stable in a sentence: how many are busy, and who isn't happy. */
+function stableWord(w: World): string {
+  const list = clientsOf(w);
+  if (!list.length) return "A desk, a telephone, and nobody to ring for yet.";
+  const busy = list.filter((f) => signedFight(w, f)).length;
+  const asked = list.filter((f) => offeredFight(w, f)).length;
+  const low = list.filter((f) => f.morale < 35);
+  const first = list.length === 1 ? (busy ? `${list[0].surname} has a fight booked.` : `${list[0].surname} has nothing booked.`) : busy === list.length ? "Every one of them has a fight booked." : busy ? `${countWord(busy)} of ${countWord(list.length).toLowerCase()} ${busy === 1 ? "has" : "have"} a fight booked.` : "Nobody has a fight booked.";
+  const second = low.length ? ` ${listText(low.slice(0, 3).map((f) => f.surname))} ${low.length === 1 ? "isn't" : "aren't"} happy.` : asked ? ` ${countWord(asked)} ${asked === 1 ? "offer waits" : "offers wait"} for an answer.` : "";
+  return first + second;
+}
 
 export function Agency() {
   const w = useWorld();
   const a = w.career.agency;
-  const [promising, setPromising] = useState<Fighter | null>(null);
-  if (!a) return <Empty title="Not a manager career" />;
-  const clients = w.career.fighters.map((id) => w.fighters[id]).filter(Boolean);
-  const cols: Col<Fighter>[] = [
-    {
-      key: "n",
-      label: "Client",
-      render: (f) => (
-        <>
-          <FighterLink w={w} id={f.id} rank />
-          <span className="sm-only tiny dim">{f.promo ? PROMOTIONS[f.promo].short : "Free"} · {DIVISIONS[f.div].short} · {f.amateur ? `${f.am.w}-${f.am.l} am` : recordText(f)} · {ageYears(f.birth, w.day)}</span>
-        </>
-      ),
-      sort: (f) => f.surname,
-    },
-    { key: "p", label: "Promotion", wide: true, render: (f) => <PromoBadge p={f.promo} /> },
-    { key: "d", label: "Division", wide: true, render: (f) => DIVISIONS[f.div].short },
-    { key: "r", label: "Record", wide: true, render: (f) => (f.amateur ? `${f.am.w}-${f.am.l} am` : recordText(f)), align: "r", sort: (f) => f.rec.w },
-    { key: "a", label: "Age", render: (f) => ageYears(f.birth, w.day), align: "r", sort: (f) => -f.birth, wide: true },
-    { key: "f", label: "Form", wide: true, mid: true, render: (f) => <Form w={w} f={f} brief /> },
-    { key: "n2", label: "Next", render: (f) => {
-      const b = f.booked ? w.bouts[f.booked] : undefined;
-      return b && !b.pending ? <span className="cl-next">{w.fighters[b.a === f.id ? b.b : b.a].surname}<span className="tiny dim">{weeksText(b.day - w.day)}</span></span> : "-";
-    } },
-    {
-      key: "pr",
-      label: "Promise",
-      render: (f) => {
-        const p = openPromise(w, f);
-        return p ? (
-          <span className="small" title={PROMISE[p.kind].label}>{PROMISE[p.kind].label.split(" within")[0].split(" in the")[0]} · <span className="dim">by {fmtDate(p.due, { year: false })}</span></span>
-        ) : (
-          <button className="btn sm ghost" onClick={(e) => { e.stopPropagation(); setPromising(f); }}>Make one</button>
-        );
-      },
-    },
-    {
-      key: "or",
-      label: "Offers",
-      render: (f) => (
-        <select
-          className="input orders-sel"
-          value={orderOf(w, f)}
-          title={orderNote(w, f, orderOf(w, f))}
-          aria-label={`Fight offers for ${fullName(f)}`}
-          onClick={(e) => e.stopPropagation()}
-          onChange={(e) => { toast(setOfferOrder(w, f, e.target.value as OfferOrder)); changed(); }}
-        >
-          {OFFER_ORDERS.map((o) => <option key={o} value={o}>{orderLabel(w, f, o)}</option>)}
-        </select>
-      ),
-    },
-    { key: "o", label: "Ovr", render: (f) => <Ovr v={ovr(f.attrs)} sm />, align: "c", sort: (f) => ovr(f.attrs) },
-    { key: "x", label: "", render: (f) => <button className="btn sm danger" onClick={(e) => { e.stopPropagation(); void confirmBox({ title: "Release the client?", body: `${fullName(f)} leaves the agency: no more commission from the purses, and the contract the agency negotiated stays with the fighter.`, ok: "Release", danger: true }).then((yes) => { if (yes) { dropClient(w, f); changed(); } }); }}>Release</button> },
-  ];
-  const costs = a.staff * 3200 + rolesCost(a);
-  return (
-    <div className="grid">
-      <div className="c12">
-        <div className="stat-tiles">
-          <div className="tile"><div className="k">Reputation</div><div className="v">{Math.round(a.rep)}</div><div className="s">grows with the stable's success</div></div>
-          <div className="tile"><div className="k">Clients</div><div className="v">{clients.length} / {clientCapacity(w)}</div><div className="s">two more for each agent</div></div>
-          <div className="tile"><div className="k">Staff</div><div className="v">{a.staff + Object.values(a.roles ?? {}).filter(Boolean).length}</div><div className="s">{money(costs)} a month</div></div>
-          <div className="tile"><div className="k">Commission</div><div className="v">{a.cut}%</div><div className="s">of purses; 20% of sponsorship</div></div>
-        </div>
-      </div>
-      <FightWeekCard w={w} />
-      <div className="c12">
-        <Panel title="Clients" className="clients-tbl" acts={<><button className="btn sm" onClick={() => { toast(hireStaff(w)); changed(); }}>Hire an agent</button><button className="btn sm primary" onClick={() => go("/scouting")}>Sign fighters</button></>} flush>
-          {clients.length ? <Table cols={cols} rows={clients} rowKey={(f) => f.id} onRow={(f) => go(`/fighter/${f.id}`)} /> : <Empty title="No clients yet">Sign fighters on the Scouting page; the prospect watch lists the best amateurs anywhere.</Empty>}
-        </Panel>
-      </div>
-      <div className="c7 stack">
-        <Specialists w={w} />
-        <NeedsBoard w={w} limit={8} />
-      </div>
-      <div className="c5 stack">
-        <Ties w={w} />
-        <Promises w={w} />
-        <Rivals w={w} />
-        <Panel title="Commission">
-          <p className="muted">The cut you ask from new clients. Lower wins more signatures; most MMA managers take 10 to 20%.</p>
-          <input type="range" min={8} max={25} value={a.cut} onChange={(e) => { a.cut = Number(e.target.value); changed(); }} aria-label="Commission" />
-          <div className="spread small"><span>8%</span><b>{a.cut}%</b><span>25%</span></div>
-        </Panel>
-      </div>
-      {promising && <PromiseModal w={w} f={promising} onClose={() => setPromising(null)} />}
-    </div>
-  );
-}
+  const asked = useRoute().query.get("tab");
+  const tab = TABS.find((t) => t.id === asked)?.id ?? "clients";
+  const list = useMemo(() => (tab === "office" && a ? leads(w, 10) : []), [w, tab, w.stamp]);
+  if (!a) return <div className="wrap page-body"><Empty title="Not a manager career" /></div>;
+  const clients = clientsOf(w);
+  const cap = clientCapacity(w);
+  const costs = w.career.living + a.staff * AGENT_COST + rolesCost(a);
+  const year = clients.reduce((s, f) => s + broughtIn(w, f.id), 0);
+  const coming = monthlyIn(w);
+  const inn = coming.purses + coming.sponsors;
+  const notes = stableNotes(w);
+  const table = standings(w);
+  const at = table.findIndex((x) => x.mine);
 
-function hireStaff(w: World): string {
-  const a = w.career.agency;
-  if (!a) return "";
-  if (a.staff >= 6) return "The office is full.";
-  a.staff++;
-  return `Hired a new agent. Agents: ${a.staff}, each ${money(3200)} a month.`;
-}
-
-/** International Fight Week, when it is near or on. */
-function FightWeekCard({ w }: { w: World }) {
-  const i = w.career.ifw;
-  if (!i || w.day > i.to + 3 || w.day < i.from - 45) return null;
-  const on = w.day >= i.from && w.day <= i.to;
-  return (
-    <div className="c12">
-      <div className={`ifw-card${on ? " on" : ""}`}>
-        <div>
-          <span className="label">International Fight Week · Las Vegas</span>
-          <b>{fmtDate(i.from, { year: false })} to {fmtDate(i.to, { year: false })}</b>
-          <span className="small">{i.going === undefined ? `The invitation is in the inbox: ${money(IFW_COST)} for the trip and three meetings with the matchmakers.` : i.going ? (on ? `On now: ${i.meetings} meeting${i.meetings === 1 ? "" : "s"} left. Pitch from a client's Contracts page: no wait between calls, better odds.` : "Booked: three meetings with the matchmakers that week.") : "Not this year."}</span>
-        </div>
-        <span className="ifw-mark" aria-hidden="true">IFW</span>
-      </div>
-    </div>
-  );
-}
-
-/** Scout, matchmaking liaison, contract lawyer: hire, improve, let go. */
-function Specialists({ w }: { w: World }) {
-  const a = w.career.agency!;
-  return (
-    <Panel title="Specialists" hint="Three levels each">
-      <div className="roles">
-        {(Object.keys(ROLES) as StaffRole[]).map((r) => {
-          const lvl = a.roles?.[r] ?? 0;
-          return (
-            <div key={r} className={`role${lvl ? " on" : ""}`}>
-              <div className="role-top">
-                <b>{ROLES[r].name}</b>
-                <span className="role-lvl" aria-label={`Level ${lvl} of 3`}>{[1, 2, 3].map((k) => <i key={k} className={k <= lvl ? "on" : ""} />)}</span>
-              </div>
-              <p className="small dim">{ROLES[r].does}</p>
-              <div className="row">
-                <button className="btn sm" disabled={lvl >= 3} onClick={() => { toast(hireRole(w, r)); changed(); }}>{lvl ? `Level ${lvl + 1}: ${money(ROLES[r].cost * (lvl + 1))}/mo` : `Hire: ${money(ROLES[r].cost)}/mo`}</button>
-                {lvl > 0 && <button className="btn sm ghost" onClick={() => { toast(fireRole(w, r)); changed(); }}>{lvl > 1 ? "Step down" : "Let go"}</button>}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </Panel>
-  );
-}
-
-/** The agency's standing with each promotion's matchmakers. */
-function Ties({ w }: { w: World }) {
-  const list: PromoId[] = ["ufc", "pfl", ...(Object.keys(w.career.ties ?? {}) as PromoId[]).filter((p) => p !== "ufc" && p !== "pfl" && p !== "one")];
-  return (
-    <Panel title="With the matchmakers" hint="Clients who deliver and pitches that land build it">
-      <div className="ties">
-        {list.slice(0, 8).map((p) => {
-          const t = ties(w, p);
-          return (
-            <div key={p} className="tie-row">
-              <PromoBadge p={p} />
-              <Bar v={t} thin kind={t >= 60 ? undefined : t >= 45 ? "gold" : "red"} />
-              <b className="num">{Math.round(t)}</b>
-            </div>
-          );
-        })}
-      </div>
-    </Panel>
-  );
-}
-
-function Promises({ w }: { w: World }) {
-  const list = (w.career.promises ?? []).slice().reverse().slice(0, 8);
-  return (
-    <Panel title="Promises" hint="Kept, the client stays loyal; broken, they listen to other agencies" flush>
-      {list.length === 0 ? (
-        <Empty title="No promises made">Promise a client the UFC, a title shot or a busy year: it wins signatures and lifts a sulking fighter.</Empty>
+  const clientsStage = (): StageText => {
+    const n = notes[0];
+    return {
+      eyebrow: "Your agency",
+      title: a.name,
+      say: stableWord(w),
+      figs: <><Fig n={`${clients.length} / ${cap}`} k="Clients, and places" /><Fig n={Math.round(a.rep)} k={`Reputation, ${nth(at + 1)} of ${countWord(table.length).toLowerCase()} agencies`} /><Fig n={money(year)} k="Brought in over a year" /></>,
+      right: n ? (
+        <NextUp k={n.k} title={n.title} acts={<Link to={n.to} className="btn primary">{n.act}</Link>}><p>{n.text}</p></NextUp>
       ) : (
-        <div className="promises">
-          {list.map((p) => {
-            const f = w.fighters[p.fighter];
-            return (
-              <div key={p.id} className="promise">
-                <span className={`st ${p.state === "kept" ? "good" : p.state === "broken" ? "bad" : "info"}`}>{p.state === "open" ? "Open" : p.state === "kept" ? "Kept" : "Broken"}</span>
-                <span className="small"><b>{f ? fullName(f) : "A client"}</b>: {PROMISE[p.kind].label.toLowerCase()}</span>
-                <span className="tiny dim">{p.state === "open" ? `by ${fmtDate(p.due, { year: false })}` : fmtDate(p.due, { year: false })}</span>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </Panel>
-  );
-}
-
-function PromiseModal({ w, f, onClose }: { w: World; f: Fighter; onClose: () => void }) {
-  const kinds = Object.keys(PROMISE) as PromiseKind[];
-  return (
-    <Modal title={`A promise to ${fullName(f)}`} onClose={onClose}>
-      <p className="muted">One open promise per client. Kept, morale and loyalty go up; broken, the trust goes and other agencies get a hearing.</p>
-      <div className="promise-picks">
-        {kinds.map((k) => {
-          const why = cantPromise(w, f, k);
-          return (
-            <button key={k} className="promise-pick" disabled={!!why} onClick={() => { toast(makePromise(w, f, k)); changed(); onClose(); }}>
-              <b>{PROMISE[k].label}</b>
-              <span className="tiny dim">{why ?? "Morale now, loyalty if kept"}</span>
-            </button>
-          );
-        })}
-      </div>
-      {promisesOf(w, f).length > 0 && <p className="tiny dim">Before: {promisesOf(w, f).slice(0, 3).map((p) => `${PROMISE[p.kind].label.toLowerCase()} (${p.state})`).join("; ")}.</p>}
-    </Modal>
-  );
-}
-
-/** The other agencies. */
-function Rivals({ w }: { w: World }) {
-  const list = (w.agencies ?? []).map((a) => ({ a, st: agencyStable(w, a) })).sort((x, y) => y.a.rep - x.a.rep);
-  if (!list.length) return null;
-  return (
-    <Panel title="Other agencies" hint="They sign the medallists and the unbeaten prospects first" flush>
-      <table className="tbl compact">
-        <thead><tr><th>Agency</th><th>Region</th><th className="c">Rep</th><th className="c">Fighters</th><th className="c">UFC/PFL</th></tr></thead>
-        <tbody>
-          {list.map(({ a, st }) => (
-            <tr key={a.id}>
-              <td><b>{a.name}</b></td>
-              <td className="small dim">{REGIONS[a.region as keyof typeof REGIONS]?.name ?? a.region}</td>
-              <td className="c"><b className="num">{a.rep}</b></td>
-              <td className="c">{st.n}</td>
-              <td className="c">{st.big}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Panel>
-  );
-}
-
-// ---------- Scouting ----------
-
-type Pool = Tier | "all" | "free" | "released" | "amateur";
-type ScoutTab = "all" | "watch";
-
-export function Scouting() {
-  const w = useWorld();
-  const a = w.career.agency;
-  const [tab, setTab] = useState<ScoutTab>("all");
-  const [tier, setTier] = useState<Pool>("all");
-  const [div, setDiv] = useState<DivisionId | "all">("all");
-  const [pick, setPick] = useState<Fighter | null>(null);
-  const acc = scoutAccuracy(w);
-  const rows = useMemo(() => {
-    if (tab === "watch") return prospectWatch(w, 50).map((x) => x.f).filter((f) => div === "all" || f.div === div);
-    return Object.values(w.fighters).filter((f) => {
-      if (f.status !== "active" || f.ctrl || (div !== "all" && f.div !== div)) return false;
-      const t = f.promo ? PROMOTIONS[f.promo].tier : null;
-      if (tier === "free") return !f.promo;
-      if (tier === "released") return !f.promo && f.freeSince !== undefined && w.day - f.freeSince <= 45;
-      if (tier === "amateur") return t === "amateur";
-      if (tier === "all") return t !== "amateur";
-      return t === tier;
-    });
-  }, [w, tab, tier, div, w.stamp]);
-  if (!a) return <Empty title="Not a manager career" />;
-  const cols: Col<Fighter>[] = [
-    {
-      key: "n",
-      label: "Fighter",
-      render: (f) => (
-        <>
-          <FighterLink w={w} id={f.id} rank />
-          <span className="sm-only tiny dim">{f.promo ? PROMOTIONS[f.promo].short : "Free"} · {f.amateur ? `${f.am.w}-${f.am.l} am` : recordText(f)} · {ageYears(f.birth, w.day)} years old</span>
-        </>
+        <NextUp k="Nobody waits for you" title="A quiet day"><p>{clients.every((f) => signedFight(w, f)) ? "Every client has a fight, a contract and a reason to pick up when you ring." : "Whoever has no fight booked is healing, resting or only just out of the last one."}</p></NextUp>
       ),
-      sort: (f) => f.surname,
-    },
-    { key: "p", label: "Promotion", wide: true, render: (f) => (f.promo ? <PromoBadge p={f.promo} /> : <span className="st">Free{f.freeSince !== undefined && w.day - f.freeSince <= 45 ? " · new" : ""}</span>), sort: (f) => (f.promo ? PROMOTIONS[f.promo].prestige : 0) },
-    { key: "d", label: "Div", render: (f) => DIVISIONS[f.div].short },
-    { key: "r", label: "Record", wide: true, render: (f) => (f.amateur ? `${f.am.w}-${f.am.l} am` : recordText(f)), align: "r", sort: (f) => (f.amateur ? f.am.w - f.am.l : f.rec.w - f.rec.l) },
-    { key: "a", label: "Age", wide: true, render: (f) => ageYears(f.birth, w.day), align: "r", sort: (f) => -f.birth },
-    {
-      key: "m",
-      label: tab === "watch" ? "Standing" : "Honours",
-      wide: true,
-      render: (f) => {
-        const m = bestMedal(f);
-        const r = amRankLabel(w, f);
-        return <span className="small">{m ? <span className={`medal-dot ${m.color}`} /> : null} {m ? medalTitle(m) : r ?? (f.pedigree ? pedigreeText(f.pedigree) : <span className="dim">-</span>)}</span>;
-      },
-    },
-    { key: "pot", label: "Outlook", render: (f) => <span className="small">{potentialText(f, w.day, acc)}</span>, sort: (f) => outlookRoom(f, w.day), wide: true },
-    { key: "ag", label: "Managed by", render: (f) => <span className="small dim">{agencyById(w, f.agent)?.name ?? "-"}</span>, wide: true },
-    { key: "o", label: "Ovr", render: (f) => <Ovr v={ovr(f.attrs)} sm />, align: "c", sort: (f) => ovr(f.attrs) },
-    { key: "c", label: "Interest", render: (f) => `${Math.round(pitchChance(w, f, a.cut).p * 100)}%`, align: "r", sort: (f) => pitchChance(w, f, a.cut).p },
-  ];
-  return (
-    <div className="stack">
-      <div className="scout-tabs seg" role="tablist">
-        <button role="tab" aria-selected={tab === "all"} className={tab === "all" ? "on" : ""} onClick={() => setTab("all")}>Every fighter</button>
-        <button role="tab" aria-selected={tab === "watch"} className={tab === "watch" ? "on" : ""} onClick={() => setTab("watch")}>Prospect watch: the 50 best amateurs</button>
+    };
+  };
+
+  const officeStage = (): StageText => {
+    const roles = (["liaison", "scout", "lawyer"] as const).filter((r) => (a.roles?.[r] ?? 0) === 0);
+    const full = clients.length >= cap;
+    const spare = w.career.money / Math.max(1, costs);
+    const hire = full && a.staff < AGENTS_MAX
+      ? { k: "Every place is taken", title: "Another agent", text: "Room for two more clients. Until then, everybody you'd like to sign goes to somebody else.", act: `Hire one, ${money(AGENT_COST)} a month`, go: () => toast(hireStaff(w)) }
+      : roles[0] && spare >= 8
+        ? { k: "The hire that would help most", title: ROLES[roles[0]].name, text: ROLES[roles[0]].does, act: `Hire, ${money(ROLES[roles[0]].cost)} a month`, go: () => toast(hireRole(w, roles[0])) }
+        : null;
+    return {
+      eyebrow: "The office",
+      first: "It costs",
+      title: `${money(costs)} a month`,
+      say: `${a.staff ? `${countWord(a.staff)} ${a.staff === 1 ? "agent" : "agents"}` : "No agents"}${Object.values(a.roles ?? {}).some(Boolean) ? ` and ${listText((["scout", "liaison", "lawyer"] as const).filter((r) => a.roles?.[r]).map((r) => `a ${ROLES[r].name.toLowerCase()}`))}` : ", no specialists"}. ${inn > costs ? "The clients pay for it, with some left over." : inn ? "The clients don't pay for it yet." : "Nothing has come in yet."}`,
+      figs: <><Fig n={money(inn)} k="In, a month on average" tone={inn >= costs ? "good" : "bad"} /><Fig n={`${a.cut}%`} k="Asked of new clients" /><Fig n={`${clients.length} / ${cap}`} k="Clients, and places" /></>,
+      right: hire ? (
+        <NextUp k={hire.k} title={hire.title} acts={<button className="btn primary" onClick={() => { hire.go(); changed(); }}>{hire.act}</button>}><p>{hire.text}</p></NextUp>
+      ) : (
+        <NextUp k="At this cut" title={list.length ? `${Math.round(yesAt(w, list, a.cut) * 100)}% say yes` : `${a.cut}%`} acts={<button className="btn primary" onClick={() => focusPanel(["What you ask of new clients"])}>Change the cut</button>}>
+          <p>That's the {list.length ? countWord(list.length).toLowerCase() : "few"} fighters most worth a call. A point less brings about three more in a hundred to the table.</p>
+        </NextUp>
+      ),
+    };
+  };
+
+  const marketStage = (): StageText => {
+    const above = at > 0 ? table[at - 1] : null;
+    const need = postedNeeds(w).find((x) => x.fits.length);
+    return {
+      eyebrow: "The market",
+      first: "Among the agencies",
+      title: at === 0 ? "The biggest name" : `${capital(nth(at + 1))} of ${countWord(table.length).toLowerCase()}`,
+      say: above ? `${above.name} ${above.rep - Math.round(a.rep) > 0 ? `${above.rep - Math.round(a.rep) === 1 ? "is a point" : `is ${above.rep - Math.round(a.rep)} points`} ahead of you` : "is level with you"}, with ${plural(above.n, "fighter")} and ${above.big ? `${countWord(above.big).toLowerCase()} of them on the biggest stages` : "none on the biggest stages"}.` : "Everybody else is looking up at you.",
+      figs: <><Fig n={Math.round(a.rep)} k="Reputation" /><Fig n={clients.length} k={clients.length === 1 ? "Client" : "Clients"} /><Fig n={table[at]?.big ?? 0} k={`In the UFC, ${PROMOTIONS.pfl.short} or ONE`} /></>,
+      right: need ? (
+        <NextUp k={`${The(need.n.promo)} is looking`} title={`${need.fits[0].surname} fits`} acts={<button className="btn primary" onClick={() => focusPanel(["What the promotions need"])}>What they need</button>}><p>{need.n.why}</p></NextUp>
+      ) : (
+        <NextUp k="What the promotions need" title="Nobody of yours fits" acts={<Link to="/scouting" className="btn primary">Find somebody who does</Link>}><p>The needs change every month. A matchmaking liaison hears them two weeks before anybody else.</p></NextUp>
+      ),
+    };
+  };
+
+  const stage = tab === "office" ? officeStage() : tab === "market" ? marketStage() : clientsStage();
+  const body: Record<AgencyTab, () => ReactNode> = {
+    clients: () => (
+      <div className="stack">
+        <ClientsPanel w={w} notes={notes} />
+        <Flow min={430} max={2}>
+          {notes.length > 1 && <WaitingPanel notes={notes.slice(1, 7)} />}
+          <FightWeekPanel w={w} />
+          <PromisesPanel w={w} />
+        </Flow>
       </div>
-      <StickyTools>
-        {tab === "all" && (
-          <select className="input" value={tier} onChange={(e) => setTier(e.target.value as Pool)} aria-label="Level">
-            <option value="all">Every pro level</option>
-            {(["major", "league", "regional", "local"] as Tier[]).map((t) => <option key={t} value={t}>{TIER_NAME[t]}</option>)}
-            <option value="amateur">Amateurs</option>
-            <option value="free">Free agents</option>
-            <option value="released">Released lately</option>
-          </select>
-        )}
-        <select className="input" value={div} onChange={(e) => setDiv(e.target.value as DivisionId | "all")} aria-label="Weight class">
-          <option value="all">All weight classes</option>
-          {DIVISION_IDS.map((d) => <option key={d} value={d}>{DIVISIONS[d].name}</option>)}
-        </select>
-        <span className="small dim">{rows.length} fighters · {w.career.fighters.length} of {clientCapacity(w)} client places used{a.roles?.scout ? ` · your scout reads the outlooks (${Math.round(acc * 100)}% sure)` : ""}</span>
-      </StickyTools>
-      <GuideMark at="scout" value={[w.career.pitches.length, w.career.pitches[w.career.pitches.length - 1]?.fighter, w.career.fighters.length]}>
-        <div className="panel">
-          <Table cols={cols} rows={rows} rowKey={(f) => f.id} onRow={setPick} initial={tab === "watch" ? undefined : { key: "o" }} page={50} stick />
-        </div>
-      </GuideMark>
-      {pick && <SignModal w={w} f={pick} onClose={() => setPick(null)} />}
-    </div>
+    ),
+    office: () => (
+      <div className="stack">
+        <StaffPanel w={w} />
+        <Flow min={430} max={2}>
+          <CutPanel w={w} list={list} />
+          <OfficeMoney w={w} />
+        </Flow>
+      </div>
+    ),
+    market: () => (
+      <Flow min={430} max={2}>
+        <NeedsBoard w={w} limit={8} />
+        <TiesPanel w={w} />
+        <AgenciesPanel w={w} />
+      </Flow>
+    ),
+  };
+  return (
+    <>
+      <Stage
+        {...stage}
+        className={a.name.length > 16 ? "ag-long" : ""}
+        tabs={<Tabs tabs={TABS} value={tab} onChange={(t) => go(t === "clients" ? "/agency" : `/agency?tab=${t}`, { keepScroll: true })} />}
+        acts={<Link to="/scouting" className="btn sm">Sign fighters</Link>}
+      />
+      <div className="wrap page-body">{body[tab]()}</div>
+    </>
   );
 }
-
-function SignModal({ w, f, onClose }: { w: World; f: Fighter; onClose: () => void }) {
-  const a = w.career.agency!;
-  const [promise, setPromise] = useState<PromiseKind | "">("");
-  const pc = pitchChance(w, f, a.cut, promise || undefined);
-  const pct = Math.round(pc.p * 100);
-  const rank = rankLabel(w, f);
-  const am = amRankLabel(w, f);
-  return (
-    <Modal title={`Pitch to ${fullName(f)}`} onClose={onClose}>
-      <div className="pitch-head">
-        <div className="pitch-who">
-          <span className="pitch-meta">
-            <PromoBadge p={f.promo} />
-            {rank && <span className="tag red">{rank === "C" ? "Champion" : rank}</span>}
-            {am && <span className="st info">{am}</span>}
-            <span>{DIVISIONS[f.div].name} · {f.amateur ? `${f.am.w}-${f.am.l} amateur` : recordText(f)} · {ageYears(f.birth, w.day)} years old</span>
-          </span>
-          <span className="small dim">{f.promo ? PROMOTIONS[f.promo].name : "Free agent"} · overall {ovr(f.attrs)} · {potentialText(f, w.day, scoutAccuracy(w)).toLowerCase()}</span>
-        </div>
-        <div className={`pitch-chance ${pct >= 50 ? "good" : pct >= 25 ? "fair" : "bad"}`}>
-          <b>{pct}%</b>
-          <span>Chance they sign at {a.cut}%</span>
-        </div>
-      </div>
-      <div className="pitch-asks" role="radiogroup" aria-label="A promise">
-        <button type="button" role="radio" aria-checked={promise === ""} className={`pa${promise === "" ? " on" : ""}`} onClick={() => setPromise("")}>No promise</button>
-        {(Object.keys(PROMISE) as PromiseKind[]).map((k) => {
-          const why = k === "title" && (!f.promo || PROMOTIONS[f.promo].rankSize === 0) ? "no belts there" : k === "ufc" && (f.promo === "ufc" || f.amateur) ? "not open" : k === "bigger" && (f.promo === "ufc" || f.promo === "pfl" || f.promo === "one") ? "nowhere bigger" : null;
-          return (
-            <button key={k} type="button" role="radio" aria-checked={promise === k} disabled={!!why} title={why ?? undefined} className={`pa${promise === k ? " on" : ""}`} onClick={() => setPromise(k)}>
-              {PROMISE[k].label}
-            </button>
-          );
-        })}
-      </div>
-      <ul className="pitch-why">
-        {pc.why.map((x, i) => <li key={i} className={pc.tones[i]}>{x}</li>)}
-      </ul>
-      <div className="row">
-        <button className="btn primary" onClick={() => { toast(withRng(w, (rng) => pitch(w, rng, f, a.cut, promise || undefined))); onClose(); changed(); }}>Make the pitch</button>
-        <button className="btn" onClick={() => go(`/fighter/${f.id}`)}>Profile</button>
-        {promise && <span className="tiny dim">A promise made on signing runs from today.</span>}
-      </div>
-    </Modal>
-  );
-}
-

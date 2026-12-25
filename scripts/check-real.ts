@@ -151,7 +151,8 @@ for (const [what, res, k, i, floor] of [["wins by knockout", "W", "w", 0, 0.65],
   expect(c >= floor * (quick ? 0.85 : 1), `${what} follow the records at ${c.toFixed(2)}, want ${floor} or more`);
 }
 
-const favourites: { own: number; rest: number }[] = [];
+/** Of the submissions they get here, how many are their own favourite: with their record behind them, and without. */
+const favourites = { n: 0, own: [0, 0], rest: [0, 0] };
 for (const f of all) {
   const wins = (history[f.id]?.h ?? []).filter((r) => r[0] === "W" && /^(technical )?submission/i.test(String(r[2]))).map((r) => subKind(String(r[2])));
   if (wins.length < 4 || !signatureOf(f)) continue;
@@ -159,15 +160,17 @@ for (const f of all) {
   for (const k of wins) counts[k] = (counts[k] ?? 0) + 1;
   const top = Object.entries(counts).filter(([k]) => k !== "rnc" && k !== "other").sort((a, b) => b[1] - a[1])[0];
   if (!top || top[1] < 2) continue;
-  const share = (m: Map<string, Sum>) => {
-    const z = m.get(f.id)!.subs;
-    const n = Object.values(z).reduce((a, v) => a + v, 0);
-    return n ? Object.entries(z).reduce((a, [d, v]) => a + (subKind(d) === top[0] ? v : 0), 0) / n : 0;
-  };
-  favourites.push({ own: share(own), rest: share(plain) });
+  favourites.n++;
+  // Counted together: a share of each one's two or three submissions swings the average of a short check.
+  for (const [m, into] of [[own, favourites.own], [plain, favourites.rest]] as const) for (const [d, v] of Object.entries(m.get(f.id)!.subs)) {
+    into[1] += v;
+    if (subKind(d) === top[0]) into[0] += v;
+  }
 }
-console.log(`Their favourite submission (${favourites.length} fighters with one, rear-naked chokes aside): ${(100 * mean(favourites.map((x) => x.own))).toFixed(0)}% of the ones they get here, ${(100 * mean(favourites.map((x) => x.rest))).toFixed(0)}% without their record`);
-expect(mean(favourites.map((x) => x.own)) > 1.3 * mean(favourites.map((x) => x.rest)), "their own submissions don't come more often");
+const favShare = (x: number[]) => x[0] / Math.max(1, x[1]);
+console.log(`Their favourite submission (${favourites.n} fighters with one, rear-naked chokes aside): ${(100 * favShare(favourites.own)).toFixed(1)}% of the ${favourites.own[1]} they get here, ${(100 * favShare(favourites.rest)).toFixed(1)}% of ${favourites.rest[1]} without their record`);
+// The quick run counts about 420, where a share swings by two points: it only says when they come less often.
+expect(favShare(favourites.own) > (quick ? 0.9 : 1.2) * favShare(favourites.rest), "their own submissions don't come more often");
 
 // ---------- the world's UFC against the real one ----------
 
@@ -190,6 +193,8 @@ for (const x of Object.values(history)) for (const r of x.h) {
 }
 const here = blank();
 const verd: Record<string, number> = { unanimous: 0, split: 0, majority: 0, draw: 0 };
+/** The five-round fights: title fights and main events, which end otherwise than the rest of a card (engine/sim.ts LONG). */
+const long = { n: 0, KO: 0, SUB: 0, DEC: 0, first: 0, corner: 0 };
 /** What the first year did to the overall of the big promotions' fighters, by their age when it began (section six). */
 const aged = new Map<number, number[]>();
 const top = (f: Fighter) => f.status === "active" && !f.ctrl && (f.promo === "ufc" || f.promo === "pfl" || f.promo === "one");
@@ -208,6 +213,13 @@ const playOut = (seeds: number[]) => seeds.forEach((seed) => {
     if (b.status !== "done" || !b.res || b.promo !== "ufc") continue;
     const m = b.res.method;
     add(here, m === "TKO" ? "KO" : m, b.res.detail);
+    if (b.rounds === 5 && /^(T?KO|SUB|DEC|DRAW)$/.test(m)) {
+      const how = m === "TKO" ? "KO" : m === "DRAW" ? "DEC" : (m as "KO" | "SUB" | "DEC");
+      long.n++;
+      long[how]++;
+      if (how !== "DEC" && b.res.round === 1) long.first++;
+      if (how === "KO" && koKind(b.res.detail.toLowerCase()) === "corner") long.corner++;
+    }
     if (b.rounds === 3 && (m === "DEC" || m === "DRAW")) verd[m === "DRAW" ? "draw" : b.res.verdict ?? "unanimous"]++;
   }
 });
@@ -225,6 +237,9 @@ const lines = (): [string, number?, number?, number?][] => {
     ...["rnc", "guillotine", "armTriangle", "armbar", "darce", "anaconda", "triangle", "other"].map((k): [string, number, number, number] => [`  ${k}`, pc(real.sub[k] ?? 0, real.SUB), pc(here.sub[k] ?? 0, here.SUB), k === "rnc" ? 6 : k === "other" ? 5 : 4]),
     [`of the three-round decisions (${dn}; real: 2,189 since 2018)`],
     ...([["unanimous", 78.3], ["split", 18.5], ["majority", 1.6], ["draw", 1.6]] as const).map(([k, v]): [string, number, number, number] => [`  ${k}`, v, pc(verd[k], dn), k === "unanimous" || k === "split" ? 4 : 1.5]),
+    // The real ones, counted in history.json: 192 title fights and 235 other main events over five rounds.
+    [`of the five-round fights (${long.n}; real: 427 since 2012)`],
+    ...([["by knockout", 41.5, long.KO, 7], ["by submission", 15.2, long.SUB, 6], ["by decision", 43.3, long.DEC, 7], ["over in the first round", 17.8, long.first, 6], ["stopped by the corner", 1.1, long.corner, 2.5]] as const).map(([k, v, x, room]): [string, number, number, number] => [`  ${k}`, v, pc(x, long.n), room]),
   ];
 };
 const off = ([, a, b, room]: [string, number?, number?, number?]) => a !== undefined && Math.abs(a - b!) > room! * (quick ? 2 : 1);

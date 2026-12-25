@@ -1,7 +1,7 @@
 // Build the quick model's tables (src/data/quickmodel.json, roadmap item 50) from the full
 // engine's own far-off fights: sixteen worlds of two years, every far-off fight played three
 // times, about 125,000 fights to train the net on, and eight more worlds kept apart to test it.
-//   npm run build:quick            (about fifteen minutes; three worlds at a time)
+//   npm run build:quick            (about fifteen minutes; three worlds at a time, or --jobs=N)
 //   npm run build:quick -- --small (a quick look, not for shipping)
 
 import { writeFileSync } from "node:fs";

@@ -56,7 +56,7 @@ export const SIGNATURES: Record<SignatureId, SignatureDef> = {
   comeback: S("comeback", "Comeback heart", "Mind", true, "Hurt, dropped, and still coming back.", "Recovers from a knockdown faster, and is harder to finish once hurt."),
   thinker: S("thinker", "Thinking fighter", "Mind", true, "Works the opponent out as the fight goes, and makes them pay for it.", "Reads the opponent faster: better counters and better shots each round, and a plan that changes to what works."),
   wildcard: S("wildcard", "Wild card", "Mind", false, "Brilliant one night, flat the next."),
-  ironMan: S("ironMan", "Iron man", "Body and habits", true, "Rarely injured, rarely pulls out."),
+  ironMan: S("ironMan", "Made of iron", "Body and habits", true, "Rarely injured, rarely pulls out."),
   fragile: S("fragile", "Injury-prone", "Body and habits", false, "The body keeps breaking down in camp."),
   hardCutter: S("hardCutter", "Hard cutter", "Body and habits", false, "A big cut to make weight: the scale is a risk."),
   gymRat: S("gymRat", "Gym rat", "Body and habits", true, "First in, last out: improves faster."),

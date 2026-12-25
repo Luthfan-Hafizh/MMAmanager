@@ -8,7 +8,7 @@
 
 import { Rng } from "../core/rng";
 import { fmtDate } from "../core/time";
-import { clamp, money } from "../core/util";
+import { clamp, money, plural } from "../core/util";
 import { PROMOTIONS } from "../data/promotions";
 import type { AnswerTone, Bout, Fighter, MediaSession, Message, World } from "../model/types";
 import { addNews, fullName, touch } from "../world/core";
@@ -189,7 +189,7 @@ function memoQuestion(w: World, f: Fighter): PressQ | null {
   m.used = true;
   const ev = m.ev ? w.events[m.ev] : undefined;
   const months = Math.max(2, Math.round((w.day - m.day) / 30.4));
-  const ago = months >= 22 ? "Two years ago" : months >= 17 ? "A year and a half ago" : months >= 11 && months <= 13 ? "A year ago" : `${months} months ago`;
+  const ago = months >= 22 ? "Two years ago" : months >= 17 ? "A year and a half ago" : months >= 11 && months <= 13 ? "A year ago" : `${plural(months, "month")} ago`;
   // How the fights have gone since decides what there is to stand by.
   const since = f.bouts.map((id) => w.bouts[id]).filter((x) => x?.res && x.day >= m.day);
   const lost = since.filter((x) => x.res!.winner && x.res!.winner !== (x.a === f.id ? "a" : "b")).length;
@@ -218,7 +218,7 @@ export function comebackQuestions(w: World, f: Fighter, opp: Fighter, b: Bout): 
 
 /** The line from the session the opponent would answer: the sharpest thing said about them. */
 function lineToAnswer(s: MediaSession): string | null {
-  const said = s.questions.map((q) => (q.picked !== undefined ? q.answers[q.picked] : null)).filter((a): a is NonNullable<typeof a> => !!a);
+  const said = s.questions.map((q) => (q.picked !== undefined ? q.answers[q.picked] : null)).filter((a): a is NonNullable<typeof a> => !!a && !a.act);
   const a = said.find((x) => x.tone === "trash") ?? said.find((x) => x.claim && x.tone === "confident");
   return a ? a.text : null;
 }

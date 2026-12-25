@@ -110,6 +110,9 @@ export const TECHNIQUES: Record<TechId, TechDef> = {
 
 export const TECH_IDS = Object.keys(TECHNIQUES) as TechId[];
 
+/** "Leg rides are sharp now", "the sprawl is": which of the two a technique takes. */
+export const techIs = (id: TechId): "is" | "are" => (/[^s]s$/.test(TECHNIQUES[id].name) ? "are" : "is");
+
 export const MASTERY_NAMES = ["Unknown", "Working", "Sharp", "Second nature"];
 
 export const SUB_NAMES: Record<string, string> = {

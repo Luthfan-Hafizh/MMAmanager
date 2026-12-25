@@ -6,6 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { fmtDate } from "../core/time";
+import { lowerStart } from "../core/util";
 import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import type { Fighter, World } from "../model/types";
@@ -215,7 +216,7 @@ function PeekCard({ w, f }: { w: World; f: Fighter }) {
             <span>vs <b>{fullName(opp)}</b> · {fmtDate(next.day, { year: false })}{ev ? ` · ${ev.name}` : ""}</span>
           </>
         ) : (
-          <span className="dim">{f.status === "retired" ? "Retired" : f.injury && f.injury.until > w.day ? `Injured: ${f.injury.name.toLowerCase()}` : "No fight booked"}</span>
+          <span className="dim">{f.status === "retired" ? "Retired" : f.injury && f.injury.until > w.day ? `Injured: ${lowerStart(f.injury.name)}` : "No fight booked"}</span>
         )}
       </div>
       <div className="peek-acts">

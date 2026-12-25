@@ -10,7 +10,7 @@ import type { Rng } from "../core/rng";
 import { fmtDate, ymd } from "../core/time";
 import { money } from "../core/util";
 import { DIVISIONS, DIVISION_IDS, type DivisionId } from "../data/divisions";
-import { PROMOTIONS, type PromoId } from "../data/promotions";
+import { PROMOTIONS, type PromoId, The } from "../data/promotions";
 import type { Bout, Fighter, Message, MMAEvent, World } from "../model/types";
 import { addLegacy, addNews, availableFrom, fullName, rosterOf, touch } from "./core";
 import { makeBout, offerFight, orderCard } from "./matchmaking";
@@ -148,7 +148,7 @@ function nameField(w: World, rng: Rng, promo: PromoId, year: number): void {
     promo,
     fighters: order.filter((x): x is string => !!x),
     big: true,
-    text: `The ${p.short} announces the ${year} ${DIVISIONS[div].name} Grand Prix: eight of the division's best, three fights from ${qf.name} on ${fmtDate(qf.day)}, and ${money(t.prize)} and the next title shot for the winner.`,
+    text: `${The(p.id)} announces the ${year} ${DIVISIONS[div].name} Grand Prix: eight of the division's best, three fights from ${qf.name} on ${fmtDate(qf.day)}, and ${money(t.prize)} and the next title shot for the winner.`,
   });
   for (const id of order) if (id && w.fighters[id].ctrl) invite(w, t, w.fighters[id], qf);
   touch(w);
@@ -166,11 +166,11 @@ function invite(w: World, t: GpBracket, f: Fighter, qf: MMAEvent): void {
     ref: `gp:${t.id}:${f.id}`,
     from: `${p.short} matchmaker`,
     subject: `Invitation: the ${t.year} ${DIVISIONS[t.div].name} Grand Prix`,
-    body: `The ${p.short} wants ${who} in this year's Grand Prix: eight of the division's best, and three wins between ${w.career.mode === "manager" ? "the fighter" : "you"} and ${money(t.prize)} with the next title shot. The quarterfinals are at ${qf.name} on ${fmtDate(qf.day)}, the semifinals a few months later, the final on a big card. In the bracket, there are no other fights.`,
+    body: `${The(p.id)} wants ${who} in this year's Grand Prix: eight of the division's best, and three wins between ${w.career.mode === "manager" ? "the fighter" : "you"} and ${money(t.prize)} with the next title shot. The quarterfinals are at ${qf.name} on ${fmtDate(qf.day)}, the semifinals a few months later, the final on a big card. In the bracket, there are no other fights.`,
     needs: true,
     actions: [
-      { id: "gp:yes", label: "Enter the Grand Prix", primary: true },
-      { id: "gp:no", label: "Not this one", danger: true },
+      { id: "gp:yes", label: "Enter the Grand Prix", primary: true, hint: `Three wins for ${money(t.prize)} and the next title shot. No other fights while in it.` },
+      { id: "gp:no", label: "Not this one", danger: true, hint: "Ordinary fights, and the ordinary way to the belt." },
     ],
     facts: [
       { k: "Quarterfinals", v: `${qf.name}, ${fmtDate(qf.day)}` },
@@ -325,7 +325,7 @@ function crown(w: World, t: GpBracket, id: string | null): void {
   chronicle(w, "gp", `${fullName(f)} wins the ${t.year} ${PROMOTIONS[t.promo].short} ${DIVISIONS[t.div].name.toLowerCase()} Grand Prix.`);
   if (f.ctrl) {
     if (w.career.mode === "fighter") ledger(w, { amount: t.prize, what: `${t.year} Grand Prix prize`, cat: "bonus", fighter: f.id });
-    notify(w, { kind: "title", fighter: f.id, from: `${PROMOTIONS[t.promo].short} matchmaker`, subject: `Grand Prix champion: ${t.year} ${DIVISIONS[t.div].name}`, body: `${fullName(f)} won the Grand Prix: three fights, three wins. ${w.career.mode === "fighter" ? `The ${money(t.prize)} prize is paid, ` : "The prize goes to the fighter, "}and the next title fight is ${w.career.mode === "fighter" ? "yours" : "theirs"}.`, facts: [{ k: "Prize", v: money(t.prize), tone: "good" }, { k: "Next", v: "A title shot" }] });
+    notify(w, { kind: "title", fighter: f.id, from: `${PROMOTIONS[t.promo].short} matchmaker`, subject: `Grand Prix champion: ${t.year} ${DIVISIONS[t.div].name}`, body: `You won the Grand Prix: three fights, three wins. ${w.career.mode === "fighter" ? `The ${money(t.prize)} prize is paid, ` : "The prize goes to the fighter, "}and the next title fight is ${w.career.mode === "fighter" ? "yours" : "theirs"}.`, facts: [{ k: "Prize", v: money(t.prize), tone: "good" }, { k: "Next", v: "A title shot" }] });
   }
   touch(w);
 }

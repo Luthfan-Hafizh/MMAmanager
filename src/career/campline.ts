@@ -8,21 +8,24 @@
 // build (or the ones written by hand), the same training sums, so what the screen says is what the
 // fight will read.
 
-import type { Bout, Fighter, World } from "../model/types";
+import type { Bout, Camp, Fighter, World } from "../model/types";
 import { Rng } from "../core/rng";
-import { nextDow } from "../core/time";
-import { aAn, clamp, money } from "../core/util";
+import { durationText, nextDow } from "../core/time";
+import { aAn, clamp, lowerStart, money, plural } from "../core/util";
 import { currentWeek } from "./coachweek";
 import { trainingWeek } from "./training";
-import { CUT_NAMES, prepParts, prepSum, type PrepParts } from "./camp";
+import { CUT_NAMES, cutRead, prepParts, prepSum, type PrepParts } from "./camp";
 import { reportNow, reportStage, scoutOf } from "./scout";
 import { boutLimit } from "./shortnotice";
 import { staffName } from "./people";
 import { cap } from "./trust";
 import { headCoachOf } from "./staff";
 import { grindFatigue, lostSlots } from "./grind";
-import { mixOf } from "./campmix";
+import { mixOf, weeksToCome } from "./campmix";
 import { bestFly, FLY_DAYS, FLY_NAMES, flightDay, flyCost, nightText, tripOf, tripText } from "./trip";
+import { cantPay } from "./bank";
+import { wordsFor } from "./clientwords";
+import { AREA_TEXT, aHurt, hurtOnNight } from "./injury";
 
 /** The coach's phases (career/coachweek.ts): the base, six weeks of fight-specific work, the last hard week, the taper. */
 export type Phase = "base" | "specific" | "sharpen" | "fight";
@@ -95,7 +98,7 @@ export function campLine(w: World, f: Fighter, b: Bout): CampLine | null {
     if (!scout.you && midDay !== null && midDay >= day && midDay < end && phase !== "fight") a.push("Report update");
     if (trip && plane !== null && plane >= day && plane < end) a.push(`Fly to ${trip.to.city}`);
     if (phase === "fight") a.push(...(scout.you ? [] : ["Final report"]), "Media day", "Weigh-in", "Fight night");
-    if (f.injury?.start !== undefined && f.injury.start >= day && f.injury.start < end && f.injury.start <= w.day) a.push(`Hurt: ${f.injury.name.toLowerCase()}`);
+    if (f.injury?.start !== undefined && f.injury.start >= day && f.injury.start < end && f.injury.start <= w.day) a.push(`Hurt: ${lowerStart(f.injury.name)}`);
     return a;
   };
   const weeks: WeekCell[] = [];
@@ -158,7 +161,6 @@ export function readiness(w: World, f: Fighter, b: Bout, line: CampLine): { part
   const now = prepParts(w, f, b, undefined, { stage });
   const night = prepParts(w, f, b, line.night, { stage: 2 });
   const rep = reportNow(w, f, b);
-  const weeks = Math.round((b.day - camp.start) / 7);
   const count = (s: string) => rep?.lines.filter((l) => l.sure === s).length ?? 0;
   const read =
     !rep || (!rep.lines.length && !rep.habits.length)
@@ -166,7 +168,7 @@ export function readiness(w: World, f: Fighter, b: Bout, line: CampLine): { part
       : `the report ${count("sure")} sure, ${count("likely")} likely, ${count("hunch")} ${count("hunch") === 1 ? "hunch" : "hunches"}`;
   const row = (k: string, name: string, of: (p: PrepParts) => number, note: string): ReadinessPart => ({ k, name, now: of(now), night: of(night), note });
   const parts = [
-    row("length", "Camp length", (p) => p.length, `${weeks} ${weeks === 1 ? "week" : "weeks"}: eight is a full camp`),
+    row("length", "Camp length", (p) => p.length, `${plural(b.day - camp.start, "day")} from signing to the night: eight weeks is a full camp`),
     row("sharp", "Sharpness", (p) => p.sharp, `${Math.round(f.sharp)} now, about ${line.night.sharp} on the night: sparring builds it`),
     row("fresh", "Freshness", (p) => p.fresh, `Fatigue ${Math.round(f.fatigue)} now, about ${line.night.fatigue} on the night: arrive under 45`),
     row("partners", "Partners", (p) => p.partners, camp.sparring ? `${["", "Brought-in", "Elite"][camp.sparring]} partners${camp.drill ? `, copying ${his} game` : ""}` : "Gym partners only"),
@@ -183,7 +185,24 @@ export function readiness(w: World, f: Fighter, b: Bout, line: CampLine): { part
   return { parts, now: prepSum(now), night: prepSum(night) };
 }
 
-export type FixAct = "early" | "train" | "team" | "tape" | "coach" | "campweek" | "fly";
+/**
+ * Readiness on the night with the camp set another way (other partners, another place, an earlier
+ * flight): the same weeks played forward with the change in them, and nothing kept.
+ */
+export function nightWith(w: World, f: Fighter, b: Bout, change: Partial<Camp>): number {
+  const fc = w.career.fc[f.id];
+  const camp = fc?.camp;
+  if (!fc || !camp) return 0;
+  fc.camp = { ...camp, ...change };
+  try {
+    const line = campLine(w, f, b);
+    return line ? prepSum(prepParts(w, f, b, line.night, { stage: 2 })) : 0;
+  } finally {
+    fc.camp = camp;
+  }
+}
+
+export type FixAct = "early" | "train" | "team" | "tape" | "coach" | "campweek" | "fly" | "hurt";
 
 export interface CampWarning {
   from: string;
@@ -204,6 +223,15 @@ export function campWarnings(w: World, f: Fighter, b: Bout, line: CampLine): Cam
   const his = she ? "her" : "his";
   const own = (r: "sc" | "nutrition") => (fc.team?.[r] && fc.staff?.[r] ? staffName(fc.staff[r]!) : null);
   const weeksLeft = Math.floor((b.day - w.day) / 7);
+  // An injury the night won't wait for: what it takes away in there, by the same sum the fight uses.
+  const hurt = f.injury && f.injury.until > b.day ? f.injury : null;
+  if (hurt)
+    out.push({
+      from: "Team doctor",
+      tone: "bad",
+      text: `${cap(aHurt(hurt.name))} doesn't heal in time: you'd be ${durationText(hurt.until - b.day)} from fit on the night, and about ${Math.round(hurtOnNight(hurt, b.day) * 22)}% down in ${AREA_TEXT[hurt.area] ?? "the injured area"}. It can get worse in there, too.`,
+      fix: { label: w.inbox.some((m) => m.kind === "injury" && m.ref === b.id && m.needs && !m.done) ? "Decide" : "Think again", act: "hurt" },
+    });
   if (line.night.fatigue > 45)
     out.push({
       from: own("sc") ?? "S&C coach",
@@ -215,9 +243,13 @@ export function campWarnings(w: World, f: Fighter, b: Bout, line: CampLine): Cam
     });
   if (custom && line.night.sharp < 50 && weeksLeft >= 1)
     out.push({ from: headCoachOf(w, f).name, tone: "warn", text: `Sharpness is behind: about ${line.night.sharp} on the night. More sparring, while there are weeks for it.`, fix: { label: "Use the camp week", act: "campweek" } });
+  // Dieting down early, when it would spare the scale more than a chance in a hundred: its own sums say so (career/camp.ts).
   const cut = ((f.walk - boutLimit(b)) / f.walk) * 100;
-  if (cut > 9 && weeksLeft >= 3 && camp.cut !== "early")
-    out.push({ from: own("nutrition") ?? "The cut", tone: cut > 12 ? "bad" : "warn", text: `${cap(aAn(cut.toFixed(1)))} ${cut.toFixed(1)}% cut with ${weeksLeft} weeks left: diet down early and the scale is easier on the night.`, fix: { label: CUT_NAMES.early, act: "early" } });
+  const weeksOf = weeksToCome(w.day, b.day);
+  const now = cutRead(w, f, b, weeksOf);
+  const early = cutRead(w, f, b, weeksOf, { cut: "early" });
+  if (weeksLeft >= 3 && camp.cut !== "early" && now.miss >= 0.03 && now.miss - early.miss >= 0.01)
+    out.push({ from: own("nutrition") ?? "The cut", tone: now.miss >= 0.1 ? "bad" : "warn", text: `${cap(aAn(cut.toFixed(1)))} ${cut.toFixed(1)}% cut, and as it stands about ${Math.round(now.miss * 100)} in 100 of these miss the scale. Diet down early, with ${plural(weeksLeft, "week")} left, and it's ${Math.max(1, Math.round(early.miss * 100))}.`, fix: { label: CUT_NAMES.early, act: "early" } });
   const rep = reportNow(w, f, b);
   const s = scoutOf(w, f);
   if (rep && s.you && !rep.lines.length)
@@ -235,6 +267,12 @@ export function campWarnings(w: World, f: Fighter, b: Bout, line: CampLine): Cam
       text: `${tripText(trip)}. Flying in for fight week leaves ${nightText(trip, FLY_DAYS.week)} on the night.`,
       fix: { label: `${left <= FLY_DAYS[fly] ? "Fly now" : `Fly ${FLY_NAMES[fly].toLowerCase()}`} (${money(flyCost(w, b, fly))})`, act: "fly" },
     });
-  if (!camp.paid && camp.cost > w.career.money) out.push({ from: "The bank", tone: "bad", text: `The camp costs ${money(camp.cost)} and the bank holds ${money(Math.max(0, w.career.money))}.` });
-  return out;
+  // The bill comes when the camp begins: what the bank won't pay for is dropped then (career/camp.ts).
+  const bill = camp.paid ? 0 : Math.round(camp.cost * (w.career.mode === "fighter" ? 1 : 0.35));
+  const no = cantPay(w, bill);
+  if (no) out.push({ from: "The bank", tone: "bad", text: `${no} The camp will go ahead without what it can't pay for.` });
+  else if (bill > Math.max(0, w.career.money)) out.push({ from: "The bank", tone: "warn", text: `The camp costs ${money(bill)}, and takes the account to ${money(w.career.money - bill)}.` });
+  // Told to whoever reads it: the fighter, or the agency about its client.
+  const say = wordsFor(w, f);
+  return out.map((x) => ({ ...x, from: say(x.from), text: say(x.text) }));
 }

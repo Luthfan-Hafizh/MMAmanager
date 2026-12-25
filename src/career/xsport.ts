@@ -14,13 +14,13 @@
 
 import type { Rng } from "../core/rng";
 import { ageAt, dayOf, fmtDate, ymd } from "../core/time";
-import { clamp, money } from "../core/util";
+import { clamp, lowerStart, money, plural, withA, WithA, chanceOf } from "../core/util";
 import { countryOf, COUNTRY_LIST } from "../data/countries";
 import { DIVISIONS } from "../data/divisions";
 import { INJURY } from "../data/injuries";
 import { makeName } from "../data/names";
-import { PROMOTIONS } from "../data/promotions";
-import { CROSSOVER, INVITATIONALS, SAMBO_NATIONS, XNAMES, XSPORTS, YEARLY, type XComp, type XSport } from "../data/xsports";
+import { PROMOTIONS, the, The } from "../data/promotions";
+import { CROSSOVER, INVITATIONALS, SAMBO_NATIONS, theComp, XNAMES, XSPORTS, YEARLY, type XComp, type XSport } from "../data/xsports";
 import { ATTR_INFO, type AttrKey } from "../model/attributes";
 import type { Fighter, Message, World, XMatch, XPlan } from "../model/types";
 import { addLegacy, addNews, fullName, rankOf, touch, withRng } from "../world/core";
@@ -32,6 +32,8 @@ import { adjustRapport, rapport } from "./promoter";
 import { addHeat, addMoment, addPop, heatOf, stageMul } from "./rivals";
 import { surpriseOk, surpriseSent } from "./surprise";
 import { moraleShift } from "./trust";
+import { cutOf } from "./share";
+import { youOr, youAre } from "./clientwords";
 
 // ---------------------------------------------------------------- how good a fighter is at it
 
@@ -257,27 +259,41 @@ const needsAsk = (f: Fighter) => !!f.contract && !!f.promo && (PROMOTIONS[f.prom
 const PROMO_EASE: Record<string, number> = { ufc: 1, pfl: 1.5, one: 1.35 };
 
 /** How a promotion answers: yes or no, why, and the cut of a crossover it lets through. */
+/** Weeks a fight has to be away for a promotion to consider it: a match on the mat asks less than one with strikes. */
+const roomFor = (plan: XPlan) => (plan.kind !== "crossover" && XSPORTS[plan.sport].risk === "grappling" ? 42 : 90);
+
+/** How often a promotion allows it, by the sport, the promotion and how it gets on with the fighter; nothing with a fight too close. */
+export function askChance(w: World, f: Fighter, plan: XPlan): number {
+  const promo = f.promo!;
+  const risk = plan.kind === "crossover" ? "crossover" : XSPORTS[plan.sport].risk;
+  const b = f.booked ? w.bouts[f.booked] : null;
+  if (f.injury || (b && b.status === "booked" && b.day - plan.day < roomFor(plan))) return 0;
+  const r = rapport(w, f.id, promo);
+  const ease = PROMO_EASE[promo] ?? 1.5;
+  const p =
+    risk === "grappling" ? 0.82 + (r - 50) / 220
+    : risk === "combat" ? (0.08 + (f.base === "sambo" || f.pedigree?.sport === "sambo" ? 0.14 : 0) + (plan.team ? 0.1 : 0) + (r - 50) / 300) * ease
+    : risk === "crossover" ? (f.pop >= 82 ? 0.38 : f.pop >= 72 ? 0.14 : 0.05)
+    : 0.03 * ease;
+  return clamp(p, 0.01, 0.97);
+}
+
+/** What going without a yes costs. */
+const defyPrice = (plan: XPlan) =>
+  plan.kind === "crossover" || XSPORTS[plan.sport].risk === "striking" ? "for a striking fight that means a suspension at best, the contract at worst" : XSPORTS[plan.sport].risk === "combat" ? "a fine, a suspension and a promotion that remembers" : "a fine and a promotion that remembers";
+
 export function permission(w: World, rng: Rng, f: Fighter, plan: XPlan): { yes: boolean; why: string; cut?: number } {
   const promo = f.promo!;
-  const short = PROMOTIONS[promo].short;
   const risk = plan.kind === "crossover" ? "crossover" : XSPORTS[plan.sport].risk;
   const b = f.booked ? w.bouts[f.booked] : null;
   const gap = b && b.status === "booked" ? b.day - plan.day : Infinity;
-  if (f.injury) return { yes: false, why: `Not while ${f.surname} is injured.` };
-  const need = risk === "grappling" ? 42 : 90;
-  if (gap < need) return { yes: false, why: `There's a fight ${b?.pending ? "on offer" : "booked"} ${Math.max(0, Math.round(gap / 7))} weeks after it: the ${short} won't risk the card.` };
-  const r = rapport(w, f.id, promo);
-  const ease = PROMO_EASE[promo] ?? 1.5;
-  let p: number;
-  if (risk === "grappling") p = 0.82 + (r - 50) / 220;
-  else if (risk === "combat") p = (0.08 + (f.base === "sambo" || f.pedigree?.sport === "sambo" ? 0.14 : 0) + (plan.team ? 0.1 : 0) + (r - 50) / 300) * ease;
-  else if (risk === "crossover") p = f.pop >= 82 ? 0.38 : f.pop >= 72 ? 0.14 : 0.05;
-  else p = 0.03 * ease;
-  const yes = rng.chance(clamp(p, 0.01, 0.97));
-  if (risk === "grappling") return { yes, why: yes ? `The ${short} is fine with it: no strikes, no risk to the next card. Good publicity, even.` : `The ${short} says not now: they'd rather ${f.surname} focused on MMA this year.` };
-  if (risk === "combat") return { yes, why: yes ? `Cleared, like Islam Makhachev's combat sambo worlds in 2016: the ${short} lets it go${plan.team ? " for the national team" : ""}. Don't get hurt.` : `The ${short} says no. Combat sambo has strikes: one bad night and a main event is gone. Makhachev's clearance in 2016 was the exception, not the rule.` };
-  if (risk === "crossover") return yes ? { yes, cut: 0.5, why: `The ${short} agrees, on its terms: it co-promotes the night and takes half the purse. That's how McGregor boxed Mayweather.` } : { yes, why: `The ${short} says no. Under contract means under contract: the boxing world will have to wait.` };
-  return { yes, why: yes ? `A rare yes from the ${short}: one night of ${XSPORTS[plan.sport].name.toLowerCase()}, and then back to MMA.` : `The ${short} says no. A striking fight outside the promotion is the one thing it almost never allows.` };
+  if (f.injury) return { yes: false, why: `Not while ${youAre(w, f, false)} injured.` };
+  if (gap < roomFor(plan)) return { yes: false, why: `There's a fight ${b?.pending ? "on offer" : "booked"} ${plural(Math.max(0, Math.round(gap / 7)), "week")} after it: ${the(promo)} won't risk the card.` };
+  const yes = rng.chance(askChance(w, f, plan));
+  if (risk === "grappling") return { yes, why: yes ? `${The(promo)} is fine with it: no strikes, no risk to the next card. Good publicity, even.` : `${The(promo)} says not now: they'd rather ${youOr(w, f, false)} focused on MMA this year.` };
+  if (risk === "combat") return { yes, why: yes ? `Cleared, like Islam Makhachev's combat sambo worlds in 2016: ${the(promo)} lets it go${plan.team ? " for the national team" : ""}. Don't get hurt.` : `${The(promo)} says no. Combat sambo has strikes: one bad night and a main event is gone. Makhachev's clearance in 2016 was the exception, not the rule.` };
+  if (risk === "crossover") return yes ? { yes, cut: 0.5, why: `${The(promo)} agrees, on its terms: it co-promotes the night and takes half the purse. That's how McGregor boxed Mayweather.` } : { yes, why: `${The(promo)} says no. Under contract means under contract: the boxing world will have to wait.` };
+  return { yes, why: yes ? `A rare yes from ${the(promo)}: one night of ${XSPORTS[plan.sport].name.toLowerCase()}, and then back to MMA.` : `${The(promo)} says no. A striking fight outside the promotion is the one thing it almost never allows.` };
 }
 
 // ---------------------------------------------------------------- invitations
@@ -293,7 +309,8 @@ function invite(w: World, f: Fighter, c: XComp, day: number, purse: number, team
   const ask = needsAsk(f) && c.own !== f.promo;
   const def = XSPORTS[c.sport];
   const plan: XPlan = { comp: c.id, name: c.name, sport: c.sport, kind: c.kind, rounds: c.rounds, day, purse, ok: c.own && c.own === f.promo ? "own" : ask ? "yes" : "free", team, city: c.city, own: c.own, vs };
-  const short = f.promo ? PROMOTIONS[f.promo].short : "";
+  const them = f.promo ? the(f.promo) : "";
+  const odds = ask ? askChance(w, f, plan) : 1;
   const risk = c.kind === "crossover" ? "a boxing match: almost never allowed, unless the money and the name are huge" : def.risk === "grappling" ? "grappling only: usually allowed" : def.risk === "combat" ? "combat sambo has strikes: rarely allowed" : "a striking fight: almost never allowed";
   const what = c.kind === "crossover" ? "one night in a boxing ring, against a name" : c.rounds > 1 ? `a bracket of eight, ${def.name.toLowerCase()}` : `one match, ${def.name.toLowerCase()}`;
   notify(w, {
@@ -301,17 +318,24 @@ function invite(w: World, f: Fighter, c: XComp, day: number, purse: number, team
     fighter: f.id,
     from: team ? `${countryOf(f.country).name} national team` : c.kind === "crossover" ? "Your manager" : c.name,
     subject: team ? `Called to the team: ${c.name}` : c.kind === "crossover" ? `A boxing crossover: ${money(purse)}` : `Invitation: ${c.name}`,
-    body: `${why}${why ? " " : ""}${c.name}, ${c.city}, ${fmtDate(day)}: ${what}.${c.kind === "crossover" ? ` ${money(purse)} for the night.` : purse ? ` ${c.rounds > 1 ? "Prize money" : "Purse"}: ${money(purse)}.` : ""} It sharpens ${def.grows.slice(0, 3).map((k) => ATTR_INFO[k].name.toLowerCase()).join(", ")}, and costs fatigue${def.risk === "grappling" ? "" : ", with a real chance of getting hurt"}.${plan.ok === "own" ? ` It's the ${short}'s own event: no permission needed.` : ask ? ` Under contract with the ${short}, ${f.surname} has to ask first (${risk}). Going without asking is possible, and costly.` : ""}`,
+    body: `${why}${why ? " " : ""}${c.name}, ${c.city}, ${fmtDate(day)}: ${what}.${c.kind === "crossover" ? ` ${money(purse)} for the night.` : purse ? ` ${c.rounds > 1 ? "Prize money" : "Purse"}: ${money(purse)}.` : ""} It sharpens ${def.grows.slice(0, 3).map((k) => lowerStart(ATTR_INFO[k].name)).join(", ")}, and costs fatigue${def.risk === "grappling" ? "" : ", with a real chance of getting hurt"}.${plan.ok === "own" ? ` It's ${them}'s own event: no permission needed.` : ask ? ` Under contract with ${them}, you have to ask first (${risk}). Going without asking is possible, and costly.` : ""}`,
     needs: true,
     actions: plan.ok === "yes"
-      ? [{ id: "xs:ask", label: `Ask the ${short}`, primary: true }, { id: "xs:defy", label: "Go without asking", danger: true }, { id: "xs:no", label: "Decline" }]
-      : [{ id: "xs:go", label: "Accept", primary: true }, { id: "xs:no", label: "Decline" }],
+      ? [
+          { id: "xs:ask", label: `Ask ${them}`, primary: true, hint: odds ? `${chanceOf(odds)} they allow it${c.kind === "crossover" ? ", for half the purse" : ""}. A no leaves the choice open.` : "They'll say no: a fight stands too close to it." },
+          { id: "xs:defy", label: "Go without asking", danger: true, hint: `They find out: ${defyPrice(plan)}.` },
+          { id: "xs:no", label: "Decline", hint: "Nothing changes." },
+        ]
+      : [
+          { id: "xs:go", label: "Accept", primary: true, hint: `${purse ? `${money(purse)} ${c.rounds > 1 ? "for the winner" : "for the night"}, and sharper` : "Sharper"} ${def.grows.slice(0, 2).map((k) => lowerStart(ATTR_INFO[k].name)).join(" and ")}.` },
+          { id: "xs:no", label: "Decline", hint: "Nothing changes." },
+        ],
     facts: [
       { k: "Sport", v: def.name },
       { k: "When", v: `${fmtDate(day)}, ${c.city}` },
       { k: "Format", v: c.rounds > 1 ? "Tournament, 3 rounds to win" : c.kind === "crossover" ? "Boxing, 8 to 10 rounds" : "Superfight" },
       ...(purse ? [{ k: c.rounds > 1 ? "Prize" : "Purse", v: money(purse), tone: "good" as const }] : []),
-      ...(ask ? [{ k: `The ${short}`, v: def.risk === "grappling" && c.kind !== "crossover" ? "Usually says yes" : "Rarely says yes", tone: def.risk === "grappling" && c.kind !== "crossover" ? undefined : ("warn" as const) }] : []),
+      ...(ask ? [{ k: f.promo ? The(f.promo) : "", v: def.risk === "grappling" && c.kind !== "crossover" ? "Usually says yes" : "Rarely says yes", tone: def.risk === "grappling" && c.kind !== "crossover" ? undefined : ("warn" as const) }] : []),
     ],
     data: { xs: JSON.stringify(plan) },
   });
@@ -347,14 +371,14 @@ export function xsportMonthly(w: World, rng: Rng): void {
       const team = (c.sport === "sambo" || c.sport === "combatSambo") && SAMBO_NATIONS.has(f.country) && (f.base === "sambo" || f.base === "judo" || f.pedigree?.sport === "sambo" || lv >= c.bar + 0.5);
       if (lv < c.bar && !team) continue;
       fc.xsAsked = [...(fc.xsAsked ?? []).slice(-20), key];
-      invite(w, f, c, day, c.purse, team, team ? `${countryOf(f.country).name}'s federation wants ${f.surname} on the team.` : `${f.surname}'s level is good enough to be asked.`);
+      invite(w, f, c, day, c.purse, team, team ? `${countryOf(f.country).name}'s federation wants you on the team.` : `Your level is good enough to be asked.`);
       asked = true;
       break;
     }
     if (asked || w.day - (fc.xsLast ?? -9999) < 100) continue;
     // A star: the boxing world calls.
     if (f.pop >= 70 && rng.chance(0.05)) {
-      invite(w, f, CROSSOVER, w.day + rng.int(56, 84), crossoverPurse(f), false, `A boxing promoter wants ${f.surname} for one night, against a name.`);
+      invite(w, f, CROSSOVER, w.day + rng.int(56, 84), crossoverPurse(f), false, `A boxing promoter wants you for one night, against a name.`);
       continue;
     }
     // A surprise: the invitations that fit the fighter's game.
@@ -375,14 +399,14 @@ export function answerXs(w: World, m: Message, action: string): string {
   if (action === "xs:no") {
     return "Declined, politely. Maybe next time.";
   }
-  if (fc.xs) return `${f.surname} already has ${fc.xs.name} on ${fmtDate(fc.xs.day)}.`;
+  if (fc.xs) return `You already have ${fc.xs.name} on ${fmtDate(fc.xs.day)}.`;
   if (action === "xs:go") {
     fc.xs = plan;
     return `${plan.name} it is: ${fmtDate(plan.day)}, ${plan.city}.`;
   }
   if (action === "xs:defy") {
     fc.xs = { ...plan, ok: "defied" };
-    return `${f.surname} goes without asking. The ${PROMOTIONS[f.promo!].short} will hear about it on the night.`;
+    return `You go without asking. ${The(f.promo!)} will hear about it on the night.`;
   }
   if (action === "xs:ask") {
     const r = withRng(w, (rng) => permission(w, rng, f, plan));
@@ -397,9 +421,12 @@ export function answerXs(w: World, m: Message, action: string): string {
       fighter: f.id,
       from: PROMOTIONS[f.promo!].short,
       subject: `No to ${plan.name}`,
-      body: `${r.why} ${f.surname} can still go, without the ${PROMOTIONS[f.promo!].short}'s blessing: ${plan.kind === "crossover" || XSPORTS[plan.sport].risk === "striking" ? "for a striking fight that means a suspension at best, the contract at worst" : XSPORTS[plan.sport].risk === "combat" ? "a fine, a suspension and a promotion that remembers" : "a fine and a promotion that remembers"}.`,
+      body: `${r.why} You can still go, without ${the(f.promo!)}'s blessing: ${defyPrice(plan)}.`,
       needs: true,
-      actions: [{ id: "xs:no", label: "Respect the decision", primary: true }, { id: "xs:defy", label: "Go anyway", danger: true }],
+      actions: [
+        { id: "xs:no", label: "Respect the decision", primary: true, hint: "Nothing changes: no trip, no trouble." },
+        { id: "xs:defy", label: "Go anyway", danger: true, hint: `${defyPrice(plan).charAt(0).toUpperCase()}${defyPrice(plan).slice(1)}.` },
+      ],
       data: { xs: JSON.stringify(plan) },
     });
     return r.why;
@@ -419,7 +446,7 @@ export function xsportDaily(w: World): void {
     fc.xs = undefined;
     const b = f.booked ? w.bouts[f.booked] : null;
     if (f.injury || f.status !== "active" || (b && b.status === "booked" && b.day - w.day < 14)) {
-      notify(w, { kind: "info", fighter: f.id, from: plan.name, subject: `Out of ${plan.name}`, body: `${fullName(f)} ${f.injury ? `can't compete with the ${f.injury.name.toLowerCase()}` : "has an MMA fight too close to it"}: out of ${plan.name}. No harm done.` });
+      notify(w, { kind: "info", fighter: f.id, from: plan.name, subject: `Out of ${plan.name}`, body: `${f.injury ? `You can't compete with the ${lowerStart(f.injury.name)}` : "You have an MMA fight too close to it"}: out of ${theComp(plan.name)}. No harm done.` });
       continue;
     }
     withRng(w, (rng) => compete(w, rng, f, plan));
@@ -462,7 +489,7 @@ function compete(w: World, rng: Rng, f: Fighter, plan: XPlan): void {
       if (x) {
         (x.xrec ??= []).push({ day: w.day, sport: plan.sport, comp: plan.name, opp: fullName(f), oppId: f.id, won: m.won === null ? null : !m.won, how: m.how, stage });
         const nextOpp = f.booked && (w.bouts[f.booked]?.a === x.id || w.bouts[f.booked]?.b === x.id);
-        if (heatOf(w, f.id, x.id) > 0 || nextOpp) addHeat(w, f, x, m.won ? 6 : 10, `Met on the mats at ${plan.name}: ${m.won ? "won" : "lost"} ${m.how}`);
+        if (heatOf(w, f.id, x.id) > 0 || nextOpp) addHeat(w, f, x, m.won ? 6 : 10, `Met on the mats at ${theComp(plan.name)}: ${m.won ? "won" : "lost"} ${m.how}`);
         if (nextOpp) lines.push(`  · ${x.surname} is the next MMA opponent: both camps now know a lot more about each other.`);
       }
     }
@@ -493,8 +520,8 @@ function compete(w: World, rng: Rng, f: Fighter, plan: XPlan): void {
     const ids = def.risk === "grappling" ? ["ribs-bruised", "shoulder-strain", "elbow", "mcl", "back-strain", "ankle"] : ["hand", "eye-cut", "nose", "rib-crack", "concussion", "ribs-bruised"];
     const inj = INJURY[rng.pick(ids)];
     if (inj) {
-      playerInjured(w, rng, f, inj, "fight", `at ${plan.name}`);
-      hurtText = ` It cost something: ${inj.name.toLowerCase()}.`;
+      playerInjured(w, rng, f, inj, "fight", `at ${theComp(plan.name)}`);
+      hurtText = ` It cost something: ${lowerStart(inj.name)}.`;
     }
   }
   if (koLoss) {
@@ -525,7 +552,9 @@ function compete(w: World, rng: Rng, f: Fighter, plan: XPlan): void {
 
   // The word.
   const head = medal ? `${medal === "gold" ? "Gold" : medal === "silver" ? "Silver" : "Bronze"} at ${plan.name}` : opps.length > 1 ? `Out of ${plan.name} in the ${(recs[recs.length - 1].stage ?? "first round").toLowerCase()}` : `${won ? "Won" : recs[0].won === null ? "Drew" : "Lost"} at ${plan.name}`;
-  const summary = medal === "gold" ? `${fullName(f)} wins ${plan.name}${plan.kind === "worlds" ? `: world champion in ${def.name.toLowerCase()}` : ""}.` : medal ? `${fullName(f)} takes ${medal} at ${plan.name}.` : opps.length === 1 ? `${fullName(f)} ${won ? "beats" : recs[0].won === null ? "draws with" : "loses to"} ${recs[0].opp} ${recs[0].how} at ${plan.name}.` : `${fullName(f)} goes out of ${plan.name} in the ${(recs[recs.length - 1].stage ?? "first round").toLowerCase()}.`;
+  const who = youOr(w, f);
+  const at = theComp(plan.name);
+  const summary = medal === "gold" ? `${who} won ${at}${plan.kind === "worlds" ? `: world champion in ${def.name.toLowerCase()}` : ""}.` : medal ? `${who} took ${medal} at ${at}.` : opps.length === 1 ? `${who} ${won ? "beat" : recs[0].won === null ? "drew with" : "lost to"} ${recs[0].opp} ${recs[0].how} at ${at}.` : `${who} went out of ${at} in the ${(recs[recs.length - 1].stage ?? "first round").toLowerCase()}.`;
   notify(w, {
     kind: "result",
     fighter: f.id,
@@ -548,7 +577,7 @@ function compete(w: World, rng: Rng, f: Fighter, plan: XPlan): void {
 function payX(w: World, f: Fighter, amount: number, what: string): void {
   if (w.career.mode === "fighter") ledger(w, { amount, what, cat: "purse", fighter: f.id });
   else {
-    const cut = w.career.agency?.cut ?? 15;
+    const cut = cutOf(w, f.id);
     ledger(w, { amount: Math.round((amount * cut) / 100), what: `${cut}% of ${fullName(f)}'s ${what}`, cat: "commission", fighter: f.id });
   }
 }
@@ -564,7 +593,7 @@ function defiance(w: World, rng: Rng, f: Fighter, plan: XPlan): string {
     const fine = clamp(Math.round(show * 0.25), 2500, 50000);
     if (w.career.mode === "fighter") ledger(w, { amount: -fine, what: `${short} fine: competed without permission`, cat: "fine", fighter: f.id });
     adjustRapport(w, f, promo, -12, "Competed outside MMA without asking");
-    return `The ${short} wasn't asked, and fines ${f.surname} ${money(fine)}. The relationship takes a knock.`;
+    return `${The(promo)} wasn't asked, and fines ${youOr(w, f, false)} ${money(fine)}. The relationship takes a knock.`;
   }
   if (risk === "combat") {
     const fine = clamp(Math.round(show * 0.5), 5000, 150000);
@@ -572,19 +601,19 @@ function defiance(w: World, rng: Rng, f: Fighter, plan: XPlan): string {
     adjustRapport(w, f, promo, -25, "Fought combat sambo without permission");
     f.susp = Math.max(f.susp, w.day + 60);
     f.suspWhy = "competing without the promotion's permission";
-    return `The ${short} is furious: a ${money(fine)} fine, and no MMA bookings for two months.`;
+    return `${The(promo)} is furious: ${withA(money(fine))} fine, and no MMA bookings for two months.`;
   }
   adjustRapport(w, f, promo, -40, "Fought a striking bout without permission");
   if (rng.chance(0.5)) {
     toFreeAgency(w, f);
-    addNews(w, { kind: "release", promo, fighters: [f.id], big: true, text: `${fullName(f)} is released by the ${short} after ${def(plan)} without permission.` });
-    return `The ${short} has had enough: ${f.surname} is released. A free agent now.`;
+    addNews(w, { kind: "release", promo, fighters: [f.id], big: true, text: `${fullName(f)} is released by ${the(promo)} after ${def(plan)} without permission.` });
+    return `${The(promo)} has had enough: ${youAre(w, f, false)} released. A free agent now.`;
   }
   const fine = Math.round(show);
   if (w.career.mode === "fighter") ledger(w, { amount: -fine, what: `${short} fine: a striking bout without permission`, cat: "fine", fighter: f.id });
   f.susp = Math.max(f.susp, w.day + 180);
   f.suspWhy = "a striking bout without the promotion's permission";
-  return `The ${short} suspends ${f.surname} for six months and fines ${money(fine)}. Close to the end of the contract.`;
+  return `${The(promo)} suspends ${youOr(w, f, false)} for six months and fines ${money(fine)}. Close to the end of the contract.`;
 }
 
 const def = (plan: XPlan) => (plan.kind === "crossover" ? "a boxing match" : XSPORTS[plan.sport].match);
@@ -624,7 +653,8 @@ function worldMonthly(w: World, rng: Rng): void {
   (f.xrec ??= []).push(...recs);
   if (medal === "gold" && c.kind === "worlds") addLegacy(f, { xsport: 3 });
   const last = recs[recs.length - 1];
-  const text = medal === "gold" ? `${fullName(f)} wins ${c.name}${c.kind === "worlds" ? `: a world title in ${XSPORTS[c.sport].name.toLowerCase()} for the ${PROMOTIONS[f.promo!].short} fighter` : ""}.` : medal ? `${fullName(f)} takes ${medal} at ${c.name}.` : opps.length === 1 ? `${fullName(f)} ${last.won ? "beats" : "loses to"} ${last.opp} ${last.how} at ${c.name}.` : `${fullName(f)} goes out of ${c.name} in the ${(last.stage ?? "first round").toLowerCase()}.`;
+  const at = theComp(c.name);
+  const text = medal === "gold" ? `${fullName(f)} wins ${at}${c.kind === "worlds" ? `: a world title in ${XSPORTS[c.sport].name.toLowerCase()} for the ${PROMOTIONS[f.promo!].short} fighter` : ""}.` : medal ? `${fullName(f)} takes ${medal} at ${at}.` : opps.length === 1 ? `${fullName(f)} ${last.won ? "beats" : "loses to"} ${last.opp} ${last.how} at ${at}.` : `${fullName(f)} goes out of ${at} in the ${(last.stage ?? "first round").toLowerCase()}.`;
   if (f.pop >= 35 || medal || rankOf(w, f) !== null) addNews(w, { kind: "other", promo: f.promo ?? undefined, fighters: [f.id], big: medal === "gold" && f.pop >= 50, text });
 }
 
@@ -669,10 +699,10 @@ export function matsVenue(f: Fighter, x: Fighter): { comp: XComp | null; why: st
   if (fp && fp === xp) {
     if (fp === "ufc") return { comp: byId("fpi"), why: "Both are UFC fighters: it can only happen on the UFC's own card, the Fight Pass Invitational." };
     if (fp === "one") return { comp: byId("one-grappling"), why: "Both are with ONE: a submission grappling match on a ONE card." };
-    return { comp: null, why: `The ${PROMOTIONS[fp].short} has no grappling events of its own, and its contracts keep two of its fighters from meeting anywhere else.` };
+    return { comp: null, why: `${The(fp)} has no grappling events of its own, and its contracts keep two of its fighters from meeting anywhere else.` };
   }
-  if (fp && xp) return { comp: byId("wno"), why: `A ${PROMOTIONS[fp].short} fighter and a ${PROMOTIONS[xp].short} fighter: only on a neutral grappling show, with both promotions' blessing. Never a striking bout.` };
-  if (fp === "ufc" || fp === "one") return { comp: byId(fp === "ufc" ? "fpi" : "one-grappling"), why: `On the ${PROMOTIONS[fp].short}'s own card: ${x.surname} isn't under a big contract, so the ${PROMOTIONS[fp].short} can book it.` };
+  if (fp && xp) return { comp: byId("wno"), why: `${WithA(PROMOTIONS[fp].short)} fighter and ${withA(PROMOTIONS[xp].short)} fighter: only on a neutral grappling show, with both promotions' blessing. Never a striking bout.` };
+  if (fp === "ufc" || fp === "one") return { comp: byId(fp === "ufc" ? "fpi" : "one-grappling"), why: `On ${the(fp)}'s own card: ${x.surname} isn't under a big contract, so ${the(fp)} can book it.` };
   return { comp: byId("wno"), why: "On a neutral grappling show." };
 }
 
@@ -681,8 +711,8 @@ export function challengeOnMats(w: World, f: Fighter, x: Fighter): string {
   const fc = w.career.fc[f.id];
   if (!fc) return "";
   if (x.status !== "active") return `${x.surname} is retired.`;
-  if (!free(w, f)) return f.injury ? `Not while ${f.surname} is injured.` : fc.xs ? `${f.surname} already has ${fc.xs.name} coming up.` : "Not with an MMA fight this close.";
-  if (w.day - (fc.xsCh ?? -9999) < 60) return `${f.surname} challenged someone ${Math.round((w.day - fc.xsCh!) / 7)} weeks ago: give it time.`;
+  if (!free(w, f)) return f.injury ? `Not while ${youAre(w, f, false)} injured.` : fc.xs ? `${w.career.mode === "manager" ? `${f.surname} already has` : "You already have"} ${fc.xs.name} coming up.` : "Not with an MMA fight this close.";
+  if (w.day - (fc.xsCh ?? -9999) < 60) return `${youOr(w, f)} challenged someone ${plural(Math.round((w.day - fc.xsCh!) / 7), "week")} ago: give it time.`;
   if (DIVISIONS[f.div].sex !== DIVISIONS[x.div].sex || Math.abs(DIVISIONS[f.div].order - DIVISIONS[x.div].order) > 2) return "Too far apart in weight: not a match anyone will book.";
   const v = matsVenue(f, x);
   if (!v.comp) return v.why;
@@ -700,9 +730,9 @@ export function challengeOnMats(w: World, f: Fighter, x: Fighter): string {
     }
     // The promotion books it on its card, or the neutral show takes it.
     const book = clamp(0.5 + (f.pop + x.pop) / 400 + heat / 200, 0.3, 0.95);
-    if (!rng.chance(book)) return `${x.surname} says yes, but ${v.comp!.own ? `the ${PROMOTIONS[v.comp!.own].short}` : v.comp!.name} doesn't have a spot for it this time.`;
+    if (!rng.chance(book)) return `${x.surname} says yes, but ${v.comp!.own ? `${the(v.comp!.own)}` : v.comp!.name} doesn't have a spot for it this time.`;
     invite(w, f, v.comp!, w.day + rng.int(28, 49), purseFor(f, v.comp!), false, `${x.surname} accepted the challenge. ${v.why}`, x.id);
-    addNews(w, { kind: "other", promo: f.promo ?? undefined, fighters: [f.id, x.id], text: `${fullName(f)} and ${fullName(x)} will grapple at ${v.comp!.name}.` });
-    return `${x.surname} accepts. ${v.why} The invitation is in the inbox.`;
+    addNews(w, { kind: "other", promo: f.promo ?? undefined, fighters: [f.id, x.id], text: `${fullName(f)} and ${fullName(x)} will grapple at ${theComp(v.comp!.name)}.` });
+    return `${x.surname} accepts. ${v.why} The invitation is in Messages.`;
   });
 }

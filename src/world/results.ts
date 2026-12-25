@@ -4,7 +4,7 @@
 import { seriesAfter, storyAfterBout } from "./stories";
 import { moveLine } from "./odds";
 import type { Rng } from "../core/rng";
-import { clamp, nth } from "../core/util";
+import { clamp, nth, plural } from "../core/util";
 import { fmtDate, ymd } from "../core/time";
 import { DIVISIONS, type DivisionId } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
@@ -13,7 +13,7 @@ import type { Bout, BoutResult, Camp, Fighter, FighterCareer, MMAEvent, Reign, W
 import { suggestPlan, type FightPlan } from "../engine/plan";
 import { assists } from "../career/difficulty";
 import { predictability, preparedPlan, sharpOf } from "../career/intel";
-import { drillOver } from "../career/campmix";
+import { drillOver, sizeBack } from "../career/campmix";
 import { reportMisread } from "../career/scout";
 import { trustOf } from "../career/trust";
 import { cornerOf } from "../career/staff";
@@ -25,11 +25,12 @@ import { familiarity } from "./familiar";
 import { farCard, farOff, quickEnabled } from "./faroff";
 import { quickFight, quickHas } from "../engine/quick";
 import { packRounds } from "./report";
-import { eliminatorWon, eloUpdate, entryElo, nameContenders, rankingNews, rankScore, updateP4P, updateRankings, unrank } from "./rankings";
+import { eliminatorWon, eloUpdate, entryElo, nameContenders, rankingNews, rankScore, updateP4P, updateRankings, unrank, creditAtHome } from "./rankings";
 import { markDone } from "./calendar";
-import { cancelBout, orderCard, refreshCard } from "./matchmaking";
+import { guard } from "../core/faults";
+import { cancelBout, orderCard, refreshCard, freeBout } from "./matchmaking";
 import { afterFightCareer, payControlled } from "../career/afterfight";
-import { vacate } from "./titles";
+import { followTheBelt, vacate } from "./titles";
 import { mediaPrep } from "../career/fightweek";
 import { checkRecords, legacyAfterFight } from "./legacy";
 import { boutLimit, cutCheck, hydrationFail, noCut, noticeHurt, onNight, sizeGap, walkScale } from "../career/shortnotice";
@@ -84,6 +85,9 @@ export function conditionFor(w: World, f: Fighter, b: Bout, rng: Rng): Partial<C
     // The player's camp decides the cut and the preparation (career/camp.ts).
     c.cut = fc.campCut ?? 0.15;
     c.prep = fc.campPrep ?? 0;
+    // How the weight came off: a late water cut goes back on overnight, an early diet leaves a little of it behind.
+    const back = sizeBack(fc.camp, (f.walk - boutLimit(b)) / f.walk);
+    if (back) c.size = clamp((c.size ?? 0) + back, -1, 1);
     // A head coach of your own in the corner: their Motivation, and the trust between them, settle the mind between rounds.
     const hc = fc.team?.head ? fc.staff?.head : undefined;
     if (hc) c.lift = clamp((hc.n[2] - 10) / 10 + (trustOf(hc) - 50) / 100, -1, 1);
@@ -137,7 +141,7 @@ export function conditionFor(w: World, f: Fighter, b: Bout, rng: Rng): Partial<C
   }
   c.prep = clamp((c.prep ?? 0) + mediaPrep(b, b.a === f.id ? "a" : "b", f), -1, 1);
   if (c.cut) c.cut *= cutFactor(w, b.promo);
-  c.prep = clamp((c.prep ?? 0) + walkoutPrep(b, b.a === f.id ? "a" : "b"), -1, 1);
+  c.prep = clamp((c.prep ?? 0) + walkoutPrep(b, f), -1, 1);
   // The unexpected (career/twists.ts): a sleepless night, a corner missing, an extra cut.
   const tw = twistEdge(w, b, f);
   if (tw.prep) c.prep = clamp((c.prep ?? 0) + tw.prep, -1, 1);
@@ -318,7 +322,8 @@ export function aiScale(rng: Rng, b: Bout, f: Fighter): { weight: number; miss: 
 
 /**
  * A champion who misses weight is stripped on the scale; the fight goes ahead
- * and only the opponent can win the belt (the title is vacant).
+ * and only the opponent can win the belt (the title is vacant). So is an interim
+ * champion, of the interim belt, in whichever belt fight it happens.
  */
 export function stripAtScale(w: World, b: Bout, f: Fighter): boolean {
   const ps = w.promos[b.promo];
@@ -342,6 +347,11 @@ export function stripAtScale(w: World, b: Bout, f: Fighter): boolean {
     end(true);
     ps.interim[d] = null;
     b.stake = undefined;
+  } else if ((b.kind === "title" || b.kind === "vacant") && ps.interim[d] === f.id) {
+    end(true);
+    ps.interim[d] = null;
+    addNews(w, { kind: "title", promo: b.promo, ev: b.ev, fighters: [f.id, opp.id], big: bigStage(b.promo), text: `${fullName(f)} misses weight and is stripped of the interim ${belt}: only ${fullName(opp)} can leave ${ev ? ev.name : "the night"} with the belt.` });
+    return true;
   } else return false;
   addNews(w, { kind: "title", promo: b.promo, ev: b.ev, fighters: [f.id, opp.id], big: bigStage(b.promo), text: `${fullName(f)} misses weight and is stripped of the ${b.kind === "interim" ? "interim " : ""}${belt}. Only ${fullName(opp)} can win it${ev ? ` at ${ev.name}` : ""}.` });
   return true;
@@ -452,8 +462,14 @@ export function* runEventSteps(w: World, rng: Rng, ev: MMAEvent): Steps<{ awaiti
     }
     if (held) continue;
     const seed = rng.int(1, 2 ** 31 - 1);
-    const out = (quick && quickHas(b.rounds, b.roundSec) && farOff(w, b) && quickFight(quickInputFor(w, b, rng, seed))) || simulate(fightInputFor(w, b, rng, seed, false));
-    applyResult(w, rng, b, out);
+    const what = `a fight on ${ev.name}`;
+    const out = guard(w, what, () => (quick && quickHas(b.rounds, b.roundSec) && farOff(w, b) && quickFight(quickInputFor(w, b, rng, seed))) || simulate(fightInputFor(w, b, rng, seed, false)));
+    // A fight the engine can't finish comes off the card; the rest of the night goes on.
+    if (!out) cancelBout(w, b, "Called off on the night");
+    else if (guard(w, `the result of ${what}`, () => (applyResult(w, rng, b, out), true)) === undefined) {
+      b.status = "done";
+      freeBout(w, b);
+    }
     yield;
   }
   if (!awaiting.length) finishEvent(w, rng, ev);
@@ -522,6 +538,7 @@ export function applyResult(w: World, rng: Rng, b: Bout, o: FightOutcome): void 
   if (before) {
     if (A.div !== b.div) crossWeight(w, A, b, winner === A ? { id: B.id, score: before.b } : null, !!winner && winner !== A);
     if (B.div !== b.div) crossWeight(w, B, b, winner === B ? { id: A.id, score: before.a } : null, !!winner && winner !== B);
+    if (winner && loser) creditAtHome(w, winner, b, loser);
   }
 
   // Contracts count the fight; a win lifts the next purse.
@@ -644,13 +661,15 @@ export function applyResult(w: World, rng: Rng, b: Bout, o: FightOutcome): void 
   if (b.kind === "eliminator" && winner && loser && !((b.weighIn?.missA && winner.id === b.a) || (b.weighIn?.missB && winner.id === b.b))) eliminatorWon(w, b, winner);
   storyAfterBout(w, rng, b);
   if (b.kind === "bmf") told = handleBmf(w, b, winner, loser) || told;
+  // A champion of two weights who lost the belt at their own (tonight, or on the scale) fights where the other is.
+  for (const f of [A, B]) followTheBelt(w, f, b.promo);
   // Fights already booked in the division are for whatever the belts are now.
   if (isBeltFight(b)) refreshDivision(w, b.promo, b.div);
   const champAfter = w.promos[b.promo].champs[b.div] ?? null;
   // The player's injuries are reported once the belt is settled (a champion may have a decision to make).
   for (const [f, def] of hurtNow) playerInjured(w, rng, f, def, "fight", "in the fight");
   for (const [f, name, extra] of worse) {
-    notify(w, { kind: "injury", fighter: f.id, from: "Team doctor", subject: `Made worse: ${lc(name)}`, body: `Fighting on the ${lc(name)} made it worse: another ${Math.round(extra / 7)} weeks before ${fullName(f)} is fight-ready.`, facts: [{ k: "Injury", v: `${name} (made worse)` }, { k: "Extra time out", v: `${Math.round(extra / 7)} weeks`, tone: "bad" }, { k: "Fight-ready", v: f.injury ? fmtDate(f.injury.until) : "now" }] });
+    notify(w, { kind: "injury", fighter: f.id, from: "Team doctor", subject: `Made worse: ${lc(name)}`, body: `Fighting on the ${lc(name)} made it worse: another ${plural(Math.round(extra / 7), "week")} before you're fight-ready.`, facts: [{ k: "Injury", v: `${name} (made worse)` }, { k: "Extra time out", v: `${plural(Math.round(extra / 7), "week")}`, tone: "bad" }, { k: "Fight-ready", v: f.injury ? fmtDate(f.injury.until) : "now" }] });
   }
   if (winner && loser) {
     const rankLoser = loser === A ? b.rankA ?? null : b.rankB ?? null;
@@ -691,7 +710,7 @@ export function applyResult(w: World, rng: Rng, b: Bout, o: FightOutcome): void 
   }
   walkoutAfter(w, b, o);
   if (keep || b.order <= 2) verdictAfterFight(w, b, o);
-  if (keep) afterFightCareer(w, rng, b, o, chinBefore);
+  if (keep) guard(w, "the days after your fight", () => afterFightCareer(w, rng, b, o, chinBefore));
   touch(w);
 }
 
@@ -708,38 +727,7 @@ function startReign(w: World, f: Fighter, b: Bout, how: string, interim = false)
   const ps = w.promos[b.promo];
   ps.reigns.push({ fighter: f.id, promo: b.promo, div: b.div, won: b.day, defenses: 0, how, interim });
   if (!interim && (PROMOTIONS[b.promo].tier === "major" || PROMOTIONS[b.promo].tier === "league")) f.reigns++;
-  settleAtWeight(w, f, b);
-}
-
-/**
- * A belt won at another weight (a vacant title a division up, after a win there): the
- * fighter now fights at that weight, where the belt is, unless a belt at the old
- * weight is held too (a double champion keeps both until one is given up).
- */
-function settleAtWeight(w: World, f: Fighter, b: Bout): void {
-  const from = f.div;
-  const d = b.div;
-  if (from === d) return;
-  const ps = w.promos[b.promo];
-  if (ps.champs[from] === f.id || ps.interim[from] === f.id) return;
-  if (DIVISIONS[d].order > DIVISIONS[from].order) f.home ??= from;
-  f.div = d;
-  touchRoster(w, f);
-  if (f.xw) f.xw = f.xw.filter((x) => x.div !== d);
-  updateRankings(w, b.promo, [from, d]);
-  if (f.ctrl) {
-    notify(w, {
-      kind: "info",
-      fighter: f.id,
-      from: `${PROMOTIONS[b.promo].short} matchmaker`,
-      subject: `Champion at ${DIVISIONS[d].name.toLowerCase()}`,
-      body: `${fullName(f)} won the belt at ${DIVISIONS[d].name.toLowerCase()} and now fights there: the defences are at ${DIVISIONS[d].limit} lb, and the rankings at ${DIVISIONS[from].name.toLowerCase()} let go. Set the walking weight on the Training page for the new limit.`,
-      facts: [
-        { k: "Now fights at", v: DIVISIONS[d].name, tone: "good" },
-        { k: "Limit", v: `${DIVISIONS[d].limit} lb` },
-      ],
-    });
-  }
+  followTheBelt(w, f, b.promo, b.div);
 }
 
 /** How a fight ended, for a news story: "by TKO (punches) in round 4", "by unanimous decision". */
@@ -769,7 +757,7 @@ function runItBack(w: World, b: Bout, d: DivisionId, id: string | null): void {
         fighter: f.id,
         from: `${p.short} matchmaker`,
         subject: "The rematch goes first",
-        body: `${fullName(r)} gets the ${belt} fight straight back. ${f.surname} is next after it: no short-notice calls meanwhile, and a fight in between is yours to take or turn down, but a loss costs the place.`,
+        body: `${fullName(r)} gets the ${belt} fight straight back. You're next after it: no short-notice calls meanwhile, and a fight in between is yours to take or turn down, but a loss costs the place.`,
         facts: [
           { k: "Belt", v: belt },
           { k: "First", v: fullName(r) },
@@ -904,8 +892,12 @@ function handleTitle(w: World, rng: Rng, b: Bout, winner: Fighter | null, loser:
     const star = old.pop >= 80;
     const s = seriesOf(w, champId, winner.id);
     const trilogy = s.w === 1 && s.l === 1;
-    if (b.res && (defs >= 2 || (defs >= 1 && close) || robbed || star || trilogy || old.contract?.rematch)) runItBack(w, b, d, champId);
-    if (old.contract?.rematch) note(old, "Lost the title: the rematch clause holds");
+    // A champion at another weight too has that belt to defend: no rematch at this one.
+    const elsewhere = beltsOf(w, old).some((x) => x !== d);
+    if (!elsewhere) {
+      if (b.res && (defs >= 2 || (defs >= 1 && close) || robbed || star || trilogy || old.contract?.rematch)) runItBack(w, b, d, champId);
+      if (old.contract?.rematch) note(old, "Lost the title: the rematch clause holds");
+    }
   }
   ps.champs[d] = winner.id;
   const wasInterim = ps.interim[d] === winner.id;
@@ -947,63 +939,79 @@ function doubleChamp(w: World, b: Bout, f: Fighter, story: (text: string, fighte
   addLegacy(f, { double: p.tier === "major" ? 12 : p.tier === "league" ? 6 : 2 });
 }
 
+/** The UFC's bonuses: the fight of the night and the two best finishes. */
+function nightBonuses(w: World, rng: Rng, done: Bout[]): void {
+  const exc = (b: Bout) => (b.res as BoutResult & { exc?: number }).exc ?? 0;
+  const fotn = done.slice().sort((x, y) => exc(y) - exc(x))[0];
+  fotn.res!.bonus = ["fotn"];
+  const finishes = done
+    .filter((b) => b.res!.winner && cleanFinish(b.res!.method, b.res!.detail) && b !== fotn)
+    .map((b) => ({ b, s: (b.res!.method === "KO" ? 3 : b.res!.method === "SUB" ? 2.6 : 2) + (4 - b.res!.round) * 0.6 + b.res!.perf[b.res!.winner === "a" ? 0 : 1] * 0.3 + rng.next() }))
+    .sort((x, y) => y.s - x.s)
+    .slice(0, 2);
+  for (const { b } of finishes) {
+    b.res!.bonus = [...(b.res!.bonus ?? []), b.res!.winner === "a" ? "potn-a" : "potn-b"];
+  }
+  // A night's bonus counts toward the winner's legacy (it was looked for before the bonuses were
+  // given out, so it never did).
+  for (const b of done) if (b.res!.bonus?.length && b.res!.winner) addLegacy(w.fighters[b.res!.winner === "a" ? b.a : b.b], { bonus: 0.5 });
+}
+
+/** The all-time book: a record passed makes the news, and the player hears of their own. */
+function nightRecords(w: World, ev: MMAEvent, done: Bout[]): void {
+  checkRecords(w, ev.promo, (f, what, _v, was) => {
+    if (!isControlled(w, f.id)) return;
+    notify(w, {
+      kind: "news",
+      fighter: f.id,
+      from: `${PROMOTIONS[ev.promo].short} record book`,
+      subject: "A record of your own",
+      body: `${w.career.mode === "manager" ? `${fullName(f)} holds` : "You hold"} ${what}, passing ${was.name}. It goes in the book under ${w.career.mode === "manager" ? "that" : "your"} name, and it counts toward the legacy (+5).`,
+    });
+  }, false, done);
+}
+
+/** The card's divisions, ranked again on the night's results. */
+function nightRankings(w: World, ev: MMAEvent, done: Bout[]): void {
+  const divs = [...new Set(done.map((b) => b.div))];
+  updateRankings(w, ev.promo, divs);
+  nameContenders(w, ev.promo);
+  // A player's win at another weight that lands in the top ten there: stay, or go back?
+  weightChoice(w, ev);
+  for (const d of divs) rankingNews(w, ev.promo, d);
+}
+
+const ranked = (ev: MMAEvent) => !!PROMOTIONS[ev.promo].rankSize;
+
+/** What follows a card, in order: each part is named for when something goes wrong in it (core/faults.ts), and the next goes on without it. */
+const AFTER: [name: string, work: (w: World, rng: Rng, ev: MMAEvent, done: Bout[]) => void][] = [
+  ["the night's bonuses", (w, rng, ev, done) => { if (ev.promo === "ufc" && done.length) nightBonuses(w, rng, done); }],
+  // The player's fighters are paid now the bonuses are known.
+  ["the night's purses", (w, _rng, _ev, done) => { for (const b of done) if (isControlled(w, b.a) || isControlled(w, b.b)) payControlled(w, b); }],
+  // Missed weight too far, or too often: a move up.
+  ["missed weights", (w, _rng, ev) => weightMisses(w, ev)],
+  ["the unexpected after the fight", (w, _rng, ev) => twistsAfterEvent(w, ev)],
+  ["the broadcast booth", (w, _rng, ev) => boothAfterEvent(w, ev)],
+  ["the Contender Series' contracts", (w, rng, ev) => { if (ev.promo === "dwcs") dwcsContracts(w, rng, ev); }],
+  ["Road to UFC's brackets", rtuResults],
+  ["the Grand Prix's brackets", (w, _rng, ev) => gpResults(w, ev)],
+  ["the special card", (w, _rng, ev) => specialResults(w, ev)],
+  ["your promotion's night", (w, _rng, ev) => promoterAfterEvent(w, ev)],
+  ["the championship's brackets", champResults],
+  ["closing the card", (w, _rng, ev) => markDone(w, ev)],
+  // No rankings at the local shows, but a run of wins still earns the next title shot.
+  ["the next contenders", (w, _rng, ev) => { if (!ranked(ev) && PROMOTIONS[ev.promo].tier === "local") nameContenders(w, ev.promo); }],
+  ["the rankings after the card", (w, _rng, ev, done) => { if (ranked(ev)) nightRankings(w, ev, done); }],
+  ["the record book", (w, _rng, ev, done) => { if (ranked(ev)) nightRecords(w, ev, done); }],
+  ["pound for pound", (w, _rng, ev) => { if (ev.promo === "ufc") updateP4P(w); }],
+  ["the order of the card", (w, _rng, ev) => orderCard(w, ev)],
+];
+
 /** The end of a card: bonuses, rankings, contenders, the pound-for-pound list. */
 export function finishEvent(w: World, rng: Rng, ev: MMAEvent): void {
   if (ev.status === "done") return;
   const done = ev.bouts.map((id) => w.bouts[id]).filter((b) => b.status === "done" && b.res);
-  if (ev.promo === "ufc" && done.length) {
-    const exc = (b: Bout) => (b.res as BoutResult & { exc?: number }).exc ?? 0;
-    const fotn = done.slice().sort((x, y) => exc(y) - exc(x))[0];
-    fotn.res!.bonus = ["fotn"];
-    const finishes = done
-      .filter((b) => b.res!.winner && cleanFinish(b.res!.method, b.res!.detail) && b !== fotn)
-      .map((b) => ({ b, s: (b.res!.method === "KO" ? 3 : b.res!.method === "SUB" ? 2.6 : 2) + (4 - b.res!.round) * 0.6 + b.res!.perf[b.res!.winner === "a" ? 0 : 1] * 0.3 + rng.next() }))
-      .sort((x, y) => y.s - x.s)
-      .slice(0, 2);
-    for (const { b } of finishes) {
-      b.res!.bonus = [...(b.res!.bonus ?? []), b.res!.winner === "a" ? "potn-a" : "potn-b"];
-    }
-    // A night's bonus counts toward the winner's legacy (it was looked for before the bonuses were
-    // given out, so it never did).
-    for (const b of done) if (b.res!.bonus?.length && b.res!.winner) addLegacy(w.fighters[b.res!.winner === "a" ? b.a : b.b], { bonus: 0.5 });
-  }
-  // Pay the player's fighters now the bonuses are known.
-  for (const b of done) if (isControlled(w, b.a) || isControlled(w, b.b)) payControlled(w, b);
-  // Missed weight too far, or too often: a move up.
-  weightMisses(w, ev);
-  twistsAfterEvent(w, ev);
-  boothAfterEvent(w, ev);
-  if (ev.promo === "dwcs") dwcsContracts(w, rng, ev);
-  rtuResults(w, rng, ev);
-  gpResults(w, ev);
-  specialResults(w, ev);
-  promoterAfterEvent(w, ev);
-  champResults(w, rng, ev);
-  markDone(w, ev);
-  const p = PROMOTIONS[ev.promo];
-  // No rankings at the local shows, but a run of wins still earns the next title shot.
-  if (!p.rankSize && p.tier === "local") nameContenders(w, ev.promo);
-  if (p.rankSize) {
-    const divs = [...new Set(done.map((b) => b.div))];
-    updateRankings(w, ev.promo, divs);
-    nameContenders(w, ev.promo);
-    // A player's win at another weight that lands in the top ten there: stay, or go back?
-    weightChoice(w, ev);
-    for (const d of divs) rankingNews(w, ev.promo, d);
-    // The all-time book: a record passed makes the news, and the player hears of their own.
-    checkRecords(w, ev.promo, (f, what, _v, was) => {
-      if (!isControlled(w, f.id)) return;
-      notify(w, {
-        kind: "news",
-        fighter: f.id,
-        from: `${PROMOTIONS[ev.promo].short} record book`,
-        subject: "A record of your own",
-        body: `${w.career.mode === "manager" ? `${fullName(f)} holds` : "You hold"} ${what}, passing ${was.name}. It goes in the book under ${w.career.mode === "manager" ? "that" : "your"} name, and it counts toward the legacy (+5).`,
-      });
-    });
-  }
-  if (ev.promo === "ufc") updateP4P(w);
-  orderCard(w, ev);
+  for (const [name, work] of AFTER) guard(w, name, () => work(w, rng, ev, done));
   touch(w);
 }
 
@@ -1056,9 +1064,9 @@ function dwcsContracts(w: World, rng: Rng, ev: MMAEvent): void {
           fighter: f.id,
           from: "Dana White's Contender Series",
           subject: "A win, but no contract yet",
-          body: `${fullName(f)} won, but Dana White wants to see more before handing out a UFC contract: ${need === "finish" ? "\"I needed to see a finish.\" A decision on the Contender Series has to be dominant" : "\"It wasn't dominant enough.\" A win has to leave no doubt"}. Back to the regional scene: two more wins and the invitation comes again next summer.`,
+          body: `You won, but Dana White wants to see more before handing out a UFC contract: ${need === "finish" ? "\"I needed to see a finish.\" A decision on the Contender Series has to be dominant" : "\"It wasn't dominant enough.\" A win has to leave no doubt"}. Back to the regional scene: two more wins and the invitation comes again next summer.`,
           facts: [
-            { k: "What he wanted", v: need === "finish" ? "A finish" : "A dominant performance" },
+            { k: "What was wanted", v: need === "finish" ? "A finish" : "A dominant performance" },
             { k: "The way back", v: `Two more wins (to ${f.rec.w + 2}), then next summer's invitation`, tone: "good" },
           ],
         });

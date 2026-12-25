@@ -2,19 +2,20 @@
 // costs money and a few weeks of settling in; a new weight class changes the
 // cut, the strength of the opposition and the rankings.
 
-import { clamp, heightText, money } from "../core/util";
+import { clamp, heightText, lowerStart, money, plural, withA } from "../core/util";
 import type { Rng } from "../core/rng";
 import { ageAt, fmtDate, ymd } from "../core/time";
-import { countryOf, REGIONS } from "../data/countries";
+import { akin, countryOf, REGIONS } from "../data/countries";
 import { DIVISIONS, ladderOf, neighbourDivisions, typicalWalk, type DivisionId } from "../data/divisions";
-import { PROMOTIONS, type PromoId } from "../data/promotions";
+import { PROMOTIONS, type PromoId, the, The } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Fighter, Gym, MMAEvent, World } from "../model/types";
 import { boutLimit } from "./shortnotice";
 import { DRAG, frameFit, payFrame, shortFor, sizeAt, TOO_SHORT, walkRange as bodyWalkRange } from "../data/body";
-import { addNews, coachOf, fullName, gymMembers, gymPlace, isChampion, isControlled, isInterim, offeredFight, rankIn, rankOf, rosterOf, touch, withRng, touchRoster } from "../world/core";
+import { addNews, beltsOf, coachOf, fullName, gymMembers, gymPlace, isChampion, isControlled, isInterim, offeredFight, rankIn, rankOf, rosterOf, touch, withRng, touchRoster } from "../world/core";
 import { currentReign } from "../world/belts";
-import { vacate } from "../world/titles";
+import { vacate, vacateOne } from "../world/titles";
+import { keepBelt } from "./superfight";
 import { activityScore, updateRankings } from "../world/rankings";
 import { firstFacts, firstFight, firstLine, offerFirst, placeThere, type FirstFight } from "./firstfight";
 import { notify } from "./inbox";
@@ -24,6 +25,8 @@ import { adjustRapport, rapport } from "./promoter";
 import { moveStep, standingText, stepBand, stepText } from "./standing";
 import { staffNum } from "./staff";
 import { moraleShift } from "./trust";
+import { cantPay } from "./bank";
+import { youOr } from "./clientwords";
 
 export function gymQuality(g: Gym): number {
   const c = g.coaches;
@@ -131,7 +134,7 @@ export function settleWeeks(w: World, f: Fighter, g: Gym): number {
   let n = there.region === home.region ? 6 : 9;
   const from = countrymen(w, f, g.id);
   n -= from >= 3 ? 3 : from >= 1 ? 2 : 0;
-  if (there.culture === home.culture) n -= 1;
+  if (akin(there.code, home.code)) n -= 1;
   const age = ageAt(f.birth, w.day);
   if (age <= 23) n -= 1;
   else if (age >= 32) n += 1;
@@ -143,12 +146,6 @@ export function settleDays(w: World, f: Fighter, g: Gym | undefined): number {
   if (!g || g.country === f.country) return 365;
   if (countrymen(w, f, g.id) >= 2) return 400;
   return countryOf(g.country).region === countryOf(f.country).region ? 455 : 545;
-}
-
-/** Abroad, for the gym's pages: "in Thailand, 9 weeks to settle, 2 from Brazil in the room". */
-export function abroadText(w: World, f: Fighter, g: Gym, weeks = settleWeeks(w, f, g), home = countrymen(w, f, g.id)): string {
-  if (g.country === f.country) return "";
-  return `Abroad: ${weeks} weeks to settle in, ${home ? `${home} from ${countryOf(f.country).name} in the room` : `nobody from ${countryOf(f.country).name} in the room`}`;
 }
 
 /** The career's own gym, for this fighter: the fighter's own, or the agency's for a client. */
@@ -254,6 +251,8 @@ export function joinGym(w: World, f: Fighter, gymId: string): string {
   if (!opt) return "";
   if (opt.closed) return `${g.name} is only for fighters under UFC contract.`;
   if (opt.wait !== undefined) return `${g.name} said no not long ago: they'll hear ${w.career.mode === "manager" ? f.surname : "you"} again from ${fmtDate(opt.wait)}.`;
+  const no = cantPay(w, w.career.mode === "fighter" ? opt.cost : Math.round(opt.cost * 0.3));
+  if (no) return no;
   const ok = withRng(w, (rng) => rng.chance(opt.chance));
   if (!ok) {
     // A no stands: the same door can't be knocked on every week.
@@ -284,19 +283,19 @@ export function joinGym(w: World, f: Fighter, gymId: string): string {
   const far = g.country !== f.country && there.region !== home.region;
   const you = w.career.mode === "manager" ? f.surname : "you";
   const settle = g.country === f.country
-    ? `Expect ${weeks} weeks of settling in before training runs at full speed, and about a year before the room feels like home.`
-    : `A long way from ${home.name}: ${weeks} weeks of settling in before training runs at full speed, ${opt.home ? `with ${opt.home} fighter${opt.home === 1 ? "" : "s"} from home in the room to help` : "with nobody from home in the room"}, and ${opt.home >= 2 ? "about a year" : far ? "about a year and a half" : "well over a year"} before it feels like home.`;
+    ? `Expect ${plural(weeks, "week")} of settling in before training runs at full speed, and about a year before the room feels like home.`
+    : `A long way from ${home.name}: ${plural(weeks, "week")} of settling in before training runs at full speed, ${opt.home ? `with ${opt.home} fighter${opt.home === 1 ? "" : "s"} from home in the room to help` : "with nobody from home in the room"}, and ${opt.home >= 2 ? "about a year" : far ? "about a year and a half" : "well over a year"} before it feels like home.`;
   // The scene changes with the region: a move within it keeps the same shows calling.
   const scene = far && (!old || countryOf(old.country).region !== there.region) ? ` Training in ${REGIONS[there.region].name} puts ${you} on its scene: when a deal runs out, the regional shows there call, not the ones at home.` : "";
-  const goodbye = elite ? ` Leaving ${old!.name} is leaving a family: the door there is closed for two years.` : loyal ? ` Saying goodbye at ${old!.name}${years !== null ? ` after ${Math.floor(years)} years` : ""} is hard on everyone.` : "";
+  const goodbye = elite ? ` Leaving ${old!.name} is leaving a family: the door there is closed for two years.` : loyal ? ` Saying goodbye at ${old!.name}${years !== null ? ` after ${plural(Math.floor(years), "year")}` : ""} is hard on everyone.` : "";
   notify(w, {
     kind: "training",
     fighter: f.id,
     from: coachOf(g),
     subject: `Welcome to ${g.name}`,
-    body: `${fullName(f)} joins ${g.name} in ${gymPlace(g)}${old ? `, leaving ${old.name}` : ""}. ${settle}${scene} The gym takes ${g.fee}% of purses.${goodbye}`,
+    body: `You join ${g.name} in ${gymPlace(g)}${old ? `, leaving ${old.name}` : ""}. ${settle}${scene} The gym takes ${g.fee}% of purses.${goodbye}`,
     facts: [
-      { k: "Settling in", v: `${weeks} weeks at three-quarter speed` },
+      { k: "Settling in", v: `${plural(weeks, "week")} at three-quarter speed` },
       ...(g.country !== f.country ? [{ k: "From home in the room", v: String(opt.home), tone: opt.home ? ("good" as const) : ("warn" as const) }] : []),
     ],
   });
@@ -381,7 +380,7 @@ export function shortText(f: Fighter, d: DivisionId): string {
   const def = DIVISIONS[d];
   const at = def.name.toLowerCase();
   const more = Math.max(0, dragAt(f, d) - (f.drag ?? 0));
-  return `${heightText(f.height)} with a ${f.reach}" reach against the usual ${heightText(def.height)} and ${Math.round(def.reach)}": ${s >= 0.8 ? `almost nobody that size fights at ${at}` : `short for ${at}`}.${more >= 0.3 ? ` Carrying the weight costs about ${more.toFixed(1)} of speed, with some footwork and gas, and the strength and the wrestling count for less against bigger opponents.` : ""}`;
+  return `${heightText(f.height)} with ${withA(`${f.reach}"`)} reach against the usual ${heightText(def.height)} and ${Math.round(def.reach)}": ${s >= 0.8 ? `almost nobody that size fights at ${at}` : `short for ${at}`}.${more >= 0.3 ? ` Carrying the weight costs about ${more.toFixed(1)} of speed, with some footwork and gas, and the strength and the wrestling count for less against bigger opponents.` : ""}`;
 }
 
 /** What a move would do to the body: where the frame lets the walking weight go, how big that is at the new weight, and how the height and the reach sit there. */
@@ -424,10 +423,16 @@ export function canMove(w: World, f: Fighter, to: DivisionId): MoveCheck {
   if (Math.abs(i - j) !== 1) return { ok: false, why: "One division at a time." };
   if (offeredFight(w, f)) return { ok: false, why: "Answer the fight offer on the table first." };
   if (f.booked && w.bouts[f.booked]?.status === "booked") return { ok: false, why: "Finish the booked fight first." };
-  if (f.promo && !PROMOTIONS[f.promo].divisions.includes(to)) return { ok: false, why: `${PROMOTIONS[f.promo].short} doesn't run that division.` };
+  if (f.promo && !PROMOTIONS[f.promo].divisions.includes(to)) return { ok: false, why: `${The(f.promo)} doesn't run that division.` };
   const limit = DIVISIONS[to].limit;
   if (j < i && f.walk > limit * 1.16) return { ok: false, why: `Too heavy: walking at ${f.walk} lb, the cut to ${limit} would be dangerous. Get under ${Math.floor(limit * 1.16)} lb first.` };
   return { ok: true, why: j > i ? "Bigger opponents, an easier cut." : "Smaller opponents, a harder cut.", vacates: isChampion(w, f) };
+}
+
+/** Whether only the fight on the table or on the books puts a move off: what it would bring can still be told. */
+export function moveAfterFight(w: World, f: Fighter, to: DivisionId): boolean {
+  const limit = DIVISIONS[to].limit;
+  return (!!f.booked || !!offeredFight(w, f)) && (!f.promo || PROMOTIONS[f.promo].divisions.includes(to)) && (limit > DIVISIONS[f.div].limit || f.walk <= limit * 1.16);
 }
 
 /** Eighteen months: how long the standing left at a weight is kept for a move back. */
@@ -475,6 +480,7 @@ export function moveOutlook(w: World, f: Fighter, to: DivisionId, opts: { prove?
   if (isChampion(w, f)) gives.push(`The ${from} title: it is vacated`);
   else if (r !== null && r > 0) gives.push(`The #${r} ranking at ${from} (kept as a former standing for eighteen months, for a move back)`);
   const size = sizeOutlook(f, to, ageAt(f.birth, w.day));
+  if (beltsOf(w, f).includes(to)) return { gives, size, ranks: `The ${at} champion already: that belt is kept`, first: "A defence of the belt there" };
   if (!f.promo || !PROMOTIONS[f.promo].rankSize) return { gives, ranks: "No rankings here", first: "The matchmaker's usual pick", size };
   const n = PROMOTIONS[f.promo].rankSize;
   const st = standingFor(w, f, to);
@@ -532,13 +538,15 @@ function moveFor(w: World, f: Fighter, to: DivisionId, m: { data?: Record<string
   if (f.div !== to) return text;
   if (!opp) return text;
   if (f.moved) f.moved.opp = opp.id;
-  if (offerFirst(w, f, opp, ev, kind, why)) return `${text} The bout agreement for ${fullName(opp)} is in the inbox.`;
+  if (offerFirst(w, f, opp, ev, kind, why)) return `${text} The bout agreement for ${fullName(opp)} is in Messages.`;
   return `${text} ${fullName(opp)} comes first, as soon as a card fits you both.`;
 }
 
 export function moveDivision(w: World, f: Fighter, to: DivisionId, opts: { prove?: boolean; forced?: boolean; first?: FirstFight } = {}): string {
   const chk = canMove(w, f, to);
   if (!chk.ok) return chk.why;
+  // A champion at both weights already: the belt there is kept, the one here given up, and the next fight is a defence.
+  if (beltsOf(w, f).includes(to)) return keepBelt(w, f, to);
   const from = f.div;
   const up = DIVISIONS[to].order > DIVISIONS[from].order;
   const promo = f.promo;
@@ -565,12 +573,12 @@ export function moveDivision(w: World, f: Fighter, to: DivisionId, opts: { prove
   shiftWeight(w, f, to);
   const r = rankOf(w, f);
   const at = DIVISIONS[to].name.toLowerCase();
-  const rankLine = !ranked ? "" : r ? ` Ranked #${r} at ${at} straight away${star ? ": a champion's name counts" : ": the win here already counts"}.` : ` Unranked at ${at} until the first fight there: win it and the rankings take ${f.surname} in at the level of the one beaten.`;
+  const rankLine = !ranked ? "" : r ? ` Ranked #${r} at ${at} straight away${star ? ": a champion's name counts" : ": the win here already counts"}.` : ` Unranked at ${at} until the first fight there: win it and the rankings take ${youOr(w, f, false)} in at the level of the one beaten.`;
   // Named with the place the opponent has now, with the newcomer in the rankings.
   const next = f.moved && out ? ` The first fight: ${opts.first ? firstLine({ ...opts.first, rank: rankOf(w, opts.first.opp) }) : out}.` : "";
   const slower = speed - f.attrs.speed;
   const body = slower >= 0.3 ? ` Carrying ${DIVISIONS[to].limit} lb on a ${heightText(f.height)} frame costs ${slower.toFixed(1)} of speed, with some footwork and gas, and the strength, the wrestling and the chin count for less against bigger opponents.` : "";
-  notify(w, { kind: "info", fighter: f.id, from: "Head coach", subject: `${up ? "Up" : "Down"} to ${at}`, body: `${fullName(f)} now fights at ${at} (${DIVISIONS[to].limit} lb).${chk.vacates ? " The belt at the old weight is vacated." : ""}${rankLine}${body}${next}` });
+  notify(w, { kind: "info", fighter: f.id, from: "Head coach", subject: `${up ? "Up" : "Down"} to ${at}`, body: `You fight at ${at} now (${DIVISIONS[to].limit} lb).${chk.vacates ? " The belt at the old weight is vacated." : ""}${rankLine}${body}${next}` });
   // The news, with the standing that comes along.
   const was = left.champ ? `${DIVISIONS[from].name.toLowerCase()} champion ` : left.rank ? `#${left.rank} ${DIVISIONS[from].name.toLowerCase()} ` : "";
   if (was || f.pop > 25 || chk.vacates) addNews(w, { kind: "other", promo: promo ?? undefined, fighters: [f.id], big: !!left.champ, text: `${was ? `${left.champ ? "The" : "Former"} ${was}` : ""}${fullName(f)} moves ${up ? "up" : "down"} to ${at}.` });
@@ -621,7 +629,7 @@ export function moveCase(w: World, f: Fighter, to: DivisionId): MoveCase {
   if (last && w.day - last.day < 365) add(-20, "Moved weight less than a year ago");
   if (standingFor(w, f, to).back) add(6, "Fought there before");
   const short = DIVISIONS[to].order > DIVISIONS[f.div].order ? shortFor(f, to) : 0;
-  if (short >= 0.3) add(-14 * short, `${short >= 0.8 ? "Too short" : "Short"} for ${DIVISIONS[to].name.toLowerCase()}: ${heightText(f.height)} with a ${f.reach}" reach`);
+  if (short >= 0.3) add(-14 * short, `${short >= 0.8 ? "Too short" : "Short"} for ${DIVISIONS[to].name.toLowerCase()}: ${heightText(f.height)} with ${withA(`${f.reach}"`)} reach`);
   const score = Math.round(clamp(45 + R.reduce((a, x) => a + x.d, 0), 0, 100));
   R.sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
   return { score, verdict: score >= 60 ? "yes" : score >= 40 ? "prove" : "no", reasons: R };
@@ -632,9 +640,9 @@ export function canAsk(w: World, f: Fighter, to: DivisionId): MoveCheck {
   const chk = canMove(w, f, to);
   if (!chk.ok) return chk;
   const a = w.career.fc[f.id]?.weightAsk;
-  if (a && a.outcome === undefined) return { ok: false, why: `Waiting for the ${PROMOTIONS[f.promo!].short}'s answer about ${DIVISIONS[a.to].name.toLowerCase()} (by ${fmtDate(a.due)}).` };
+  if (a && a.outcome === undefined) return { ok: false, why: `Waiting for ${the(f.promo!)}'s answer about ${DIVISIONS[a.to].name.toLowerCase()} (by ${fmtDate(a.due)}).` };
   if (a && a.outcome === "stay" && a.to === to && w.day < a.day + STAY_OFF) return { ok: false, why: `You turned the first fight at ${DIVISIONS[to].name.toLowerCase()} down on ${fmtDate(a.day)}: the matchmaker will talk about it again from ${fmtDate(a.day + STAY_OFF)}.` };
-  if (a && a.outcome === "no" && w.day < a.day + COOL_OFF) return { ok: false, why: `The ${PROMOTIONS[f.promo!].short} said no on ${fmtDate(a.day)}: ask again from ${fmtDate(a.day + COOL_OFF)}.` };
+  if (a && a.outcome === "no" && w.day < a.day + COOL_OFF) return { ok: false, why: `${The(f.promo!)} said no on ${fmtDate(a.day)}: ask again from ${fmtDate(a.day + COOL_OFF)}.` };
   return chk;
 }
 
@@ -647,7 +655,7 @@ export function askMove(w: World, f: Fighter, to: DivisionId): string {
   const due = w.day + withRng(w, (rng) => rng.int(2, 4));
   fc.weightAsk = { to, day: w.day, due };
   touch(w);
-  return `Asked the ${PROMOTIONS[f.promo!].short} about ${DIVISIONS[to].name.toLowerCase()}: the answer comes by ${fmtDate(due)}.`;
+  return `Asked ${the(f.promo!)} about ${DIVISIONS[to].name.toLowerCase()}: the answer comes by ${fmtDate(due)}.`;
 }
 
 /** Daily: the answers that are due. */
@@ -681,11 +689,11 @@ export function weightAskDaily(w: World): void {
         fighter: f.id,
         from: `${short} matchmaker`,
         subject: `No to ${at}, for now`,
-        body: `The ${short} doesn't want ${f.surname} at ${at} yet. Moving anyway is possible, but the matchmaker won't forget it: the relationship takes a hit, and the first fight there is against an unranked opponent${anyway ? ` (${firstLine(anyway).replace(", unranked there", "")})` : ""}, with nothing brought along. Ask again from ${fmtDate(w.day + COOL_OFF)}.`,
+        body: `${The(f.promo!)} doesn't want you at ${at} yet. Moving anyway is possible, but the matchmaker won't forget it: the relationship takes a hit, and the first fight there is against an unranked opponent${anyway ? ` (${firstLine(anyway).replace(", unranked there", "")})` : ""}, with nothing brought along. Ask again from ${fmtDate(w.day + COOL_OFF)}.`,
         needs: true,
         actions: [
-          { id: "weight:stay", label: `Stay at ${DIVISIONS[f.div].name.toLowerCase()}`, primary: true },
-          { id: "weight:force", label: `Move to ${at} anyway`, danger: true },
+          { id: "weight:stay", label: `Stay at ${DIVISIONS[f.div].name.toLowerCase()}`, primary: true, hint: "Nothing changes. Ask again when there's a better case." },
+          { id: "weight:force", label: `Move to ${at} anyway`, danger: true, hint: "Terms with the matchmaker suffer, and the ladder starts from the bottom, unranked." },
         ],
         data: { to: a.to, ...fightData(anyway) },
         facts,
@@ -714,8 +722,8 @@ function askFirstFight(w: World, f: Fighter, to: DivisionId, c: MoveCase, not: s
   const another = !!ff && !not.length && !!firstThere(w, f, to, { prove, not: [ff.opp.id] });
   const card = ff?.ev ? `${ff.ev.name} on ${fmtDate(ff.ev.day)} in ${ff.ev.city}` : "the first card that fits you both";
   const body = !ff
-    ? `The ${short} ${prove ? "agrees to the move, with a test first" : "likes the move"}. Nobody is free to be named today: the first fight at ${at} will be ${stepText(moveStep(standingFor(w, f, to).rank, standingFor(w, f, to).champ, { prove }), PROMOTIONS[f.promo!].rankSize)}.`
-    : `${not.length ? "One more name, and it's the last one" : prove ? `The ${short} agrees to the move on one condition, a test first` : `The ${short} likes the move, and the matchmaker has the fight`}: ${fullName(ff.opp)} (${placeThere(ff)}), at ${card}${ff.kind === "title" ? ", for the belt" : ff.kind === "vacant" ? ", for the vacant belt" : ""}. Move now and that's ${you === "you" ? "your" : `${you}'s`} first opponent at ${at}. Stay, and nothing changes: the next fight comes at ${home}.`;
+    ? `${The(f.promo!)} ${prove ? "agrees to the move, with a test first" : "likes the move"}. Nobody is free to be named today: the first fight at ${at} will be ${stepText(moveStep(standingFor(w, f, to).rank, standingFor(w, f, to).champ, { prove }), PROMOTIONS[f.promo!].rankSize)}.`
+    : `${not.length ? "One more name, and it's the last one" : prove ? `${The(f.promo!)} agrees to the move on one condition, a test first` : `${The(f.promo!)} likes the move, and the matchmaker has the fight`}: ${fullName(ff.opp)} (${placeThere(ff)}), at ${card}${ff.kind === "title" ? ", for the belt" : ff.kind === "vacant" ? ", for the vacant belt" : ""}. Move now and that's ${you === "you" ? "your" : `${you}'s`} first opponent at ${at}. Stay, and nothing changes: the next fight comes at ${home}.`;
   notify(w, {
     kind: "contract",
     fighter: f.id,
@@ -772,7 +780,7 @@ function startWeight(w: World, f: Fighter): DivisionId {
 function stayLighter(w: World, f: Fighter, promo: PromoId, up: DivisionId, why: string): void {
   trimDown(f);
   f.misses = undefined;
-  addNews(w, { kind: "other", promo, fighters: [f.id], text: `After ${why}, ${fullName(f)} stays at ${DIVISIONS[f.div].name.toLowerCase()} on a condition. At ${heightText(f.height)}, ${DIVISIONS[up].name.toLowerCase()} is no answer, so the ${PROMOTIONS[promo].short} wants a lighter walking weight and a nutritionist's plan.` });
+  addNews(w, { kind: "other", promo, fighters: [f.id], text: `After ${why}, ${fullName(f)} stays at ${DIVISIONS[f.div].name.toLowerCase()} on a condition. At ${heightText(f.height)}, ${DIVISIONS[up].name.toLowerCase()} is no answer, so ${the(promo)} wants a lighter walking weight and a nutritionist's plan.` });
 }
 
 /**
@@ -799,7 +807,7 @@ export function weightMisses(w: World, ev: MMAEvent): void {
         continue;
       }
       shiftWeight(w, f, u.to);
-      addNews(w, { kind: "other", promo: ev.promo, fighters: [f.id], text: `After ${u.why}, the ${p.short} moves ${fullName(f)} up to ${DIVISIONS[u.to].name.toLowerCase()}.` });
+      addNews(w, { kind: "other", promo: ev.promo, fighters: [f.id], text: `After ${u.why}, ${the(p.id)} moves ${fullName(f)} up to ${DIVISIONS[u.to].name.toLowerCase()}.` });
     }
   }
   for (const id of ev.bouts) {
@@ -832,7 +840,7 @@ export function weightMisses(w: World, ev: MMAEvent): void {
         if (fc.missWarn !== undefined && w.day - fc.missWarn <= MISS_AGAIN) {
           fc.missWarn = undefined;
           moveDivision(w, f, up, { forced: true });
-          notify(w, { kind: "contract", fighter: f.id, from: `${p.short} matchmaker`, subject: `Moved up to ${at}`, body: `${why.replace(/^./, (c) => c.toUpperCase())}, after the promotion asked for a move up and ${f.surname} stayed. That was the last chance: the ${p.short} books ${f.surname} at ${at} from now on.` });
+          notify(w, { kind: "contract", fighter: f.id, from: `${p.short} matchmaker`, subject: `Moved up to ${at}`, body: `${why.replace(/^./, (c) => c.toUpperCase())}, after the promotion asked for a move up and you stayed. That was the last chance: ${the(p.id)} books you at ${at} from now on.` });
           continue;
         }
         const ff = firstThere(w, f, up);
@@ -841,12 +849,12 @@ export function weightMisses(w: World, ev: MMAEvent): void {
           kind: "contract",
           fighter: f.id,
           from: `${p.short} matchmaker`,
-          subject: `The ${p.short} wants you at ${at}`,
-          body: `${why.replace(/^./, (c) => c.toUpperCase())}. The ${p.short} has seen enough at ${DIVISIONS[f.div].name.toLowerCase()} (${DIVISIONS[f.div].limit} lb): it wants ${f.surname} at ${at} (${DIVISIONS[up].limit} lb) from the next fight. Staying is possible, but the matchmaker won't like it, and another miss means the move is made for you.`,
+          subject: `${The(p.id)} wants you at ${at}`,
+          body: `${why.replace(/^./, (c) => c.toUpperCase())}. ${The(p.id)} has seen enough at ${DIVISIONS[f.div].name.toLowerCase()} (${DIVISIONS[f.div].limit} lb): it wants you at ${at} (${DIVISIONS[up].limit} lb) from the next fight. Staying is possible, but the matchmaker won't like it, and another miss means the move is made for you.`,
           needs: true,
           actions: [
-            { id: "weight:up", label: `Move up to ${at}`, primary: true },
-            { id: "weight:keep", label: "Stay and make weight", danger: true },
+            { id: "weight:up", label: `Move up to ${at}`, primary: true, hint: `Fights at ${DIVISIONS[up].limit} lb from now on: no more misses, and bigger opponents.` },
+            { id: "weight:keep", label: "Stay and make weight", danger: true, hint: "The matchmaker won't like it, and another miss makes the move for you." },
           ],
           data: { to: up, ...fightData(ff) },
           facts: [
@@ -870,7 +878,7 @@ export function weightMisses(w: World, ev: MMAEvent): void {
         continue;
       }
       shiftWeight(w, f, up);
-      addNews(w, { kind: "other", promo: ev.promo, fighters: [f.id], text: `After ${why}, the ${p.short} moves ${fullName(f)} up to ${at}.` });
+      addNews(w, { kind: "other", promo: ev.promo, fighters: [f.id], text: `After ${why}, ${the(p.id)} moves ${fullName(f)} up to ${at}.` });
     }
   }
 }
@@ -909,15 +917,15 @@ export function weightChoice(w: World, ev: MMAEvent): void {
     }
     // The matchmaker leans to the better number, and home when they are level.
     const lean = here === null || there < here;
-    const move = { id: "weight:go", label: `${up ? "Move up" : "Move down"} to ${atNew}` };
-    const back = { id: "weight:back", label: `Back to ${atHome}` };
+    const move = { id: "weight:go", label: `${up ? "Move up" : "Move down"} to ${atNew}`, hint: `${atNew.charAt(0).toUpperCase()}${atNew.slice(1)} is home from here, at #${there}.${out.gives.length ? ` Gives up: ${out.gives.map((g) => lowerStart(g)).join("; ")}.` : ""}` };
+    const back = { id: "weight:back", label: `Back to ${atHome}`, hint: `${here === null ? "Unranked there" : `#${here} there`}. The #${there} at ${atNew} is kept for up to eighteen months.` };
     // No ref: a contract message with one is read as a contract to sign (career/actions.ts).
     notify(w, {
       kind: "contract",
       fighter: f.id,
       from: `${p.short} matchmaker`,
       subject: `${DIVISIONS[b.div].name} or ${atHome}?`,
-      body: `The win over ${opp ? fullName(opp) : "the opponent"} puts ${f.surname} at #${there} at ${atNew} after ${fights} there, ${here === null ? `and unranked at ${atHome}` : `against #${here} at ${atHome}`}. The ${p.short} wants to know where to book the next fight. ${up ? "Moving up" : "Moving down"} makes ${atNew} home and keeps the #${there}. Going back means the next fights come at ${atHome}, and the ${atNew} place stays on that list as a second ranking for up to eighteen months without a fight there.`,
+      body: `The win over ${opp ? fullName(opp) : "the opponent"} puts you at #${there} at ${atNew} after ${fights} there, ${here === null ? `and unranked at ${atHome}` : `against #${here} at ${atHome}`}. ${The(p.id)} wants to know where to book the next fight. ${up ? "Moving up" : "Moving down"} makes ${atNew} home and keeps the #${there}. Going back means the next fights come at ${atHome}, and the ${atNew} place stays on that list as a second ranking for up to eighteen months without a fight there.`,
       needs: true,
       actions: lean ? [{ ...move, primary: true }, back] : [{ ...back, primary: true }, move],
       data: { to: b.div, choice: 1, ...fightData(ff) },
@@ -990,6 +998,12 @@ export function moveUpKind(f: Fighter, from: DivisionId, to: DivisionId): "freed
   return sizeAt(f, to).kind === "small" ? "small" : "even";
 }
 
+/** What the weight they fight at asks of a fighter's frame: nothing at or below the one they started at. */
+function burden(f: Fighter): { want: number; small: number } {
+  const above = !!f.home && DIVISIONS[f.div].order > DIVISIONS[f.home].order;
+  return { want: above ? dragAt(f, f.div) : 0, small: above ? Math.round(shortFor(f, f.div) * 100) / 100 : 0 };
+}
+
 /**
  * The weight carried on a frame short for it, the same for everybody. Above the division they
  * started at, a short fighter puts on muscle the height doesn't hold for free: the speed pays
@@ -998,9 +1012,7 @@ export function moveUpKind(f: Fighter, from: DivisionId, to: DivisionId): "freed
  * trains it away: what they can still become comes down by as much. Coming back down gives it all back.
  */
 function carry(f: Fighter): void {
-  const above = !!f.home && DIVISIONS[f.div].order > DIVISIONS[f.home].order;
-  const want = above ? dragAt(f, f.div) : 0;
-  const small = above ? Math.round(shortFor(f, f.div) * 100) / 100 : 0;
+  const { want, small } = burden(f);
   const d = Math.round((want - (f.drag ?? 0)) * 100) / 100;
   const s = Math.round((small - (f.small ?? 0)) * 100) / 100;
   f.drag = want || undefined;
@@ -1019,10 +1031,16 @@ function carry(f: Fighter): void {
 export function settleClimbs(w: World): void {
   for (const f of Object.values(w.fighters)) {
     if (f.small !== undefined || !f.home || f.status !== "active") continue;
-    if (f.ctrl) {
+    if (!f.ctrl) {
+      carry(f);
+      continue;
+    }
+    // Marked only where there is something to forgive: a career opened is the career that was saved.
+    const { want, small } = burden(f);
+    if (small || (want && f.drag === undefined)) {
       f.drag ??= 0;
       f.small = 0;
-    } else carry(f);
+    }
   }
 }
 
@@ -1033,8 +1051,28 @@ function trimDown(f: Fighter): void {
   f.attrs.strength = clamp(f.attrs.strength - 0.1, 1, 20);
 }
 
+/**
+ * A promotion that doesn't run the fighter's weight: whoever signs there fights at one it does, the
+ * fight's own (`want`) or the nearest (a strawweight at MVP is a flyweight). A player is told.
+ */
+export function fitWeight(w: World, f: Fighter, want?: DivisionId): void {
+  const runs = f.promo ? PROMOTIONS[f.promo].divisions : [];
+  if (!f.promo || runs.includes(f.div)) return;
+  const from = f.div;
+  const off = (d: DivisionId) => Math.abs(DIVISIONS[d].limit - DIVISIONS[from].limit);
+  const near = runs.filter((d) => DIVISIONS[d].sex === DIVISIONS[from].sex).sort((a, b) => off(a) - off(b))[0];
+  const to = want && runs.includes(want) ? want : near;
+  if (!to) return;
+  shiftWeight(w, f, to);
+  const at = DIVISIONS[to].name.toLowerCase();
+  if (f.ctrl) notify(w, { kind: "info", fighter: f.id, from: "Head coach", subject: `${DIVISIONS[to].order > DIVISIONS[from].order ? "Up" : "Down"} to ${at}`, body: `${The(f.promo)} runs no ${DIVISIONS[from].name.toLowerCase()} division, so you fight at ${at} there (${DIVISIONS[to].limit} lb).` });
+}
+
 export function shiftWeight(w: World, f: Fighter, to: DivisionId): void {
   const from = f.div;
+  // A belt stays at its weight: given up with it, unless there's one at the new weight too (a champion of both).
+  const ps = f.promo ? w.promos[f.promo] : undefined;
+  if (ps && f.promo && ps.champs[to] !== f.id && ps.interim[to] !== f.id && (ps.champs[from] === f.id || ps.interim[from] === f.id)) vacateOne(w, f, f.promo, from, "weight", to);
   const up = DIVISIONS[to].order > DIVISIONS[from].order;
   const kind = up ? moveUpKind(f, from, to) : null;
   if (up) f.home ??= from;
@@ -1074,7 +1112,7 @@ export function shiftWeight(w: World, f: Fighter, to: DivisionId): void {
   f.elo = Math.round(f.elo - 30);
   if (earned?.score !== undefined) f.elo = Math.max(f.elo, Math.round(earned.score - activityScore(w, f)));
   touch(w);
-  if (f.promo && PROMOTIONS[f.promo].rankSize) updateRankings(w, f.promo, [from, to]);
+  if (f.promo && PROMOTIONS[f.promo].rankSize) updateRankings(w, f.promo, [from, to].filter((d) => PROMOTIONS[f.promo!].divisions.includes(d)));
 }
 
 /**

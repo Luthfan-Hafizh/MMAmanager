@@ -91,21 +91,50 @@ export interface Ladder {
   beyond: number;
 }
 
+/** One thread's share of a round robin: the pairings whose number leaves `part` when divided by `of`. */
+export interface LadderPart { kind: StyleKind; n: number; seed: number; ids: StyleId[]; part: number; of: number }
+
+/** Every pairing of the list, in order; its place in it gives its fights their own seed. */
+function pairings(ids: StyleId[]): [StyleId, StyleId][] {
+  const out: [StyleId, StyleId][] = [];
+  for (let x = 0; x < ids.length; x++) for (let y = x + 1; y < ids.length; y++) out.push([ids[x], ids[y]]);
+  return out;
+}
+
+/** The first style's chance in every pairing of this part. */
+export function ladderPart(p: LadderPart): number[] {
+  const rest = p.kind === "grapple" ? GROUND_REST : REF;
+  const out: number[] = [];
+  pairings(p.ids).forEach(([a, b], k) => {
+    if (k % p.of === p.part) out.push(winOf(fights(make("A", kitWith(a, rest)), make("B", kitWith(b, rest)), p.n, p.seed + k)));
+  });
+  return out;
+}
+
+/** The parts of a round robin, for as many threads. */
+export const ladderParts = (kind: StyleKind, n: number, seed: number, of: number, ids: StyleId[] = ladderIds(kind)): LadderPart[] =>
+  Array.from({ length: of }, (_, part) => ({ kind, n, seed, ids, part, of }));
+
 /**
  * Every style of a kind against every other, n fights a pairing, and a Bradley-Terry fit of the
  * results. The tuner and the check leave the plain striker out (ladderIds); the matrix the screens
  * show plays every style, so the default striking style has numbers too.
  */
 export function ladder(kind: StyleKind, n: number, seed: number, ids: StyleId[] = ladderIds(kind)): Ladder {
+  const parts = ladderParts(kind, n, seed, 1, ids);
+  return ladderFrom(parts, parts.map(ladderPart));
+}
+
+/** The round robin put together from its parts' results. */
+export function ladderFrom(parts: LadderPart[], results: number[][]): Ladder {
+  const ids = parts[0].ids;
   const win: Record<string, Record<string, number>> = {};
   for (const i of ids) win[i] = {};
-  const rest = kind === "grapple" ? GROUND_REST : REF;
-  let sd = seed;
-  for (let x = 0; x < ids.length; x++) for (let y = x + 1; y < ids.length; y++) {
-    const p = winOf(fights(make("A", kitWith(ids[x], rest)), make("B", kitWith(ids[y], rest)), n, sd++));
-    win[ids[x]][ids[y]] = p;
-    win[ids[y]][ids[x]] = 1 - p;
-  }
+  pairings(ids).forEach(([a, b], k) => {
+    const p = results[k % parts.length][Math.floor(k / parts.length)];
+    win[a][b] = p;
+    win[b][a] = 1 - p;
+  });
   const logit = (p: number) => Math.log(Math.max(0.01, Math.min(0.99, p)) / (1 - Math.max(0.01, Math.min(0.99, p))));
   let r: Record<string, number> = Object.fromEntries(ids.map((i) => [i, 0]));
   for (let it = 0; it < 200; it++) {

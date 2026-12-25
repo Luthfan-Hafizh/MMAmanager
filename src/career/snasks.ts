@@ -13,11 +13,11 @@
 // that can be turned down without a word against them.
 
 import type { Rng } from "../core/rng";
-import { clamp, money, noticeText, plural } from "../core/util";
+import { clamp, money, noticeText, plural, WithA } from "../core/util";
 import { fmtDate } from "../core/time";
-import { PROMOTIONS, type PromoId } from "../data/promotions";
+import { PROMOTIONS, type PromoId, The, the } from "../data/promotions";
 import type { Bout, Fact, FightOffer, Fighter, FighterCareer, MMAEvent, World } from "../model/types";
-import { availableFrom, fullName, isChampion, isInterim, rankOf } from "../world/core";
+import { availableFrom, isChampion, isInterim, rankOf } from "../world/core";
 import { boutLimit, classLimit, cutCheck, noticeHurt } from "./shortnotice";
 import { adjustRapport, rapport } from "./promoter";
 
@@ -123,7 +123,6 @@ export function sureBonus(o: FightOffer): number {
 /** The asks open on an ordinary offer: no hole in the card to lean on, so smaller asks and longer odds. */
 function ordinaryAsks(w: World, o: FightOffer, f: Fighter): AskChoice[] {
   const p = chances(w, o, f);
-  const short = PROMOTIONS[o.promo].short;
   const tier = PROMOTIONS[o.promo].tier;
   const big = tier === "major" || tier === "league";
   const title = o.kind === "title" || o.kind === "interim" || o.kind === "vacant" || o.kind === "bmf";
@@ -135,14 +134,14 @@ function ordinaryAsks(w: World, o: FightOffer, f: Fighter): AskChoice[] {
     const last = raisedLately(w, o);
     out.push({ id: "money", label: "More money", say, odds: band(p.money), take: `About 15% more to show and to win. Meeting halfway is common.${last ? ` You got a raise for the last one, and they remember.` : ""}` });
   }
-  if (big) out.push({ id: "bonus", label: `A ${money(sureBonus(o))} bonus, guaranteed`, say: "Guarantee a bonus and it's signed today.", odds: band(p.bonus), take: "Paid whatever happens in the fight. Rare outside a short-notice save: champions and stars get it." });
+  if (big) out.push({ id: "bonus", label: `${WithA(money(sureBonus(o)))} bonus, guaranteed`, say: "Guarantee a bonus and it's signed today.", odds: band(p.bonus), take: "Paid whatever happens in the fight. Rare outside a short-notice save: champions and stars get it." });
   else out.push({ id: "travel", label: "Travel paid for the team", say: "Cover the coaches' flights and the hotel.", odds: band(p.travel), take: "The travel and hotel off your purse. Regional promotions agree to this most of the time." });
   const b = boutFor(w, o);
   if (b && big && b.order > 4 && !title) out.push({ id: "spot", label: "A main-card spot", say: "Put it where people can see it.", odds: band(p.spot), take: "The fight moves up to the main card: more viewers and more popularity, win or lose." });
   if (!belt && (rk === null || rk > 3)) out.push({ id: "next", label: "A ranked opponent next", say: "We take this one, you give us a step up after.", odds: band(p.next), take: "A promise about the next fight, win or lose: a name ranked above you." });
   // A main event at home was asked for with its night: there's no later one to take it to.
   const to = o.home ? null : laterCard(w, o, 21, 91);
-  if (to) out.push({ id: "later", label: "A later card", say: "Same fight, more time to get ready.", odds: band(p.later), take: `${to.name}, ${fmtDate(to.day)}, or the first card after the one offered if they meet you halfway. ${short} keeps the purse as it is.` });
+  if (to) out.push({ id: "later", label: "A later card", say: "Same fight, more time to get ready.", odds: band(p.later), take: `${to.name}, ${fmtDate(to.day)}, or the first card after the one offered if they meet you halfway. ${The(o.promo)} keeps the purse as it is.` });
   return out;
 }
 
@@ -170,7 +169,7 @@ export function askChoices(w: World, o: FightOffer): AskChoice[] {
     out.push({ id: "spot", label: "A main-card spot", say: "If we save your card, put us where people can see it.", odds: band(p.spot), take: "The fight moves up to the main card: more viewers and more popularity, win or lose." });
   }
   if (tier === "major" || tier === "league") {
-    out.push({ id: "bonus", label: `A ${money(sureBonus(o))} bonus, guaranteed`, say: "Guarantee a bonus and we're in.", odds: band(p.bonus), take: "Paid whatever happens in the fight. Promotions agree to it for the fighter who saves a card, but not often." });
+    out.push({ id: "bonus", label: `${WithA(money(sureBonus(o)))} bonus, guaranteed`, say: "Guarantee a bonus and we're in.", odds: band(p.bonus), take: "Paid whatever happens in the fight. Promotions agree to it for the fighter who saves a card, but not often." });
   } else {
     out.push({ id: "travel", label: "Travel paid for the team", say: "Cover the coaches' flights and the hotel.", odds: band(p.travel), take: "The travel and hotel off your purse. Regional promotions agree to this most of the time." });
   }
@@ -194,14 +193,14 @@ export function askOnOffer(w: World, rng: Rng, o: FightOffer, ask: SnAsk): { tex
   const facts: Fact[] = [];
   let text: string;
   if (ask === "money") {
-    if (answer === "no") text = `${p.short} won't move on the money: "${money(o.show)} is ${o.shortNotice ? "already short-notice pay" : "what the fight pays"}." The offer stands as it was.`;
+    if (answer === "no") text = `${The(p.id)} won't move on the money: "${money(o.show)} is ${o.shortNotice ? "already short-notice pay" : "what the fight pays"}." The offer stands as it was.`;
     else {
       const k = o.shortNotice ? (answer === "yes" ? 1.3 : 1.15) : answer === "yes" ? 1.15 : 1.07;
       const from = o.show;
       o.show = Math.round((o.show * k) / 100) * 100;
       o.win = Math.round((o.win * k) / 100) * 100;
       const purse = `${money(o.show)} to show${o.win ? ` and ${money(o.win)} to win` : ""}`;
-      text = answer === "yes" ? `Done: ${p.short} pays ${purse}, up from ${money(from)}. ${o.shortNotice ? "They need the fight." : "You're worth it to them."}` : `They meet you halfway: ${purse}, up from ${money(from)}. "That's as far as it goes."`;
+      text = answer === "yes" ? `Done: ${the(p.id)} pays ${purse}, up from ${money(from)}. ${o.shortNotice ? "They need the fight." : "You're worth it to them."}` : `They meet you halfway: ${purse}, up from ${money(from)}. "That's as far as it goes."`;
       facts.push({ k: "Purse", v: o.win ? `${money(o.show)} + ${money(o.win)} to win` : money(o.show), tone: "good" });
     }
   } else if (ask === "catch") {
@@ -253,7 +252,7 @@ export function askOnOffer(w: World, rng: Rng, o: FightOffer, ask: SnAsk): { tex
     if (answer === "no" || !b) text = `"Our budget is our budget." The travel stays on you; the offer stands as it was.`;
     else {
       b.travelPaid = f.id;
-      text = answer === "yes" ? `Done: ${p.short} books the flights and the hotel for the team.` : `They'll book the hotel and the flights for you and one coach. Close enough: the travel is off your purse.`;
+      text = answer === "yes" ? `Done: ${the(p.id)} books the flights and the hotel for the team.` : `They'll book the hotel and the flights for you and one coach. Close enough: the travel is off your purse.`;
       facts.push({ k: "Travel", v: "Paid by the promotion", tone: "good" });
     }
   } else {
@@ -261,7 +260,7 @@ export function askOnOffer(w: World, rng: Rng, o: FightOffer, ask: SnAsk): { tex
     if (answer === "no") text = `"Let's see how the fight goes first." No promise about what comes next; the offer stands as it was.`;
     else {
       if (fc) fc.want = { promo: o.promo, kind: "up", until: w.day + (answer === "yes" ? 240 : 150) };
-      text = answer === "yes" ? `Agreed: take this one and the next offer from ${p.short} is a ranked opponent above you, win or lose.` : `A softer promise: "We'll look after you." The next offer should be a step up, if it comes soon.`;
+      text = answer === "yes" ? `Agreed: take this one and the next offer from ${the(p.id)} is a ranked opponent above you, win or lose.` : `A softer promise: "We'll look after you." The next offer should be a step up, if it comes soon.`;
       facts.push({ k: "Promised", v: answer === "yes" ? "A ranked opponent next" : "A step up next, if it comes soon", tone: answer === "yes" ? "good" : undefined });
     }
   }
@@ -296,5 +295,5 @@ export function thanksText(w: World, f: Fighter, o: FightOffer): string {
   const p = PROMOTIONS[o.promo];
   const ev = w.events[o.ev];
   const days = Math.max(0, o.day - w.day);
-  return `You saved ${ev?.name ?? "the card"} on ${noticeText(days)}, and ${p.short} won't forget it. The next fight we offer ${fullName(f)} comes with a thank-you on the purse, and if there's one fight in the next year you need to say no to, say no: nobody here will hold it against you.`;
+  return `You saved ${ev?.name ?? "the card"} on ${noticeText(days)}, and ${the(p.id)} won't forget it. The next fight we offer you comes with a thank-you on the purse, and if there's one fight in the next year you need to say no to, say no: nobody here will hold it against you.`;
 }

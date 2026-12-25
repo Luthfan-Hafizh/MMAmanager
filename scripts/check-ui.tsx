@@ -2,8 +2,9 @@
 // to catch crashes without a browser.
 //   npm run check:ui
 import { renderToString } from "react-dom/server";
+import { readdirSync, readFileSync } from "node:fs";
 import rosterJson from "../public/data/roster.json";
-import { createWorld, starterClients, addControlled } from "../src/world/create";
+import { createWorld, starterClients, addControlled, type CreatedFighter } from "../src/world/create";
 import { INNATE } from "../src/world/shape";
 import { ATTRS as ALL_ATTRS, ovrOf as ovrAll } from "../src/model/attributes";
 import { startDayOf, type RosterFile } from "../src/world/real";
@@ -18,31 +19,41 @@ import { Home } from "../src/ui/pages/Home";
 import { Inbox } from "../src/ui/pages/Inbox";
 import { FighterPage } from "../src/ui/pages/FighterPage";
 import { fadeStart, growthMonths, yearlyDecline } from "../src/world/development";
-import { CREATE_PARTS, CreateForm } from "../src/ui/pages/NewGame";
+import { CREATE_PARTS, CreateForm } from "../src/ui/start/create";
+import { FACTS } from "../src/ui/start/dayone";
+import { answerDoor, doorCard, doorMoves, openDoor, tellHome, tellName } from "../src/career/door";
+import { finishCreated } from "../src/career/made";
+import { COUNTRY_LIST } from "../src/data/countries";
+import { ART_IDS } from "../src/data/styles";
 import { Training } from "../src/ui/pages/Training";
 import { NextFight } from "../src/ui/pages/NextFight";
 import { Contracts } from "../src/ui/pages/Contracts";
 import { Finances } from "../src/ui/pages/Finances";
-import { Events, EventPage } from "../src/ui/pages/Events";
+import { Events } from "../src/ui/pages/Events";
+import { EventPage } from "../src/ui/pages/Event";
 import { Rankings } from "../src/ui/pages/Rankings";
 import { News } from "../src/ui/pages/News";
 import { Fighters } from "../src/ui/pages/Fighters";
 import { Promotions, PromotionPage } from "../src/ui/pages/Promotions";
 import { Settings } from "../src/ui/pages/Settings";
-import { Agency, Scouting } from "../src/ui/pages/Agency";
+import { Agency } from "../src/ui/pages/Agency";
+import { Scouting } from "../src/ui/pages/Scouting";
 import { FightNight } from "../src/ui/pages/FightNight";
 import { Legacy } from "../src/ui/pages/Legacy";
 import { Help } from "../src/ui/pages/Help";
+import { ESSENTIALS, HELP, helpLine, searchHelp } from "../src/ui/help/book";
+import { helpNow } from "../src/ui/help/now";
 import { Compare } from "../src/ui/pages/Compare";
 import { Editor } from "../src/ui/pages/Editor";
-import { applyEdit, loadPack, packOf } from "../src/world/editor";
+import { applyEdit, editOf, loadPack, packOf, undoEdit } from "../src/world/editor";
 import { AWARD_NAME, yearEndAwards } from "../src/world/awards";
 import { records } from "../src/world/legacy";
 import { LEADER_MIN, statLeaders } from "../src/world/statleaders";
 import { fightersCsv, rankingsCsv, resultsCsv, statsCsv } from "../src/world/export";
 import { scoutReport } from "../src/world/scouting";
 import { booksYear } from "../src/world/odds";
-import { arcOf, movers } from "../src/world/arc";
+import { arcOf, movers, rankArc, staysOf } from "../src/world/arc";
+import { placeNames } from "../src/ui/rankchart";
 import REAL_STANCES from "../src/data/stances.json";
 import { dayOf, fmtDate, yearOf, ymd } from "../src/core/time";
 import REAL_CARDS from "../src/data/real-cards.json";
@@ -56,9 +67,9 @@ import { farewellPay } from "../src/career/money";
 import { acceptFight } from "../src/career/offers";
 import { readyFor } from "../src/world/matchmaking";
 import { markDone } from "../src/world/calendar";
-import { BoutPreview } from "../src/ui/pages/Events";
+import { BoutPreview } from "../src/ui/world/bouts";
 import { FightReport, reportOf } from "../src/ui/report";
-import { FightSim, methodText, simulate } from "../src/engine/sim";
+import { FightSim, methodPhrase, methodText, simulate } from "../src/engine/sim";
 import { dropLive, forgetLiveFights, keepLive, liveFight, tidyLive } from "../src/state/live";
 import { retirePlayer } from "../src/career/retire";
 import { becomeManager } from "../src/career/retire";
@@ -77,11 +88,14 @@ import { neighbourDivisions } from "../src/data/divisions";
 import { adviseFight, ask, QUESTIONS } from "../src/career/advisor";
 import { playerInjured } from "../src/career/injury";
 import { INJURY, makeInjury } from "../src/data/injuries";
-import { Media, PressRoom } from "../src/ui/pages/Media";
+import { Media } from "../src/ui/pages/Media";
+import { PressRoom } from "../src/ui/pages/Press";
+import { Team } from "../src/ui/pages/Team";
+import { tapesOf, watchReel, watchTape } from "../src/career/intel";
 import { callOut, calloutChoices, talkableFights, talkFight } from "../src/career/social";
 import { heatOf } from "../src/career/rivals";
-import { answerQuestion, finishSession, preQuestions, startSession } from "../src/career/media";
-import { rankThen } from "../src/ui/pages/Events";
+import { answerQuestion, finishSession, preQuestions, sessionComplete, startSession } from "../src/career/media";
+import { rankThen } from "../src/ui/world/bouts";
 import { PROMOTIONS, PROMO_IDS, rankSizeOf, type PromoId } from "../src/data/promotions";
 import type { DivisionId } from "../src/data/divisions";
 import { Amateur } from "../src/ui/pages/Amateur";
@@ -108,12 +122,14 @@ import { Rng } from "../src/core/rng";
 import { aiScale, applyResult, fightInputFor, signTo } from "../src/world/results";
 import { weighInPlayer } from "../src/career/camp";
 import { neckWork, templatePlan, trainingWeek } from "../src/career/training";
-import { eliminatorWon, justDethroned, nameContenders, updateRankings } from "../src/world/rankings";
+import { eliminatorWon, eloUpdate, justDethroned, nameContenders, updateRankings } from "../src/world/rankings";
 import { rankOf } from "../src/world/core";
 import { repair } from "../src/world/create";
 import { declineChoices, rapport, rapportLabel } from "../src/career/promoter";
 import { DeclinePicker } from "../src/ui/decline";
 import { FIGHT_STYLES, KIND_GROUPS, STYLE_KINDS } from "../src/data/fightstyles";
+import { fightStyle } from "../src/world/fightstyle";
+import { SCENARIOS } from "../src/world/scenarios";
 import { callSuperfight, canCallSuperfight, superfightOpp, superfightTarget } from "../src/career/superfight";
 import { addNews, fullName } from "../src/world/core";
 import { stakeLabel } from "../src/world/belts";
@@ -122,9 +138,12 @@ import { amRecordText } from "../src/world/core";
 import type { Fighter } from "../src/model/types";
 
 const g = globalThis as unknown as Record<string, unknown>;
-g.window = { location: { hash: "" }, addEventListener() {}, removeEventListener() {} };
+g.window = { location: { hash: "" }, history: { state: null, pushState() {}, replaceState() {} }, addEventListener() {}, removeEventListener() {} };
 g.localStorage = { getItem: () => null, setItem() {} };
-g.document = { documentElement: { dataset: {} }, querySelector: () => null, title: "" };
+// React's own word on layout effects drawn without a browser: hundreds of them, and none says anything about a page.
+const complain = console.error;
+console.error = (...a: unknown[]) => { if (!String(a[0]).includes("useLayoutEffect does nothing on the server")) complain(...a); };
+g.document = { documentElement: { dataset: {} }, querySelector: () => null, querySelectorAll: () => [], title: "" };
 
 const roster = rosterJson as unknown as RosterFile;
 let failures = 0;
@@ -168,6 +187,15 @@ function skipDays(w: World, days: number): void {
   }
 }
 
+/** A page as it stands at its own address (its tabs live there), without React's marks. */
+const pageAt = (hash: string, el: JSX.Element): string => {
+  const loc = (g.window as { location: { hash: string } }).location;
+  loc.hash = `#${hash}`;
+  const html = renderToString(el).replace(/<!-- -->/g, "").replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
+  loc.hash = "";
+  return html;
+};
+
 function pages(w: World, label: string) {
   setWorld(w);
   const me = w.career.fighters[0];
@@ -204,6 +232,7 @@ function pages(w: World, label: string) {
   check("Amateur championships", <Amateur tab="championships" />);
   check("Amateur medals", <Amateur tab="medals" />);
   check("Guide", <Help />);
+  if (!helpNow(w).length) { failures++; console.log("  FAIL the guide has nothing for where the career is"); }
   check("Compare", <Compare a={me} b="ufc-ilia-topuria" />);
   check("Compare, one picked", <Compare a={me} />);
   check("Title history", <Titles promo="ufc" div="LW" />);
@@ -423,7 +452,7 @@ pages(tw, "Retired fighter turned manager");
   const mw = clean(<Titles promo="ufc" div="MW" />);
   const light = clean(<Titles promo="ufc" div="LW" />);
   const pflHw = clean(<Titles promo="pfl" div="HW" />);
-  const pereira = clean(<FighterPage id="ufc-alex-pereira" tab="fights" />);
+  const pereira = clean(<FighterPage id="ufc-alex-pereira" tab="legacy" />);
   const gane = lw.promos.ufc.reigns.find((r) => r.fighter === "ufc-ciryl-gane");
   const eblen = lw.promos.pfl.reigns.find((r) => r.fighter === "pfl-johnny-eblen");
   const home = new Map(roster.fighters.map((f) => [f.id, f.g]));
@@ -501,7 +530,7 @@ pages(tw, "Retired fighter turned manager");
         if (me.status !== "retired" || fw.career.retiredFighter !== me.id) fail("Whittaker didn't retire after the farewell");
         else if (!last?.farewell || last.status !== "done") fail("the fight Whittaker retired after isn't the farewell");
         else if (!fw.news.some((n) => n.text.includes("leaves the gloves in the cage"))) fail("no news of the farewell");
-        else if (!books.includes("The farewell")) fail("fight night's results don't show the farewell");
+        else if (!/The last fight: .*leaves the gloves in the middle of the cage/.test(books)) fail("fight night's results don't show the farewell");
         else notes.push(`Whittaker yes (${c.bars.filter((x) => x.met).map((x) => x.k.toLowerCase()).join(", ")}), ${opts.length} choices (${opts.map((a) => a.label.replace("Fight ", "")).join(", ")}), ${ev.name} ${b.order === 0 ? "main event" : "co-main"} vs ${opp.surname}, retired ${recordText(me)}`);
         check("Home (after the farewell)", <Home />);
       }
@@ -606,6 +635,8 @@ let yearDone: World | null = null;
   // Out a while already: the real last fight may be weeks before the world began.
   champ.lastFight = xw.day - 150;
   withRng(xw, (rng) => playerInjured(xw, rng, champ, INJURY["leg-break"], "training"));
+  // A long one: back within two months of the deadline, the belts are put on the line together instead.
+  champ.injury!.until = xw.day + 520;
   const belt = xw.inbox.find((m) => m.kind === "injury" && m.needs && m.actions?.some((a) => a.id === "hold"));
   if (belt) answer(xw, belt.id, "hold");
   play(xw, 460);
@@ -711,16 +742,38 @@ if (yearDone) {
       if (a.some((p) => !(p.ovr > 0 && p.ovr <= 100))) { abad.push(`${f.surname}'s arc has an odd overall`); break; }
     }
     const champ = withArc.find((f) => yw.promos.ufc.champs[f.div] === f.id) ?? withArc[0];
-    const page = champ ? renderToString(<FighterPage id={champ.id} tab="stats" />).replace(/<!-- -->/g, "") : "";
-    if (champ && !page.includes("Career arc")) abad.push("the fighter's stats don't chart the career arc");
+    const page = champ ? renderToString(<FighterPage id={champ.id} tab="legacy" />).replace(/<!-- -->/g, "") : "";
+    if (champ && (!page.includes("Overall over time") || !page.includes("Rank over time"))) abad.push("the fighter's legacy doesn't chart the career arc");
     const mv = (["LW", "WW", "FW", "BW", "MW"] as const).map((d) => movers(yw, "ufc", d));
     const ups = mv.reduce((a, m) => a + m.up.length, 0);
     const downs = mv.reduce((a, m) => a + m.down.length, 0);
     if (ups + downs === 0) abad.push("nobody moved in five UFC divisions over half a year");
+    // The charts: every belt held since the arc began shows, however short the reign; the promotions run from
+    // where a real fighter was when the world began to today's; and their names never sit on each other.
+    let moved = 0;
+    for (const f of Object.values(yw.fighters)) {
+      const base = arcOf(f);
+      if (base.length < 3 || abad.length > 4) continue;
+      const a = rankArc(yw, f);
+      const from = a[0].day;
+      if (a.some((p, i) => i > 0 && p.day < a[i - 1].day)) abad.push(`${f.surname}'s chart is out of order`);
+      const reign = Object.values(yw.promos).flatMap((p) => p.reigns).find((r) => r.fighter === f.id && r.won > from && !a.some((p) => p.rank === 0 && p.day >= r.won && p.day < (r.lost ?? Infinity)));
+      if (reign && reign.lost !== reign.won) abad.push(`${f.surname}'s ${reign.promo} belt is missing from the chart`);
+      const stays = staysOf(yw, f, from);
+      if (stays.length > 1) moved++;
+      if (f.prior && f.prior.promo !== f.promo && f.promo && f.joined > from && stays[0]?.p !== f.prior.promo) abad.push(`${f.surname}'s chart starts at ${stays[0]?.p}, not ${f.prior.promo}`);
+      if (f.promo && f.status === "active" && !f.amateur && stays[stays.length - 1]?.p !== f.promo) abad.push(`${f.surname}'s chart ends at ${stays[stays.length - 1]?.p}, not ${f.promo}`);
+    }
+    // Four promotions in three months, on a phone: the names go up a row, none past the edge.
+    const names = placeNames((["cw", "one", "ksw", "ufc"] as PromoId[]).map((p, i) => ({ day: 300 + i * 25, p })), (d) => 40 + (d / 380) * 290, 330);
+    for (const [i, a] of names.entries()) {
+      if (a.left + a.name.length * 6 > 330) abad.push(`the name ${a.name} runs past the chart`);
+      for (const b of names.slice(0, i)) if (a.row === b.row && Math.min(a.left + a.name.length * 6, b.left + b.name.length * 6) - Math.max(a.left, b.left) > 0) abad.push(`${a.name} over ${b.name} on the chart`);
+    }
     if (abad.length) {
       failures++;
       console.log(`  FAIL career arc: ${abad.join("; ")}`);
-    } else console.log(`Career arc: ${withArc.length} of ${tracked.length} UFC and PFL fighters charted (${champ ? `${champ.surname}: ${arcOf(champ).length} months` : ""}); movers in five UFC divisions: ${ups} up, ${downs} down`);
+    } else console.log(`Career arc: ${withArc.length} of ${tracked.length} UFC and PFL fighters charted (${champ ? `${champ.surname}: ${arcOf(champ).length} months` : ""}), ${moved} who changed promotion; movers in five UFC divisions: ${ups} up, ${downs} down`);
   }
   // The judges (engine/sim.ts JUDGING): every decision keeps the three judges' leanings, and all three kinds sit on the cards.
   {
@@ -767,7 +820,10 @@ if (yearDone) {
   const s = withRng(sw2, (rng) => startSession(sw2, rng, me, b, "presser"));
   if (s.questions.length < 3) fail(`a press conference with only ${s.questions.length} questions`);
   const pop0 = me.pop;
-  s.questions.forEach((q, i) => answerQuestion(sw2, s, i, q.answers.findIndex((a) => a.tone === "confident") >= 0 ? q.answers.findIndex((a) => a.tone === "confident") : 0));
+  // An answer can bring another question (story/press.ts), so the list is read as it grows.
+  for (let i = 0; i < s.questions.length; i++) answerQuestion(sw2, s, i, Math.max(0, s.questions[i].answers.findIndex((a) => a.tone === "confident")));
+  if (!sessionComplete(s)) fail("a press conference with a question left over");
+  if (!s.questions.some((q) => q.follow === "face")) fail("a press conference without a face-off");
   const sum = finishSession(sw2, s);
   if (!s.done || !sum || me.pop <= pop0) fail("the press conference did not settle");
   console.log(`Press conference: ${s.questions.length} questions ("${s.questions[0].q}"). ${sum}`);
@@ -1012,7 +1068,7 @@ if (yearDone) {
   nw.career.fc[me.id].plan = templatePlan("conditioning");
   setWorld(nw);
   const page = renderToString(<Training />).replace(/<!-- -->/g, "");
-  if (!page.includes("Chin (neck work)") || !page.includes("· neck work")) fail("the training page does not show the neck work");
+  if (!/Chin\s*<small>neck work<\/small>/.test(page)) fail("the training page does not show the neck work");
   nw.fighters[me.id] = ko;
   const page2 = renderToString(<Training />).replace(/<!-- -->/g, "");
   if (!page2.includes("After 3 knockout losses, neck work does")) fail("the training page does not say what the knockouts cost the neck work");
@@ -1153,25 +1209,62 @@ if (yearDone) {
 {
   const fail = (what: string) => { failures++; console.log(`  FAIL ${what}`); };
   const base = { first: "Home", surname: "Town", sex: "M" as const, country: "BR", div: "BW" as const, age: 21, height: 67, reach: 69, stance: "orthodox" as const, art: "bjj" as const, talent: "prospect" as const, start: "debut" as const };
-  // Three screens (Who, Build, Review and start), each with the bar at the foot of the screen.
-  // Build holds the body, the styles and the attributes they make, live beside them (the user
-  // asked for a read-only Attributes screen to be merged into the page that makes the numbers).
+  // Five screens, a question each; the fighter's name on every stage, the way on in every foot, and
+  // the attributes beside the three that make them (the user asked for a read-only Attributes
+  // screen to be merged into the pages that make the numbers).
   const screens = CREATE_PARTS.map((_, k) => renderToString(<CreateForm cf={base} setCf={() => {}} onBack={() => {}} onNext={() => {}} part={k} setPart={() => {}} />).replace(/<!-- -->/g, ""));
   const flat = screens.join("");
   if (!screens[0].includes("Home town") || !screens[0].includes("Curitiba") || !screens[0].includes("Somewhere else")) fail("the creation form does not offer the country's towns and somewhere else");
-  const own = ["Identity", "Weight class and body", "Signature trait"];
-  const mixed = screens.findIndex((html, k) => own.some((t, j) => j !== k && html.includes(`<h3>${t}</h3>`)));
-  const nexts = screens.map((html) => html.slice(html.indexOf('class="create-bar"')).match(/class="btn primary"[^>]*>(?:<span>)?([^<]+)/)?.[1] ?? "");
-  const wantNext = [...CREATE_PARTS.slice(1).map(() => "Next"), "Start career"];
-  if (screens.some((html) => !html.includes('class="create-bar"'))) fail("a creation screen has no bar with Next");
-  else if (mixed >= 0) fail(`the creation form is one long page again (screen ${mixed + 1} holds another screen's panel)`);
-  else if (nexts.some((t, k) => t !== wantNext[k]) || !screens[0].includes(`: ${CREATE_PARTS[1]}</span>`)) fail(`the bar's button should say where it goes (${nexts.join(", ")})`);
-  else if (flat.includes('class="choice')) fail("the creation form lays its picks out as big cards again");
-  else if (!screens.every((html) => html.slice(html.indexOf('class="create-bar"')).includes("<b>Home Town</b>"))) fail("the creation form's bar does not name the fighter");
-  else console.log(`Creating a fighter: ${CREATE_PARTS.length} screens (${CREATE_PARTS.join(", ")}), ${(flat.match(/class="tile[ "]/g) ?? []).length} pick tiles; each ends in the bar with "Home Town" and ${nexts.map((t, k) => (k < CREATE_PARTS.length - 1 ? `${t}: ${CREATE_PARTS[k + 1]}` : t)).join(", ")}`);
-  // The body: reach up to nine inches over the height (Jon Jones is +8.5), a tale of the
-  // tape, and a frame that moves points between attributes without changing the level.
-  if (!flat.includes(`max="${base.height + 9}"`) || !flat.includes('class="tape"') || !screens[1].includes('class="cr-live"') || !screens[1].includes("Background and style") || !screens.every((html) => html.includes('class="cr-card"'))) fail("the creation form doesn't offer the full reach range, the tale of the tape, the live attributes beside the styles, or the fighter card on every screen");
+  const own = ["The name on the card", "The frame", "On the mat", "How you strike", "What you're known for"];
+  const has = (html: string, t: string) => html.replace(/&#x27;/g, "'").includes(`>${t}<`);
+  const mixed = screens.findIndex((html, k) => own.some((t, j) => has(html, t) !== (j === k)));
+  const foots = screens.map((html) => html.slice(html.lastIndexOf('class="mk-foot')));
+  const nexts = foots.map((html) => (html.match(/class="go"[^>]*><span>([^<]+)(?:<em>([^<]+)<\/em>)?/) ?? []).slice(1).join(""));
+  const wantNext = [...CREATE_PARTS.slice(1).map((t) => `Next: ${t}`), "Start career"];
+  if (foots.some((html) => !html.startsWith('class="mk-foot'))) fail("a creation screen has no foot with Next");
+  else if (mixed >= 0) fail(`the creation form is one long page again (screen ${mixed + 1} holds another screen's question, or not its own)`);
+  else if (nexts.some((t, k) => t !== wantNext[k])) fail(`the foot's button should say where it goes (${nexts.join(", ")})`);
+  else if (!screens.every((html, k) => />Home <\/span>Town<\/h1>/.test(html) && foots[k].includes("<b>Home Town</b>"))) fail("a creation screen does not name the fighter on its stage and in its foot");
+  else console.log(`Creating a fighter: ${CREATE_PARTS.length} screens (${CREATE_PARTS.join(", ")}), ${(flat.match(/class="pk[ "]/g) ?? []).length} picks; each ends in the foot with "Home Town" and ${nexts.join(", ")}`);
+  // The body: reach up to nine inches over the height (Jon Jones is +8.5), its figures on the
+  // stage, and a frame that moves points between attributes without changing the level.
+  const beside = screens.map((html) => html.includes('class="la"'));
+  if (!screens[1].includes(`max="${base.height + 9}"`) || !/Reach, \d+ cm/.test(screens[1]) || beside.join() !== "false,true,true,true,false") fail(`the creation form doesn't offer the full reach range, the tape on its stage, or the attributes beside the body, the background and the styles (${beside.join()})`);
+  // Without a name there's no way on, and the foot says so.
+  const nameless = renderToString(<CreateForm cf={{ ...base, first: "", surname: "" }} setCf={() => {}} onBack={() => {}} onNext={() => {}} part={4} />);
+  if (!/class="mk-miss"/.test(nameless) || !/class="go" disabled=""/.test(nameless)) fail("a fighter without a name can start a career");
+  // The talk at the gym door: every answer leads on, and whatever is said makes a fighter the world accepts.
+  {
+    const said = new Map<string, Set<string>>();
+    const told: CreatedFighter[] = [];
+    const broken: string[] = [];
+    for (let seed = 1; seed <= 240; seed++) {
+      const r = new Rng(seed);
+      const home = COUNTRY_LIST[seed % COUNTRY_LIST.length];
+      let d = openDoor(seed);
+      for (let n = 0; d.step !== "end" && n < 40; n++) {
+        if (d.step === "name") d = tellName(d, "Home", "Town", seed % 3 ? "M" : "F");
+        else if (d.step === "home") d = tellHome(d, home.code, home.cities[0]);
+        else {
+          const m = r.pick(doorMoves(d));
+          said.set(d.step, (said.get(d.step) ?? new Set()).add(m.key));
+          d = answerDoor(d, m.key);
+        }
+      }
+      const words = d.log.map((l) => l.text).join(" ") + JSON.stringify(doorCard(d));
+      if (d.step !== "end" || /undefined|NaN|\bnull\b/.test(words)) broken.push(`talk ${seed} ends at ${d.step}`);
+      told.push(finishCreated(d.cf));
+    }
+    const arts = new Set(told.map((x) => x.art));
+    const missing = ART_IDS.filter((a) => !arts.has(a));
+    const early = told.filter((x) => (x.age < 18 && x.start !== "amateur") || !x.door?.said || !x.strike || !x.wrestle || !x.grapple);
+    const dw = createWorld(roster, { name: "UI", seed: 92, mode: "fighter", difficulty: "normal", created: told[7] });
+    const df = dw.fighters[dw.career.fighters[0]];
+    if (broken.length || missing.length || early.length) fail(`the talk at the gym door: ${[...broken.slice(0, 3), missing.length ? `never told: ${missing.join(", ")}` : "", early.length ? `${early.length} fighters nobody could start with` : ""].filter(Boolean).join("; ")}`);
+    else if (!dw.career.fc[df.id].door?.said || !dw.inbox.some((m) => m.body.includes(dw.career.fc[df.id].door!.said))) fail("what was said at the gym door isn't kept, or the first message doesn't bring it up");
+    else console.log(`The talk at the gym door: ${told.length} talks to the end, ${[...said].map(([k, v]) => `${k} ${v.size}`).join(", ")} answers, all ${arts.size} backgrounds; "${dw.career.fc[df.id].door!.said}" is kept and brought up`);
+    if (!FACTS.some((x) => x.n === String(Object.keys(FIGHT_STYLES).length))) fail(`the title screen counts other fighting styles than the game has (${Object.keys(FIGHT_STYLES).length})`);
+  }
   {
     const make = (body: Partial<typeof base> & { build: "lean" | "muscular"; walk: number }) => {
       const bw = createWorld(roster, { name: "UI", seed: 98, mode: "fighter", difficulty: "normal", created: { ...base, div: "LHW", height: 74, reach: 77, ...body } });
@@ -1342,7 +1435,7 @@ if (yearDone) {
         else {
           setWorld(dw);
           const page = renderToString(<Contracts id={me.id} />).replace(/<!-- -->/g, "");
-          if (!page.includes("Matchmakers") || !page.includes("Turned down")) fail("the Contracts page doesn't show the matchmakers and what moved them");
+          if (!page.includes("The matchmakers") || !page.includes("What moved the matchmakers") || !page.includes("Turned down")) fail("the Contracts page doesn't show the matchmakers and what moved them");
           else console.log(`Turning fights down: an excuse cost 6, ducking ${opp.surname} cost 9 and made the news, the money got ${PROMOTIONS[promo].short} up from ${show} to ${o3.show} once; three offers, three opponents; ${PROMOTIONS[promo].short} now ${rapportLabel(rapport(dw, me.id, promo)).toLowerCase()} terms (${Math.round(rapport(dw, me.id, promo))})`);
         }
       }
@@ -1431,7 +1524,7 @@ if (yearDone) {
       const stillPfl = f.promo === "pfl";
       f.contract!.left = 0;
       startSignedDeals(w);
-      if (!page.includes("UFC · approach") || !page.includes("PFL · matches the UFC") || !page.includes("A fight, all in")) fail("the Contracts page doesn't say which offer is the UFC's approach and which is the PFL's match");
+      if (!page.includes("An approach") || !page.includes("Matches the UFC") || !page.includes("a fight, all in")) fail("the Contracts page doesn't say which offer is the UFC's approach and which is the PFL's match");
       else if (!waits || !stillPfl || !signedPage.includes("Signed next")) fail("signing the UFC's approach didn't wait for the last PFL fight, or the Contracts page doesn't show the deal signed next");
       else if (f.promo !== "ufc" || f.contract!.show !== ufc.show || w.promos.pfl.champs[f.div] === f.id) fail("the deal signed early didn't start after the last PFL fight, or the PFL belt stayed");
       else {
@@ -1539,7 +1632,7 @@ if (yearDone) {
   if (out.winner !== "a") fail("the check's bantamweight lost the fight at featherweight");
   else if (!there || there > 9 || (rankOf(w, eighth) ?? 99) <= there) fail(`beating the featherweight #8 ranked a bantamweight ${there ? `#${there}` : "nowhere"} at featherweight (the beaten one #${rankOf(w, eighth)})`);
   else if (!w.inbox.some((m) => m.subject.startsWith("Ranked at featherweight")) || !w.news.some((n) => n.text.includes("is ranked at featherweight too"))) fail("no news or word to the player of the place at the second weight");
-  else if (!page.includes('class="rk-x"') || !home.includes(`#${there} at featherweight`)) fail("the Rankings page or Home doesn't show the place at the second weight");
+  else if (!page.includes("ranked here too after a win at featherweight") || !home.includes(`#${there} at featherweight`)) fail("the Rankings page or Home doesn't show the place at the second weight");
   else {
     let atFw = 0;
     let said = false;
@@ -1670,7 +1763,7 @@ if (yearDone) {
       touchRoster(w, me);
       touch(w);
       setWorld(w);
-      const page = renderToString(<Training />).replace(/<!-- -->/g, "");
+      const page = pageAt("/training?tab=gym", <Training />);
       const mates = trainingPartners(w, me).map((x) => x.surname);
       if (!page.includes("Training partners") || !mates.length || !page.includes(mates[0])) fail("the gym panel doesn't name the training partners");
       else console.log(`Gyms: ${Object.values(w.gyms).filter((g) => g.real).length} real gyms, no name twice; City Kickboxing once (${gymMembers(w, kb.id).length} fighters, training partners ${mates.slice(0, 3).join(", ")}); an old save's second listing and a made-up twin were merged and renamed on load`);
@@ -1770,7 +1863,7 @@ if (yearDone) {
         if (!first || again) fail(`the fight went in the books ${first ? (again ? "twice" : "once") : "never"}`);
         else if (kept !== `${ob.method} R${ob.round} ${ob.time}`) fail(`the result changed after it was in the books: ${kept} instead of ${ob.method} R${ob.round} ${ob.time}`);
         else if (!tapeKept || tapes()) fail(`the tape ${tapeKept ? "outlived its save" : "went before the save"}`);
-        else if (fightNight(lw) || !back.includes("In the books") || !back.includes(methodText(ob.method, ob.detail))) fail("back on the fight-night page, the card isn't in the books with the watched result");
+        else if (fightNight(lw) || !back.includes("in the books") || !back.includes(methodPhrase(ob.method, ob.detail))) fail("back on the fight-night page, the card isn't in the books with the watched result");
         else if (JSON.stringify(A.wp) !== JSON.stringify(B.wp) || A.wp.length < 5 || A.wp.some(([, q]) => q < 0 || q > 1) || ![0, 0.5, 1].includes(A.wp[A.wp.length - 1][1])) fail(`the chance-to-win line: ${A.wp.length} points, rebuilt ${JSON.stringify(A.wp) === JSON.stringify(B.wp) ? "the same" : "differently"}, ending at ${A.wp[A.wp.length - 1]?.[1]}`);
         else console.log(`Live fight: left in round 2 and rebuilt from a ${tapeKb} KB tape at the same exchange (${B.steps} exchanges, ${B.log.length} lines); chance-to-win line of ${A.wp.length} points, the same rebuilt; finished the same either way (${res(ob)}), in the books once, a second simulation refused`);
       }
@@ -1829,7 +1922,7 @@ if (yearDone) {
   else if (order) fail(`${order} fighters who have fought here are ranked below a new signing yet to debut`);
   else if (refilled !== full.length || JSON.stringify(ps.prevRanks.WW ?? []) !== JSON.stringify(prev)) fail(`loading didn't fill a short list (${refilled} of ${full.length}) or lost its arrows`);
   else if (freshDiv && !page.includes(">Debut<")) fail("a new signing in an open place isn't marked as a debut on the rankings page");
-  else if (!women.includes("Top 5")) fail("a regional women's division doesn't say it ranks a top five");
+  else if (!women.includes("ranked to 5")) fail("a regional women's division doesn't say it ranks a top five");
   else console.log(`Rankings: ${divs} divisions all as full as their rosters allow (sizes ${sizes}); ${fresh} new signings in open places, all below the fighters who have fought there; a short list from an old save refilled on load (${refilled})`);
 }
 
@@ -1940,6 +2033,11 @@ if (yearDone) {
       });
     run(amPairs, { rounds: 3, roundSec: 180, tier: 0, amateur: true }, 7000);
     run(proPairs, { rounds: 3, roundSec: 300, tier: 3, amateur: false }, 9000);
+    // Draws are rare (three to seven in these fights): a set without one plays on, with new dice, until there is one to look at.
+    for (let more = 1; !ot && more < 6; more++) {
+      run(amPairs, { rounds: 3, roundSec: 180, tier: 0, amateur: true }, 7000 + more * 10000);
+      run(proPairs, { rounds: 3, roundSec: 300, tier: 3, amateur: false }, 9000 + more * 10000);
+    }
     if (level.length) fail(`${level.length} bracket fights ended a draw (${level.map((b) => `${y.fighters[b.a].surname} v ${y.fighters[b.b].surname}`).slice(0, 2).join(", ")})`);
     else if (outside) fail(`${outside} fights outside a bracket went to an extra round`);
     else if (tied) fail(`${tied} fights under tournament rules ended a draw`);
@@ -1990,11 +2088,11 @@ if (yearDone) {
   const again = readPitch(mw2, reg, "pfl", "deal");
   const log = pitchesOf(mw2, reg);
   const page = renderToString(<Contracts id={reg.id} />).replace(/<!-- -->/g, "");
-  const agencyPage = renderToString(<Agency />).replace(/<!-- -->/g, "");
+  const agencyPage = pageAt("/agency?tab=office", <Agency />) + pageAt("/agency?tab=market", <Agency />);
   if (!targets.includes("ufc") || !targets.includes("pfl") || !asksFor(mw2, reg, "ufc").includes("dwcs")) fail(`a regional client's pitch targets are wrong (${targets.join(", ")})`);
   else if (pfl.blocked || ufc.blocked || pfl.p <= 0 || !pfl.why.length) fail(`a regional client can't be pitched (${pfl.blocked ?? ufc.blocked ?? "no case"})`);
   else if (log.length !== 1 || !again.blocked) fail(`the pitch wasn't logged, or the same promotion could be called again at once (${msg})`);
-  else if (!page.includes("Pitch to promotions") || !agencyPage.includes("Specialists") || !agencyPage.includes("Other agencies")) fail("the pitch panel or the agency's new panels don't show");
+  else if (!page.includes("The promotions") || !/>(Pitch|Look)</.test(page) || !agencyPage.includes("The staff") || !agencyPage.includes("The agencies")) fail("the pitch panel or the agency's new panels don't show");
   else console.log(`Pitching: ${reg.surname} to the PFL at ${Math.round(pfl.p * 100)}% (${msg.slice(0, 60)}...), to the UFC's Contender Series at ${Math.round(ufc.p * 100)}%; the next PFL call waits; the panel, the specialists and the other agencies show`);
 
   // A bidding war, and the PFL's right to match.
@@ -2293,12 +2391,12 @@ if (yearDone) {
   const tab = renderToString(<Legacy tab="awards" />).replace(/<!-- -->/g, "");
   const rec = renderToString(<Legacy tab="records" promo="ufc" />).replace(/<!-- -->/g, "");
   const all = renderToString(<Legacy tab="records" promo="all" />).replace(/<!-- -->/g, "");
-  const page = foy ? renderToString(<FighterPage id={foy.fighters[0]} />).replace(/<!-- -->/g, "") : "";
+  const page = foy ? renderToString(<FighterPage id={foy.fighters[0]} tab="legacy" />).replace(/<!-- -->/g, "") : "";
   const fastest = records(w, "ufc").find((r) => r.label === "Fastest finishes");
   if (!first || w.awards.length !== first) fail(`the ${first} awards for 2027 were ${first ? "made twice" : "never made"}`);
   else if (!foy || !ufc.some((a) => a.kind === "fight")) fail(`the UFC's 2027 awards miss the Fighter or the Fight of the Year (${ufc.map((a) => a.kind).join(", ")})`);
-  else if (!tab.includes("Fighter of the Year") || !tab.includes("2027 awards")) fail("the Legacy page's awards tab doesn't show the 2027 awards");
-  else if (!page.includes("Honours")) fail("the Fighter of the Year's page has no honours");
+  else if (!tab.includes("Fighter of the Year") || !tab.includes("Handed out in January 2028")) fail("the Legacy page's awards tab doesn't show the 2027 awards");
+  else if (!/Fighter of the Year 2027/.test(page)) fail("the Fighter of the Year's page has no honours");
   else if (!rec.includes("Fastest finishes") || !rec.includes("Most title-fight wins") || !all.includes("Whole careers")) fail("the records page misses a list or the whole-career view");
   else if (fastest?.rows.some((x) => x.v <= 0)) fail("a finish is timed at 0:00");
   else console.log(`Awards: ${first} for 2027 (UFC: ${ufc.map((a) => AWARD_NAME[a.kind]).join(", ")}; Fighter of the Year ${w.fighters[foy.fighters[0]].surname}, ${foy.why}), made once, on the Legacy page and the winner's page; records at ${PROMO_IDS.filter((x) => PROMOTIONS[x].rankSize).length} promotions, fastest finish ${fastest?.rows[0]?.text ?? "none"}`);
@@ -2352,7 +2450,7 @@ if (yearDone) {
   else if (f1.stories.length !== 1 || f1.stories[0].kind !== "title" || !/defends the UFC .* \(first defence\)/.test(f1.stories[0].text)) fail(`a defence's news is ${JSON.stringify(f1.stories.map((n) => `${n.kind}: ${n.text}`))}`);
   // The inbox puts the fight first on the day.
   const inboxHtml = renderToString(<Inbox />).replace(/<!-- -->/g, "");
-  const firstSubject = /<div class="s">([^<]*)</.exec(inboxHtml)?.[1] ?? "";
+  const firstSubject = /<h2[^>]*>([^<]*)</.exec(inboxHtml)?.[1] ?? "";
   if (!firstSubject.startsWith("First title defence")) fail(`the inbox opens on "${firstSubject}", not the fight's result`);
   // Fight two: the belt is lost.
   const f2 = fight(evs[1], me, contender, contender);
@@ -2365,7 +2463,7 @@ if (yearDone) {
   const word = f3.msgs.find((m) => m.kind === "title" && !m.actions?.length);
   // The question that follows a belt won: how the reign is run (career/reign.ts).
   const ask = f3.msgs.find((m) => m.actions?.some((a) => a.id.startsWith("reign:")));
-  if (!r3?.subject.startsWith("Won the title") || !word || !/is the new UFC bantamweight champion/.test(word.body)) fail(`a belt won back reads "${r3?.subject}", promotion's word: ${word?.subject ?? "none"}`);
+  if (!r3?.subject.startsWith("Won the title") || !word || !/(?: is|'re) the new UFC (?:men's )?bantamweight champion/.test(word.body)) fail(`a belt won back reads "${r3?.subject}", promotion's word: ${word?.subject ?? "none"}`);
   else if (!ask || ask.actions?.length !== 4) fail(`a belt won back brings no question about the reign: ${ask?.subject ?? "none"}`);
   else console.log(`Belt messages: "${r1!.subject}", "${r2!.subject}", "${r3!.subject}" (+ "${word.subject}", then "${ask.subject}"); news: "${f1.stories[0].text}"`);
   // The hero: the standing first, the other weight's place in words, the Contender Series in the bio.
@@ -2377,7 +2475,7 @@ if (yearDone) {
   if (!hero.includes("Also #4 at featherweight") || hero.includes('class="tag">Contender Series') || !hero.includes("Came through") || !hero.includes("Your fighter") || !/UFC bantamweight champion/.test(hero) || !/Since \d/.test(hero)) fail("the fighter hero still shows the old pill row (other weight, Contender Series) or the champion's reign is missing");
   else console.log("Hero: Champion, P4P, division and promotion, 'Also #4 at featherweight', 'Your fighter' apart; the Contender Series in the bio; the reign under the C");
   const tabs = renderToString(<FighterPage id={me.id} tab="fights" />).replace(/<!-- -->/g, "");
-  if (!tabs.includes('class="on">Fight history<')) fail("the profile doesn't open the tab in the address");
+  if (!tabs.includes('class="on">Fights<')) fail("the profile doesn't open the tab in the address");
   // Champion against champion: the call, the fight at the other weight, two belts, one kept.
   me.pop = Math.max(me.pop, 70);
   me.lastFight = tw.day - 200;
@@ -2423,7 +2521,7 @@ if (yearDone) {
   if (!keptMine || !droppedOld || tw.news.length > 700) fail(`the news kept the player's story: ${keptMine}, dropped an old regional result: ${droppedOld}, holds ${tw.news.length}`);
   // One division's rankings page; the Top stories labels.
   const solo = renderToString(<Rankings promo="ufc" div="FW" />).replace(/<!-- -->/g, "");
-  if (!solo.includes("The title picture") || !solo.includes("Recent title fights") || !solo.includes("rk-col wide")) fail("one division's rankings page has no title picture");
+  if (!solo.includes("The title picture") || !solo.includes("Recent title fights") || !solo.includes("The contenders")) fail("one division's rankings page has no title picture");
   const home = renderToString(<Home />).replace(/<!-- -->/g, "");
   if (/ · (result|title|signing|booking) · /.test(home)) fail("Home's top stories show the raw kind");
 }
@@ -2503,9 +2601,26 @@ if (yearDone) {
   applyEdit(ew, { k: "gym", id: made.id, set: { name: "Made-Up Gym Renamed" } });
   if (gym.headCoach !== "Test Coach" || gym.coaches.striking !== 100) fail("the gym edit wasn't applied within bounds");
   if ((ew.edits ?? []).length !== 3) fail(`${ew.edits?.length} edits kept, not 3`);
-  for (const [tab, x] of [["fighters", id], ["gyms", gym.id], ["pack", undefined]] as const) {
+  for (const [tab, x] of [["fighters", id], ["fighters", undefined], ["gyms", gym.id], ["gyms", undefined], ["pack", undefined], ["scenarios", undefined]] as const) {
     const html = renderToString(<Editor tab={tab} id={x} />).replace(/<!-- -->/g, "");
-    if (html.length < 400 || (tab === "fighters" && !html.includes("Pereira")) || (tab === "pack" && !html.includes("Save data pack"))) fail(`the editor's ${tab} tab doesn't render`);
+    if (html.length < 400 || (tab === "fighters" && !!x && !html.includes("Pereira")) || (tab === "scenarios" && SCENARIOS.some((s) => !html.includes(s.name))) || (tab === "pack" && !html.includes("Save data pack"))) fail(`the editor's ${tab} tab doesn't render`);
+  }
+  // Styles are the editor's too; and each change can be put back, to the decimal, one by one or all at once.
+  {
+    const x = ew.fighters["ufc-islam-makhachev"];
+    const before = JSON.stringify([x.attrs, x.style, x.hid.pot, x.birth, x.reach, x.gym, x.nick ?? "", x.best]);
+    const st = fightStyle(x);
+    const other = Object.values(FIGHT_STYLES).find((s) => s.kind === "wrestle" && s.id !== st.w)!.id;
+    applyEdit(ew, { k: "fighter", id: x.id, set: { wrestle: other, strike: other, wrestleM: 12, boxing: 20, pot: 60, reach: 71.5, gym: gym.id, birth: x.birth - 900, nick: "Checked" } });
+    if (x.style!.w !== other || x.style!.wm !== 12 || (x.style!.s as string) === other || x.reach !== 71.5) fail("a style, its mastery or half an inch of reach can't be changed in the editor");
+    applyEdit(ew, { k: "fighter", id: x.id, set: { boxing: 19 } });
+    const page = renderToString(<Editor tab="fighters" id={x.id} />).replace(/<!-- -->/g, "");
+    if (!/was \d+</.test(page) || !page.includes("Put it back")) fail("the editor doesn't show what a changed value was, or can't put it back");
+    if (undoEdit(ew, "fighter", x.id, "boxing") !== 1 || editOf(ew, "fighter", x.id)?.set.boxing !== undefined) fail("one change can't be put back on its own");
+    undoEdit(ew, "fighter", x.id);
+    const after = JSON.stringify([x.attrs, x.style, x.hid.pot, x.birth, x.reach, x.gym, x.nick ?? "", x.best]);
+    if (after !== before || editOf(ew, "fighter", x.id) || !gymMembers(ew, x.gym).includes(x)) fail(`changes put back don't leave the fighter as they were: ${before} v ${after}`);
+    if (JSON.stringify(packOf(ew)).includes('"was"')) fail("a data pack carries what stood there before in this world");
   }
   // Into another career: the real fighter and gym change, the made-up gym isn't there.
   const pack = JSON.parse(JSON.stringify(packOf(ew)));
@@ -2573,6 +2688,11 @@ if (yearDone) {
     const ps = aw.promos[promo];
     me.am = { ...me.am, w: 9, l: 0, d: 0 } as never;
     me.lastFight = aw.day - 60;
+    // The nine wins through the game's own rating step, each over a copy of a rival on the circuit (the
+    // rivals keep their ratings): a record set by hand alone leaves the level of a fighter who never
+    // fought, and an earned 10-1 with a better level rightly ranks above that.
+    const rivals = rosterOf(aw, promo, d).filter((x) => x.id !== me.id && x.amateur);
+    for (let i = 0; i < 9 && rivals.length; i++) eloUpdate(aw, { div: d, kind: "regular" } as never, me, me, { ...rivals[i % rivals.length] });
     // No champion here: one would be on top of the list, whatever the records.
     ps.champs[d] = null;
     updateAmRanks(aw);
@@ -2632,6 +2752,184 @@ if (yearDone) {
       }
     }
   }
+}
+
+/** What a page says, line by line: the text, and what a pointer or a screen reader gets; without the words somebody says or could say, if asked. */
+const linesOf = (el: JSX.Element, quotes = true): string[] => {
+  const html = renderToString(el).replace(quotes ? /<!-- -->/g : /<!-- -->|<p class="q">[^<]*<\/p>|(?<=<span class="rp-t">)<b>[^<]*<\/b>/g, "").replace(/&#x27;/g, "'").replace(/&quot;/g, "\u201d").replace(/&amp;/g, "&");
+  return [...html.matchAll(/>([^<]+)</g), ...html.matchAll(/(?:title|aria-label|placeholder)="([^"]+)"/g)].map((m) => m[1].trim());
+};
+
+// A woman's career is told about women: her pages, the opponent's and her messages through a camp and a
+// fight, read for a man's words in a line that names no man ("Keeps his pace", "Built for him").
+{
+  const HIS = /(?<!\p{L})(he|him|his|himself|he's|he'd|he'll|man|guy)(?!\p{L})/iu;
+  const HERS = /(?<!\p{L})(she|her|hers|herself|she's|she'd|she'll|woman)(?!\p{L})/iu;
+  const champ = createWorld(roster, { name: "UI", seed: 1, mode: "manager", difficulty: "normal", agency: "Check" }).promos.ufc.champs.WSW!;
+  const w = createWorld(roster, { name: "UI", seed: 7, mode: "fighter", difficulty: "easy", takeover: champ });
+  setWorld(w);
+  const me = w.fighters[champ];
+  // A surname men and women share (Silva) names no man here.
+  const women = new Set(Object.values(w.fighters).filter((f) => f.sex === "F").map((f) => f.surname));
+  const men = [...new Set(Object.values(w.fighters).filter((f) => f.sex === "M" && f.surname.length > 3 && !women.has(f.surname)).map((f) => f.surname))];
+  const found = new Map<string, string>();
+  let read = 0;
+  const look = (page: string, el: JSX.Element) => {
+    for (const l of linesOf(el)) {
+      read++;
+      if (HIS.test(l) && !HERS.test(l) && !found.has(l) && !men.some((s) => l.includes(s))) found.set(l, page);
+    }
+  };
+  // On until she has fought and the talk about it is in, half a year at most.
+  const foughtOn = () => me.bouts.map((id) => w.bouts[id]).filter((b) => b?.status === "done").map((b) => b.day)[0];
+  const end = w.day + 182;
+  for (let guard = 0; w.day < Math.min(end, (foughtOn() ?? end) + 10) && guard < 200; guard++) {
+    const r = advance(w, 14);
+    const b = me.booked ? w.bouts[me.booked] : undefined;
+    if (b && !b.pending) {
+      const opp = w.fighters[b.a === me.id ? b.b : b.a];
+      watchReel(w, opp);
+      for (const tape of tapesOf(w, opp).slice(0, 2)) watchTape(w, tape);
+      look("the opponent's page", <FighterPage id={opp.id} />);
+    }
+    for (const m of w.inbox.filter((x) => w.day - x.day <= 14)) look(`the message "${m.subject}"`, <Inbox id={m.id} />);
+    look("Next fight", <NextFight />);
+    look("Training", <Training />);
+    look("Team", <Team />);
+    look("Media", <Media />);
+    look("Contracts", <Contracts />);
+    for (const tab of ["fights", "techniques", "story"]) look(`her page, ${tab}`, <FighterPage id={me.id} tab={tab} />);
+    if (r.stop?.kind === "decision") autoAnswer(w);
+    const ev = fightNight(w);
+    if (ev) for (const x of openFightNight(w, ev)) resolvePlayerBout(w, x, quickSim(w, x));
+  }
+  for (const [l, page] of found) {
+    failures++;
+    console.log(`  FAIL a man's words in a woman's career, ${page}: "${l.slice(0, 200)}"`);
+  }
+  // Without a fight there's no scouting report, no graded plan and no result to read.
+  if (!foughtOn()) { failures++; console.log("  FAIL a woman's career read without a fight in it"); }
+  console.log(`A woman's career: ${read} lines read, a fight on day ${foughtOn() ?? "none"}, ${found.size} with a man's words`);
+}
+
+// The guide: every part draws with all its answers, each has a name of its own, what leads to a page
+// leads to one there is, what points to an answer finds it, and an ordinary question gets the right one.
+{
+  const fail = (what: string) => { failures++; console.log(`  FAIL ${what}`); };
+  const shell = readFileSync("src/ui/GameShell.tsx", "utf8");
+  const routes = new Set([...shell.matchAll(/case "([a-z]+)":/g)].map((m) => m[1]));
+  let n = 0;
+  for (const p of HELP) {
+    const html = pageAt(`/help?part=${p.id}`, <Help />);
+    if (!html.includes(`<h1>${p.title}</h1>`)) fail(`the guide's part ${p.id} has no page`);
+    for (const l of p.lines) {
+      n++;
+      if (!html.includes(`id="hb-${p.id}-${l.id}"`) || !html.includes(l.h)) fail(`the guide: ${p.id}/${l.id} isn't on its page`);
+      if (p.lines.filter((x) => x.id === l.id).length > 1) fail(`the guide: two answers named ${p.id}/${l.id}`);
+      if (l.to && !routes.has(l.to[1].split(/[/?]/)[1])) fail(`the guide: ${p.id}/${l.id} leads to ${l.to[1]}, which isn't a page`);
+      if (/\{|\}|undefined/.test(l.t.replace(/\{[tT]he pfl\}/g, ""))) fail(`the guide: ${p.id}/${l.id} has a hole in its words`);
+    }
+    // Outside a career nothing leads into one.
+    const out = pageAt(`/help?part=${p.id}`, <Help outside />);
+    for (const l of p.lines) if (l.to && out.includes(`href="#${l.to[1].replace(/&/g, "&amp;")}"`)) fail(`the guide outside a career leads to ${l.to[1]}`);
+  }
+  for (const e of ESSENTIALS) if (!helpLine(...e.at)) fail(`the guide's first steps lead to ${e.at.join("/")}, which isn't there`);
+  // The lines that fit the moment (ui/help/now.ts) by their names in the source, whichever career they're for.
+  for (const m of readFileSync("src/ui/help/now.ts", "utf8").matchAll(/add\("(\w+)", (?:x\.promo === "ufc" \? )?"([\w-]+)"(?: : "([\w-]+)")?/g))
+    for (const line of [m[2], m[3]].filter(Boolean)) if (!helpLine(m[1], line)) fail(`the guide has nothing named ${m[1]}/${line}`);
+  const ASKED: [string, string][] = [
+    ["how do I get a title shot", "rank/next-shot"], ["southpaw", "night/stance"], ["overdraft", "money/bank"], ["why did I lose", "night/why"],
+    ["weight cut", "camp/cut"], ["pfl", "world/mvp"], ["buy a promotion", "ways/own"], ["short notice", "ladder/short-notice"], ["getting up", "styles/getup"],
+    ["negotiate", "deals/table"], ["judges", "night/judges"], ["export save", "saves/files"], ["real fighters", "world/who-is-real"], ["jet lag", "camp/abroad"],
+    ["call somebody out", "press/callout"], ["edit fighters", "editor/database"], ["drug test", "fighter/tests"], ["old age", "fighter/clock"],
+  ];
+  for (const [q, want] of ASKED) {
+    const got = searchHelp(q).slice(0, 2).map((x) => `${x.part.id}/${x.line.id}`);
+    if (!got.includes(want)) fail(`the guide, asked "${q}": ${got.join(", ") || "nothing"} instead of ${want}`);
+  }
+  console.log(`The guide: ${HELP.length} parts, ${n} answers, ${ASKED.length} questions asked`);
+}
+
+// An agency's pages talk about the client, not to them: a champion's, a regional fighter's and a free
+// agent's pages and offers, read for a "you" that isn't the agency (career/clientwords.ts).
+{
+  const YOU = /(?<!\p{L})you(?:r|rs|rself|'\p{L}+)?(?!\p{L})/iu;
+  // The agency's own: its office and analyst, its cut, what it picks, and the side it's on.
+  const OWN = /\b(?:your (?:clients?|office|agency|analyst|team|call|cut|edges?|matchmaking desk|matchmaking liaison|working relationship|roster|\d+%)|yours to pick|you (?:pick|like|manage|never see|saw it)|your (?:own )?tape|yourself|thank[- ]you|(?:needs|waits? on) you|for your information|your answer)\b/giu;
+  const w = createWorld(roster, { name: "UI", seed: 11, mode: "manager", difficulty: "normal", agency: "Check" });
+  setWorld(w);
+  const all = Object.values(w.fighters).filter((f) => f.status === "active" && !f.amateur);
+  const mine = [w.fighters[w.promos.ufc.champs.LW!], all.find((f) => f.promo === "lfa")!, all.find((f) => !f.promo)!];
+  for (const f of mine) addControlled(w, f);
+  const found = new Map<string, string>();
+  const seen = new Set<string>();
+  let read = 0;
+  const look = (page: string, el: JSX.Element) => {
+    for (const l of linesOf(el, false)) {
+      read++;
+      if (YOU.test(l.replace(/\u201d[^\u201d]*\u201d/g, "").replace(OWN, "")) && !found.has(l)) found.set(l, page);
+    }
+  };
+  const loc = (g.window as { location: { hash: string } }).location;
+  let fights = 0;
+  for (const end = w.day + 150; w.day < end; ) {
+    const r = advance(w, 14);
+    for (const m of w.inbox.filter((x) => (x.kind === "offer" || x.kind === "contract") && !seen.has(x.id))) {
+      seen.add(m.id);
+      look(`the message "${m.subject}"`, <Inbox id={m.id} />);
+    }
+    for (const { id } of mine) {
+      const at = (hash: string, page: string, el: JSX.Element) => {
+        loc.hash = `#${hash}`;
+        look(page, el);
+        loc.hash = "";
+      };
+      if (w.fighters[id].booked) for (const tab of ["camp", "opponent", "plan", "week"]) at(`/fight/${id}?tab=${tab}`, `Next fight, ${tab}`, <NextFight id={id} />);
+      else look("Next fight, nothing booked", <NextFight id={id} />);
+      for (const tab of ["week", "styles", "body", "gym"]) at(`/training/${id}?tab=${tab}`, `Training, ${tab}`, <Training id={id} />);
+      look("Media", <Media id={id} />);
+      look("Contracts", <Contracts id={id} />);
+      for (const tab of ["overview", "stats", "legacy", "techniques"]) look(`the client's page, ${tab}`, <FighterPage id={id} tab={tab} />);
+    }
+    if (r.stop?.kind === "decision") autoAnswer(w);
+    const ev = fightNight(w);
+    if (ev) for (const x of openFightNight(w, ev)) { resolvePlayerBout(w, x, quickSim(w, x)); fights++; }
+  }
+  for (const [l, page] of found) {
+    failures++;
+    console.log(`  FAIL an agency spoken to as its client, ${page}: "${l.slice(0, 200)}"`);
+  }
+  if (!fights || !seen.size) { failures++; console.log("  FAIL an agency's pages read without a fight or an offer"); }
+  console.log(`An agency's pages: ${read} lines read, ${seen.size} offers, ${fights} fights, ${found.size} speaking to the client`);
+}
+
+// One typeface in one set of sizes (src/ui/css/base.css lists them): a rule that leaves the steps makes
+// two texts that should match look slightly off beside each other.
+{
+  const STEPS: Record<string, RegExp> = {
+    "font-size": /^(?:(?:10|12|13|14|15|17|20|24|28|34|42|52|64|80|104|140|178)px|0|0\.5em|inherit|var\(--bill, .*|(?:clamp|min)\(.*)$/,
+    "font-weight": /^(?:400|500|600|700|800|850|inherit)$/,
+    "font-stretch": /^(?:62|75|100|110)%$/,
+    "line-height": /^(?:0|0\.8|0\.9|1|1\.1|1\.2|1\.35|1\.45|inherit|\d+px)$/,
+  };
+  let rules = 0;
+  for (const file of readdirSync("src/ui/css").filter((x) => x.endsWith(".css"))) {
+    const css = readFileSync(`src/ui/css/${file}`, "utf8").replace(/\/\*[\s\S]*?\*\//g, (x) => x.replace(/[^\n]/g, ""));
+    const line = (i: number) => css.slice(0, i).split("\n").length;
+    const off = (i: number, what: string) => { failures++; console.log(`  FAIL ${file}:${line(i)} leaves the type's steps: ${what}`); };
+    for (const m of css.matchAll(/(?<![\w-])(font-size|font-weight|font-stretch|line-height):\s*([^;}]+)/g)) {
+      rules++;
+      const v = m[2].replace(/\s*!important/, "").trim();
+      if (!STEPS[m[1]].test(v)) off(m.index!, `${m[1]}: ${v}`);
+    }
+    for (const m of css.matchAll(/(?<![\w-])font:\s*([^;}]+)/g)) {
+      const x = /^(\d+) (\S+?)(?:\/(\S+))? (.+)$/.exec(m[1].trim());
+      if (m[1].trim() !== "inherit" && !(x && STEPS["font-weight"].test(x[1]) && STEPS["font-size"].test(x[2]) && (!x[3] || STEPS["line-height"].test(x[3])) && /^(?:var\(--text\)|inherit)$/.test(x[4]))) off(m.index!, `font: ${m[1].trim()}`);
+    }
+    // (A signature is somebody's own hand.)
+    for (const m of css.matchAll(/(?<![\w-])font-family:\s*([^;}]+)/g)) if (!/^(?:var\(--text\)|inherit)$/.test(m[1].trim()) && !/cursive/.test(m[1])) off(m.index!, `font-family: ${m[1].trim()}`);
+  }
+  console.log(`Type: ${rules} sizes, weights, widths and line heights read`);
 }
 
 const mw = createWorld(roster, { name: "UI", seed: 79, mode: "manager", difficulty: "normal", agency: "Check Management" });

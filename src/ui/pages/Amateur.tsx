@@ -1,377 +1,137 @@
-// The amateur scene: the eight IMMAF circuits' rankings, the championships (each
-// circuit's own, GAMMA's and IMMAF's world championships) with their brackets, and the
-// medal tables (world/amateur.ts, world/championships.ts).
+// The amateur scene: the eight IMMAF circuits' rankings, the championships (each circuit's own,
+// GAMMA's and IMMAF's world championships) with their brackets, and the medal tables. The stage says
+// where your own amateur stands, or what the circuit, the championship or the table comes down to.
 
-import { useState } from "react";
 import { fmtDate, ymd } from "../../core/time";
-import { countryOf } from "../../data/countries";
-import { DIVISIONS, type DivisionId } from "../../data/divisions";
+import { capital, plural } from "../../core/util";
+import { countryOf, landOf } from "../../data/countries";
+import { DIVISIONS } from "../../data/divisions";
 import { CIRCUITS, PROMOTIONS, type PromoId } from "../../data/promotions";
-import type { AmBracket, ChampKind, Fighter, Medal, MMAEvent, World } from "../../model/types";
-import { amDivisions, amMove, amPlace, bestMedal, medalTitle } from "../../world/amateur";
-import { bracketsOf, champTitle, medalTable, nextChamp, qualifyLine } from "../../world/championships";
+import type { Fighter, World } from "../../model/types";
+import { amDivisions, amPlace, amRankOf } from "../../world/amateur";
 import { FIELD_LEAD } from "../../world/champdates";
-import { fullName } from "../../world/core";
+import { medalTable, qualifyLine } from "../../world/championships";
+import { amRecordText, fullName } from "../../world/core";
 import { useWorld } from "../../state/store";
-import { go, Link } from "../router";
-import { Empty, Flag, Panel, ScrollRow } from "../components";
-import { Band } from "../art";
+import { Championships, champGroups, ChampNames, champOver, champSay, champWhere, pickChamp, upcomingChamp } from "../amateur/championships";
+import { Medals, medallists, type MedalView } from "../amateur/medals";
+import { AmRankings } from "../amateur/rankings";
+import { Fig } from "../art";
+import { ScrollRow } from "../components";
+import { go, Link, useVisit } from "../router";
+import { NextUp, Stage } from "../stage";
 
 type Tab = "rankings" | "championships" | "medals";
+const TABS: { id: Tab; label: string }[] = [
+  { id: "rankings", label: "Circuit rankings" },
+  { id: "championships", label: "Championships" },
+  { id: "medals", label: "Medal tables" },
+];
+
+const YOU = "Not ranked yet: a fight on the circuit puts a fighter on the list.";
 
 export function Amateur({ tab, sel }: { tab?: string; sel?: string }) {
   const w = useWorld();
-  const t: Tab = tab === "championships" || tab === "medals" ? tab : "rankings";
-  return (
-    <>
-      <Band
-        eyebrow="IMMAF · GAMMA"
-        title="The amateur scene"
-        sub="Eight IMMAF circuits ranked to ten at every weight. Each circuit's top four meet at its championship between March and September; the national teams go to GAMMA's world championships in October and IMMAF's in November. The professional promotions sign from the medal tables first."
-        tabs={
-          <ScrollRow className="tabs" active={t} label="Amateur">
-            {(["rankings", "championships", "medals"] as Tab[]).map((x) => (
-              <button key={x} className={x === t ? "on" : ""} onClick={() => go(`/amateur/${x}`)}>{x === "rankings" ? "Circuit rankings" : x === "championships" ? "Championships" : "Medal tables"}</button>
-            ))}
-          </ScrollRow>
-        }
-      />
-      <div className="wrap page-body">
-        <YourAmateurs w={w} />
-        {t === "rankings" ? <AmRankings w={w} circuit={sel} /> : t === "championships" ? <Championships w={w} sel={sel} /> : <Medals w={w} />}
-      </div>
-    </>
+  const t: Tab = TABS.find((x) => x.id === tab)?.id ?? "rankings";
+  const own = w.career.fighters.map((id) => w.fighters[id]).filter((f): f is Fighter => !!f && f.status === "active");
+  const mine = own.filter((f) => f.amateur);
+  const [medals, setMedals] = useVisit<MedalView>("amateur.medals", { kind: "all", real: false });
+  const tabs = (
+    <ScrollRow className="tabs" active={t} label="Amateur">
+      {TABS.map((x) => <button key={x.id} className={x.id === t ? "on" : ""} aria-current={x.id === t ? "page" : undefined} onClick={() => go(`/amateur/${x.id}`)}>{x.label}</button>)}
+    </ScrollRow>
   );
-}
-
-/** The player's amateurs: where each stands with the championships. */
-function YourAmateurs({ w }: { w: World }) {
-  const mine = w.career.fighters.map((id) => w.fighters[id]).filter((f): f is Fighter => !!f && f.amateur && f.status === "active");
-  if (!mine.length) return null;
-  return (
-    <div className="am-mine">
-      {mine.map((f) => (
-        <div key={f.id} className="am-mine-row">
-          <Link to={`/fighter/${f.id}`} className="am-mine-name"><Flag code={f.country} /> <b>{fullName(f)}</b> <span className="tiny dim">{f.am.w}-{f.am.l}{f.am.d ? `-${f.am.d}` : ""} amateur</span></Link>
-          <span className="small">{qualifyLine(w, f) ?? "Not ranked yet: a fight on the circuit puts a fighter on the list."}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// ---------- rankings ----------
-
-function AmRankings({ w, circuit }: { w: World; circuit?: string }) {
-  const cid = (circuit && CIRCUITS.includes(circuit as PromoId) ? circuit : CIRCUITS[0]) as PromoId;
-  const [only, setOnly] = useState<DivisionId | "all">("all");
-  const divs = amDivisions(cid);
+  if (t === "championships") {
+    const list = champGroups(w);
+    const g = pickChamp(list, sel);
+    const golds = g?.brackets.filter((x) => x.medals?.gold && w.fighters[x.medals.gold]?.ctrl).length ?? 0;
+    const countries = new Set(g?.brackets.flatMap((x) => x.slots[0] ?? []).map((id) => (id ? w.fighters[id]?.country : undefined)).filter(Boolean)).size;
+    return (
+      <>
+        <Stage
+          className="am-stage"
+          tabs={tabs}
+          eyebrow={<><span className="tag">{g ? champWhere(g) : "IMMAF and GAMMA"}</span>{g && <span>{g.kind === "continental" ? "The circuit's championship" : "World championships"}</span>}</>}
+          first={g ? String(g.year) : undefined}
+          title={g ? g.title.replace(/ \d{4}$/, "").replace(/^(IMMAF|GAMMA) /, "") : "The championships"}
+          say={g ? champSay(w, g) : "The circuits' championships run between March and September, the world championships in October and November."}
+          figs={g && g.brackets.length > 0 ? <><Fig n={g.brackets.length} k={champOver(g) ? "Champions" : "Brackets"} tone={champOver(g) ? "gold" : undefined} /><Fig n={countries} k={countries === 1 ? "Country" : "Countries"} />{golds > 0 && <Fig n={golds} k={golds === 1 ? "Gold for you" : "Golds for you"} tone="red" />}</> : undefined}
+          right={mine.length || !g ? <Mine w={w} list={mine} /> : <ChampNames w={w} g={g} />}
+        />
+        <div className="wrap page-body"><Championships w={w} list={list} pick={g} /></div>
+      </>
+    );
+  }
+  if (t === "medals") {
+    const table = medalTable(w, medals);
+    const top = table[0];
+    const best = medallists(w, medals, 1)[0];
+    return (
+      <>
+        <Stage
+          className="am-stage"
+          tabs={tabs}
+          eyebrow={<><span className="tag gold">Medal tables</span><span>{medals.real ? "With the real medals from before this world" : "This world's own medals"}</span></>}
+          title={top ? countryOf(top.country).name : "No medals yet"}
+          say={top ? `${plural(top.g, "gold")}, ${plural(top.s, "silver")} and ${plural(top.b, "bronze")}${table[1] ? `, ahead of ${landOf(table[1].country)}` : ""}.` : "The first championships of this world haven't been fought."}
+          right={best && best.g > 0 ? <NextUp k="First among the medallists" title={<Link to={`/fighter/${best.f.id}`}>{fullName(best.f)}</Link>}><p>{plural(best.g, "gold")}{best.s ? `, ${plural(best.s, "silver")}` : ""}{best.b ? `, ${plural(best.b, "bronze")}` : ""}</p></NextUp> : <Mine w={w} list={mine} />}
+        />
+        <div className="wrap page-body"><Medals w={w} v={medals} set={setMedals} table={table} /></div>
+      </>
+    );
+  }
+  // Your amateur's own circuit first, then the one of the part of the world your fighter is from.
+  const home = own[0] ? CIRCUITS.find((c) => PROMOTIONS[c].region === countryOf(own[0].country).region) : undefined;
+  const from = mine[0]?.promo && CIRCUITS.includes(mine[0].promo) ? mine[0].promo : undefined;
+  const cid = (sel && CIRCUITS.includes(sel as PromoId) ? sel : from ?? home ?? CIRCUITS[0]) as PromoId;
+  const me = mine.filter((f) => f.promo === cid).sort((a, b) => (amRankOf(w, a)?.rank ?? 99) - (amRankOf(w, b)?.rank ?? 99))[0];
+  const rank = me ? amRankOf(w, me) : null;
   const ev = upcomingChamp(w, "continental", cid);
+  const divs = amDivisions(cid);
   return (
     <>
-      <ScrollRow className="rk-divs" active={cid} label="Circuits">
-        {CIRCUITS.map((c) => (
-          <button key={c} type="button" className={`btn sm${c === cid ? " on" : ""}`} onClick={() => go(`/amateur/rankings/${c}`)}>{PROMOTIONS[c].short.replace("IMMAF ", "")}</button>
-        ))}
-      </ScrollRow>
-      <div className="am-champline">
-        <b>{PROMOTIONS[cid].name}</b>
-        <span className="small dim">
-          {ev ? `Championships ${fmtDate(ev.day, { year: false })} in ${ev.city}: the top four at every weight, picked from these lists on ${fmtDate(Math.max(w.day, ev.day - FIELD_LEAD.continental), { year: false })}.` : "Championships every year between March and September: the top four at every weight."}
-        </span>
-      </div>
-      <ScrollRow className="rk-divs" active={only} label="Divisions">
-        <button type="button" className={`btn sm${only === "all" ? " on" : ""}`} onClick={() => setOnly("all")}>All divisions</button>
-        {divs.map((d) => (
-          <button key={d} type="button" className={`btn sm${only === d ? " on" : ""}`} title={DIVISIONS[d].name} onClick={() => setOnly(d)}>{DIVISIONS[d].short}</button>
-        ))}
-      </ScrollRow>
-      <div className="rk-grid am-grid">
-        {(only === "all" ? divs : [only]).map((d) => <AmColumn key={d} w={w} promo={cid} d={d} />)}
-      </div>
+      <Stage
+        className="am-stage"
+        tabs={tabs}
+        eyebrow={<><span className={me ? "tag red" : "tag"}>{me ? (w.career.mode === "manager" ? "Your client" : "Your place") : "The circuit"}</span><span>{me ? PROMOTIONS[cid].name : "Ranked to ten at every weight"}</span></>}
+        first={me ? fullName(me) : undefined}
+        title={me ? (rank ? (rank.champ ? `Champion at ${DIVISIONS[me.div].name.toLowerCase()}` : `#${rank.rank} at ${DIVISIONS[me.div].name.toLowerCase()}`) : `Unranked at ${DIVISIONS[me.div].name.toLowerCase()}`) : PROMOTIONS[cid].name}
+        say={me ? wayIn(w, me) : ev ? `The championships are on ${fmtDate(ev.day, { year: false })} in ${ev.city}. The top four at every weight go, picked from these lists on ${fmtDate(Math.max(w.day, ev.day - FIELD_LEAD.continental), { year: false })}.` : `This year's championships are over. The next field is picked from these lists in ${ymd(w.day).y + 1}.`}
+        figs={me ? <><Fig n={amRecordText(me)} k="Amateur record" />{(me.medals ?? []).length > 0 && <Fig n={me.medals!.length} k={me.medals!.length === 1 ? "Medal" : "Medals"} tone="gold" />}</> : <><Fig n={divs.reduce((n, d) => n + (w.amRanks?.[cid]?.[d]?.length ?? 0), 0)} k="Ranked fighters" /><Fig n={divs.filter((d) => w.promos[cid]?.champs[d]).length} k={`Champions at ${divs.length} weights`} /></>}
+        right={me ? <Around w={w} f={me} promo={cid} /> : mine.length ? <Mine w={w} list={mine} /> : undefined}
+      />
+      <div className="wrap page-body"><AmRankings w={w} circuit={cid} /></div>
     </>
   );
 }
 
-function AmColumn({ w, promo, d }: { w: World; promo: PromoId; d: DivisionId }) {
-  const list = w.amRanks?.[promo]?.[d] ?? [];
-  // The champion stands over the numbers.
-  const top = list.length - (list[0] && amPlace(w, promo, d, list[0]) === "C" ? 1 : 0);
+/** What the place on the list leads to; the stage already says the place itself. */
+function wayIn(w: World, f: Fighter): string {
+  const q = qualifyLine(w, f);
+  return !q ? YOU : q.startsWith("In the") || !q.includes(": ") ? q : capital(q.slice(q.indexOf(": ") + 2));
+}
+
+/** The places around your amateur on the circuit's list. */
+function Around({ w, f, promo }: { w: World; f: Fighter; promo: PromoId }) {
+  const champ = w.promos[promo]?.champs[f.div];
+  const ids = [...(champ ? [champ] : []), ...(w.amRanks?.[promo]?.[f.div] ?? []).filter((id) => id !== champ)].filter((id) => w.fighters[id]);
+  if (!ids.length) return null;
+  const at = ids.indexOf(f.id);
+  const from = Math.max(0, Math.min((at < 0 ? ids.length : at) - 2, ids.length - (at < 0 ? 4 : 5)));
   return (
-    <article className="rk-col am-col">
-      <div className="am-head">
-        <span className="am-div">{DIVISIONS[d].name}</span>
-        <span className="am-n">{top ? `Top ${top}` : list.length ? "Champion" : "Unranked"}</span>
-      </div>
-      <div className="rk-list">
-        {list.length === 0 ? (
-          <div className="rk-item"><span /><span className="tiny dim">Nobody ranked yet</span><span /></div>
-        ) : (
-          list.map((id) => {
-            const f = w.fighters[id];
-            if (!f) return null;
-            const mv = amMove(w, promo, d, id);
-            const m = bestMedal(f);
-            return (
-              <Link key={id} to={`/fighter/${id}`} className={f.ctrl ? "me" : undefined}>
-                {amPlace(w, promo, d, id) === "C" ? <span className="rank c" title={`${PROMOTIONS[promo].short} champion`}>C</span> : <span className="n">{amPlace(w, promo, d, id)}</span>}
-                <span className="rk-name"><Flag code={f.country} /> <span className="ellip">{fullName(f)}</span>{m && m.kind !== "other" && <span className={`medal-dot ${m.color}`} title={medalTitle(m)} />}</span>
-                <span className="am-rec tiny dim">{f.am.w}-{f.am.l}{mv === "new" ? <b className="mv up"> new</b> : mv > 0 ? <b className="mv up"> ▲{mv}</b> : mv < 0 ? <b className="mv down"> ▼{-mv}</b> : null}</span>
-              </Link>
-            );
-          })
-        )}
-      </div>
-    </article>
+    <ol className="rn-ladder" aria-label={`The places around ${f.surname}`}>
+      {ids.slice(from, from + (at < 0 ? 4 : 5)).map((id) => <li key={id} className={id === f.id ? "me" : undefined}><Link to={`/fighter/${id}`}><b>{amPlace(w, promo, f.div, id)}</b><span>{fullName(w.fighters[id])}</span></Link></li>)}
+      {at < 0 && <li className="me"><Link to={`/fighter/${f.id}`}><b>–</b><span>{fullName(f)}</span></Link></li>}
+    </ol>
   );
 }
 
-// ---------- championships ----------
-
-interface ChampGroup {
-  key: string;
-  kind: ChampKind;
-  circuit?: PromoId;
-  year: number;
-  title: string;
-  brackets: AmBracket[];
-  ev?: MMAEvent | null;
-}
-
-function upcomingChamp(w: World, kind: ChampKind, circuit?: PromoId): MMAEvent | null {
-  for (const id of w.upcoming) {
-    const e = w.events[id];
-    if (e?.champ && e.champ.round === 0 && e.champ.kind === kind && e.champ.circuit === circuit) return e;
-  }
-  return null;
-}
-
-function groups(w: World): ChampGroup[] {
-  const y = ymd(w.day).y;
-  const out: ChampGroup[] = [];
-  const seen = new Set<string>();
-  for (const year of [y, y - 1]) {
-    for (const t of bracketsOf(w, year)) {
-      const key = `${t.year}:${t.kind}:${t.circuit ?? ""}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push({ key, kind: t.kind, circuit: t.circuit, year: t.year, title: champTitle(t.kind, t.year, t.circuit), brackets: bracketsOf(w, year).filter((x) => x.kind === t.kind && x.circuit === t.circuit) });
-    }
-  }
-  // Coming up, fields not yet named.
-  for (const id of w.upcoming) {
-    const e = w.events[id];
-    const c = e?.champ;
-    if (!c || c.round !== 0) continue;
-    const key = `${c.year}:${c.kind}:${c.circuit ?? ""}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ key, kind: c.kind, circuit: c.circuit, year: c.year, title: champTitle(c.kind, c.year, c.circuit), brackets: [], ev: e });
-  }
-  // In date order: the first day fought, or the first day on the calendar.
-  const firstDay = (g: ChampGroup): number => {
-    if (g.ev) return g.ev.day;
-    for (const t of g.brackets) {
-      const id = t.evs.find(Boolean);
-      if (id && w.events[id]) return w.events[id].day - (t.evs.indexOf(id) + (t.start ?? 0));
-    }
-    const e = upcomingChamp(w, g.kind, g.circuit);
-    return e && e.champ?.year === g.year ? e.day : Number.MAX_SAFE_INTEGER;
-  };
-  return out.sort((a, b) => firstDay(a) - firstDay(b));
-}
-
-function status(w: World, g: ChampGroup): { text: string; tone: "good" | "warn" | "info" | "" } {
-  if (!g.brackets.length) {
-    const named = g.ev ? g.ev.day - FIELD_LEAD[g.kind] : 0;
-    return { text: g.ev ? `${fmtDate(g.ev.day, { year: false })} · field named ${fmtDate(Math.max(named, w.day), { year: false })}` : "To come", tone: "" };
-  }
-  if (g.brackets.every((t) => t.done)) return { text: "Done", tone: "good" };
-  const live = g.brackets.find((t) => !t.done && t.made.some(Boolean));
-  return live ? { text: "Under way", tone: "warn" } : { text: "Field named", tone: "info" };
-}
-
-function Championships({ w, sel }: { w: World; sel?: string }) {
-  const list = groups(w);
-  const pick = list.find((g) => g.key === sel) ?? list.find((g) => g.brackets.length && !g.brackets.every((t) => t.done)) ?? list.filter((g) => g.brackets.length).slice(-1)[0] ?? list[0];
-  const [div, setDiv] = useState<string>("");
-  if (!list.length) return <Empty title="No championships yet">The circuits' championships run between March and September, the world championships in October and November.</Empty>;
-  const shown = pick?.brackets ?? [];
-  const cur = shown.find((t) => `${t.age}:${t.div}` === div) ?? shown[0];
+/** Your amateurs, and what each one's place leads to. */
+function Mine({ w, list }: { w: World; list: Fighter[] }) {
+  if (!list.length) return null;
   return (
-    <div className="am-champs">
-      <div className="am-champ-list" role="list">
-        {list.map((g) => {
-          const s = status(w, g);
-          const gold = g.brackets.filter((t) => t.medals?.gold && w.fighters[t.medals.gold]?.ctrl).length;
-          return (
-            <button key={g.key} role="listitem" className={`am-champ-card${g === pick ? " on" : ""}${g.kind !== "continental" ? " world" : ""}`} onClick={() => go(`/amateur/championships/${encodeURIComponent(g.key)}`)}>
-              <span className="acc-kind">{g.kind === "worlds" ? "World championships" : g.kind === "gamma" ? "GAMMA" : "Continental"}</span>
-              <b>{g.title}</b>
-              <span className="acc-foot">
-                <span className={`st ${s.tone}`}>{s.text}</span>
-                {gold > 0 && <span className="st gold">{gold} gold for you</span>}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <Panel title={pick?.title ?? "Championship"} hint={pick && !shown.length ? "The brackets appear when the field is named" : `${shown.length} bracket${shown.length === 1 ? "" : "s"}`} flush>
-        {!shown.length ? (
-          <Empty title="Not yet">{pick?.kind === "continental" ? "The circuit's top four at every weight, from the rankings on the day the field is named." : "Each country's best-ranked amateur at every weight, the eight best in the bracket."}</Empty>
-        ) : (
-          <>
-            <ScrollRow className="rk-divs am-bdivs" active={cur ? `${cur.age}:${cur.div}` : ""} label="Brackets">
-              {shown.map((t) => (
-                <button key={t.id} type="button" className={`btn sm${t === cur ? " on" : ""}`} onClick={() => setDiv(`${t.age}:${t.div}`)}>
-                  {DIVISIONS[t.div].short}{t.age === "junior" ? " jr" : ""}
-                  {t.medals?.gold && w.fighters[t.medals.gold]?.ctrl ? " ★" : ""}
-                </button>
-              ))}
-            </ScrollRow>
-            {cur && <BracketView w={w} t={cur} />}
-          </>
-        )}
-      </Panel>
-    </div>
+    <NextUp k={w.career.mode === "manager" ? "Your amateurs" : "Your way in"} title={list.length === 1 ? <Link to={`/fighter/${list[0].id}`}>{fullName(list[0])}</Link> : undefined}>
+      {list.slice(0, 3).map((f) => <p key={f.id}>{list.length > 1 && <><Link to={`/fighter/${f.id}`}><b>{fullName(f)}</b></Link>: </>}{qualifyLine(w, f) ?? YOU}</p>)}
+    </NextUp>
   );
-}
-
-/** A bracket, round by round, with the medals at the end. */
-function BracketView({ w, t }: { w: World; t: AmBracket }) {
-  const rounds = t.evs.length;
-  const names = rounds === 3 ? ["Quarterfinals", "Semifinals", "Final"] : ["Semifinals", "Final"];
-  const who = (id: string | null | undefined, won?: boolean) =>
-    id ? (
-      <span className={`bk-f${won === true ? " w" : won === false ? " l" : ""}${w.fighters[id]?.ctrl ? " me" : ""}`}>
-        <Flag code={w.fighters[id]?.country ?? "US"} /> <Link to={`/fighter/${id}`}>{w.fighters[id] ? fullName(w.fighters[id]) : "?"}</Link>
-      </span>
-    ) : (
-      <span className="bk-f tba">TBA</span>
-    );
-  const cols = [];
-  for (let r = 0; r < rounds; r++) {
-    const slots = t.slots[r];
-    const next = t.slots[r + 1];
-    const ev = t.evs[r] ? w.events[t.evs[r]!] : null;
-    const pairs = [];
-    const n = slots ? slots.length / 2 : Math.pow(2, rounds - r - 1);
-    for (let p = 0; p < n; p++) {
-      const a = slots?.[2 * p] ?? null;
-      const b = slots?.[2 * p + 1] ?? null;
-      const win = next?.[p];
-      const bout = ev ? ev.bouts.map((id) => w.bouts[id]).find((x) => x?.am && x.am.round === r && x.am.slot === p && x.am.id === t.id) : undefined;
-      // Level after three rounds, a championship fight goes to an extra round (IMMAF rules).
-      const rd = bout?.res?.ot ? "extra round" : `R${bout?.res?.round}`;
-      const how = bout?.res ? (bout.res.method === "DEC" ? (bout.res.ot ? "Dec, extra round" : "Dec") : bout.res.method === "SUB" ? `Sub ${rd}` : bout.res.method === "KO" || bout.res.method === "TKO" ? `KO ${rd}` : bout.res.method) : win && (!a || !b) ? "Walkover" : "";
-      pairs.push(
-        <div key={p} className="bk-match">
-          {who(a, win ? win === a : undefined)}
-          {who(b, win ? win === b : undefined)}
-          {how && <span className="bk-how tiny dim">{how}</span>}
-        </div>,
-      );
-    }
-    cols.push(
-      <div key={r} className="bk-round">
-        <div className="label">{names[r]}{ev ? ` · ${fmtDate(ev.day, { year: false })}` : ""}</div>
-        {pairs}
-      </div>,
-    );
-  }
-  const m = t.medals;
-  return (
-    <div className="bk-wrap">
-      <div className="bk" style={{ gridTemplateColumns: `repeat(${rounds}, minmax(170px, 1fr)) minmax(170px, 0.9fr)` }}>
-        {cols}
-        <div className="bk-round bk-medals">
-          <div className="label">Medals</div>
-          {m ? (
-            <>
-              <div className="bk-medal gold">{who(m.gold)}</div>
-              <div className="bk-medal silver">{who(m.silver)}</div>
-              {m.bronze.map((id) => <div key={id} className="bk-medal bronze">{who(id)}</div>)}
-            </>
-          ) : (
-            <span className="tiny dim">Gold, silver and two bronzes (both semifinal losers).</span>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ---------- medals ----------
-
-function Medals({ w }: { w: World }) {
-  const [kind, setKind] = useState<ChampKind | "all">("all");
-  const [real, setReal] = useState(false);
-  const table = medalTable(w, { kind, real });
-  const leaders = Object.values(w.fighters)
-    .map((f) => ({ f, ms: (f.medals ?? []).filter((m: Medal) => (real || !m.real) && (kind === "all" || m.kind === kind) && m.kind !== "other") }))
-    .filter((x) => x.ms.length)
-    .map((x) => ({ ...x, g: x.ms.filter((m) => m.color === "gold").length, s: x.ms.filter((m) => m.color === "silver").length, b: x.ms.filter((m) => m.color === "bronze").length }))
-    .sort((a, b) => b.g - a.g || b.s - a.s || b.b - a.b)
-    .slice(0, 20);
-  return (
-    <>
-      <div className="row am-medal-ctrl">
-        <div className="seg">
-          {(["all", "worlds", "gamma", "continental"] as const).map((k) => (
-            <button key={k} className={kind === k ? "on" : ""} onClick={() => setKind(k)}>{k === "all" ? "Every championship" : k === "worlds" ? "IMMAF Worlds" : k === "gamma" ? "GAMMA Worlds" : "Circuits"}</button>
-          ))}
-        </div>
-        <label className="small"><input type="checkbox" checked={real} onChange={(e) => setReal(e.target.checked)} /> Include real medals from before this world</label>
-      </div>
-      <div className="grid">
-        <div className="c6">
-          <Panel title="By country" flush>
-            {table.length === 0 ? <Empty title="No medals yet">The first championships of this world haven't been fought.</Empty> : (
-              <table className="tbl compact medal-tbl">
-                <thead><tr><th>#</th><th>Country</th><th className="c">Gold</th><th className="c">Silver</th><th className="c">Bronze</th><th className="c">Total</th></tr></thead>
-                <tbody>
-                  {table.slice(0, 25).map((r, i) => (
-                    <tr key={r.country}>
-                      <td className="dim">{i + 1}</td>
-                      <td><Flag code={r.country} /> {countryOf(r.country).name}</td>
-                      <td className="c"><b>{r.g}</b></td>
-                      <td className="c">{r.s}</td>
-                      <td className="c">{r.b}</td>
-                      <td className="c dim">{r.g + r.s + r.b}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </Panel>
-        </div>
-        <div className="c6">
-          <Panel title="The medallists" flush>
-            {leaders.length === 0 ? <Empty title="No medallists yet" /> : (
-              <table className="tbl compact medal-tbl">
-                <thead><tr><th>Fighter</th><th>Now</th><th className="c">Gold</th><th className="c">Silver</th><th className="c">Bronze</th></tr></thead>
-                <tbody>
-                  {leaders.map(({ f, g, s, b }) => (
-                    <tr key={f.id} className={f.ctrl ? "me" : undefined}>
-                      <td><Flag code={f.country} /> <Link to={`/fighter/${f.id}`}><b>{fullName(f)}</b></Link></td>
-                      <td className="small dim">{f.amateur ? "Amateur" : f.promo ? PROMOTIONS[f.promo].short : "Free agent"}</td>
-                      <td className="c"><b>{g}</b></td>
-                      <td className="c">{s}</td>
-                      <td className="c">{b}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </Panel>
-        </div>
-      </div>
-    </>
-  );
-}
-
-/** For other pages: the next championship a fighter is heading for, in a line. */
-export function nextChampLine(w: World, f: Fighter): string | null {
-  const e = nextChamp(w, f);
-  return e ? `${e.name.split(":")[0]} · ${fmtDate(e.day, { year: false })}` : null;
 }

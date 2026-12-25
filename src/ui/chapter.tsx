@@ -21,7 +21,7 @@ export function ChapterPanel({ w, f, home }: { w: World; f: Fighter; home?: bool
     <Panel title="Chapter" acts={open && !home ? <Link to={`/inbox/${open.id}`} className="textlink">Pick the next goal</Link> : undefined}>
       {c && p ? (
         <>
-          <div className="dx" style={{ fontSize: 22 }}>{chapterLabel(c)}</div>
+          <div className="dx" style={{ fontSize: 24 }}>{chapterLabel(c)}</div>
           <div className="small" style={{ marginTop: 4 }}>{p.text}</div>
           <div className="tiny dim" style={{ marginTop: 4 }}>By {fmtDate(c.until)} · {left} month{left === 1 ? "" : "s"} left · {money(c.pay)} bonus</div>
         </>

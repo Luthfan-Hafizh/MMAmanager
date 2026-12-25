@@ -162,6 +162,8 @@ export function findCall(w: World, ev: MMAEvent, b: Bout, stay: Fighter, days: n
   const divLimit = classLimit(ev.promo, b.div);
   let best: Call | null = null;
   for (const id of w.career.fighters) {
+    // Nobody is rung for the place they've just given up themselves.
+    if (id === b.a || id === b.b || id === b.replaced) continue;
     const f = w.fighters[id];
     const fc = w.career.fc[id];
     // On the promotion's list after a pitch: willing for its calls even with short notice off.

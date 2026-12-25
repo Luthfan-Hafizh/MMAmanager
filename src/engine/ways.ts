@@ -28,6 +28,13 @@ export interface Ways extends Record<WayKey, number> {
   shotEase: number;
   /** Submissions off a stuffed shot: their habit of trying them, at the rate it grows on the mat. */
   neck: number;
+  /**
+   * What their strikes take out of the other one. `hit` makes a fighter win as often as their rating
+   * says; the judges see all of it, the body only the root of it. With all of it, a busy striker's
+   * shots did up to three times the harm, and nobody was left standing for the cards: the best
+   * volume punchers stopped seven opponents in ten over five rounds.
+   */
+  hurt: number;
 }
 
 /**
@@ -66,6 +73,7 @@ export function waysFrom(logs: readonly number[], share = 1): Ways {
   w.ease = Math.pow(w.vol, -0.7);
   w.shotEase = Math.pow(w.td, -0.6);
   w.neck = Math.pow(w.sub, 0.75);
+  w.hurt = Math.sqrt(w.hit);
   return w;
 }
 

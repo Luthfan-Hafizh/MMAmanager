@@ -5,11 +5,12 @@
 
 import { fmtDate } from "../core/time";
 import { money } from "../core/util";
-import { PROMOTIONS, type PromoId } from "../data/promotions";
+import { type PromoId, the } from "../data/promotions";
 import { TECHNIQUES, type TechId } from "../data/techniques";
 import { ATTR_INFO, type AttrKey } from "../model/attributes";
 import type { Fact, Fighter, FighterCareer, Message, MessageAction, World } from "../model/types";
-import { fullName } from "../world/core";
+import { firstName, fullName } from "../world/core";
+import { readerWords } from "./clientwords";
 import { notify } from "./inbox";
 import { ledger } from "./money";
 import { adjustRapport, rapport, rapportLabel } from "./promoter";
@@ -58,9 +59,11 @@ export function teamView(w: World, m: Message): TeamView | null {
     else if (a.gain && broke) line = bold ? "Take it. The bank needs it." : "The money would help right now.";
     else if (costs && broke) line = bold ? "We'll find the money. It's worth it." : "We can't really afford it right now.";
     else if (tiring && camp) line = bold ? "A day off the plan won't kill the camp." : "Not in the middle of a camp. The fight comes first.";
-    else if (NO_IDS.has(id) || /Nothing changes|Nothing gained/.test(h)) line = bold ? "Safe, and forgettable." : "The safe call. Nothing lost.";
+    else if (/Nothing changes|Nothing gained|nothing lost/i.test(h)) line = bold ? "Safe, and forgettable." : "The safe call. Nothing lost.";
+    // A no with a price of its own is no safe call.
+    else if (NO_IDS.has(id)) line = !h ? (bold ? "Safe, and forgettable." : "The quiet way.") : bold ? "The quiet way. Quiet doesn't get remembered." : "The quiet way, but it isn't free either.";
     else if (chance) line = bold ? "I like the odds." : "Know the odds before you pick this.";
-    else if (costs) line = bold ? "Money well spent." : "Worth it, if the bank can take it.";
+    else if (costs) line = bold ? "Money well spent." : w.career.mode === "manager" ? `Worth it, if ${firstName(f)} can afford it.` : "Worth it, if the bank can take it.";
     else if (a.primary) line = bold ? "This one. Easy." : "This is the sensible one.";
     else line = bold ? "Not my pick, but it's your career." : "Fine either way.";
     lines[a.id] = line;
@@ -190,7 +193,7 @@ const FOLLOWS: Record<string, Follow> = {
   "supplement:take": {
     days: 121,
     run: (w, f, fc) =>
-      (f.susp ?? 0) > w.day ? null : { subject: "The four months are up", body: `No test came back positive. The tub is empty, and nobody at the gym is asking where to buy another. ${fullName(f)} got away with it, this time.`, facts: [mor(f, fc, 2)] },
+      (f.susp ?? 0) > w.day ? null : { subject: "The four months are up", body: `No test came back positive. The tub is empty, and nobody at the gym is asking where to buy another. You got away with it, this time.`, facts: [mor(f, fc, 2)] },
   },
   "supplement:test": {
     days: 14,
@@ -202,11 +205,11 @@ const FOLLOWS: Record<string, Follow> = {
   },
   "hospital:visit": {
     days: 35,
-    run: (w, f, fc) => ({ subject: "A letter from the ward", body: `A letter in a child's handwriting, with a drawing of ${f.surname} in the cage holding a belt. "I'm out of hospital now. I watched your fight." It goes up on the gym wall.`, facts: [mor(f, fc, 3)] }),
+    run: (w, f, fc) => ({ subject: "A letter from the ward", body: `A letter in a child's handwriting, with a drawing of you in the cage holding a belt. "I'm out of hospital now. I watched your fight." It goes up on the gym wall.`, facts: [mor(f, fc, 3)] }),
   },
   "hospital:donate": {
     days: 60,
-    run: (w, f) => ({ subject: "The new playroom opens", body: `The donation paid for part of a new playroom on the children's ward. There's a small plaque by the door with ${fullName(f)}'s name on it, and a photo in the local paper.`, facts: [popUp(f, 0.3)] }),
+    run: (w, f) => ({ subject: "The new playroom opens", body: `The donation paid for part of a new playroom on the children's ward. There's a small plaque by the door with your name on it, and a photo in the local paper.`, facts: [popUp(f, 0.3)] }),
   },
   "viral:merch": {
     days: 30,
@@ -239,7 +242,7 @@ const FOLLOWS: Record<string, Follow> = {
   },
   "documentary:camp": {
     days: 150,
-    run: (w, f, fc) => ({ subject: "The documentary airs", body: `The documentary about the camp is out. The early mornings, the cut, the fight. People who have never watched MMA are writing to ${f.surname} about it.`, facts: [popUp(f, 1.2), mor(f, fc, 2)] }),
+    run: (w, f, fc) => ({ subject: "The documentary airs", body: `The documentary about the camp is out. The early mornings, the cut, the fight. People who have never watched MMA are writing to you about it.`, facts: [popUp(f, 1.2), mor(f, fc, 2)] }),
   },
   "celebrity:yes": {
     days: 40,
@@ -247,7 +250,7 @@ const FOLLOWS: Record<string, Follow> = {
   },
   "gamecover:yes": {
     days: 180,
-    run: (w, f) => ({ subject: "The game comes out", body: `The game is out, with ${fullName(f)} on the cover. It's in shop windows and on adverts at bus stops; kids at the gym pick you in it and lose on purpose.`, facts: [popUp(f, 0.8)] }),
+    run: (w, f) => ({ subject: "The game comes out", body: `The game is out, with you on the cover. It's in shop windows and on adverts at bus stops; kids at the gym pick you in it and lose on purpose.`, facts: [popUp(f, 0.8)] }),
   },
   "baby:home": {
     days: 60,
@@ -267,7 +270,7 @@ const FOLLOWS: Record<string, Follow> = {
   },
   "hometown:go": {
     days: 21,
-    run: (w, f) => ({ subject: `A mural in ${f.hometown}`, body: `Somebody painted a mural of ${f.surname} on a wall in ${f.hometown}, from a photo taken on the day. It's the background of half the town's pictures now.`, facts: [popUp(f, 0.4)] }),
+    run: (w, f) => ({ subject: `A mural in ${f.hometown}`, body: `Somebody painted a mural of you on a wall in ${f.hometown}, from a photo taken on the day. It's the background of half the town's pictures now.`, facts: [popUp(f, 0.4)] }),
   },
   "sponsorwar:brand": {
     days: 180,
@@ -293,7 +296,7 @@ const FOLLOWS: Record<string, Follow> = {
       if (promo) adjustRapport(w, f, promo, -1, "Never reported an approach to fix a fight");
       return {
         subject: "The investigators call",
-        body: `The people who offered money to lose a fight have been caught, and ${fullName(f)}'s number is in their phone. The investigators want to know why it was never reported. Nobody thinks the money was taken; ${promo ? `the ${PROMOTIONS[promo].short}` : "the promotion"} still wishes somebody had said something.`,
+        body: `The people who offered money to lose a fight have been caught, and your number is in their phone. The investigators want to know why it was never reported. Nobody thinks the money was taken; ${promo ? the(promo) : "the promotion"} still wishes somebody had said something.`,
         facts: [mor(f, fc, -1), ...(promo ? [{ k: "Promotion", v: "Likes you a little less", tone: "bad" as const }] : [])],
       };
     },
@@ -308,7 +311,7 @@ const FOLLOWS: Record<string, Follow> = {
   },
   "homeflood:go": {
     days: 40,
-    run: (w, f) => ({ subject: `A letter from ${f.hometown}`, body: `The town hall in ${f.hometown} writes: the houses that were cleared are lived in again, and the school wants ${f.surname} back to open its new gym floor.`, facts: [popUp(f, 0.3)] }),
+    run: (w, f) => ({ subject: `A letter from ${f.hometown}`, body: `The town hall in ${f.hometown} writes: the houses that were cleared are lived in again, and the school wants you back to open its new gym floor.`, facts: [popUp(f, 0.3)] }),
   },
   "hacked:own": {
     days: 30,
@@ -348,12 +351,9 @@ export function followWeekly(w: World): void {
       if (!out) continue;
       notify(w, { kind: "life", fighter: f.id, from: "Follow-up", subject: out.subject, body: out.body, facts: out.facts?.length ? out.facts : undefined });
       const fcs = (fc.story ??= []);
-      fcs.unshift({ day: w.day, title: out.subject, pick: "", text: out.body });
+      fcs.unshift({ day: w.day, title: readerWords(w, f, out.subject), pick: "", text: readerWords(w, f, out.body) });
     }
   }
 }
-
-/** Every key a follow-up can come from: for the checks. */
-export const FOLLOW_KEYS = Object.keys(FOLLOWS);
 
 export type { MessageAction };

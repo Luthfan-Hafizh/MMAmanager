@@ -146,10 +146,6 @@ export function planName(p: FightPlan): string {
   return STYLE_NAMES[p.style];
 }
 
-export function samePlan(a: FightPlan, b: FightPlan): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
 /** The fighters' styles, when the plan is for real fighters (and not just their attributes). */
 export interface PlanStyles {
   me?: FighterStyle;
@@ -166,6 +162,7 @@ export const STYLE_TD: Record<WrestleStyle, number> = {
   functional: 2.5, wrestleBoxer: 2.5, scrambler: 2, sprawl: 0,
   frontHead: 1, pacePusher: 4, kneeShot: 0.5, slam: 3, bodyLock: 2.5,
   timing: 2.5, grips: 2.5,
+  escape: 2,
 };
 
 /**
@@ -244,12 +241,14 @@ export const STYLE_TOP: Record<GrappleStyle, TopMode> = {
   catchWrestler: "balanced", positional: "control", getup: "balanced", smother: "control",
   sweeper: "balanced", guillotine: "subs", elbows: "gnp", strategic: "balanced",
   judoFinisher: "subs", guardPuller: "subs", crucifix: "gnp", guardStriker: "balanced",
+  standup: "balanced",
 };
 export const STYLE_BOTTOM: Record<GrappleStyle, BottomMode> = {
   subHunter: "guard", guard: "guard", legLocker: "guard", backTaker: "balanced", passer: "balanced",
   catchWrestler: "balanced", positional: "balanced", getup: "getup", smother: "balanced",
   sweeper: "balanced", guillotine: "guard", elbows: "balanced", strategic: "balanced",
   judoFinisher: "balanced", guardPuller: "guard", crucifix: "balanced", guardStriker: "guard",
+  standup: "getup",
 };
 
 /** The top and bottom game a fighter's styles call for: the plan's ground dials as they would set them. */
@@ -261,8 +260,9 @@ export function styleGround(st: FighterStyle, me: Attrs): { top: TopMode; bottom
   if (st.w === "pounder" && top !== "subs") top = "gnp";
   if (top === "balanced" && st.w === "rider" && st.g !== "passer" && st.g !== "backTaker") top = "control";
   if (top === "balanced" && st.g === "getup" && me.groundStrikes >= 12) top = "gnp";
+  if (top === "balanced" && me.groundStrikes >= 15 && me.groundStrikes > me.subs + 1) top = "gnp";
   let bottom = STYLE_BOTTOM[st.g];
-  if (bottom === "balanced" && st.w === "sprawl") bottom = "getup";
+  if (bottom === "balanced" && (st.w === "sprawl" || st.w === "escape")) bottom = "getup";
   return { top, bottom };
 }
 
@@ -271,7 +271,8 @@ export function styleGround(st: FighterStyle, me: Attrs): { top: TopMode; bottom
  * On Hard a camp starts here and the rest is up to you.
  */
 export function stylePlan(me: Attrs, st?: FighterStyle): FightPlan {
-  const tag = styleOf(me);
+  // Ground and pound is for the mat: being good at it makes nobody a stand-up striker.
+  const tag = styleOf({ ...me, groundStrikes: (me.boxing + me.kicks + me.power) / 3 });
   let style: PlanStyle;
   switch (tag) {
     case "Boxer": style = "boxer"; break;
@@ -502,6 +503,10 @@ export interface Dials {
   botUp: number;
   botSub: number;
   botSweep: number;
+  /** Told to get up: how much of the danger on the way (the neck, the back, a trapped arm) is left. */
+  botRisk: number;
+  /** How much of the time underneath goes into work: told to get up, the fighter never stops moving, and pays for it in breath. */
+  botWork: number;
   finish: boolean;
   defTdd: number;
   defGuard: number;
@@ -537,8 +542,12 @@ export function dialsOf(p: FightPlan): Dials {
     topSub: p.top === "subs" ? 2.4 : p.top === "gnp" ? 0.6 : p.top === "control" ? 0.4 : 1,
     topHold: p.top === "control" ? 1.7 : p.top === "gnp" ? 0.7 : 1,
     botUp: p.bottom === "getup" ? 1.8 : p.bottom === "guard" ? 0.45 : 1,
-    botSub: p.bottom === "guard" ? 2.2 : p.bottom === "getup" ? 0.4 : 1,
-    botSweep: p.bottom === "guard" ? 1.5 : 1,
+    // "Get up at once" means it: no submission from underneath, no guard pulls, hardly a sweep, and
+    // the neck and the back looked after on the way. Everything goes into standing up.
+    botSub: p.bottom === "guard" ? 2.2 : p.bottom === "getup" ? 0 : 1,
+    botSweep: p.bottom === "guard" ? 1.5 : p.bottom === "getup" ? 0.5 : 1,
+    botRisk: p.bottom === "getup" ? 0.65 : 1,
+    botWork: p.bottom === "getup" ? 1.25 : 1,
     finish: p.finish,
     defTdd: p.defense === "tdd" ? 1 : 0,
     defGuard: p.defense === "guard" ? 1 : 0,

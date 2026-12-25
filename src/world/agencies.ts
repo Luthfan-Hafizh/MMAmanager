@@ -11,7 +11,7 @@ import { countryOf, type RegionId } from "../data/countries";
 import { PROMOTIONS, TIER_RANK } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Fighter, RivalAgency, World } from "../model/types";
-import { addNews, fullName, nextId } from "./core";
+import { addNews, fullName, nextId, activeFighters } from "./core";
 import { bestMedal, prospectWatch } from "./amateur";
 
 const FIRST = ["Summit", "Northstar", "Ironclad", "Keystone", "Vanguard", "Meridian", "Crown", "Atlas", "Harbor", "Redline", "Bluewater", "Granite", "Sterling", "Apex Line"];
@@ -39,16 +39,25 @@ export function agencyById(w: World, id: string | undefined): RivalAgency | null
   return id ? w.agencies?.find((a) => a.id === id) ?? null : null;
 }
 
-/** How many fighters an agency manages, and how many in the UFC or the PFL. */
-export function agencyStable(w: World, a: RivalAgency): { n: number; big: number } {
-  let n = 0;
-  let big = 0;
-  for (const f of Object.values(w.fighters)) {
-    if (f.agent !== a.id || f.status !== "active") continue;
-    n++;
-    if (f.promo === "ufc" || f.promo === "pfl" || f.promo === "one") big++;
+/** How many fighters an agency manages, and how many of them on the biggest stages. */
+export interface Stable {
+  n: number;
+  big: number;
+}
+
+const onTheBooks = (s: Stable, f: Fighter) => {
+  s.n++;
+  if (f.promo === "ufc" || f.promo === "pfl" || f.promo === "one") s.big++;
+};
+
+/** Every agency's stable, by its id. */
+export function agencyStables(w: World): Map<string, Stable> {
+  const by = new Map<string, Stable>((w.agencies ?? []).map((a) => [a.id, { n: 0, big: 0 }]));
+  for (const f of activeFighters(w)) {
+    const s = f.agent ? by.get(f.agent) : undefined;
+    if (s) onTheBooks(s, f);
   }
-  return { n, big };
+  return by;
 }
 
 /** A fighter worth managing: the world's own, young and good, or with medals. */
@@ -66,12 +75,14 @@ export function monthlyAgencies(w: World, rng: Rng): void {
   if (!w.agencies?.length) return;
   const watch = prospectWatch(w, 40).map((x) => x.f);
   // Unbeaten young professionals too.
-  const pros = Object.values(w.fighters)
+  const pros = activeFighters(w)
     .filter((f) => !f.real && !f.ctrl && !f.agent && f.status === "active" && !f.amateur && f.rec.l === 0 && f.rec.w >= 3 && ageAt(f.birth, w.day) <= 26)
     .sort((a, b) => ovrOf(b.attrs) - ovrOf(a.attrs))
     .slice(0, 40);
   const pool = [...watch, ...pros].filter((f) => !f.agent && !f.real);
+  const stables = agencyStables(w);
   for (const a of w.agencies) {
+    const st = stables.get(a.id)!;
     const n = rng.chance(0.5) ? 1 : rng.chance(0.4) ? 2 : 0;
     for (let k = 0; k < n; k++) {
       const local = pool.filter((f) => !f.agent && countryOf(f.country).region === a.region);
@@ -80,12 +91,12 @@ export function monthlyAgencies(w: World, rng: Rng): void {
       const pick = list.sort((x, y) => worth(w, y) - worth(w, x))[rng.int(0, Math.min(3, list.length - 1))];
       if (!pick || worth(w, pick) <= 0) continue;
       pick.agent = a.id;
+      onTheBooks(st, pick);
       const m = bestMedal(pick);
       if (m && m.color === "gold" && m.kind !== "continental" && rng.chance(0.5)) {
         addNews(w, { kind: "other", fighters: [pick.id], text: `${fullName(pick)}, ${m.year} ${m.kind === "gamma" ? "GAMMA" : "IMMAF"} world champion, signs with ${a.name}.` });
       }
     }
-    const st = agencyStable(w, a);
     a.rep = Math.round(clamp(a.rep + (clamp(30 + st.big * 6 + st.n * 0.8, 10, 95) - a.rep) * 0.05, 5, 98));
   }
 }

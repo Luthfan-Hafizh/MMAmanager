@@ -17,16 +17,19 @@ import { RapportLine } from "./decline";
 import { QuickTape } from "./tape";
 import { piOffer, PI_FASTER, rehabAtPI } from "../career/rehab";
 import { changed, toast } from "../state/store";
+import { cantPay } from "../career/bank";
+import { wordsFor } from "../career/clientwords";
+import { faceOf } from "./voice";
 
 /** The adviser's verdict, the headline and the reasons for and against. */
 const ASKED: Record<NonNullable<FightOffer["asked"]>, string> = { money: "more money", catch: "a catchweight", next: "a ranked fight next", spot: "a main-card spot", bonus: "a guaranteed bonus", travel: "travel paid", later: "a later card" };
 
 export function AdviceCard({ a, compact }: { a: Advice; compact?: boolean }) {
-  const initials = a.who.split(/[\s,]+/).filter((x) => x && x[0] === x[0].toUpperCase()).slice(0, 2).map((x) => x[0]).join("");
+  const face = faceOf(a.who, a.role);
   return (
     <div className={`advice v-${a.verdict}${compact ? " compact" : ""}`}>
       <div className="advice-h">
-        <span className="advice-av" aria-hidden="true">{initials || "?"}</span>
+        <span className="advice-av" style={{ background: face.color }} aria-hidden="true">{face.initials}</span>
         <span className="advice-who">
           <span className="label">{a.role === "manager" ? "Manager's advice" : a.role === "coach" ? "Coach's view" : "Analyst's view"}</span>
           <span className="small">{a.who}</span>
@@ -71,6 +74,7 @@ export function FightOfferView({ w, o, f, compact }: { w: World; o: FightOffer; 
   // Away from the fighter's own division: how much bigger the opponent is, beside the weight.
   const gap = !o.limit && awayText(f, o.div) ? Math.round(opp.walk - f.walk) : 0;
   const advice = adviseFight(w, f, o);
+  const say = wordsFor(w, f);
   const answer = o.expires <= w.day ? "Answer today" : `Answer by ${fmtDate(o.expires, { year: false })}`;
   return (
     <div className="offer-view">
@@ -109,7 +113,7 @@ export function FightOfferView({ w, o, f, compact }: { w: World; o: FightOffer; 
               <>
                 <b>{up ? "A division up" : "A division down"}</b>
                 <span>{DIVISIONS[o.div].name}</span>
-                {there ? <span>You're #{there} there</span> : null}
+                {there ? <span>{say(`You're #${there} there`)}</span> : null}
               </>
             )}
           </div>
@@ -119,7 +123,7 @@ export function FightOfferView({ w, o, f, compact }: { w: World; o: FightOffer; 
         <div>
           <div className="label">Opponent</div>
           <div className="dx" style={{ fontSize: 24 }}><Link to={`/fighter/${opp.id}`}>{fullName(opp)}</Link></div>
-          <div className="small dim">{(() => { const s = cardStanding(w, opp, ev?.promo); return `${s.rec}${s.am ? " as an amateur" : ""} · ${s.rank}`; })()}{p !== null ? <> · you're <b>{moneyline(p)}</b></> : null}</div>
+          <div className="small dim">{(() => { const s = cardStanding(w, opp, ev?.promo); return `${s.rec}${s.am ? " as an amateur" : ""} · ${s.rank}`; })()}{p !== null ? <> · {say("you're")} <b>{moneyline(p)}</b></> : null}</div>
         </div>
         <div>
           <div className="label">When</div>
@@ -133,7 +137,7 @@ export function FightOfferView({ w, o, f, compact }: { w: World; o: FightOffer; 
         </div>
         <div>
           <div className="label">Camp</div>
-          <div><b>{o.stay ? "Your camp goes on" : campText(days)}</b></div>
+          <div><b>{o.stay ? "The camp goes on" : campText(days)}</b></div>
           <div className="small dim">{o.rounds} rounds{o.kind === "title" || o.kind === "interim" || o.kind === "vacant" ? " · title fight" : o.kind === "eliminator" ? " · eliminator" : ""}</div>
         </div>
         <div>
@@ -142,6 +146,7 @@ export function FightOfferView({ w, o, f, compact }: { w: World; o: FightOffer; 
           <div className="small dim">{o.raised ? "Their better number" : o.asked === "money" ? "After you asked" : o.thanks ? "With a thank-you for the save" : o.shortNotice && !o.stay ? "Short-notice money" : PROMOTIONS[o.promo].short} · <RapportLine w={w} fighter={f.id} promo={o.promo} /></div>
         </div>
       </div>
+      <AdviceCard a={advice} compact={compact} />
       {!compact && (
         <div className="offer-tape">
           <div className="spread" style={{ marginBottom: 8 }}>
@@ -154,7 +159,6 @@ export function FightOfferView({ w, o, f, compact }: { w: World; o: FightOffer; 
           <QuickTape w={w} me={f} opp={opp} promo={o.promo} day={o.day} title={false} />
         </div>
       )}
-      <AdviceCard a={advice} compact={compact} />
     </div>
   );
 }
@@ -174,7 +178,7 @@ export function InjuryCard({ w, f }: { w: World; f: Fighter }) {
       <div className="spread">
         <div>
           <div className="label">{SEVERITY_TEXT[d.sev]} injury{inj.surgery ? " · surgery" : ""}{inj.aggravated ? " · made worse" : ""}</div>
-          <div className="dx" style={{ fontSize: 22 }}>{inj.name}</div>
+          <div className="dx" style={{ fontSize: 24 }}>{inj.name}</div>
         </div>
         <div className="injury-left">
           <b>{left >= 63 ? `${Math.round(left / 30.4)} mo` : `${Math.max(1, Math.round(left / 7))} wk`}</b>
@@ -207,7 +211,7 @@ function PiRehab({ w, f }: { w: World; f: Fighter }) {
           {o.local ? "It's in your gym's city: no travel." : `Travel and housing: ${money(o.cost)} for ${o.weeks} week${o.weeks === 1 ? "" : "s"}.`}
         </p>
       </div>
-      <button className="btn sm" onClick={() => { toast(rehabAtPI(w, f), "good"); changed(); }}>Rehab at the PI</button>
+      <button className="btn sm" disabled={!!cantPay(w, o.cost)} title={cantPay(w, o.cost) ?? undefined} onClick={() => { toast(rehabAtPI(w, f), "good"); changed(); }}>Rehab at the PI</button>
     </div>
   );
 }

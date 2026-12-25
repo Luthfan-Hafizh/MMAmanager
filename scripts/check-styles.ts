@@ -44,7 +44,9 @@ const styleSeed = (id: StyleId) => 4100 + (hashString(`style:${id}`) % 100000);
 // wrestling or a grappling one. The plain styles are real styles, the positional grappler a
 // strong one, so they're not the yardstick for this.
 if (want("slots") && !quick) {
-  const N = nArg || 400;
+  // The spread of three averages is pushed up by their noise: at 400 fights a style it read 4.8 points
+  // where 1600 read 3.6, so the check plays 1600.
+  const N = nArg || 1600;
   const keepRef = REF.map((id) => STYLE_BALANCE[id]);
   for (const id of REF) STYLE_BALANCE[id] = 0;
   console.log(`
@@ -116,7 +118,10 @@ if (want("shape")) {
 
 // ---------- 2. Mastery is worth having ----------
 if (want("mastery")) {
-  const N = nArg || (quick ? 240 : 600);
+  // Two win rates 600 fights apart differ by about 3 points on chance alone, as much as the floor below:
+  // the full check plays 1500 a side, so a style worth 8 points can't fall under 3 by luck. The short
+  // one judges only the average of the eight, which 700 a side know to within a point.
+  const N = nArg || (quick ? 700 : 1500);
   console.log(`\n== Mastery 25 against 85, the rest plain (${N} fights each) ==`);
   const ids: StyleId[] = ["outBoxer", "khao", "dutch", "pressure", "chain", "rider", "subHunter", "backTaker"];
   let sum = 0;
@@ -133,7 +138,8 @@ if (want("mastery")) {
   }
   const avg = sum / ids.length;
   console.log(`  average ${avg >= 0 ? "+" : ""}${(avg * 100).toFixed(1)} points (target +8 to +13: about ten, as the guide says)`);
-  if (avg < 0.08 || avg > 0.13) fail(`Mastery 25 to 85 is worth ${(avg * 100).toFixed(1)} points on average (target 8 to 13)`);
+  const slack = quick ? 0.01 : 0;
+  if (avg < 0.08 - slack || avg > 0.13 + slack) fail(`Mastery 25 to 85 is worth ${(avg * 100).toFixed(1)} points on average (target 8 to 13)`);
 }
 
 // ---------- 3. Every style hunts a weak spot ----------

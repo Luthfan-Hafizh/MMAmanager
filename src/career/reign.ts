@@ -7,9 +7,9 @@
 // event fell through (world/matchmaking.ts, champRescue). Until one is picked, the promotion's own pace.
 
 import { DIVISIONS } from "../data/divisions";
-import { PROMOTIONS } from "../data/promotions";
+import { PROMOTIONS, the, The } from "../data/promotions";
 import type { Fighter, Message, ReignPlan, World } from "../model/types";
-import { fullName, touch } from "../world/core";
+import { firstName, fullName, touch } from "../world/core";
 import { defenceGap, planGap, reignPlan } from "../world/matchmaking";
 import { notify } from "./inbox";
 import { acceptFight, campNotice } from "./offers";
@@ -43,24 +43,25 @@ export function paceText(w: World, f: Fighter): string {
   const plan = planOf(w, f);
   if (plan) return planLabel(plan);
   const n = w.career.fc[f.id]?.defPace;
-  return n ? `${n === 1 ? "one defence" : `${WORDS[n]} defences`} a year` : `${shortOf(f)}'s own pace`;
+  return n ? `${n === 1 ? "one defence" : `${WORDS[n]} defences`} a year` : `${f.promo ? The(f.promo) : "The promotion"}'s own pace`;
 }
 
 /** What a plan means for this champion, in a line or two. */
 export function planNote(w: World, f: Fighter, plan: ReignPlan): string {
-  const short = shortOf(f);
+  const short = f.promo ? the(f.promo) : "the promotion";
+  const Short = f.promo ? The(f.promo) : "The promotion";
   const you = w.career.mode === "manager" ? f.surname : "you";
   if (plan === "steady") return `A defence about every ${monthsText(planGap(plan))}: more purses and more fame, less time to heal between camps. When a main event falls through, ${short} may ask ${you} to save the card.`;
   if (plan === "max") return `A defence whenever ${you === "you" ? "you're" : `${you} is`} cleared and a title card has room: four or more a year, the most money and fame and the most wear. The first champion ${short} calls when a main event falls through.`;
   if (plan === "big") return `One defence a year, against the biggest name in the top five unless ${short} has named the contender. Past a year without a fight booked, ${short} can make an interim title.`;
-  return `A defence about every ${monthsText(planGap(plan))}: a full camp, and time to heal after it. ${short} rarely calls ${you} to save a card.`;
+  return `A defence about every ${monthsText(planGap(plan))}: a full camp, and time to heal after it. ${Short} rarely calls ${you} to save a card.`;
 }
 
 /** Before a plan is picked: the pace the promotion keeps by itself. */
 export function noPlanNote(w: World, f: Fighter): string {
   const n = w.career.fc[f.id]?.defPace;
   if (n) return `${n === 1 ? "One defence" : `${n} defences`} a year, asked for before the plans: pick one to change it.`;
-  return `${shortOf(f)}'s own pace for now: a title fight about every ${monthsText(defenceGap(w, f, tierOf(f)))}. Pick how active to be.`;
+  return `${f.promo ? The(f.promo) : "The promotion"}'s own pace for now: a title fight about every ${monthsText(defenceGap(w, f, tierOf(f)))}. Pick how active to be.`;
 }
 
 /** Choose the plan: from the question, or the fighter page. */
@@ -91,8 +92,8 @@ export function askReign(w: World, f: Fighter): void {
     from: mgr ? fullName(f) : fc.manager ? (fc.manager.person ?? fc.manager.name) : "Your team",
     subject: mgr ? `${f.surname}: how active a champion?` : "How active a champion do you want to be?",
     body: mgr
-      ? `${f.first} has the ${shortOf(f)} ${div} belt and wants a plan. From here every fight at ${div} is for the title, and turning down two defences in a row costs it.${before} It can be changed any time at the top of the fighter page.`
-      : `Champion. From here every fight at ${div} is for the title, and turning down two defences in a row costs it. ${shortOf(f)} wants to know how often you'll defend: every offer still comes to you first.${before} It can be changed any time at the top of your fighter page.`,
+      ? `${firstName(f)} has the ${shortOf(f)} ${div} belt and wants a plan. From here every fight at ${div} is for the title, and turning down two defences in a row costs it.${before} It can be changed any time on the fighter's profile, under Champion's plan.`
+      : `Champion. From here every fight at ${div} is for the title, and turning down two defences in a row costs it. ${f.promo ? The(f.promo) : "The promotion"} wants to know how often you'll defend: every offer still comes to you first.${before} It can be changed any time on your profile, under Champion's plan.`,
     needs: true,
     actions: REIGN_PLANS.map((plan) => ({ id: `reign:${plan}`, label: planLabel(plan), primary: plan === (was ?? "safe"), hint: planNote(w, f, plan) })),
   });

@@ -10,7 +10,7 @@
 // a strength coach and good habits push it back.
 
 import { hashString } from "../core/rng";
-import { clamp } from "../core/util";
+import { clamp, plural } from "../core/util";
 import { DIVISIONS } from "../data/divisions";
 import type { StyleId } from "../data/fightstyles";
 import type { AgingType, Fighter, World } from "../model/types";
@@ -120,7 +120,7 @@ export function longevityFactors(w: World, f: Fighter): LongevityFactor[] {
   if (f.div !== "HW" && cut > 0.15) out.push({ label: `A brutal cut (${Math.round(cut * 100)}% of the limit)`, years: -1 });
   else if (f.div !== "HW" && cut > 0.12) out.push({ label: `A hard cut (${Math.round(cut * 100)}% of the limit)`, years: -0.5 });
   const hard = fc?.hardWeeks ?? 0;
-  if (hard >= 6) out.push({ label: `${hard} weeks overtrained`, years: -Math.min(1, Math.floor(hard / 6) * 0.1) });
+  if (hard >= 6) out.push({ label: `${plural(hard, "week")} overtrained`, years: -Math.min(1, Math.floor(hard / 6) * 0.1) });
   if ((fc?.team?.nutrition ?? 0) > 0) out.push({ label: "A nutritionist", years: 0.4 });
   if ((fc?.team?.sc ?? 0) > 0) out.push({ label: "A strength and conditioning coach", years: 0.3 });
   if (f.pers.professionalism >= 15) out.push({ label: "A professional's habits", years: 0.3 });

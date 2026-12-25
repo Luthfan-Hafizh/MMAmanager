@@ -4,7 +4,7 @@
 
 import { ageAt, EPOCH_UTC } from "../core/time";
 import { DIVISIONS } from "../data/divisions";
-import { PROMOTIONS } from "../data/promotions";
+import { PROMOTIONS, brandOn } from "../data/promotions";
 import { FIGHT_STYLES } from "../data/fightstyles";
 import { ATTR_INFO, ATTRS, PILLARS, ovrOf, pillarRating } from "../model/attributes";
 import type { Fighter, World } from "../model/types";
@@ -79,7 +79,7 @@ export function resultsCsv(w: World): string {
       const r = b.res!;
       const winner = r.winner === "a" ? A : r.winner === "b" ? B : null;
       return [
-        iso(b.day), w.events[b.ev]?.name ?? "", PROMOTIONS[b.promo].short, DIVISIONS[b.div].name, b.kind, A ? fullName(A) : b.a, B ? fullName(B) : b.b,
+        iso(b.day), w.events[b.ev]?.name ?? "", brandOn(b.promo, b.day).short, DIVISIONS[b.div].name, b.kind, A ? fullName(A) : b.a, B ? fullName(B) : b.b,
         winner ? fullName(winner) : r.method === "DRAW" ? "Draw" : r.method === "NC" ? "No contest" : "", r.method, r.detail, r.round, `${Math.floor(r.time / 60)}:${String(Math.round(r.time % 60)).padStart(2, "0")}`, b.rounds,
         b.odds === undefined ? "" : Math.round(b.odds * 1000) / 1000,
       ];

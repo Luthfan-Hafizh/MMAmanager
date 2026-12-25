@@ -3,16 +3,17 @@
 // read yet, what the team warns of, and a bank below zero: only what waits, each with the one
 // thing to do about it. Reading it changes nothing in the world.
 
-import type { Bout, Fighter, Message, World } from "../model/types";
+import type { Bout, Fighter, Message, MMAEvent, World } from "../model/types";
 import { fmtDate, nextDow } from "../core/time";
 import { money } from "../core/util";
 import { fightNight } from "../sim/advance";
 import { fullName, recordText } from "../world/core";
-import { blocking } from "./inbox";
-import { NUTRITION_NAMES, SPARRING_NAMES } from "./camp";
+import { blocking, lastDay } from "./inbox";
+import { CUT_WITH, SPARRING_NAMES } from "./camp";
 import { campLine, campWarnings, type CampLine, type FixAct } from "./campline";
 import { guideNow } from "./guide";
 import { SITE_NAMES } from "./staff";
+import { overdraft } from "./bank";
 
 export type NeedKind = "guide" | "fight" | "decision" | "camp" | "report" | "team" | "money";
 
@@ -34,14 +35,15 @@ export interface Need {
   fix?: FixAct;
   /** The message behind a decision. */
   msg?: Message;
+  /** An offer that holds nothing up: it can be left, and on its last day it answers itself. */
+  open?: true;
 }
 
-/** The last day to answer a decision, where it runs out: the fight's or the contract's offer. */
+/** The last day to answer, where it runs out: the fight's or the contract's offer, or an invitation. */
 export function deadlineOf(w: World, m: Message): number | undefined {
-  if (!m.ref || m.done) return undefined;
-  if (m.kind === "offer") return w.career.fightOffers.find((o) => o.id === m.ref && o.status === "open")?.expires;
-  if (m.kind === "contract") return w.career.contractOffers.find((o) => o.id === m.ref && o.status === "open")?.expires;
-  return undefined;
+  if (m.done) return undefined;
+  const offers = m.kind === "offer" ? w.career.fightOffers : m.kind === "contract" ? w.career.contractOffers : [];
+  return offers.find((o) => o.id === m.ref && o.status === "open")?.expires ?? lastDay(m);
 }
 
 /** "today", "tomorrow" or the date: how a deadline reads. */
@@ -86,6 +88,33 @@ export function campOf(w: World, f: Fighter | undefined): { b: Bout; line: CampL
 /** The scout's report message still unread, for the camp under way. */
 export function unreadReport(w: World, f: Fighter, b: Bout): Message | undefined {
   return w.inbox.find((m) => m.fighter === f.id && !m.read && !m.past && !!m.ref && m.ref.startsWith(`scout:${b.id}:`));
+}
+
+/**
+ * The offers still open that hold nothing up: a month abroad, an exhibition, a scan. Left alone, they
+ * answer themselves with a no on their last day (career/inbox.ts), so Today names them while they last.
+ */
+export function invitations(w: World): Need[] {
+  const many = w.career.mode === "manager";
+  return w.inbox
+    .map((m) => ({ m, by: lastDay(m) }))
+    .filter((x): x is { m: Message; by: number } => x.by !== undefined && x.by >= w.day && !!x.m.fighter && w.career.fighters.includes(x.m.fighter))
+    .sort((a, b) => a.by - b.by)
+    .map(({ m, by }) => {
+      const f = w.fighters[m.fighter!];
+      return {
+        key: m.id,
+        kind: "decision" as const,
+        fighter: m.fighter,
+        from: many && f && !m.subject.includes(f.surname) ? `${m.from} · ${f.surname}` : m.from,
+        title: m.subject,
+        by,
+        label: "Look at it",
+        to: `/inbox/${m.id}`,
+        msg: m,
+        open: true as const,
+      };
+    });
 }
 
 /** Everything that waits on the player, the most pressing first. */
@@ -147,7 +176,7 @@ export function needsYou(w: World): Need[] {
     // signing, and again when the camp proper starts six weeks out, until the page has been opened.
     const out6 = b.day - w.day;
     if (!camp.looked && out6 > 7 && (w.day - camp.start < 7 || (out6 <= 42 && out6 > 28))) {
-      const with_ = [SPARRING_NAMES[camp.sparring].toLowerCase(), NUTRITION_NAMES[camp.nutrition].toLowerCase()];
+      const with_ = [SPARRING_NAMES[camp.sparring].toLowerCase(), CUT_WITH[camp.nutrition]];
       if (camp.site && camp.site !== "home") with_.push(SITE_NAMES[camp.site].toLowerCase());
       out.push({
         key: `camp-${b.id}`,
@@ -202,17 +231,32 @@ export function needsYou(w: World): Need[] {
     const kind = w.career.guide?.kind;
     out.push({ key: "guide", kind: "guide", fighter: w.career.guide!.f || was?.fighter, title: was?.title ?? g.title, line: was?.line ?? g.say, by: was?.by, msg: was?.msg, from: `${kind === "agency" ? "Guided first weeks" : kind === "owner" ? "Guided first card" : "Guided first camp"} · ${g.n} of ${g.of}`, label: "Show me", to: g.to }, ...rest);
   }
-  if (w.career.money < 0) {
+  if (w.career.money < 0 && !w.inbox.some((m) => m.ref === "bank" && m.needs && !m.done)) {
+    const limit = overdraft(w);
     out.push({
       key: "money",
       kind: "money",
       from: "The bank",
       title: `The bank is at ${money(w.career.money)}`,
-      line: "A purse, a loan or lower costs brings it back.",
+      line: `${limit ? `The overdraft ends at ${money(-limit)}. ` : "There's no overdraft now. "}A purse, a job or lower costs brings it back.`,
       tone: "bad",
       label: "Money",
       to: "/finances",
     });
   }
   return out;
+}
+
+/** Tonight's card, once the player's fights on it are in the books. */
+export function doneTonight(w: World): MMAEvent | null {
+  // A fighter who retired after tonight's farewell still has tonight's result to see.
+  const retired = w.career.retiredAt === w.day && w.career.retiredFighter ? [w.career.retiredFighter] : [];
+  for (const id of [...w.career.fighters, ...retired]) {
+    const f = w.fighters[id];
+    const last = f?.bouts[f.bouts.length - 1];
+    const b = last ? w.bouts[last] : null;
+    const ev = b ? w.events[b.ev] : null;
+    if (b && ev && b.status === "done" && b.day === w.day && ev.status === "done") return ev;
+  }
+  return null;
 }

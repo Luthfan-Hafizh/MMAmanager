@@ -5,9 +5,9 @@
 
 import { billing as billed, storyBooked, storyPull } from "./stories";
 import { noise, type Rng } from "../core/rng";
-import { clamp, noticeText } from "../core/util";
+import { clamp, countWord, noticeText, plural, lowerStart } from "../core/util";
 import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/divisions";
-import { CHAMP_PROMOS, PROMOTIONS, roundsFor, type PromoId } from "../data/promotions";
+import { CHAMP_PROMOS, PROMOTIONS, roundsFor, type PromoId, the, The } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Bout, BoutKind, Fact, FightOffer, Fighter, MMAEvent, ReignPlan, World } from "../model/types";
 import { addNews, ageOf, availableFrom, daysSinceFight, fullName, lastBout, nextId, otherRanks, rankIn, rankLabel, rankOf, resultFor, rosterOf, stageFights, teammates } from "./core";
@@ -24,7 +24,7 @@ import { superfightOpp } from "../career/superfight";
 import { frameRange } from "../career/moves";
 import { frameFit, sizeAt, TOO_SHORT, walkRange as bodyWalkRange } from "../data/body";
 import { ageAt } from "../core/time";
-import { notify } from "../career/inbox";
+import { dropFight, notify } from "../career/inbox";
 import { fightOfferPay, payShowOnly } from "../career/money";
 import { boutLimit, classLimit, CUT_TEXT, cutCheck, findCall, type Call } from "../career/shortnotice";
 import { signTo } from "./results";
@@ -116,6 +116,17 @@ export function readyFor(w: World, f: Fighter, ev: MMAEvent, opts: { shortNotice
   }
   if (since < need) return false;
   return true;
+}
+
+/**
+ * The first card day this fighter could be on, for a page to tell: the rest after the last fight, and
+ * an injury or a suspension with a camp behind it. The same sums as `readyFor`.
+ */
+export function cardFrom(w: World, f: Fighter, promo: PromoId): { day: number; why: "rest" | "injury" | "suspension" | "" } {
+  const rested = f.lastFight === null ? 0 : f.lastFight + restNeeded(f, PROMOTIONS[promo].gap);
+  const clear = availableFrom(f) > w.day ? availableFrom(f) + 21 : 0;
+  const hurt = f.injury && f.injury.until > w.day && f.injury.until >= (f.susp || 0);
+  return clear > rested ? { day: clear, why: hurt ? "injury" : "suspension" } : { day: rested, why: rested > w.day ? "rest" : "" };
 }
 
 export function metRecently(w: World, a: Fighter, b: Fighter, days: number): boolean {
@@ -311,6 +322,7 @@ export function cancelBout(w: World, b: Bout, why: string): void {
   b.status = "cancelled";
   b.why = why;
   freeBout(w, b);
+  for (const id of [b.a, b.b]) if (w.fighters[id]?.ctrl) dropFight(w, b.id, id, "The fight is off");
   const ev = w.events[b.ev];
   if (ev) orderCard(w, ev);
 }
@@ -397,7 +409,7 @@ function followCard(w: World, ev: MMAEvent, b: Bout, was: string): void {
   const o = w.career.fightOffers.find((x) => x.id === b.pending && x.status === "open");
   if (!o || (o.rounds === b.rounds && ev.name === was)) return;
   const m = w.inbox.find((x) => x.kind === "offer" && x.ref === o.id && !x.done);
-  if (m) m.body = m.body.replace(`at ${was} on `, `at ${ev.name} on `).replace(` ${o.rounds} rounds. `, ` ${b.rounds} rounds. `);
+  if (m) m.body = m.body.replace(`at ${was} on `, `at ${ev.name} on `).replace(/ (?:3|5|Three|Five) rounds\. /, ` ${countWord(b.rounds)} rounds. `);
   o.rounds = b.rounds;
 }
 
@@ -656,7 +668,7 @@ function titleFights(w: World, rng: Rng, ev: MMAEvent, maxTitles: number): numbe
         if (ranked.length >= 2 && !teammates(ranked[0], ranked[1])) {
           makeBout(w, ev, ranked[0], ranked[1], "interim");
           made++;
-          if (sitting) notify(w, { kind: "title", fighter: champ.id, from: `${p.short} matchmaker`, subject: "An interim title while you sit out", body: `More than a year without a defence, fit to fight: the ${p.short} won't keep the ${DIVISIONS[d].name.toLowerCase()} division waiting. ${fullName(ranked[0])} and ${fullName(ranked[1])} fight for the interim title at ${ev.name}; the winner is next for the real one.` });
+          if (sitting) notify(w, { kind: "title", fighter: champ.id, from: `${p.short} matchmaker`, subject: "An interim title while you sit out", body: `More than a year without a defence, fit to fight: ${the(p.id)} won't keep the ${DIVISIONS[d].name.toLowerCase()} division waiting. ${fullName(ranked[0])} and ${fullName(ranked[1])} fight for the interim title at ${ev.name}; the winner is next for the real one.` });
         }
       } else if (ps.interim[d] && out > 120 && interimDefence(w, ev, d, champ, pool)) made++;
       continue;
@@ -713,7 +725,7 @@ function interimDefence(w: World, ev: MMAEvent, d: DivisionId, champ: Fighter, p
 }
 
 /** The shortest camp an ordinary offer to the player comes with, in days. */
-const MIN_CAMP_DAYS = 28;
+export const MIN_CAMP_DAYS = 28;
 
 export function buildCard(w: World, rng: Rng, ev: MMAEvent): void {
   const p = PROMOTIONS[ev.promo];
@@ -1097,7 +1109,7 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
       o = bestOpponent(w, rng, f, fits, ev.promo, new Set());
       if (o) {
         job.test = way ? "way" : "test";
-        notify(w, { kind: "contract", fighter: f.id, from: "Your manager", subject: way ? "A fight to win" : "A step up", body: way ? `Read the offer: ${fullName(o)} is a fight ${f.surname} should win. The promotion wants a reason to keep you.` : `Read the offer: ${fullName(o)} is a step up. The promotion wants to see whether ${f.surname} belongs.` });
+        notify(w, { kind: "contract", fighter: f.id, from: "Your manager", subject: way ? "A fight to win" : "A step up", body: way ? `Read the offer: ${fullName(o)} is a fight you should win. The promotion wants a reason to keep you.` : `Read the offer: ${fullName(o)} is a step up. The promotion wants to see whether you belong.` });
       }
     }
     // The difficulty (career/difficulty.ts): on Easy the first pro fights come against weaker
@@ -1208,20 +1220,20 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
     const limit = extra.limit ?? classLimit(ev.promo, d);
     const weight = extra.limit ? `at a ${limit} lb catchweight` : d !== f.div ? `up at ${DIVISIONS[d].name.toLowerCase()} (${limit} lb)` : `at ${DIVISIONS[d].name.toLowerCase()} (${limit} lb)`;
     const cut = cutCheck(f, limit, days);
-    const when = days <= 1 ? "tomorrow" : `in ${days} days`;
+    const when = days <= 1 ? "tomorrow" : `in ${plural(days, "day")}`;
     const big = p.tier === "major" || p.tier === "league";
     const why = extra.stay
       ? bout.campCatch
-        ? `Your opponent is out. ${o.surname}'s camp will take it, but not at ${classLimit(ev.promo, d)} lb in ${days} days: they ask for ${limit} lb. Take it at the catchweight, or the fight is off.`
+        ? `Your opponent is out. ${o.surname}'s camp will take it, but not at ${classLimit(ev.promo, d)} lb in ${plural(days, "day")}: they ask for ${limit} lb. Take it at the catchweight, or the fight is off.`
         : "Your opponent is out; the promotion found a new one."
       : extra.rescue
-      ? `${extra.rescue}, and the card needs a main event. ${p.short} asks its champion to save it: a title defence, top of the bill.`
+      ? `${extra.rescue}, and the card needs a main event. ${The(p.id)} asks its champion to save it: a title defence, top of the bill.`
       : extra.debut
-      ? `${p.short} needs a name with a record like yours, and your deal lets them call.`
+      ? `${The(p.id)} needs a name with a record like yours, and your deal lets them call.`
       : d !== f.div
       ? `Up at ${limit} lb there's no weight to cut, which is why they can call this late.`
       : extra.limit
-      ? `You couldn't make ${classLimit(ev.promo, d)} lb in ${days} days, so they agreed a catchweight.`
+      ? `You couldn't make ${classLimit(ev.promo, d)} lb in ${plural(days, "day")}, so they agreed a catchweight.`
       : "You're in the division, healthy, and you said you'd take calls.";
     const facts: Fact[] = [
       { k: "Notice", v: `${days} day${days === 1 ? "" : "s"} to fight night`, tone: days <= 3 ? "bad" : days <= 7 ? "warn" : undefined },
@@ -1247,8 +1259,8 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
           ? `Save ${ev.name}? Defend the belt ${when}`
           : `Short notice: ${fullName(o)} ${when}${bout.kind === "title" || bout.kind === "interim" ? " (title)" : ""}`,
       body: extra.stay
-        ? `${out ? `${fullName(out)} is out of the fight. ` : ""}${p.short} has ${fullName(o)} (${rec}) ready to step in on ${noticeText(days)}: same date, same card, ${weight}. Take the new opponent, or the fight is off${days <= 7 && big ? " (in fight week the promotion still pays your show money)" : ""}.`
-        : `${out ? `${fullName(out)} has pulled out of ${ev.name}. ` : extra.rescue ? `${extra.rescue}, and ${ev.name} needs a main event. ` : ""}${p.name} wants ${you} ${extra.rescue ? "to defend the belt at the top of the card, " : extra.debut ? (extra.debut === "ufc" && f.tags?.includes("ufc-alum") ? "back on its card, " : "on its card for the first time, ") : ""}against ${fullName(o)} (${rec}) ${when}, ${fmtDate(ev.day)} in ${ev.city}, ${weight}. ${bout.rounds} rounds. ${purse} ${days <= 3 ? "They need an answer today." : `Answer by ${fmtDate(expires)}.`} The camp is ${days} day${days === 1 ? "" : "s"}; the weight, from ${f.walk} lb, is ${CUT_TEXT[cut.risk]}.${extra.debut ? ` It's a one-fight deal: win, and the full ${p.short} contract is talked over after the fight; lose, and it depends on how it went.` : ""}`,
+        ? `${out ? `${fullName(out)} is out of the fight. ` : ""}${The(p.id)} has ${fullName(o)} (${rec}) ready to step in on ${noticeText(days)}: same date, same card, ${weight}. Take the new opponent, or the fight is off${days <= 7 && big ? " (in fight week the promotion still pays your show money)" : ""}.`
+        : `${out ? `${fullName(out)} has pulled out of ${ev.name}. ` : extra.rescue ? `${extra.rescue}, and ${ev.name} needs a main event. ` : ""}${The(p.id)} wants ${you} ${extra.rescue ? "to defend the belt at the top of the card, " : extra.debut ? (extra.debut === "ufc" && f.tags?.includes("ufc-alum") ? "back on its card, " : "on its card for the first time, ") : ""}against ${fullName(o)} (${rec}) ${when}, ${fmtDate(ev.day)} in ${ev.city}, ${weight}. ${plural(bout.rounds, "round")}. ${purse} ${days <= 3 ? "They need an answer today." : `Answer by ${fmtDate(expires)}.`} The camp is ${days} day${days === 1 ? "" : "s"}; the weight, from ${f.walk} lb, is ${CUT_TEXT[cut.risk]}.${extra.debut ? ` It's a one-fight deal: win, and the full ${p.short} contract is talked over after the fight; lose, and it depends on how it went.` : ""}`,
       needs: true,
       actions: [
         { id: "accept", label: extra.stay ? "Take the new opponent" : "Take the fight", primary: true },
@@ -1274,7 +1286,7 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
   let extraText = "";
   if (atHome) {
     const own = ev.country === f.country;
-    extraText += ` It's the main event, ${own ? `at home in ${ev.city}` : `as close to home as the ${p.short} goes`}, and the purse is up 15% for it.`;
+    extraText += ` It's the main event, ${own ? `at home in ${ev.city}` : `as close to home as ${the(p.id)} goes`}, and the purse is up 15% for it.`;
     facts.push({ k: "Main event", v: `${own ? "At home: " : ""}${ev.venue}, ${ev.city}`, tone: "good" });
     if (extra.home === "contender") {
       const who = w.career.mode === "manager" ? f.surname : "You";
@@ -1294,10 +1306,10 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
     const mine = bd === f.div ? rankLabel(w, f) : "";
     // A champion's name is ranked on arrival; anybody else goes in with the first win; for the belt, the belt says it all.
     const prize = isBeltFight(bout) ? "Win it and the belt there is yours." : mine ? `The rankings took ${them} in at ${mine} on the name: this is the fight to earn it.` : `Win it and the rankings at ${at} take ${them} in at that level.`;
-    extraText += ` The first fight at ${at}, matched by ${rankedDebut}: ${place ? `${place} there` : "an unranked opponent"}. ${prize}`;
+    extraText += ` The first fight at ${at}, matched on the standing brought along (${rankedDebut}): ${place ? `${place} there` : "an unranked opponent"}. ${prize}`;
     facts.push({ k: "First at the weight", v: place ? `Against ${place} at ${at}` : `Against an unranked opponent at ${at}`, tone: ro ? "good" : undefined }, { k: "Matched by", v: rankedDebut });
   } else if (rankedDebut) {
-    extraText += ` A ranked opponent first time out (${rankLabel(w, o) || "ranked"}): ${rankedDebut} earned it.`;
+    extraText += ` A ranked opponent first time out (${rankLabel(w, o) || "ranked"}). What earned it: ${rankedDebut}.`;
     facts.push({ k: "Debut", v: `Against the ${rankLabel(w, o) || "ranked"} at ${DIVISIONS[bd].name.toLowerCase()}`, tone: "good" }, { k: "Earned by", v: rankedDebut });
   }
   if (bd !== f.div) {
@@ -1313,7 +1325,7 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
     ref: offer.id,
     from: `${p.short} matchmaker`,
     subject: `${p.short} offer: ${fullName(o)}${stakeFor(w, bout, f.id) ? ` (${stakeFor(w, bout, f.id)!.toLowerCase()}${atHome ? (ev.country === f.country ? ", at home" : ", near home") : ""})` : atHome ? ` (main event ${ev.country === f.country ? "at" : "near"} home)` : rankedDebut && f.moved ? ` (first at ${DIVISIONS[bd].name.toLowerCase()})` : rankedDebut ? " (ranked debut)" : bd !== f.div ? ` (at ${DIVISIONS[bd].name.toLowerCase()})` : ""}`,
-    body: `${p.name} offers ${you} ${kindText} against ${fullName(o)} (${rec}) at ${ev.name} on ${fmtDate(ev.day)} in ${ev.city}. ${bout.rounds} rounds. ${purse}${grudge ? ` The bad blood sells: ${money(grudge)} of that is for the grudge.` : ""}${extraText}`,
+    body: `${The(p.id)} offers ${you} ${kindText} against ${fullName(o)} (${rec}) at ${ev.name} on ${fmtDate(ev.day)} in ${ev.city}. ${plural(bout.rounds, "round")}. ${purse}${grudge ? ` The bad blood sells: ${money(grudge)} of that is for the grudge.` : ""}${extraText}`,
     needs: true,
     actions: [
       { id: "accept", label: "Accept", primary: true },
@@ -1356,6 +1368,7 @@ export function withdraw(w: World, rng: Rng, b: Bout, outId: string, why: string
   const stayId = b.a === outId ? b.b : b.a;
   const stay = w.fighters[stayId];
   if (out.booked === b.id) out.booked = null;
+  if (out.ctrl) dropFight(w, b.id, outId, "Out of the fight");
   if (!ev || ev.status === "done") return;
   const days = ev.day - w.day;
   const p = PROMOTIONS[ev.promo];
@@ -1387,7 +1400,7 @@ export function withdraw(w: World, rng: Rng, b: Bout, outId: string, why: string
     }
     b.replaced = outId;
     cancelBout(w, b, `${fullName(out)} withdrew (${why})`);
-    if (stay.ctrl) callOff(w, b, stay, `${fullName(out)} has withdrawn (${why}) and no alternate could step in: ${fullName(stay)} goes through to the next round.`, days);
+    if (stay.ctrl) callOff(w, b, stay, `${fullName(out)} has withdrawn (${why}) and no alternate could step in: you go through to the next round.`, days);
     return;
   }
   // The phone rings for one of the player's fighters.
@@ -1502,7 +1515,7 @@ function mainFell(w: World, rng: Rng, ev: MMAEvent, gone: Bout, title: boolean, 
       fighter: f.id,
       from: `${p.short} matchmaker`,
       subject: interim ? "The main event, for an interim belt" : "You're the main event now",
-      body: `${was} is off ${ev.name}. Your fight with ${fullName(o)} moves to the top of the card: five rounds${interim ? `, and with the champion out, ${p.short} puts the interim ${div} title on it` : ""}. The purse goes up 15%.`,
+      body: `${was} is off ${ev.name}. Your fight with ${fullName(o)} moves to the top of the card: five rounds${interim ? `, and with the champion out, ${the(p.id)} puts the interim ${div} title on it` : ""}. The purse goes up 15%.`,
       facts: [
         { k: "Event", v: `${ev.name}, ${fmtDate(ev.day)}` },
         { k: "Rounds", v: "Five" },
@@ -1629,7 +1642,7 @@ export function callOff(w: World, b: Bout, f: Fighter, why: string, days: number
     fighter: f.id,
     from: `${p.short} matchmaker`,
     subject: "The fight is off",
-    body: `${why} The camp is over; the matchmaker will be in touch about the next date.${paid ? ` ${p.short} pays the show money all the same: ${money(paid)}.` : ""}`,
+    body: `${why} The camp is over; the matchmaker will be in touch about the next date.${paid ? ` ${The(p.id)} pays the show money all the same: ${money(paid)}.` : ""}`,
     facts: [
       { k: "Event", v: `${ev?.name ?? "The card"}, ${fmtDate(b.day)}` },
       { k: "Days out", v: `${days}` },
@@ -1658,7 +1671,7 @@ export function campInjuries(w: World, rng: Rng): void {
           // The same injuries the player's fighters get, as long as they really take.
           f.injury = makeInjury(rng, trainingInjury(rng, new Set()), w.day, "training");
           if (f.injury.until > b.day - 3) {
-            withdraw(w, rng, b, fid, f.injury.name.charAt(0).toLowerCase() + f.injury.name.slice(1));
+            withdraw(w, rng, b, fid, lowerStart(f.injury.name));
             break;
           }
         }
@@ -1688,14 +1701,6 @@ function fillGapsNow(w: World, rng: Rng): void {
       orderCard(w, ev);
     }
   }
-}
-
-export function divisionDepth(w: World, promo: PromoId, d: DivisionId): number {
-  return rosterOf(w, promo, d).length;
-}
-
-export function hypeOf(w: World, f: Fighter): number {
-  return clamp(f.pop + Math.max(0, f.streak) * 4 + (rankOf(w, f) !== null ? 10 : 0), 0, 100);
 }
 
 export { DEFENCE_GAP, DIVISIONS };

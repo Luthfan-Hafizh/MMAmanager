@@ -6,10 +6,11 @@
 
 import { noise, type Rng } from "../core/rng";
 import { fmtDate, isMonday, ymd } from "../core/time";
-import { clamp, plural } from "../core/util";
+import { capital, clamp, plural, lowerStart } from "../core/util";
+import { readerWords } from "./clientwords";
 import { clockOf } from "../data/clock";
-import { countryOf } from "../data/countries";
-import { PROMOTIONS, type PromoId } from "../data/promotions";
+import { countryOf, landOf } from "../data/countries";
+import { PROMOTIONS, type PromoId, the, The } from "../data/promotions";
 import type { Bout, Fact, Fighter, MMAEvent, Message, World } from "../model/types";
 import { hallFor, takeTo } from "../world/calendar";
 import { addNews, availableFrom, fullName, isChampion, isInterim, rankOf, touch, withRng } from "../world/core";
@@ -74,15 +75,14 @@ export interface AskCheck {
 }
 
 export function canAskHome(w: World, f: Fighter): AskCheck {
-  const no = (why: string) => ({ ok: false, why });
+  const no = (why: string) => ({ ok: false, why: readerWords(w, f, why) });
   if (!mayHeadline(w, f)) return no("Ranked fighters and champions can ask for a card at home.");
   const promo = f.promo!;
-  const short = PROMOTIONS[promo].short;
   const h = w.career.fc[f.id]?.homeNight;
-  if (h && h.outcome === undefined) return no(`Waiting for the ${short}'s answer (by ${fmtDate(h.due)}).`);
+  if (h && h.outcome === undefined) return no(`Waiting for ${the(promo)}'s answer (by ${fmtDate(h.due)}).`);
   const ev = h?.ev ? w.events[h.ev] : undefined;
   if (h?.outcome === "yes" && ev && ev.status !== "done" && ev.day >= w.day) return no(`Agreed: the main event of ${ev.name} in ${ev.city}, ${fmtDate(ev.day)}.`);
-  if (h?.outcome && w.day < h.day + WAIT[h.outcome]) return no(`${h.outcome === "yes" ? `You had your night at home` : h.outcome === "off" ? "The last night at home went on without you" : h.outcome === "later" ? `The ${short} said not yet on ${fmtDate(h.day)}` : `The ${short} said no on ${fmtDate(h.day)}`}: ask again from ${fmtDate(h.day + WAIT[h.outcome])}.`);
+  if (h?.outcome && w.day < h.day + WAIT[h.outcome]) return no(`${h.outcome === "yes" ? `You had your night at home` : h.outcome === "off" ? "The last night at home went on without you" : h.outcome === "later" ? `${The(promo)} said not yet on ${fmtDate(h.day)}` : `${The(promo)} said no on ${fmtDate(h.day)}`}: ask again from ${fmtDate(h.day + WAIT[h.outcome])}.`);
   if (w.promos[promo].contender[f.div] === f.id && w.promos[promo].champs[f.div]) return no("You're next for the belt: the title fight comes first.");
   if (f.contract && f.contract.left <= 0) return no("The deal is done: sign a new one first.");
   return { ok: true, why: "" };
@@ -146,15 +146,15 @@ export function homeCase(w: World, f: Fighter): HomeCase {
   add((rap - 50) * 0.3, rap >= 50 ? "A good relationship with the matchmaker" : "A poor relationship with the matchmaker");
   if (place) {
     const land = countryOf(place.country);
-    const at = land.name;
+    const at = landOf(place.country);
     const card = homeCard(w, f, place);
-    if (card?.there) add(20, `${p.short} is going to ${card.ev.city} anyway, on ${fmtDate(card.ev.day)}`);
+    if (card?.there) add(20, `${The(p.id)} is going to ${card.ev.city} anyway, on ${fmtDate(card.ev.day)}`);
     const past = Object.values(w.events).filter((e) => e.promo === promo && e.status === "done" && e.country === place.country && e.kind !== "tournament");
     const last = past.length ? Math.max(...past.map((e) => e.day)) : null;
     if (!card?.there) {
-      if (last !== null && w.day - last < 240) add(-10, `${p.short} was in ${at} in ${monthOf(last)}`);
+      if (last !== null && w.day - last < 240) add(-10, `${The(p.id)} was in ${at} in ${monthOf(last)}`);
       else if (last === null || w.day - last > 730) add(5, `A crowd in ${at} that has been waiting for a card`);
-      add(land.talent >= 10 ? 10 : land.talent >= 3 ? 5 : land.talent < 1 ? -6 : 0, land.talent >= 3 ? `${at} fills arenas` : `${at} is a small market: the name has to sell it`);
+      add(land.talent >= 10 ? 10 : land.talent >= 3 ? 5 : land.talent < 1 ? -6 : 0, land.talent >= 3 ? `${capital(at)} fills arenas` : `${capital(at)} is a small market: the name has to sell it`);
     }
     const fans = fansIn(w, f, place.country);
     if (fans >= 50) add(6, `A following in ${at}`);
@@ -189,14 +189,14 @@ export function askHome(w: World, f: Fighter): string {
   const due = w.day + withRng(w, (rng) => rng.int(2, 4));
   fc.homeNight = { day: w.day, due };
   touch(w);
-  return `Asked the ${PROMOTIONS[f.promo!].short} for a main event in ${place.city}: the answer comes by ${fmtDate(due)}.`;
+  return `Asked ${the(f.promo!)} for a main event in ${place.city}: the answer comes by ${fmtDate(due)}.`;
 }
 
 /** "home:ask" or "home:no", from the manager's tip. */
 export function answerHome(w: World, m: Message, action: string): string {
   const f = m.fighter ? w.fighters[m.fighter] : undefined;
   if (!f) return "";
-  return action === "home:ask" ? askHome(w, f) : "Another time: the question is on the Contracts page, under Matchmakers.";
+  return action === "home:ask" ? askHome(w, f) : `Another time: the question is on the Contracts page, under A main event ${f.promo && homePlace(f, f.promo)?.near ? "near" : "at"} home.`;
 }
 
 /** Each day: the answers that are due; on Mondays, a word from the manager the first time the promotion would listen. */
@@ -217,18 +217,17 @@ function tip(w: World, f: Fighter): void {
   const place = homePlace(f, f.promo!)!;
   if (c.verdict !== "yes" || f.booked || !homeCard(w, f, place)) return;
   w.career.fc[f.id].homeTip = w.day;
-  const short = PROMOTIONS[f.promo!].short;
   const you = w.career.mode === "fighter" ? "you" : fullName(f);
   notify(w, {
     kind: "contract",
     fighter: f.id,
     from: w.career.fc[f.id].manager?.name ?? (w.career.mode === "manager" ? "Your matchmaking desk" : "Head coach"),
     subject: `A main event in ${place.city}?`,
-    body: `The ${short} builds cards around fighters like ${you} now. Ask it for one ${place.near ? `as close to home as it goes, in ${place.city}` : `at home, in ${place.city}`}, with ${you} in the main event: five rounds and ${place.near ? "a crowd that travelled for it" : "your own crowd"}. I think it would listen. You can ask any time on the Contracts page, under Matchmakers.`,
+    body: `${The(f.promo!)} builds cards around fighters like ${you} now. Ask it for one ${place.near ? `as close to home as it goes, in ${place.city}` : `at home, in ${place.city}`}, with ${you} in the main event: five rounds and ${place.near ? "a crowd that travelled for it" : "your own crowd"}. I think it would listen. You can ask any time on the Contracts page, under A main event ${place.near ? "near" : "at"} home.`,
     facts: c.reasons.slice(0, 3).map(reasonFact),
     actions: [
-      { id: "home:ask", label: `Ask the ${short}`, primary: true },
-      { id: "home:no", label: "Not now" },
+      { id: "home:ask", label: `Ask ${the(f.promo!)}`, primary: true, hint: "A yes puts the next fight at the top of that card, over five rounds." },
+      { id: "home:no", label: "Not now", hint: "Nothing changes. It can be asked any time on the Contracts page." },
     ],
   });
 }
@@ -261,8 +260,8 @@ function reply(w: World, rng: Rng, f: Fighter): void {
       from,
       subject: c.verdict === "later" ? `A card in ${place.city}: not yet` : `No card in ${place.city} for now`,
       body: c.verdict === "later"
-        ? `The ${p.short} likes the idea of a night in ${place.city} with ${you} at the top of it, but not yet. Come back with ${whatElse(w, f)}. Ask again from ${fmtDate(w.day + WAIT.later)}.`
-        : `The ${p.short} won't build a card around ${you} now${bad ? `: ${bad.text.charAt(0).toLowerCase()}${bad.text.slice(1)}` : ""}. Come back with ${whatElse(w, f)}. Ask again from ${fmtDate(w.day + WAIT.no)}.`,
+        ? `${The(p.id)} likes the idea of a night in ${place.city} with ${you} at the top of it, but not yet. Come back with ${whatElse(w, f)}. Ask again from ${fmtDate(w.day + WAIT.later)}.`
+        : `${The(p.id)} won't build a card around ${you} now${bad ? `: ${lowerStart(bad.text)}` : ""}. Come back with ${whatElse(w, f)}. Ask again from ${fmtDate(w.day + WAIT.no)}.`,
       facts,
     });
     return;
@@ -272,7 +271,7 @@ function reply(w: World, rng: Rng, f: Fighter): void {
     // The case is made and no night fits: the door stays open, and the wait is short.
     h.outcome = "later";
     h.day = w.day - WAIT.later + 30;
-    notify(w, { kind: "contract", fighter: f.id, from, subject: `A card in ${place.city}: no night free yet`, body: `The ${p.short} wants to do it, but no card in the next seven months can move to ${place.city} and leave ${you} a full camp. Ask again from ${fmtDate(w.day + 30)}: the calendar will have more on it.`, facts });
+    notify(w, { kind: "contract", fighter: f.id, from, subject: `A card in ${place.city}: no night free yet`, body: `${The(p.id)} wants to do it, but no card in the next seven months can move to ${place.city} and leave ${you} a full camp. Ask again from ${fmtDate(w.day + 30)}: the calendar will have more on it.`, facts });
     return;
   }
   const { ev, there } = card;
@@ -283,20 +282,20 @@ function reply(w: World, rng: Rng, f: Fighter): void {
   const o = wantsOffer(w, f, ev) ? offerFight(w, rng, ev, f) : null;
   orderCard(w, ev);
   const opp = o ? w.fighters[o.opp] : undefined;
-  const home = place.near ? `as close to home as the ${p.short} goes` : "at home";
+  const home = place.near ? `as close to home as ${the(p.id)} goes` : "at home";
   notify(w, {
     kind: "contract",
     fighter: f.id,
     from,
     subject: `Yes: you headline in ${ev.city}`,
-    body: `${there ? `The ${p.short} is in ${ev.city} on ${fmtDate(ev.day)}, and the main event is ${w.career.mode === "fighter" ? "yours" : `${fullName(f)}'s`}` : `The ${p.short} takes its ${fmtDate(ev.day)} card to ${ev.city}, with ${you} in the main event`}: five rounds, ${home}. ${opp ? `The opponent is ${fullName(opp)}, and the bout agreement is in the inbox.` : `The opponent comes when the card is made, about ${plural(Math.round(p.lead / 7), "week")} before the night.`}`,
+    body: `${there ? `${The(p.id)} is in ${ev.city} on ${fmtDate(ev.day)}, and the main event is ${w.career.mode === "fighter" ? "yours" : `${fullName(f)}'s`}` : `${The(p.id)} takes its ${fmtDate(ev.day)} card to ${ev.city}, with ${you} in the main event`}: five rounds, ${home}. ${opp ? `The opponent is ${fullName(opp)}, and the bout agreement is in Messages.` : `The opponent comes when the card is made, about ${plural(Math.round(p.lead / 7), "week")} before the night.`}`,
     facts: [
       { k: "The night", v: `${fmtDate(ev.day)}, ${ev.venue}, ${ev.city}`, tone: "good" },
       ...(opp ? [{ k: "Against", v: `${fullName(opp)} (${opp.rec.w}-${opp.rec.l}${opp.rec.d ? `-${opp.rec.d}` : ""})` }] : [{ k: "Before it", v: "No other fight in the ten weeks before" }]),
       ...facts,
     ],
   });
-  addNews(w, { kind: "booking", promo, ev: ev.id, fighters: [f.id], big: true, text: `${there ? `${fullName(f)} will headline the ${p.short}'s night in ${ev.city}` : `The ${p.short} goes to ${ev.city}`} on ${fmtDate(ev.day)}${there ? "" : `: ${fullName(f)} headlines${place.near ? "" : " at home"}`}.` });
+  addNews(w, { kind: "booking", promo, ev: ev.id, fighters: [f.id], big: true, text: `${there ? `${fullName(f)} will headline ${the(p.id)}'s night in ${ev.city}` : `${The(p.id)} goes to ${ev.city}`} on ${fmtDate(ev.day)}${there ? "" : `: ${fullName(f)} headlines${place.near ? "" : " at home"}`}.` });
   touch(w);
 }
 
@@ -414,10 +413,10 @@ function keep(w: World, rng: Rng, f: Fighter): void {
   if (no) return off(`${ev.city} goes on without ${you}`, no.home === "contender" ? `The belt comes first, then: ${ev.name} in ${ev.city} goes on with somebody else at the top of it.` : `${You} turned the main event down, so ${ev.name} in ${ev.city} goes on with somebody else at the top of it.`, no.home === "contender" ? 0 : 90);
   if (availableFrom(f) > ev.day - 21) {
     // Signed for it and then out of it: the card was made, and somebody else is at the top of it now.
-    if (offers.some((o) => o.status === "accepted")) return off(`${ev.city} goes on without ${you}`, `${You} won't be fit for ${fmtDate(ev.day)}, so the card in ${ev.city} goes on with another main event. The ${p.short} would still like to do it another time.`);
-    return off(`The night in ${ev.city}: not fit in time`, `${You} won't be fit for ${fmtDate(ev.day)}, and the card is being made now. It goes on without ${you}; the ${p.short} would still like to do it another time.`);
+    if (offers.some((o) => o.status === "accepted")) return off(`${ev.city} goes on without ${you}`, `${You} won't be fit for ${fmtDate(ev.day)}, so the card in ${ev.city} goes on with another main event. ${The(p.id)} would still like to do it another time.`);
+    return off(`The night in ${ev.city}: not fit in time`, `${You} won't be fit for ${fmtDate(ev.day)}, and the card is being made now. It goes on without ${you}; ${the(p.id)} would still like to do it another time.`);
   }
-  if (left < CAMP_DAYS) return off(`The night in ${ev.city}: no fight`, `The ${p.short} couldn't find ${you} the right opponent in time, and there's no camp left to have. ${ev.name} goes on without ${you}.`);
+  if (left < CAMP_DAYS) return off(`The night in ${ev.city}: no fight`, `${The(p.id)} couldn't find ${you} the right opponent in time, and there's no camp left to have. ${ev.name} goes on without ${you}.`);
   if ((isMonday(w.day) || left === p.lead) && wantsOffer(w, f, ev) && offerFight(w, rng, ev, f)) orderCard(w, ev);
 }
 

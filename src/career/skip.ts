@@ -2,7 +2,7 @@
 // summary says what happened meanwhile, so a month in one click doesn't lose the story.
 
 import { fmtDate } from "../core/time";
-import { money } from "../core/util";
+import { money, plural } from "../core/util";
 import { ovrOf } from "../model/attributes";
 import type { World } from "../model/types";
 import { fullName, rankOf, recordText } from "../world/core";
@@ -69,8 +69,8 @@ export function summarize(w: World, s: SkipSnap, why: string): string | null {
   const news = w.news.filter((n) => !s.news.has(n.id) && (n.big || n.fighters?.some((id) => mine.has(id)))).slice(0, 6);
   if (news.length) lines.push(`Headlines: ${news.map((n) => n.text).join(" · ")}`);
   const msgs = w.inbox.filter((m) => !s.inbox.has(m.id)).length;
-  if (msgs) lines.push(`${msgs} new message${msgs === 1 ? "" : "s"} in the inbox.`);
+  if (msgs) lines.push(`${msgs} new message${msgs === 1 ? "" : "s"}.`);
   const away: AwayData = { from: s.day, to: w.day, why, money: [s.money, w.career.money], f: fs, msgs };
-  const m = notify(w, { kind: "info", from: "Your team", subject: `${days} days on: ${why}`, body: `From ${fmtDate(s.day)} to ${fmtDate(w.day)}. ${lines.join(" ")}`, read: false, data: { away: JSON.stringify(away) } });
+  const m = notify(w, { kind: "info", from: "Your team", subject: `${plural(days, "day")} on: ${why}`, body: `From ${fmtDate(s.day)} to ${fmtDate(w.day)}. ${lines.join(" ")}`, read: false, data: { away: JSON.stringify(away) } });
   return m.id;
 }

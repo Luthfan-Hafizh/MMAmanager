@@ -55,6 +55,23 @@ const rows: string[] = [];
 let failures = 0;
 const t0 = Date.now();
 
+/**
+ * A round's numbers have to add up. A knee that met a takedown and a slam once counted as landed and
+ * never as thrown, and a short fight could read "6 of 5".
+ */
+const ADDS_UP: [string, (s: RoundStat) => boolean][] = [
+  ["more landed than thrown", (s) => s.sigL <= s.sigA && s.totL <= s.totA],
+  ["more landed than thrown to the head, the body or the legs", (s) => s.head <= s.headA && s.body <= s.bodyA && s.leg <= s.legA],
+  ["head, body and legs aren't the strikes landed", (s) => s.head + s.body + s.leg === s.sigL],
+  ["head, body and legs aren't the strikes thrown", (s) => s.headA + s.bodyA + s.legA === s.sigA],
+  ["distance, clinch and ground aren't the strikes landed", (s) => s.dist + s.clinch + s.ground === s.sigL],
+  ["more takedowns than tries", (s) => s.tdL <= s.tdA],
+];
+const odd = new Map<string, number>();
+function addsUp(s: RoundStat) {
+  for (const [what, ok] of ADDS_UP) if (!ok(s)) odd.set(what, (odd.get(what) ?? 0) + 1);
+}
+
 function addStats(a: Acc, s: RoundStat) {
   a.sigL += s.sigL;
   a.sigA += s.sigA;
@@ -102,6 +119,7 @@ for (const div of DIVISION_IDS) {
     acc.secs += secs;
     addStats(acc, out.stats[0]);
     addStats(acc, out.stats[1]);
+    for (const r of out.rounds ?? []) r.forEach(addsUp);
     const ovrA = level;
     const ovrB = lvlB;
     if (Math.abs(ovrA - ovrB) > 3 && out.winner) {
@@ -157,6 +175,8 @@ console.log(`  SLpM ~3.8-4.2, accuracy ~46-48%, TD/15 ~1.5, TD accuracy ~38-42%,
 const fp = (v: number) => `${((v / all.n) * 100).toFixed(1)}%`;
 console.log(`Fouls: ${fp(all.fouled)} of fights see one, a point taken in ${fp(all.pts)}; no contests ${fp(all.nc)}, disqualifications ${fp(all.dq)}, technical decisions ${fp(all.tech)} (UFC: roughly 10-15%, 2%, 0.5%, 0.2%, 0.2%)`);
 console.log(`Time ${((Date.now() - t0) / all.n).toFixed(2)} ms a fight`);
+for (const [what, n] of odd) console.log(`FAIL ${what}, in ${n} of a round's numbers`);
+if (odd.size) process.exit(1);
 if (quick && failures > 0) {
   console.log(`${failures} division(s) more than 7 points off the UFC's finish rates`);
   process.exit(1);

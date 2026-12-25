@@ -4,7 +4,9 @@
 // opens the same mixer, smaller, so every volume is one click away anywhere in the game.
 
 import { useEffect, useRef, useState } from "react";
-import { applause, bell, chime, hit, referee, roar, setSound, slam, sting, uiSound, unlockAudio, useSound, SOUND_DEFAULTS, type SoundSettings } from "../state/sound";
+import { Range } from "./components";
+import { go } from "./router";
+import { applause, bell, chime, hit, onceAwake, referee, roar, setSound, slam, sting, uiSound, unlockAudio, useSound, SOUND_DEFAULTS, type SoundSettings } from "../state/sound";
 
 type Vol = "master" | "music" | "crowd" | "fx" | "voice" | "alerts" | "ui";
 
@@ -26,7 +28,7 @@ const GROUPS: { name: string; rows: Row[] }[] = [
   {
     name: "Menus and messages",
     rows: [
-      { k: "alerts", label: "Results and inbox", what: "A win, a loss, a belt, offers, messages and milestones", sample: () => { chime("offer"); window.setTimeout(() => sting("win"), 700); } },
+      { k: "alerts", label: "Results and messages", what: "A win, a loss, a belt, offers, messages and milestones", sample: () => { chime("offer"); window.setTimeout(() => sting("win"), 700); } },
       { k: "ui", label: "Menus", what: "Every button, option, switch, slider and page", sample: () => { uiSound("click"); window.setTimeout(() => uiSound("select"), 220); window.setTimeout(() => uiSound("on"), 440); window.setTimeout(() => uiSound("page"), 700); } },
     ],
   },
@@ -37,26 +39,11 @@ const ALL_ROWS = GROUPS.flatMap((g) => g.rows);
 function Slider({ s, k, label }: { s: SoundSettings; k: Vol; label: string }) {
   const v = Math.round(s[k] * 100);
   return (
-    <input
-      type="range"
-      className="snd-range"
-      min={0}
-      max={100}
-      step={5}
-      value={v}
-      disabled={!s.on}
-      onChange={(e) => setSound({ [k]: Number(e.target.value) / 100 })}
-      aria-label={`${label} volume`}
-      aria-valuetext={`${v}%`}
-      style={{ ["--v" as string]: `${v}%` }}
-    />
+    <Range className="snd-range" min={0} max={100} step={5} value={v} disabled={!s.on} onChange={(x) => setSound({ [k]: x / 100 })} label={`${label} volume`} text={`${v}%`} />
   );
 }
 
-function play(r: Row) {
-  unlockAudio();
-  window.setTimeout(r.sample!, 30);
-}
+const play = (r: Row) => onceAwake(r.sample!);
 
 /** Sound on or off, as a switch. */
 function OnSwitch({ s }: { s: SoundSettings }) {
@@ -68,9 +55,8 @@ function OnSwitch({ s }: { s: SoundSettings }) {
       className={`snd-switch${s.on ? " on" : ""}`}
       data-snd="none"
       onClick={() => {
-        unlockAudio();
         setSound({ on: !s.on });
-        if (!s.on) window.setTimeout(() => uiSound("on"), 60);
+        if (!s.on) onceAwake(() => window.setTimeout(() => uiSound("on"), 60));
       }}
     >
       <i aria-hidden="true" />
@@ -217,7 +203,7 @@ export function SoundToggle({ className = "", settingsHref }: { className?: stri
       </button>
       {open && (
         <div className="snd-pop" role="dialog" aria-label="Sound">
-          <QuickMixer onSettings={settingsHref ? () => { setOpen(false); location.hash = settingsHref; } : undefined} />
+          <QuickMixer onSettings={settingsHref ? () => { setOpen(false); go(settingsHref.replace(/^#/, "")); } : undefined} />
         </div>
       )}
     </div>

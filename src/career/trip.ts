@@ -11,10 +11,11 @@ import { altitudeOf, metres } from "../data/altitude";
 import { clockGap } from "../data/clock";
 import { countryOf } from "../data/countries";
 import { PROMOTIONS } from "../data/promotions";
-import type { Bout, Camp, Fact, Fighter, Fly, Message, World } from "../model/types";
+import type { Bout, Camp, Fighter, Fly, Message, World } from "../model/types";
 import { fullName, touch } from "../world/core";
 import { notify } from "./inbox";
 import { ledger } from "./money";
+import { cantPay } from "./bank";
 
 interface Place {
   city: string;
@@ -165,12 +166,19 @@ export function flyText(camp: Camp, t: Trip, b: Bout): string {
 
 /** On the plane: the day is kept, and an early trip paid for. */
 function takeOff(w: World, f: Fighter, b: Bout, camp: Camp): void {
-  camp.flew = w.day;
-  const k = camp.fly ?? "week";
-  if (k === "week") return;
-  const t = tripOf(w, f, b);
+  let k = camp.fly ?? "week";
   const ev = w.events[b.ev];
   const cost = flyCost(w, b, k);
+  const no = k === "week" ? null : cantPay(w, cost);
+  if (no) {
+    // The money has gone elsewhere since it was planned: in for fight week, like most.
+    k = camp.fly = "week";
+    if (w.career.mode === "fighter") notify(w, { kind: "camp", fighter: f.id, ref: b.id, from: "Head coach", subject: "We fly in for fight week after all", body: `${no} The early trip to ${ev?.city ?? "the fight"} is off, and the promotion's tickets are for fight week.` });
+    if (b.day - w.day > FLY_DAYS.week) return;
+  }
+  camp.flew = w.day;
+  if (k === "week") return;
+  const t = tripOf(w, f, b);
   if (cost) ledger(w, { amount: -cost, what: `${w.career.mode === "fighter" ? "Flying out early" : `Share of ${fullName(f)}'s early trip`}: ${ev?.city ?? "the fight"}`, cat: "travel", fighter: f.id });
   if (!t || w.career.mode !== "fighter") return;
   const days = b.day - w.day;
@@ -196,6 +204,8 @@ export function chooseFly(w: World, f: Fighter, b: Bout, k: Fly): string {
   if (camp.flew !== undefined) return `The team is in ${t.to.city} already.`;
   const left = b.day - w.day;
   if (!canFly(k, left)) return "Too late to go that early.";
+  const no = k === "week" ? null : cantPay(w, flyCost(w, b, k));
+  if (no) return no;
   camp.fly = k;
   const text = k === "week" ? `Flying in for fight week, on ${fmtDate(b.day - FLY_DAYS.week, { year: false })}.` : left <= FLY_DAYS[k] ? `On today's plane to ${t.to.city}: ${plural(left, "day")} there before the fight.` : `Flying to ${t.to.city} on ${fmtDate(b.day - FLY_DAYS[k], { year: false })}: ${nightText(t, FLY_DAYS[k])}.`;
   for (const m of w.inbox) {
@@ -273,12 +283,8 @@ function askTrip(w: World, f: Fighter, b: Bout, t: Trip, best: Fly, left: number
   const opp = w.fighters[b.a === f.id ? b.b : b.a];
   const theirs = opp ? theirTrip(w, opp, b) : null;
   const shown = FLIES.filter((k) => canFly(k, left));
-  const tone = (k: Fly): Fact["tone"] => {
-    const days = Math.min(left, FLY_DAYS[k]);
-    return tripPrep(t, days) <= -0.1 ? "bad" : nightText(t, days) === SETTLED ? "good" : "warn";
-  };
   const rank = (k: Fly) => (k === best ? 0 : k === "week" ? 2 : 1);
-  const label = (k: Fly) => (k === "week" ? "Normal fight week" : `${left <= FLY_DAYS[k] ? `Fly now, ${left} days early` : `Fly out ${FLY_NAMES[k].toLowerCase()}`} (${money(flyCost(w, b, k))})`);
+  const label = (k: Fly) => (k === "week" ? "Normal fight week" : `${left <= FLY_DAYS[k] ? `Fly now, ${plural(left, "day")} early` : `Fly out ${FLY_NAMES[k].toLowerCase()}`} (${money(flyCost(w, b, k))})`);
   notify(w, {
     kind: "camp",
     fighter: f.id,
@@ -289,13 +295,10 @@ function askTrip(w: World, f: Fighter, b: Bout, t: Trip, best: Fly, left: number
     body: `${tripText(t)}. Fly in for fight week, as most do, and it's ${nightText(t, Math.min(left, FLY_DAYS.week))}. ${t.high && best === "three" ? "Thin air takes about three weeks to get used to." : "A body clock moves about an hour a day."} Going early means hotels and a hired gym out of our own pocket. I'd go ${left <= FLY_DAYS[best] ? "now" : FLY_NAMES[best].toLowerCase()}.`,
     facts: [
       { k: "The fight", v: `${ev?.name ?? "Fight night"}, ${fmtDate(b.day)}, ${t.to.city}` },
-      ...shown.map((k) => ({ k: FLY_NAMES[k], v: `${cap(nightText(t, Math.min(left, FLY_DAYS[k])))}${k === "week" ? "; the promotion pays" : `; ${money(flyCost(w, b, k))}`}`, tone: tone(k) })),
       ...(opp ? [{ k: opp.surname, v: theirs ? `Has a trip too: ${theirs.trip.hours ? `${hoursText(theirs.trip.hours)} off the body clock` : theirs.trip.high ? "up from sea level" : "no time difference"}` : `Lives and trains in ${countryOf(t.to.country).name}` }] : []),
     ],
     actions: [...shown]
       .sort((x, y) => rank(x) - rank(y))
-      .map((k) => ({ id: `fly:${k}`, label: label(k), primary: k === best })),
+      .map((k) => ({ id: `fly:${k}`, label: label(k), primary: k === best, hint: `On the night: ${nightText(t, Math.min(left, FLY_DAYS[k]))}.${k === "week" ? " The promotion pays." : ""}` })),
   });
 }
-
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

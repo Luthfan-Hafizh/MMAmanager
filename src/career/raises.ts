@@ -9,7 +9,6 @@ import { notify } from "./inbox";
 import { staffName } from "./people";
 import { fireStaff, STAFF_ROLES, wageOf } from "./staff";
 import { teamOf, trustOf, trustShift } from "./trust";
-import { fullName } from "../world/core";
 import { levers } from "./difficulty";
 
 /** What a raise would be, in a line: a fifth more a week, a camp, or a point more of the purse. */
@@ -88,7 +87,7 @@ export function answerRaises(w: World, m: Message, action: string): string {
       fighter: f.id,
       from: "The team",
       subject: `${gone.join(" and ")} ${gone.length === 1 ? "has" : "have"} left`,
-      body: `No raise after ${fullName(f)}'s big win, and ${gone.length === 1 ? "that was that" : "they won't stay for less"}. Hire again on the Team page.`,
+      body: `No raise after your big win, and ${gone.length === 1 ? "that was that" : "they won't stay for less"}. Hire again on the Team page.`,
     });
   return gone.length ? `No raises. ${gone.join(" and ")} left.` : "No raises. The team took it badly.";
 }

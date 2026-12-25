@@ -1,22 +1,25 @@
 // Writes src/data/stylematrix.ts: every style against every other of its kind, the plain ones
 // included (the style check leaves the plain striker out of its ladder), n fights a
 // pairing, with the strength from the same round robin the style check uses.
-//   node scripts/run.mjs scripts/style-matrix.ts [--n=200] [--kind=strike|wrestle|grapple] [--out=file.json]
+//   node scripts/run.mjs scripts/style-matrix.ts [--n=200] [--kind=strike|wrestle|grapple] [--out=file.json] [--jobs=8]
 //   node scripts/run.mjs scripts/style-matrix.ts --merge=a.json,b.json,c.json
 import { readFileSync, writeFileSync } from "node:fs";
 import type { StyleKind } from "../src/data/fightstyles";
-import { byKind, ladder } from "./style-lab";
+import { byKind, ladderFrom, ladderPart, ladderParts, type LadderPart } from "./style-lab";
+import { inThreads, jobsFrom, reply, threadPart } from "./pool";
 
 const args = process.argv.slice(2);
 const arg = (k: string, d: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d;
 
-interface Part { vs: Record<string, Record<string, number>>; strength: Record<string, number> }
+interface Table { vs: Record<string, Record<string, number>>; strength: Record<string, number> }
 
+const share = threadPart<LadderPart>();
 const merge = arg("merge", "");
-if (merge) {
-  const all: Part = { vs: {}, strength: {} };
+if (share) reply(ladderPart(share));
+else if (merge) {
+  const all: Table = { vs: {}, strength: {} };
   for (const f of merge.split(",")) {
-    const p = JSON.parse(readFileSync(f, "utf8")) as Part;
+    const p = JSON.parse(readFileSync(f, "utf8")) as Table;
     Object.assign(all.vs, p.vs);
     Object.assign(all.strength, p.strength);
   }
@@ -28,8 +31,10 @@ if (merge) {
 } else {
   const kind = arg("kind", "strike") as StyleKind;
   const n = Number(arg("n", "200"));
-  const L = ladder(kind, n, 31337, byKind(kind));
-  const out: Part = { vs: {}, strength: {} };
+  const jobs = jobsFrom(args);
+  const parts = ladderParts(kind, n, 31337, jobs, byKind(kind));
+  const L = ladderFrom(parts, await inThreads<LadderPart, number[]>(parts, jobs));
+  const out: Table = { vs: {}, strength: {} };
   for (const a of L.ids) {
     out.vs[a] = {};
     for (const b of L.ids) if (a !== b) out.vs[a][b] = Math.round(L.win[a][b] * 100);

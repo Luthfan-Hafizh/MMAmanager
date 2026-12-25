@@ -1,17 +1,8 @@
-// Drawn pieces of the broadcast look: the fighter figure that stands in for an
-// athlete photo, the hero band, accuracy donuts and the body-target figure.
+// Drawn pieces of the look: the stage every page opens with, accuracy donuts, the body-target figure.
 
-import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
-import { Link } from "./router";
+import { useEffect, useRef, type ReactNode } from "react";
 
-/** The pages that share a menu entry, as a row across the top of the band: the shell says which (ui/GameShell.tsx). */
-export interface SectionNav {
-  label: string;
-  pages: { to: string; label: string; on: boolean }[];
-}
-export const SectionContext = createContext<SectionNav | null>(null);
-
-/** Giant outlined type that fills a hero's empty side: a rank, a number, a surname. */
+/** One giant figure at the stage's right: a rank, a count. */
 export function Mark({ children, gold, label, sub }: { children: ReactNode; gold?: boolean; label?: ReactNode; sub?: ReactNode }) {
   return (
     <div className={`mark${gold ? " gold" : ""}`}>
@@ -22,16 +13,18 @@ export function Mark({ children, gold, label, sub }: { children: ReactNode; gold
   );
 }
 
-/** The dark hero band every page opens with. */
-/** `size="sm"`: the whole band compact, a page's header rather than its poster (Home). `size="md"`: a title set a step smaller (an event's "Robertson vs Suarez" on one line, not two). */
-/** With tabs, the band slides up under the top bar as the page scrolls and its tabs stay, to go to another section from anywhere. */
-export function Band({ eyebrow, title, first, sub, right, children, tabs, word, size }: { eyebrow?: ReactNode; title: ReactNode; first?: ReactNode; sub?: ReactNode; right?: ReactNode; children?: ReactNode; tabs?: ReactNode; word?: string; size?: "md" | "sm" | "xs" }) {
+/**
+ * The stage: the dark top of every page, which opens with the page's answer (the fight, the rank, the
+ * balance) rather than its name. `size`: a title that is a sentence or a long name, a step smaller.
+ * `corners`: a fight's stage, closed by the red and the blue. With tabs, the stage slides up under the
+ * bar as the page scrolls and its tabs stay, to go to another part from anywhere.
+ */
+export function Band({ eyebrow, title, first, sub, right, children, tabs, size, corners, className, head, plain }: { eyebrow?: ReactNode; title: ReactNode; first?: ReactNode; sub?: ReactNode; right?: ReactNode; children?: ReactNode; tabs?: ReactNode; size?: "md" | "sm" | "xs"; corners?: boolean; className?: string; /** What stands as the title, as a bill does; the title itself is only read out then. */ head?: ReactNode; plain?: boolean }) {
   const ref = useRef<HTMLElement>(null);
-  const section = useContext(SectionContext);
   const hasTabs = !!tabs;
   useEffect(() => {
     const el = ref.current;
-    const row = el?.querySelector<HTMLElement>(":scope > .wrap > .tabs");
+    const row = el?.querySelector<HTMLElement>(":scope > .wrap .tabs");
     if (!el || !row || !hasTabs) return;
     // How far the band goes up before it stops: all of it but the tabs.
     // And what stays: what else sticks on the page (a table's head, its filters) goes under it.
@@ -50,25 +43,16 @@ export function Band({ eyebrow, title, first, sub, right, children, tabs, word, 
     };
   }, [hasTabs]);
   return (
-    <section ref={ref} className={`band${right || first ? "" : " plain"}${size ? ` band-${size}` : ""}${tabs ? " has-tabs" : ""}`}>
-      {word && <div className="band-word" aria-hidden="true">{word}</div>}
-      {section && (
-        <nav className="sec-nav" aria-label={section.label}>
-          <div className="sec-nav-in">
-            {section.pages.map((p) => (
-              <Link key={p.to} to={p.to} className={p.on ? "on" : ""} aria-current={p.on ? "page" : undefined}>{p.label}</Link>
-            ))}
-          </div>
-        </nav>
-      )}
+    <section ref={ref} className={`band${size ? ` band-${size}` : ""}${tabs ? " has-tabs" : ""}${corners ? " corners" : ""}${className ? ` ${className}` : ""}`}>
       <div className="wrap">
         <div className={right ? "band-grid" : undefined}>
           <div>
             {eyebrow && <div className="eyebrow">{eyebrow}</div>}
-            <h1>
+            <h1 className={plain ? "ec-title" : undefined}>
               {first && <span className="first">{first}</span>}
               {title}
             </h1>
+            {head}
             {sub && <div className="sub">{sub}</div>}
             {children}
           </div>
@@ -93,31 +77,10 @@ export function Donut({ value, size = 96, color = "var(--red)" }: { value: numbe
   );
 }
 
-/** Where the strikes land: head, body and legs on a standing figure. */
-export function BodyTarget({ head, body, leg }: { head: number; body: number; leg: number }) {
-  const total = head + body + leg || 1;
-  const pct = (v: number) => Math.round((v / total) * 100);
-  const shade = (v: number) => `rgba(210, 32, 31, ${0.18 + 0.8 * (v / total)})`;
-  return (
-    <div className="row" style={{ gap: 18, alignItems: "center" }}>
-      <svg width="86" height="170" viewBox="0 0 86 170" role="img" aria-label={`Head ${pct(head)}%, body ${pct(body)}%, legs ${pct(leg)}%`}>
-        <circle cx="43" cy="17" r="13" fill={shade(head)} />
-        <path d="M22 36 Q43 30 64 36 L70 92 L16 92 Z" fill={shade(body)} />
-        <path d="M14 40 L6 88 L12 90 L22 50 Z M72 40 L80 88 L74 90 L64 50 Z" fill="var(--sheet-3)" />
-        <path d="M18 94 L41 94 L38 166 L26 166 Z M45 94 L68 94 L60 166 L48 166 Z" fill={shade(leg)} />
-      </svg>
-      <div className="stack" style={{ gap: 10, flex: 1 }}>
-        {[
-          ["Head", head],
-          ["Body", body],
-          ["Legs", leg],
-        ].map(([k, v]) => (
-          <div key={k as string} className="spread" style={{ borderBottom: "1px solid var(--line)", paddingBottom: 6 }}>
-            <span className="label" style={{ color: "var(--ink-2)" }}>{k}</span>
-            <span><b className="num">{v as number}</b> <span className="dim small">{pct(v as number)}%</span></span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+/** A stage's row of figures: a number and what it is. */
+export function Figs({ children }: { children: ReactNode }) {
+  return <div className="figs">{children}</div>;
+}
+export function Fig({ n, k, tone }: { n: ReactNode; k: ReactNode; tone?: "good" | "bad" | "gold" | "red" }) {
+  return <div className={tone ?? ""}><b>{n}</b><span>{k}</span></div>;
 }

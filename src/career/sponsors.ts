@@ -3,12 +3,13 @@
 // businesses; it follows popularity and fades when a fighter is out of sight.
 
 import type { Rng } from "../core/rng";
-import { clamp, money } from "../core/util";
+import { clamp, money, plural } from "../core/util";
 import { PROMOTIONS } from "../data/promotions";
 import type { Fighter, World } from "../model/types";
-import { fullName, nextId } from "../world/core";
+import { nextId } from "../world/core";
 import { notify } from "./inbox";
 import { ledger } from "./money";
+import { managerQuality } from "../story/standing";
 
 const BRANDS = [
   "IronFuel Nutrition", "Southpaw Apparel", "Clinch Coffee Co.", "Apex Recovery Clinic", "Northside Motors", "Hydra Electrolytes", "GrapplePro Mats",
@@ -43,7 +44,7 @@ export function monthlySponsors(w: World, rng: Rng): void {
     const slots = f.pop > 70 ? 4 : f.pop > 40 ? 3 : f.pop > 15 ? 2 : 1;
     if (deals >= slots) continue;
     const fc = c.fc[id];
-    const mgr = c.mode === "manager" ? 1 + (c.agency?.rep ?? 20) / 120 : fc?.manager ? 1 + fc.manager.quality / 200 : 0.8;
+    const mgr = c.mode === "manager" ? 1 + (c.agency?.rep ?? 20) / 120 : fc?.manager ? 1 + managerQuality(w, f) / 200 : 0.8;
     if (!rng.chance(clamp(0.08 + draw / 220, 0.05, 0.6) * mgr)) continue;
     const monthly = Math.round(clamp(draw * 38 * (0.6 + rng.next()) * mgr, 150, 250000) / 50) * 50;
     const months = rng.int(6, 18);
@@ -55,7 +56,7 @@ export function monthlySponsors(w: World, rng: Rng): void {
       fighter: id,
       from: brand,
       subject: `Sponsor: ${brand}, ${money(monthly)} a month`,
-      body: `${brand} signs ${fullName(f)} for ${months} months at ${money(monthly)} a month: social posts, a few appearances, the logo on the walkout gear where the promotion allows it.${c.mode === "manager" ? " The agency takes 20%." : ""}`,
+      body: `${brand} signs you for ${plural(months, "month")} at ${money(monthly)} a month: social posts, a few appearances, the logo on the walkout gear where the promotion allows it.${c.mode === "manager" ? " The agency takes 20%." : ""}`,
     });
   }
 }
@@ -71,6 +72,6 @@ export function offerSponsor(w: World, rng: Rng, f: Fighter, monthly: number, mo
     fighter: f.id,
     from: brand,
     subject: `Sponsor: ${brand}, ${money(monthly)} a month`,
-    body: `${brand} signs ${fullName(f)} ${why}: ${months} months at ${money(monthly)} a month.${c.mode === "manager" ? " The agency takes 20%." : ""}`,
+    body: `${brand} signs you ${why}: ${plural(months, "month")} at ${money(monthly)} a month.${c.mode === "manager" ? " The agency takes 20%." : ""}`,
   });
 }

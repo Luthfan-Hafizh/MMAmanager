@@ -2,9 +2,9 @@
 // engine plays a fight exchange by exchange; this one goes straight to the result:
 //   - who wins, and how, from a small neural net trained on the full engine's own fights
 //     (data/quickmodel.json, built by scripts/build-quick.ts). It reads what the engine reads
-//     before the bell: both fighters' attributes, their styles' traits and counters, where each
-//     has the edge by range, each camp's plan, the condition on the night. It gives the chance
-//     of each side winning each way;
+//     before the bell: both fighters' attributes, their styles' traits and counters, how many moves
+//     each knows, where each has the edge by range, each camp's plan, the condition on the night.
+//     It gives the chance of each side winning each way;
 //   - the round, the time, the numbers and the damage from one of the engine's own fights that
 //     ended the same way between a pair like this one, so a record, a career's numbers and an
 //     injury read the same as the full engine's would.
@@ -14,11 +14,12 @@ import { Rng } from "../core/rng";
 import { ATTRS, pillarRating } from "../model/attributes";
 import type { Fighter, FightShape, Method, RoundStat } from "../model/types";
 import { DIVISIONS } from "../data/divisions";
+import { TECHNIQUES, type TechGroup, type TechId } from "../data/techniques";
 import { TRAIT_KEYS, fightStyle } from "../world/fightstyle";
 import { signatureFlags } from "../world/traits";
 import type { BottomMode, DefMode, Target, TopMode } from "./plan";
 import { RANGE_IDS } from "./range";
-import { readFight, type Condition, type FightInput, type FightOutcome, type Reading, type Side } from "./sim";
+import { readFight, type Condition, type FightInput, type FightOutcome, type Reading, type Side, blankRound } from "./sim";
 import MODEL from "../data/quickmodel.json";
 
 /** The tables, as scripts/build-quick.ts writes them. */
@@ -48,12 +49,14 @@ const TARGETS: Target[] = ["head", "balanced", "body", "legs", "mix", "opening"]
 const TOPS: TopMode[] = ["gnp", "balanced", "control", "subs"];
 const BOTTOMS: BottomMode[] = ["getup", "balanced", "guard"];
 const DEFENCES: DefMode[] = ["normal", "tdd", "guard", "move"];
+/** What a fighter knows, counted by the kind of move: a deeper toolbox wins fights the attributes don't. */
+const MOVES: TechGroup[] = ["Boxing", "Kicks", "Clinch", "Wrestling", "Top game", "Submissions", "Defence"];
 
 const shortHurt = (c: Partial<Condition>) => (c.shortNotice ? 1 - Math.min(21, Math.max(0, c.notice ?? 21)) / 21 : 0);
 const edgeSum = (r: Reading) => r.counters.reduce((s, c) => s + c.edge, 0);
 
 /** One side's numbers: the fighter, the condition, the plan and the edges. */
-const SIDE = ATTRS.length + TRAIT_KEYS.length + 2 + SIG.length + 10 + 9 + TARGETS.length + TOPS.length + BOTTOMS.length + DEFENCES.length + RANGE_IDS.length;
+const SIDE = ATTRS.length + TRAIT_KEYS.length + 2 + SIG.length + 10 + 9 + TARGETS.length + TOPS.length + BOTTOMS.length + DEFENCES.length + RANGE_IDS.length + MOVES.length;
 /** How many numbers the net reads: both sides', the fight's five, and the counters'. */
 export const INPUTS = 2 * SIDE + 6;
 
@@ -90,6 +93,7 @@ function sideNumbers(out: Float32Array, i: number, f: Fighter, r: Reading, c: Pa
   for (const k of BOTTOMS) out[i++] = p.bottom === k ? 1 : 0;
   for (const k of DEFENCES) out[i++] = p.defense === k ? 1 : 0;
   for (const k of RANGE_IDS) out[i++] = r.edge[k] * 5;
+  for (const t in f.tech) out[i + MOVES.indexOf(TECHNIQUES[t as TechId].group)] += (f.tech[t as TechId] ?? 0) / 4;
 }
 
 /** The fight from each corner: A's numbers, then B's, then the fight's; and the same with B first. */
@@ -294,6 +298,12 @@ function sideOf(t: number[], at: number, f: Fighter): Side {
   const s: Record<string, unknown> = { f };
   SIDE_KEYS.forEach((k, i) => (s[k] = t[at + i]));
   return s as unknown as Side;
+}
+
+/** A fight stopped with nothing decided: what's left to say of one the engine can't finish (core/faults.ts). */
+export function noContest(a: Fighter, b: Fighter): FightOutcome {
+  const side = (f: Fighter) => ({ f, ...Object.fromEntries(SIDE_KEYS.map((k) => [k, k === "head" || k === "body" ? 100 : 0])) }) as unknown as Side;
+  return { winner: null, method: "NC", detail: "Stopped by the commission", round: 1, time: 0, stats: [blankRound(), blankRound()], rounds: [], perf: [5, 5], excitement: 0, sides: [side(a), side(b)] };
 }
 
 /**

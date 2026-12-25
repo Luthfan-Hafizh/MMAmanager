@@ -1,13 +1,13 @@
 // Techniques around the gym and the fight: what each level gives, how a move fits the
 // fighter, the coach's pick for a camp, the moves worth drilling, and what a fight teaches.
 
-import { TECH_IDS, TECHNIQUES, type TechGroup, type TechId } from "../data/techniques";
+import { TECH_IDS, techIs, TECHNIQUES, type TechGroup, type TechId } from "../data/techniques";
 import { ATTR_INFO, type AttrKey } from "../model/attributes";
 import type { Bout, Fighter, TrainingPlan, World } from "../model/types";
-import { fullName } from "../world/core";
 import { notify } from "./inbox";
 import { attrRange, fogWidth } from "./intel";
 import { techWeek } from "./training";
+import { lowerStart, clamp, listText, plural } from "../core/util";
 
 /** What each level gives in a fight. */
 export const LEVEL_GIVES = ["Not in the game plan", "In the game plan: thrown when it fits", "Thrown more, and lands cleaner", "Second nature: thrown without thinking, the best it gets"];
@@ -44,7 +44,7 @@ export function techFit(f: Fighter, t: TechId): { label: string; tone: "good" | 
   const avg = def.uses.reduce((a, k) => a + f.attrs[k], 0) / def.uses.length;
   const vals = Object.values(f.attrs);
   const mean = vals.reduce((a, v) => a + v, 0) / vals.length;
-  const uses = def.uses.map((k) => ATTR_INFO[k].name.toLowerCase()).join(" and ");
+  const uses = def.uses.map((k) => lowerStart(ATTR_INFO[k].name)).join(" and ");
   if (avg >= mean + 1.5) return { label: "Suits you: grows faster", tone: "good", uses };
   if (avg <= mean - 1.5) return { label: "Weaker fit: grows slower", tone: "warn", uses };
   return { label: "Fair fit", tone: "", uses };
@@ -157,6 +157,29 @@ function finishTech(f: Fighter, detail: string, ground: boolean): TechId | null 
   return null;
 }
 
+/**
+ * What the cage teaches the head, that no gym can: staying calm, sticking to the plan, reading an
+ * opponent, and finding something when it's hard. A long fight teaches more than a quick one, a belt
+ * or a main event more than an undercard, and each lesson less the more of them there have been.
+ */
+export function mindAfterFight(w: World, f: Fighter, b: Bout): { k: AttrKey; d: number }[] {
+  const r = b.res;
+  if (!r) return [];
+  const minutes = ((r.round - 1) * b.roundSec + r.time) / 60;
+  const long = clamp(minutes / 12, 0.25, 1.25);
+  const stage = b.kind === "title" || b.kind === "vacant" || b.kind === "interim" ? 1.6 : b.rounds >= 5 ? 1.3 : 1;
+  const lost = r.winner !== null && r.winner !== (b.a === f.id ? "a" : "b");
+  const lessons: [AttrKey, number][] = [["composure", 0.14], ["discipline", 0.13], ["fightIQ", 0.08], ["heart", minutes > 8 || lost ? 0.08 : 0.02]];
+  const out: { k: AttrKey; d: number }[] = [];
+  for (const [k, base] of lessons) {
+    const d = Math.round(base * long * stage * clamp((19.5 - f.attrs[k]) / 9, 0, 1.2) * 1000) / 1000;
+    if (d < 0.005) continue;
+    f.attrs[k] = clamp(Math.round((f.attrs[k] + d) * 1000) / 1000, 1, 20);
+    out.push({ k, d });
+  }
+  return out;
+}
+
 const GROUP_IDS = (g: TechGroup) => TECH_IDS.filter((t) => TECHNIQUES[t].group === g);
 
 /**
@@ -167,6 +190,7 @@ const GROUP_IDS = (g: TechGroup) => TECH_IDS.filter((t) => TECHNIQUES[t].group =
 export function techAfterFight(w: World, f: Fighter, b: Bout): void {
   const r = b.res;
   if (!r || !w.career.fc[f.id] || (r.method !== "KO" && r.method !== "TKO" && r.method !== "SUB" && r.method !== "DEC")) return;
+  const mind = mindAfterFight(w, f, b);
   const i = b.a === f.id ? 0 : 1;
   const me = r.stats?.[i];
   const them = r.stats?.[1 - i];
@@ -185,31 +209,37 @@ export function techAfterFight(w: World, f: Fighter, b: Bout): void {
     add(ft, ft && (f.tech[ft] ?? 0) >= 1 ? 0.5 : 0.35, generic ? "the punches that finished the fight" : "finished the fight with it");
   }
   if (me) {
-    if (me.tdL >= 2) add(best(f, ["doubleLeg", "singleLeg", "bodyLock", "trip", "judoThrow", "cageWrestling"]), 0.15, `${me.tdL} takedowns landed`);
+    if (me.tdL >= 2) add(best(f, ["doubleLeg", "singleLeg", "bodyLock", "trip", "judoThrow", "cageWrestling"]), 0.15, `${plural(me.tdL, "takedown")} landed`);
     if (me.ctrl >= 120) add(best(f, GROUP_IDS("Top game")), 0.15, `${Math.round(me.ctrl / 60)} minutes on top`);
     if (me.leg >= 8) add(best(f, ["calfKick", "legKick"]), 0.12, `${me.leg} leg kicks landed`);
     if (me.body >= 10) add(best(f, ["bodyKick", "liverShot"]), 0.12, `${me.body} to the body`);
     if (me.head >= 20) add(best(f, ["jab", "overhand", "counterRight", "checkHook", "uppercut"]), 0.12, `${me.head} to the head`);
     if (me.subA >= 2) add(best(f, GROUP_IDS("Submissions")), 0.12, `${me.subA} submission attempts`);
   }
-  if (them && them.tdA >= 4 && them.tdL <= 1) add(best(f, ["sprawl"]), 0.15, `${them.tdA - them.tdL} of ${them.tdA} takedowns stopped`);
-  if (!gains.size) return;
+  if (them && them.tdA >= 4 && them.tdL <= 1) add(best(f, ["sprawl"]), 0.15, `${them.tdA - them.tdL} of ${plural(them.tdA, "takedown")} stopped`);
+  if (!gains.size && !mind.length) return;
   const facts: { k: string; v: string; tone?: "good" }[] = [];
   const ups: string[] = [];
   for (const [t, g] of gains) {
     const lvl = bumpTech(w, f, t, g.amt);
     const name = TECHNIQUES[t].name;
     if (lvl) {
-      ups.push(`${name} is now ${["", "working", "sharp", "second nature"][lvl]}`);
+      ups.push(`${name} ${techIs(t)} now ${["", "working", "sharp", "second nature"][lvl]}`);
       facts.push({ k: name, v: `Now ${["", "working", "sharp", "second nature"][lvl]}: ${g.why}`, tone: "good" });
     } else facts.push({ k: name, v: `+${Math.round(g.amt * 100)}% to the next level: ${g.why}` });
   }
+  // The head: said once it adds up to something.
+  const head = mind.filter((x) => x.d >= 0.05);
+  if (head.length) facts.push({ k: "The head", v: `${listText(head.map((x) => `${lowerStart(ATTR_INFO[x.k].name)} +${x.d.toFixed(1)}`))}: what only the cage teaches`, tone: "good" });
+  if (!facts.length) return;
   notify(w, {
     kind: "training",
     fighter: f.id,
     from: "Head coach",
     subject: ups.length ? `${ups[0]}, from the fight` : "What the fight taught",
-    body: `${fullName(f)} learned in there: a move that works under the lights grows faster than any drill. ${ups.length ? `${ups.join("; ")}. ` : ""}It shows in the gym from this week.`,
+    body: gains.size
+      ? `You learned in there: a move that works under the lights grows faster than any drill. ${ups.length ? `${ups.join("; ")}. ` : ""}It shows in the gym from this week.`
+      : `You learned in there. ${b.res!.round > 1 ? "Minutes under the lights teach what no sparring partner can" : "It was short, but the walk and the bell teach what no sparring partner can"}: staying calm, and sticking to the plan.`,
     facts,
   });
 }

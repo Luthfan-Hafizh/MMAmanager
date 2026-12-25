@@ -8,9 +8,9 @@
 
 import { nutritionOf } from "./staff";
 import type { Rng } from "../core/rng";
-import { clamp, money } from "../core/util";
+import { clamp, money, plural, chanceOf } from "../core/util";
 import { DIVISIONS } from "../data/divisions";
-import { PROMOTIONS } from "../data/promotions";
+import { PROMOTIONS, the } from "../data/promotions";
 import type { Bout, Fact, Fighter, Message, World } from "../model/types";
 import { addNews, fullName, touch, withRng } from "../world/core";
 import { aiScale, stripAtScale, weightAllowance } from "../world/results";
@@ -21,6 +21,7 @@ import { addHeat, addMoment, addPop, heatOf, seriesOf, stageMul } from "./rivals
 import { adjustRapport } from "./promoter";
 import { awayText, boutLimit } from "./shortnotice";
 import { tierFine } from "./media";
+import { youOr } from "./clientwords";
 
 type Side = "a" | "b";
 const other = (s: Side): Side => (s === "a" ? "b" : "a");
@@ -123,11 +124,9 @@ function missDecision(w: World, b: Bout, f: Fighter, opp: Fighter, side: Side, h
   const facts: Fact[] = [
     ...weighFacts(w, b, f, opp, side),
     { k: "Over by", v: `${over.toFixed(1)} lb`, tone: over > 2 ? "bad" : "warn" },
-    am ? { k: "No purse to fine", v: "Amateurs fight unpaid: a miss that stands calls the bout off", tone: "bad" } : { k: "The fine", v: `${Math.round(pct * 100)}% of the purse (about ${money(Math.round(purse * pct))}) to ${opp.surname}`, tone: "bad" },
   ];
   if (belt) facts.push({ k: "The belt", v: champ ? "Miss it and you are stripped: only the challenger can win it" : "You can't win the belt now", tone: "bad" });
-  if (hyd) facts.push({ k: "Another try", v: `About ${Math.round(hourChance(over, nut) * HYD_RETRY * 100)}% to pass the test and the scale both: no IV after, and every pound off fails the test again`, tone: "warn" });
-  else facts.push({ k: "The extra hour", v: `About ${Math.round(hourChance(over, nut) * 100)}% to make it, and the cut drains you more`, tone: "warn" });
+  const chance = chanceOf(hourChance(over, nut) * (hyd ? HYD_RETRY : 1));
   notify(w, {
     kind: "weighin",
     fighter: f.id,
@@ -135,14 +134,14 @@ function missDecision(w: World, b: Bout, f: Fighter, opp: Fighter, side: Side, h
     from: hyd ? "ONE Championship officials" : "Athletic commission",
     subject: hyd ? `Failed the hydration test: ${over.toFixed(1)} lb over` : `Missed weight: ${over.toFixed(1)} lb over`,
     body: hyd && !am
-      ? `${fullName(f)} failed ONE's hydration test and had to rehydrate before stepping on the scale: ${wt.toFixed(1)} lb, ${over.toFixed(1)} lb over. ONE allows another try in the window, but the test and the scale both have to pass, and there's no IV afterwards: little comes off without failing the test again. Or accept the miss: part of the purse goes to ${opp.surname}, and ${her(opp, "he", "she")} decides whether the fight still happens.`
+      ? `You failed ONE's hydration test and had to rehydrate before stepping on the scale: ${wt.toFixed(1)} lb, ${over.toFixed(1)} lb over. ONE allows another try in the window, but the test and the scale both have to pass, and there's no IV afterwards: little comes off without failing the test again. Or accept the miss: part of the purse goes to ${opp.surname}, and ${her(opp, "he", "she")} decides whether the fight still happens.`
       : am
-      ? `${fullName(f)} steps on the scale at ${wt.toFixed(1)} lb, ${over.toFixed(1)} lb over. In the amateurs there's no purse to fine and no catchweight: make it in the extra hour, or the bout is off and the trip was for nothing.`
-      : `${fullName(f)} steps on the scale at ${wt.toFixed(1)} lb, ${over.toFixed(1)} lb over. The commission gives an hour to try again: back to the sauna, at a price on fight night. Or accept the miss: part of the purse goes to ${opp.surname}, and ${her(opp, "he", "she")} decides whether the fight still happens.`,
+      ? `You step on the scale at ${wt.toFixed(1)} lb, ${over.toFixed(1)} lb over. In the amateurs there's no purse to fine and no catchweight: make it in the extra hour, or the bout is off and the trip was for nothing.`
+      : `You step on the scale at ${wt.toFixed(1)} lb, ${over.toFixed(1)} lb over. The commission gives an hour to try again: back to the sauna, at a price on fight night. Or accept the miss: part of the purse goes to ${opp.surname}, and ${her(opp, "he", "she")} decides whether the fight still happens.`,
     needs: true,
     actions: [
-      { id: "miss:hour", label: hyd ? "Try again in the window" : "Use the extra hour", primary: true },
-      am ? { id: "miss:accept", label: "Pull out of the bout", danger: true } : { id: "miss:accept", label: "Accept the miss" },
+      { id: "miss:hour", label: hyd ? "Try again in the window" : "Use the extra hour", primary: true, hint: hyd ? `${chance} to pass the test and the scale both. No IV afterwards.` : `${chance} to make it, and the cut drains more on the night.` },
+      am ? { id: "miss:accept", label: "Pull out of the bout", danger: true, hint: "No bout. Amateurs fight unpaid: there's no purse to fine." } : { id: "miss:accept", label: "Accept the miss", hint: `${Math.round(pct * 100)}% of the purse, about ${money(Math.round(purse * pct))}, goes to ${opp.surname}, who decides if the fight still happens.` },
     ],
     facts,
     data: hyd ? { step: "miss", hyd: 1 } : { step: "miss" },
@@ -169,6 +168,9 @@ function amateurOppMiss(w: World, b: Bout, f: Fighter, opp: Fighter, side: Side)
   });
 }
 
+/** How often the side that missed pays more than the usual share: the greedy rarely do. */
+const moreShare = (opp: Fighter) => clamp(0.75 - opp.pers.greed / 40, 0.25, 0.7);
+
 function oppMissDecision(w: World, b: Bout, f: Fighter, opp: Fighter, side: Side, stripped: boolean): void {
   const lim = boutLimit(b);
   const ow = b.weighIn![other(side)];
@@ -181,11 +183,9 @@ function oppMissDecision(w: World, b: Bout, f: Fighter, opp: Fighter, side: Side
   const facts: Fact[] = [
     ...weighFacts(w, b, f, opp, side),
     { k: "Over by", v: `${over.toFixed(1)} lb`, tone: "bad" },
-    { k: "Your share", v: `${Math.round(pct * 100)}% of ${her(opp, "his", "her")} purse, about ${money(est)}`, tone: "good" },
   ];
   if (stripped) facts.push({ k: "The belt", v: `${opp.surname} was stripped on the scale: only you can win it`, tone: "good" });
   else if (mineBelt) facts.push({ k: "The belt", v: `Yours is on the line; ${opp.surname} can't win it`, tone: "good" });
-  facts.push({ k: "Refusing", v: show && PROMOTIONS[b.promo].tier !== "amateur" ? `No fight, and the promotion pays your show money (${money(show)})` : "No fight and no purse at this level", tone: "warn" });
   notify(w, {
     kind: "weighin",
     fighter: f.id,
@@ -195,9 +195,9 @@ function oppMissDecision(w: World, b: Bout, f: Fighter, opp: Fighter, side: Side
     body: `${fullName(opp)} came in at ${ow.toFixed(1)} lb${b.extraHour === other(side) ? " even after the extra hour" : ""}. The fight can go ahead at a catchweight with part of ${her(opp, "his", "her")} purse going to you, but it's your call: you made weight, and ${her(opp, "he", "she")} will be the bigger one on the night.`,
     needs: true,
     actions: [
-      { id: "oppmiss:take", label: "Take the fight and the fine", primary: true },
-      { id: "oppmiss:more", label: "Hold out for a bigger share" },
-      { id: "oppmiss:refuse", label: "Refuse the fight", danger: true },
+      { id: "oppmiss:take", label: "Take the fight and the fine", primary: true, hint: `${Math.round(pct * 100)}% of ${her(opp, "his", "her")} purse, about ${money(est)}, for a fight at a catchweight.` },
+      { id: "oppmiss:more", label: "Hold out for a bigger share", hint: `${chanceOf(moreShare(opp))} of ${Math.round((pct + 0.1) * 100)}% instead; a no leaves it at ${Math.round(pct * 100)}%. A little bad blood.` },
+      { id: "oppmiss:refuse", label: "Refuse the fight", danger: true, hint: show && PROMOTIONS[b.promo].tier !== "amateur" ? `No fight. The promotion pays the show money, ${money(show)}.` : "No fight, and no purse at this level." },
     ],
     facts,
     data: { step: "oppmiss" },
@@ -234,10 +234,10 @@ function faceoffDecision(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, 
     body: `${context ? `${context} ` : ""}The ceremonial weigh-ins${ev ? ` for ${ev.name}` : ""}: both fighters on stage, nose to nose, the promoter in between. ${mood}`,
     needs: true,
     actions: [
-      { id: "faceoff:stare", label: "Stare them down", primary: true },
-      { id: "faceoff:respect", label: "Shake hands" },
-      { id: "faceoff:talk", label: "Talk in their ear" },
-      { id: "faceoff:shove", label: "Shove", danger: true },
+      { id: "faceoff:stare", label: "Stare them down", primary: true, hint: "A little popularity. Nothing given away." },
+      { id: "faceoff:respect", label: "Shake hands", hint: "The bad blood cools a little." },
+      { id: "faceoff:talk", label: "Talk in their ear", hint: "More popularity and more heat. It can turn into a shove." },
+      { id: "faceoff:shove", label: "Shove", danger: true, hint: `The most popularity and heat, and a 70% chance of a ${money(Math.round(tierFine(b) / 2))} fine.` },
     ],
     facts: [...weighFacts(w, b, f, opp, side), { k: "Fight night", v: drain > 0.35 ? "Drained: the gas tank will suffer" : drain < 0.12 ? "Fresh" : "Normal recovery", tone: drain > 0.35 ? "bad" : drain < 0.12 ? "good" : undefined }],
     data: { step: "faceoff" },
@@ -277,8 +277,8 @@ function extraHour(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, side: 
       fc.campCut = clamp((fc.campCut ?? 0.15) + 0.1, 0, 0.85);
     }
     const text = hyd
-      ? `In the window: ${f.surname} passes the hydration test again and makes ${nw.toFixed(1)} lb on the second try. On weight, but drained; the gas tank will feel it.`
-      : `Back to the sauna: ${f.surname} makes ${nw.toFixed(1)} lb on the second try, an hour later. On weight, but drained; the gas tank will feel it.`;
+      ? `In the window: the hydration test passed again, and ${nw.toFixed(1)} lb on the second try. On weight, but drained; the gas tank will feel it.`
+      : `Back to the sauna: ${nw.toFixed(1)} lb on the second try, an hour later. On weight, but drained; the gas tank will feel it.`;
     faceoffDecision(w, rng, b, f, opp, side, text);
     return text;
   }
@@ -310,10 +310,10 @@ function missStands(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, side:
     if (misses >= 2) {
       const days = misses === 2 ? 60 : 120;
       f.susp = Math.max(f.susp ?? 0, w.day + days);
-      f.suspWhy = `missing weight ${misses} times in the amateurs`;
-      return `${prefix}The bout is off, and it's miss number ${misses} on the record. The amateur body sits ${fullName(f)} down for ${days / 30} months: no bouts until the weight is under control.`;
+      f.suspWhy = `missing weight ${plural(misses, "time")} in the amateurs`;
+      return `${prefix}The bout is off, and it's miss number ${misses} on the record. The amateur body sits ${youOr(w, f, false)} down for ${plural(days / 30, "month")}: no bouts until the weight is under control.`;
     }
-    return `${prefix}The bout is off: in the amateurs there's no purse to fine and no catchweight. It goes on the record: one more miss and the amateur body sits ${fullName(f)} down for two months.`;
+    return `${prefix}The bout is off: in the amateurs there's no purse to fine and no catchweight. It goes on the record: one more miss and the amateur body sits ${youOr(w, f, false)} down for two months.`;
   }
   const stripped = stripAtScale(w, b, f);
   const p = wt - lim > 4 ? 0.45 : wt - lim > 2.5 ? 0.75 : 0.9;
@@ -355,11 +355,11 @@ function oppMiss(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, side: Si
     addHeat(w, f, opp, 8, `Refused to fight ${opp.surname} after the miss`);
     if (big(b)) addNews(w, { kind: "booking", promo: b.promo, ev: b.ev, fighters: [f.id, opp.id], text: `${fullName(f)} refuses to fight ${fullName(opp)} after the weight miss${ev ? `: off ${ev.name}` : ""}.` });
     addMoment(w, f, "life", `Refused to fight ${opp.surname}, who missed weight for ${ev?.name ?? "the fight"}.`, opp.id);
-    return `No fight. ${opp.surname} came in heavy and you made weight${paid ? `: ${PROMOTIONS[b.promo].short} pays your show money, ${money(paid)}` : ""}. The fans are split: some call it smart.`;
+    return `No fight. ${opp.surname} came in heavy and you made weight${paid ? `: ${the(b.promo)} pays your show money, ${money(paid)}` : ""}. The fans are split: some call it smart.`;
   }
   let text: string;
   if (choice === "more") {
-    const yes = rng.chance(clamp(0.75 - opp.pers.greed / 40, 0.25, 0.7));
+    const yes = rng.chance(moreShare(opp));
     if (yes) {
       b.fineCut = { ...(b.fineCut ?? {}), [other(side)]: pct + 0.1 };
       addHeat(w, f, opp, 6, "Held out for more of the purse");
@@ -380,8 +380,17 @@ const MOVE_TEXT: Record<string, string> = {
   shove: "shoves",
 };
 
+/** The same from your own side of it. */
+const OWN_MOVE: Record<string, string> = {
+  stare: "stare straight through",
+  respect: "offer a handshake to",
+  talk: "lean in and talk to",
+  shove: "shove",
+};
+
 function faceoff(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, side: Side, move: string): string {
   const heat = heatOf(w, f.id, opp.id);
+  const mgr = w.career.mode === "manager";
   const tm = stageMul(f);
   const shoveP = clamp(0.04 + heat / 300 + (opp.pers.controversy - 10) / 60 + (move === "shove" ? 0.35 : move === "talk" ? 0.1 : 0) - (opp.pers.temperament - 10) / 50, 0.01, 0.75);
   const theirs = rng.chance(shoveP) ? "shove" : rng.chance(clamp((opp.pers.controversy - 6) / 20, 0.05, 0.6)) ? "talk" : move === "respect" && rng.chance(0.7) ? "respect" : "stare";
@@ -403,19 +412,19 @@ function faceoff(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, side: Si
     if (rng.chance(0.7)) {
       const fine = Math.round(tierFine(b) / 2);
       if (w.career.mode === "fighter") ledger(w, { amount: -fine, what: "Fined for the shove at the weigh-ins", cat: "fine", fighter: f.id });
-      parts.push(`The commission fines ${f.surname} ${money(fine)}.`);
+      parts.push(`The commission fines ${mgr ? f.surname : "you"} ${money(fine)}.`);
     }
   }
   if (theirs === "shove") {
     addHeat(w, f, opp, 8, `${opp.surname} shoved at the face-off`);
     addPop(f, 0.4 * tm);
   }
-  const ours = `${f.surname} ${MOVE_TEXT[move] ?? "faces"} ${opp.surname}`;
+  const ours = mgr ? `${f.surname} ${MOVE_TEXT[move] ?? "faces"} ${opp.surname}` : `You ${OWN_MOVE[move] ?? "face"} ${opp.surname}`;
   const back =
     theirs === "shove"
       ? move === "shove"
-        ? "and it turns into a shoving match: security drags them apart."
-        : `and ${opp.surname} shoves ${her(f, "him", "her")}. Security steps in.`
+        ? "and it takes security to drag them apart."
+        : `and ${opp.surname} shoves ${mgr ? her(f, "him", "her") : "you"}. Security steps in.`
       : theirs === "talk"
         ? `and ${opp.surname} has plenty to say back.`
         : theirs === "respect"
@@ -431,8 +440,8 @@ function faceoff(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, side: Si
       s.w === s.l
         ? `Their ${s.fights.length === 1 ? "second" : s.fights.length === 2 ? "third" : `fight number ${s.fights.length + 1}`} meeting, level at ${sc}: neither of them looks away.`
         : lastF.won === false
-          ? `${f.surname} hasn't forgotten the last one (${sc} in the series).`
-          : `${opp.surname} hasn't forgotten the last one (${sc} in the series, ${f.surname}'s way).`,
+          ? `${mgr ? `${f.surname} hasn't` : "You haven't"} forgotten the last one (${sc} in the series).`
+          : `${opp.surname} hasn't forgotten the last one (${sc} in the series, ${mgr ? `${f.surname}'s` : "your"} way).`,
     );
     if (theirs === "shove" || move === "shove" || move === "talk") addHeat(w, f, opp, 4, "Old wounds at the face-off");
   }

@@ -6,19 +6,19 @@
 
 import type { Bout, CampSite, Fighter, Gym, StaffMember, TeamRole, World } from "../model/types";
 import { Rng } from "../core/rng";
-import { money } from "../core/util";
+import { lowerStart, money, withA } from "../core/util";
 import { makePerson, qualityWord, specFits, staffName, wageFor } from "./people";
 import { FIGHT_STYLES, slotOf } from "../data/fightstyles";
 import { fightStyle } from "../world/fightstyle";
 import { gymQuality } from "./moves";
 import { ledger } from "./money";
 import { notify } from "./inbox";
-import { fullName } from "../world/core";
 import type { SessionDef } from "./training";
 import { levers } from "./difficulty";
 import { PROMOTIONS } from "../data/promotions";
 import { isBeltFight } from "../world/belts";
 import { teamTrust, trustShift, unpaidStands } from "./trust";
+import { cantPay } from "./bank";
 
 export const STAFF_ROLES: { id: TeamRole; name: string; what: string }[] = [
   { id: "head", name: "Head coach", what: "Builds the week, the game plan and leads the corner, in place of the gym's head coach; paid a share of each purse" },
@@ -57,7 +57,7 @@ function specLine(f: Fighter, p: StaffMember): string {
   const kind = p.role === "striking" ? "strike" : p.role === "wrestling" ? "wrestle" : p.role === "grappling" ? "grapple" : null;
   if (!kind) return "";
   const id = slotOf(fightStyle(f), kind).id;
-  return specFits(p.spec, id) ? ` It's the style ${f.surname} fights in: the ${FIGHT_STYLES[id].name.toLowerCase()} will come on faster.` : "";
+  return specFits(p.spec, id) ? ` It's the style you fight in: the ${lowerStart(FIGHT_STYLES[id].name)} will come on faster.` : "";
 }
 
 export function hirePerson(w: World, f: Fighter, p: StaffMember): string {
@@ -73,7 +73,7 @@ export function hirePerson(w: World, f: Fighter, p: StaffMember): string {
     fighter: f.id,
     from: staffName(p),
     subject: `${staffName(p)} joins as ${r.name.toLowerCase()}`,
-    body: `${fullName(f)} hires ${staffName(p)}${p.lure ? `, lured away from another camp` : ""}, a ${qualityWord(p.q).toLowerCase()} ${r.name.toLowerCase()} known for ${p.spec.toLowerCase()}, ${p.role === "scout" ? `for ${money(p.fee ?? 0)} a camp. The report on every opponent is ${p.first}'s now` : p.role === "head" ? `for ${p.cut ?? 10}% of each purse. The gym's cut drops to 5%: the room and its other coaches stay, the week, the plan and the corner are ${p.first}'s now` : `at ${money(p.wage)} a week`}.${specLine(f, p)}${was ? ` ${staffName(was)} moves on.` : ""} ${r.what}: where the gym's coach is weaker, this one counts.`,
+    body: `You hire ${staffName(p)}${p.lure ? `, lured away from another camp` : ""}, ${withA(qualityWord(p.q).toLowerCase())} ${r.name.toLowerCase()} known for ${p.spec.toLowerCase()}, ${p.role === "scout" ? `for ${money(p.fee ?? 0)} a camp. The report on every opponent is ${p.first}'s now` : p.role === "head" ? `for ${p.cut ?? 10}% of each purse. The gym's cut drops to 5%: the room and its other coaches stay, the week, the plan and the corner are ${p.first}'s now` : `at ${money(p.wage)} a week`}.${specLine(f, p)}${was ? ` ${staffName(was)} moves on.` : ""} ${r.what}: where the gym's coach is weaker, this one counts.`,
   });
   return `${staffName(p)} hired.`;
 }
@@ -94,9 +94,13 @@ export function fireStaff(w: World, f: Fighter, role: TeamRole, notice = true): 
   const r = STAFF_ROLES.find((x) => x.id === role)!;
   // Firing in the middle of a camp unsettles the rest of the room.
   if (notice && fc.camp) teamTrust(w, f, -4, "Someone let go in the middle of a camp");
-  const pay = notice && w.career.mode === "fighter" ? wageOf(p?.q ?? 0, p) * (fc.camp ? 2 : 1) : 0;
+  const owed = notice && w.career.mode === "fighter" ? wageOf(p?.q ?? 0, p) * (fc.camp ? 2 : 1) : 0;
+  // An empty account: they go without it, and the rest of the room hears about it.
+  const stiffed = owed > 0 && !!cantPay(w, owed);
+  if (stiffed) teamTrust(w, f, -6, "Someone let go without their notice pay");
+  const pay = stiffed ? 0 : owed;
   if (pay) ledger(w, { amount: -pay, what: `Notice pay: ${p ? staffName(p) : r.name.toLowerCase()}`, cat: "gym", fighter: f.id });
-  return `${p ? staffName(p) : r.name} let go${pay ? `, with ${money(pay)} notice` : ""}.`;
+  return `${p ? staffName(p) : r.name} let go${pay ? `, with ${money(pay)} notice` : stiffed ? `, without the ${money(owed)} notice: the account can't cover it, and the rest of the team knows` : ""}.`;
 }
 
 /** Monday: the wages of the fighter's own team, and a week more with each of them. */
@@ -202,7 +206,8 @@ export function headCoachOf(w: World, f: Fighter): { name: string; q: number; ta
   const g = w.gyms[f.gym];
   const q = g?.coaches.head ?? 55;
   const n = Math.max(1, Math.min(20, Math.round((q - 40) / 3)));
-  return { name: g?.headCoach || "Your head coach", q, tactics: n, motivation: 10, own: null };
+  // A real gym's coach isn't quoted by name (world/core.ts coachOf).
+  return { name: (!g?.real && g?.headCoach) || (w.career.mode === "manager" ? "The head coach" : "Your head coach"), q, tactics: n, motivation: 10, own: null };
 }
 
 /**
@@ -220,7 +225,9 @@ export function cornerOf(w: World, f: Fighter, b?: Bout): { chief: string; crew:
     .filter((p): p is StaffMember => !!p)
     .sort((a, c) => (a.role === "sc" ? -1 : c.role === "sc" ? 1 : c.q - a.q))
     .slice(0, seats);
-  return { chief: headCoachOf(w, f).name, crew, seats };
+  const hc = headCoachOf(w, f);
+  // Who stands there is a fact, so a real gym's head coach has their name on the list.
+  return { chief: hc.own ? hc.name : w.gyms[f.gym]?.headCoach || hc.name, crew, seats };
 }
 
 /**
@@ -234,12 +241,6 @@ export function cornerEye(w: World, f: Fighter | undefined): number {
   const b = f.booked ? w.bouts[f.booked] : undefined;
   const coaches = cornerOf(w, f, b).crew.filter((p) => p.role !== "sc").length;
   return Math.min(1, base + Math.min(0.04, coaches * 0.02));
-}
-
-/** A private head coach's share of each purse, in percent: 0 without one. */
-export function headCutOf(w: World, f: Fighter): number {
-  const fc = w.career.fc[f.id];
-  return fc?.team?.head ? fc.staff?.head?.cut ?? 10 : 0;
 }
 
 /** What it costs to keep a person another camp wants: ten weeks' pay, or for a head coach a sum on his name. */
@@ -259,10 +260,10 @@ export function staffNum(w: World, f: Fighter, role: TeamRole, i: 0 | 1 | 2): nu
   return p && fc?.team?.[role] ? p.n[i] : 10;
 }
 
-/** The weight-cut help in this camp: the camp's own, or the team's nutritionist. */
-export function nutritionOf(w: World, f: Fighter): 0 | 1 | 2 {
+/** The weight-cut help in this camp: the camp's own (or the one being weighed up), or the team's nutritionist. */
+export function nutritionOf(w: World, f: Fighter, as?: 0 | 1 | 2): 0 | 1 | 2 {
   const fc = w.career.fc[f.id];
-  const camp = fc?.camp?.nutrition ?? 0;
+  const camp = as ?? fc?.camp?.nutrition ?? 0;
   const own = fc?.team?.nutrition ?? 0;
   const mine = own >= 72 ? 2 : own > 0 ? 1 : 0;
   return Math.max(camp, mine) as 0 | 1 | 2;

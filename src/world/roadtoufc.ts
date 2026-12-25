@@ -145,8 +145,8 @@ function invite(w: World, t: RtuBracket, f: Fighter, day: number): void {
     body: `The UFC's scouts in Asia want ${who} in this year's ${DIVISIONS[t.div].name.toLowerCase()} bracket: eight prospects, and three wins between the opening round and a UFC contract. The opening round is in Shanghai on ${fmtDate(day)}, the semifinals in August, and the final on a UFC card.${short ? ` The ${short} deal lets ${w.career.mode === "manager" ? "the fighter" : "you"} go for it.` : ""} While in the bracket, there are no other fights.`,
     needs: true,
     actions: [
-      { id: "rtu:yes", label: "Enter the tournament", primary: true },
-      { id: "rtu:no", label: "Not this year", danger: true },
+      { id: "rtu:yes", label: "Enter the tournament", primary: true, hint: "Three wins for a UFC contract. No other fights while in it." },
+      { id: "rtu:no", label: "Not this year", danger: true, hint: "Somebody else takes the place in the bracket." },
     ],
     facts: [
       { k: "Opening round", v: `${fmtDate(day)}, Shanghai` },
@@ -333,7 +333,7 @@ function crown(w: World, rng: Rng, t: RtuBracket, id: string | null): void {
     text: `${fullName(f)} wins Road to UFC Season ${rtuSeason(t.year)} at ${DIVISIONS[t.div].name.toLowerCase()}, and with it a UFC contract.`,
   });
   if (f.ctrl) {
-    notify(w, { kind: "contract", fighter: f.id, from: "Road to UFC", subject: `Road to UFC champion: Season ${rtuSeason(t.year)}`, body: `${fullName(f)} won the ${DIVISIONS[t.div].name.toLowerCase()} bracket. The UFC's offer is on its way.` });
+    notify(w, { kind: "contract", fighter: f.id, from: "Road to UFC", subject: `Road to UFC champion: Season ${rtuSeason(t.year)}`, body: `You won the ${DIVISIONS[t.div].name.toLowerCase()} bracket. The UFC's offer is on its way.` });
     makeContractOffer(w, rng, f, "ufc", { note: "Road to UFC winner: the contract that comes with the tournament." });
   } else signTo(w, f, "ufc", rng);
   touch(w);

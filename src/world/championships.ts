@@ -15,7 +15,7 @@
 import type { Rng } from "../core/rng";
 import { ageAt, fmtDate, ymd } from "../core/time";
 import { clamp, money } from "../core/util";
-import { countryOf } from "../data/countries";
+import { countryOf, landOf } from "../data/countries";
 import { DIVISIONS, type DivisionId } from "../data/divisions";
 import { CIRCUITS, PROMOTIONS, type PromoId } from "../data/promotions";
 import type { AmBracket, Bout, ChampKind, Fighter, Medal, Message, MMAEvent, World } from "../model/types";
@@ -78,22 +78,29 @@ export function bracketsOf(w: World, year?: number): AmBracket[] {
 
 // ---------- who is held ----------
 
-const heldCache = new WeakMap<World, { key: string; set: Set<string> }>();
+const heldCache = new WeakMap<World, { at: object[]; v: number[]; set: Set<string> }>();
 
 /** In an unfinished bracket (or asked and not yet answered): nothing else is booked meanwhile. */
 export function heldByChamp(w: World, f: Fighter): boolean {
   const list = w.am;
   if (!list?.length) return false;
-  let key = "";
-  for (const t of list) if (!t.done) key += `${t.id}:${t.v},`;
-  if (!key) return false;
   let h = heldCache.get(w);
-  if (!h || h.key !== key) {
-    const set = new Set<string>();
-    for (const t of list) if (!t.done) for (const id of t.slots[t.slots.length - 1]) if (id) set.add(id);
-    heldCache.set(w, (h = { key, set }));
+  // The same brackets at the same round as last time, or they're read again.
+  let k = 0;
+  let same = !!h;
+  for (const t of list) {
+    if (t.done) continue;
+    if (same && (h!.at[k] !== t || h!.v[k] !== t.v)) same = false;
+    k++;
   }
-  return h.set.has(f.id);
+  if (!k) return false;
+  if (!same || h!.at.length !== k) {
+    const on = list.filter((t) => !t.done);
+    const set = new Set<string>();
+    for (const t of on) for (const id of t.slots[t.slots.length - 1]) if (id) set.add(id);
+    heldCache.set(w, (h = { at: on, v: on.map((t) => t.v), set }));
+  }
+  return h!.set.has(f.id);
 }
 
 // ---------- the fields ----------
@@ -136,7 +143,7 @@ function passedOver(w: World, f: Fighter, title: string, day: number): void {
     fighter: f.id,
     from: "IMMAF",
     subject: `Not picked: ${title}`,
-    body: `${fullName(f)} was ranked to go to the ${title} at ${DIVISIONS[f.div].name.toLowerCase()}, but is ${why} on the dates: the place goes to the next on the list.`,
+    body: `You were ranked to go to the ${title} at ${DIVISIONS[f.div].name.toLowerCase()}, but you're ${why} on the dates: the place goes to the next on the list.`,
   });
 }
 
@@ -286,8 +293,8 @@ function invite(w: World, t: AmBracket, f: Fighter, day: number, title: string):
     body: `${what}${clashText} Medals go to the final's two and both semifinal losers. ${cost ? `The trip is on ${w.career.mode === "manager" ? "the agency" : "you"}: ${money(cost)}.` : "The federation pays the travel."}`,
     needs: true,
     actions: [
-      { id: "champ:yes", label: t.kind === "gamma" ? "Go, and commit to GAMMA" : "Go", primary: true },
-      { id: "champ:no", label: "Not this time", danger: true },
+      { id: "champ:yes", cost, label: t.kind === "gamma" ? "Go, and commit to GAMMA" : "Go", primary: true, hint: `${t.evs.length > 2 ? "Up to three fights in five days" : "Up to two fights in two days"}, for a medal on the record${clash ? "; the booked fight is off" : ""}.` },
+      { id: "champ:no", label: "Not this time", danger: true, hint: clash ? "The booked fight stands." : "Another amateur takes the place." },
     ],
     facts: [
       { k: "When", v: `${fmtDate(day)}${t.evs.length > 2 ? ", three rounds in five days" : ", two days"}` },
@@ -306,7 +313,7 @@ function reserve(w: World, t: AmBracket, f: Fighter, day: number, title: string)
     fighter: f.id,
     from: t.kind === "gamma" ? "GAMMA" : t.kind === "worlds" ? `${countryOf(f.country).name} MMA federation` : PROMOTIONS[t.circuit ?? "immaf"].name,
     subject: `Reserve: ${title}`,
-    body: `${fullName(f)} is on the reserve list at ${DIVISIONS[t.div].name.toLowerCase()} for the ${title} (${fmtDate(day)}): in if someone in the bracket pulls out before the first round.`,
+    body: `You're on the reserve list at ${DIVISIONS[t.div].name.toLowerCase()} for the ${title} (${fmtDate(day)}): in if someone in the bracket pulls out before the first round.`,
   });
 }
 
@@ -510,7 +517,7 @@ function medalMessage(w: World, rng: Rng, f: Fighter, t: AmBracket, m: Medal): v
     fighter: f.id,
     from: t.kind === "gamma" ? "GAMMA" : "IMMAF",
     subject: `${word}: ${title}`,
-    body: `${fullName(f)} takes ${m.color} at ${DIVISIONS[t.div].name.toLowerCase()}${t.kind === "worlds" ? ` (${t.age}s)` : ""} at the ${title}. It goes on the record, and the professional promotions read the medal tables before they sign anyone.`,
+    body: `You take ${m.color} at ${DIVISIONS[t.div].name.toLowerCase()}${t.kind === "worlds" ? ` (${t.age}s)` : ""} at the ${title}. It goes on the record, and the professional promotions read the medal tables before they sign anyone.`,
   });
   // A medal brings a small sponsor (more for a world title).
   const monthly = (t.kind === "continental" ? 150 : t.kind === "gamma" ? 300 : 400) * (m.color === "gold" ? 2 : m.color === "silver" ? 1.3 : 1);
@@ -543,7 +550,7 @@ function roundup(w: World, ev: MMAEvent): void {
     kind: "other",
     promo: c.kind === "gamma" ? "gamma" : "immaf",
     fighters: names.slice(0, 4),
-    text: `${title}: ${all.length} champions crowned${top ? `, ${countryOf(top[0]).name} top the medal table with ${top[1]} gold${top[1] === 1 ? "" : "s"}` : ""}.`,
+    text: `${title}: ${all.length} champions crowned${top ? `, ${landOf(top[0])} top the medal table with ${top[1]} gold${top[1] === 1 ? "" : "s"}` : ""}.`,
   });
 }
 

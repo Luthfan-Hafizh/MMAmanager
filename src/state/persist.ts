@@ -11,7 +11,9 @@ import { OLDEST_SAVE, SAVE_VERSION } from "../world/saveversion";
 import { loadRoster } from "./roster";
 import { SaveError, checkSave, parseSave, readSaveText } from "./savecheck";
 import { fmtDate, ymd } from "../core/time";
-import { fullName, rankOf, recordText } from "../world/core";
+import { amRecordText, fullName, nameLines, rankOf, recordText } from "../world/core";
+import { amRankOf } from "../world/amateur";
+import { glanceOf } from "./glance";
 
 export interface SaveMeta {
   id: string;
@@ -30,6 +32,10 @@ export interface SaveMeta {
   clients?: number;
   /** The difficulty (4.3 on). */
   diff?: string;
+  /** The name as a stage sets it, and where the career stands in a sentence (5.0 on). */
+  first?: string;
+  last?: string;
+  line?: string;
   /** A backup copy: the career it belongs to, and its slot. */
   backupOf?: string;
   slot?: number;
@@ -87,6 +93,7 @@ const sizeOf = (d: Bytes) => (typeof d === "string" ? d.length : d.byteLength);
 
 export function metaOf(w: World, size = 0): SaveMeta {
   const first = w.career.fighters[0] ? w.fighters[w.career.fighters[0]] : undefined;
+  const am = first?.amateur ? amRankOf(w, first) : null;
   return {
     id: w.id,
     name: w.name,
@@ -96,12 +103,14 @@ export function metaOf(w: World, size = 0): SaveMeta {
     savedAt: Date.now(),
     version: w.v,
     size,
-    rec: first ? recordText(first) : undefined,
+    rec: first ? (first.amateur ? amRecordText(first) : recordText(first)) : undefined,
     div: first?.div,
     promo: first?.promo ?? undefined,
-    rank: first ? rankOf(w, first) : undefined,
+    rank: first ? (am ? (am.champ ? 0 : am.rank) : rankOf(w, first)) : undefined,
     clients: w.career.mode === "manager" ? w.career.fighters.length : undefined,
     diff: w.career.difficulty ?? "normal",
+    ...(w.career.mode !== "manager" && first ? nameLines(first) : {}),
+    line: glanceOf(w),
   };
 }
 

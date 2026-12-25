@@ -4,18 +4,21 @@
 
 import type { Rng } from "../core/rng";
 import { fmtDate } from "../core/time";
-import { clamp, money } from "../core/util";
-import { PROMOTIONS } from "../data/promotions";
+import { clamp, money, plural } from "../core/util";
+import { the, The } from "../data/promotions";
 import type { Fact, Fighter, Message, World } from "../model/types";
 import { countryOf } from "../data/countries";
+import { INJURY } from "../data/injuries";
 import { makeName } from "../data/names";
 import { surpriseOk, surpriseSent } from "./surprise";
 import { addNews, fullName, isChampion } from "../world/core";
 import { notify } from "./inbox";
+import { playerInjured } from "./injury";
 import { ledger } from "./money";
 import { adjustRapport } from "./promoter";
 import { offerSponsor } from "./sponsors";
 import { moraleShift } from "./trust";
+import { youOr } from "./clientwords";
 
 const you = (w: World, f: Fighter) => (w.career.mode === "manager" ? fullName(f) : "you");
 
@@ -57,7 +60,7 @@ function brandMonthly(w: World, rng: Rng, f: Fighter): void {
   fc.brandTier = tier;
   const t = BRAND_TIERS[tier - 1];
   offerSponsor(w, rng, f, t.monthly, 12, `as the face of ${t.name}`);
-  notify(w, { kind: "money", fighter: f.id, from: "Your manager", subject: "The brand is growing", body: `${fullName(f)} is a brand now (${b} of 100): ${t.name} has signed on for a year, and the merchandise brings in about ${money(merch)} a month. The bigger the name, the bigger the deals: titles, a finish the fans named, and staying in the headlines all add to it.`, facts: [{ k: "Brand", v: `${b}/100`, tone: "good" }, { k: "Merchandise", v: `${money(merch)} a month` }] });
+  notify(w, { kind: "money", fighter: f.id, from: "Your manager", subject: "The brand is growing", body: `You're a brand now (${b} of 100): ${t.name} has signed on for a year, and the merchandise brings in about ${money(merch)} a month. The bigger the name, the bigger the deals: titles, a finish the fans named, and staying in the headlines all add to it.`, facts: [{ k: "Brand", v: `${b}/100`, tone: "good" }, { k: "Merchandise", v: `${money(merch)} a month` }] });
 }
 
 // ---------- boxing ----------
@@ -89,7 +92,7 @@ function boxingNight(w: World, rng: Rng, f: Fighter): void {
   const how = ko ? (won ? `a knockout in round ${rng.int(2, 8)}` : `a stoppage in round ${rng.int(3, 9)}`) : "a decision";
   const text = won ? `${fullName(f)} wins the boxing crossover against ${opp} by ${how}: an MMA fighter beats a boxer at boxing.` : `${opp} beats ${fullName(f)} by ${how} in the boxing crossover. Boxing is its own sport after all.`;
   addNews(w, { kind: "other", fighters: [f.id], big: true, text });
-  notify(w, { kind: "result", fighter: f.id, from: "Boxing promoter", subject: `Boxing: ${won ? "a win" : "a loss"} against ${opp}`, body: `${text} It goes on the boxing record, not the MMA one: ${rec.w}-${rec.l} in the ring. The ${money(bx.purse)} purse was paid on signing.`, facts: [{ k: "Boxing record", v: `${rec.w}-${rec.l}` }, { k: "Popularity", v: `+${won ? 6 : 1}`, tone: "good" }] });
+  notify(w, { kind: "result", fighter: f.id, from: "Boxing promoter", subject: `Boxing: ${won ? "a win" : "a loss"} against ${opp}`, body: `${won ? `${youOr(w, f)} beat ${opp} by ${how}: an MMA fighter won at boxing.` : `${opp} beat ${youOr(w, f, false)} by ${how}. Boxing is its own sport after all.`} It goes on the boxing record, not the MMA one: ${rec.w}-${rec.l} in the ring. The ${money(bx.purse)} purse was paid on signing.`, facts: [{ k: "Boxing record", v: `${rec.w}-${rec.l}` }, { k: "Popularity", v: `+${won ? 6 : 1}`, tone: "good" }] });
 }
 
 // ---------- bad decisions ----------
@@ -118,10 +121,10 @@ const BUSINESSES: { what: string; back: number }[] = [
 
 const pct = (p: number) => `${Math.round(p * 100)}%`;
 
-/** How much a friend asks for: about a tenth of the bank, never less than $3,000 or more than $60,000. */
-function loanAsk(w: World): number {
-  if (w.career.mode === "manager") return 10_000;
-  return clamp(Math.round((w.career.money * 0.12) / 500) * 500, 3_000, 60_000);
+/** How much a friend asks for: about a tenth of the bank (a client's, going by the purse), never less than $3,000 or more than $60,000. */
+function loanAsk(w: World, f: Fighter): number {
+  const has = w.career.mode === "manager" ? (f.contract?.show ?? 5_000) * 2 : w.career.money;
+  return clamp(Math.round((has * 0.12) / 500) * 500, 3_000, 60_000);
 }
 
 /** The supercar's price: a quarter of the bank, at most $250,000. */
@@ -139,7 +142,7 @@ const TEMPTATIONS: { id: string; ok: (w: World, f: Fighter) => boolean; make: (w
       return {
         from: "Your phone",
         subject: "A weekend in Vegas",
-        body: `The old crew is flying to Las Vegas for the weekend: clubs, a table, no curfew, and they want ${you(w, f) === "you" ? "you" : f.surname} there. ${b ? `The next fight is ${weeks} weeks away. ` : ""}Nobody gets hurt on a weekend off. Usually.`,
+        body: `The old crew is flying to Las Vegas for the weekend: clubs, a table, no curfew, and they want ${you(w, f) === "you" ? "you" : f.surname} there. ${b ? `The next fight is ${plural(weeks, "week")} away. ` : ""}Nobody gets hurt on a weekend off. Usually.`,
         facts: [
           { k: "Morale", v: "+8 if it goes well", tone: "good" },
           { k: "Risk", v: "1 in 4: a fight outside a club, an arrest", tone: "warn" },
@@ -177,18 +180,17 @@ const TEMPTATIONS: { id: string; ok: (w: World, f: Fighter) => boolean; make: (w
     id: "boss",
     ok: (w, f) => !!f.promo,
     make: (w, rng, f) => {
-      const short = PROMOTIONS[f.promo ?? "ufc"].short;
       return {
         from: "A podcast host",
         subject: "Say it about the boss",
-        body: `${you(w, f) === "you" ? "You're" : `${f.surname} is`} furious about the pay, and one of the big podcasts has asked about it on air next week. One honest rant about the ${short}'s boss would go viral by dinner. It would also be heard by the boss.`,
+        body: `${you(w, f) === "you" ? "You're" : `${f.surname} is`} furious about the pay, and one of the big podcasts has asked about it on air next week. One honest rant about ${the(f.promo ?? "ufc")}'s boss would go viral by dinner. It would also be heard by the boss.`,
         facts: [
           { k: "Popularity", v: "+4 if you let it rip", tone: "good" },
-          { k: `The ${short}`, v: "Likes you a lot less", tone: "bad" },
+          { k: `${The(f.promo ?? "ufc")}`, v: "Likes you a lot less", tone: "bad" },
         ],
         actions: [
           { id: "no", label: "Keep it professional", primary: true, hint: "Morale down a touch. The promotion never hears about it." },
-          { id: "yes", label: "Let it rip", danger: true, hint: `Popularity up 4 and it makes the news; the ${short} likes you a lot less (worse offers and matchups for a while).` },
+          { id: "yes", label: "Let it rip", danger: true, hint: `Popularity up 4 and it makes the news; ${the(f.promo ?? "ufc")} likes you a lot less (worse offers and matchups for a while).` },
         ],
       };
     },
@@ -200,7 +202,7 @@ const TEMPTATIONS: { id: string; ok: (w: World, f: Fighter) => boolean; make: (w
       const n = makeName(rng, countryOf(f.country).culture, rng.chance(0.5) ? "M" : "F");
       const friend = `${n.first} ${n.last}`;
       const biz = rng.pick(BUSINESSES);
-      const amount = loanAsk(w);
+      const amount = loanAsk(w, f);
       const half = Math.round(amount / 2 / 500) * 500;
       return {
         from: friend,
@@ -211,7 +213,7 @@ const TEMPTATIONS: { id: string; ok: (w: World, f: Fighter) => boolean; make: (w
           { k: "The business", v: biz.what.replace(/^a /, "").replace(/^\w/, (x) => x.toUpperCase()) },
           { k: "Paid back by", v: fmtDate(w.day + 365) },
           { k: "Chance it comes back", v: `About ${pct(biz.back)}`, tone: biz.back >= 0.5 ? undefined : "bad" },
-          ...(w.career.mode === "fighter" ? [{ k: "In the bank", v: money(w.career.money) }] : []),
+          w.career.mode === "fighter" ? { k: "In the bank", v: money(w.career.money) } : { k: "Whose money", v: `${f.surname}'s own, not the agency's` },
         ],
         actions: [
           { id: "no", label: "Say no", primary: true, hint: `Nothing lent. Morale down a little: ${n.first} takes it hard.` },
@@ -276,24 +278,26 @@ function answerTempt(w: World, rng: Rng, f: Fighter, id: string, pick: string, d
     f.pop = clamp(f.pop + 1, 0, 100);
     mood(5);
     if (rng.chance(0.12)) {
-      f.injury = { name: "Car crash: broken wrist", area: "hand", until: w.day + 70, severity: 2, from: "training", start: w.day };
-      addNews(w, { kind: "injury", fighters: [f.id], text: `${fullName(f)} crashes a new supercar: a broken wrist, ten weeks out.` });
-      return `Bought${price ? ` for ${money(price)}` : ""}, and crashed within a month: a broken wrist and ten weeks out.`;
+      // Hurt like in the gym: a fight that's booked comes off, moves, or is fought on it, and that's your call.
+      playerInjured(w, rng, f, INJURY.hand, "training", "in a crash with the new supercar");
+      addNews(w, { kind: "injury", fighters: [f.id], text: `${fullName(f)} crashes a new supercar: a broken hand, and weeks out.` });
+      return `Bought${price ? ` for ${money(price)}` : ""}, and crashed within a month: a broken hand, not healed before ${fmtDate(f.injury?.until ?? w.day)}.`;
     }
     return `Bought${price ? ` for ${money(price)}` : ""}. It looks great on Instagram.`;
   }
   if (id === "boss") {
     f.pop = clamp(f.pop + 4, 0, 100);
     adjustRapport(w, f, f.promo, -8, "Called out the boss on a podcast");
-    addNews(w, { kind: "other", fighters: [f.id], big: true, text: `${fullName(f)} goes after the ${PROMOTIONS[f.promo ?? "ufc"].short}'s boss on a podcast: the clip is everywhere by the evening.` });
+    addNews(w, { kind: "other", fighters: [f.id], big: true, text: `${fullName(f)} goes after ${the(f.promo ?? "ufc")}'s boss on a podcast: the clip is everywhere by the evening.` });
     return "Viral by dinner. The fans loved it; the matchmaker did not.";
   }
   if (id === "loan") {
     const all = pick === "yes";
-    const amount = Number(all ? data.amount : data.half) || loanAsk(w);
+    const amount = Number(all ? data.amount : data.half) || loanAsk(w, f);
     const odds = Math.min(0.9, Number(data.back ?? 0.5) + (all ? 0 : 0.1));
     const who = String(data.friend ?? "your friend");
-    ledger(w, { amount: -amount, what: `A loan to ${who}`, cat: "other", fighter: f.id });
+    // A client lends their own money: the agency only hears how it ends.
+    if (w.career.mode === "fighter") ledger(w, { amount: -amount, what: `A loan to ${who}`, cat: "other", fighter: f.id });
     mood(all ? 3 : 1);
     if (fc) fc.loan = { amount, due: w.day + 365, back: rng.chance(odds), who };
     return `${money(amount)} lent to ${who}${data.biz ? ` for ${data.biz}` : ""}. Due back by ${fmtDate(w.day + 365)}: about ${pct(odds)} it comes back.`;
@@ -307,8 +311,8 @@ function loanDue(w: World, f: Fighter): void {
   if (!fc || !l || l.due > w.day) return;
   fc.loan = undefined;
   if (l.back) {
-    ledger(w, { amount: l.amount, what: "A loan paid back", cat: "other", fighter: f.id });
-    notify(w, { kind: "money", fighter: f.id, from: l.who ?? "An old friend", subject: "Paid back", body: `${l.who ?? "The friend"} paid back all ${money(l.amount)}, with a thank-you and a bottle of something expensive.` });
+    if (w.career.mode === "fighter") ledger(w, { amount: l.amount, what: "A loan paid back", cat: "other", fighter: f.id });
+    notify(w, { kind: "money", fighter: f.id, from: l.who ?? "An old friend", subject: "Paid back", body: `${l.who ?? "The friend"} paid ${w.career.mode === "manager" ? `${f.surname} ` : ""}back all ${money(l.amount)}, with a thank-you and a bottle of something expensive.` });
   } else {
     moraleShift(w, f, -4, "A friend's loan never paid back");
     notify(w, { kind: "money", fighter: f.id, from: "Your phone", subject: "The loan", body: `The business didn't work out, and ${l.who ?? "the friend"} has stopped answering. The ${money(l.amount)} is gone.` });

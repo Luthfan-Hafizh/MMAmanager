@@ -2,6 +2,7 @@
 // Monday (sim/advance.ts weekly); this reads back what it did: the sessions each person ran and
 // what came of them, the fatigue, the weight and the scout's work. Every number is the week's own.
 
+import { lowerStart } from "../core/util";
 import type { Bout, Fighter, SessionId, TeamRole, World } from "../model/types";
 import { ATTR_GROUPS, ATTR_INFO, type AttrKey } from "../model/attributes";
 import { fmtDate } from "../core/time";
@@ -38,7 +39,7 @@ function best(growth: Partial<Record<AttrKey, number>>, keys: readonly AttrKey[]
     .filter(([, v]) => v >= 0.005)
     .sort((a, b) => b[1] - a[1])
     .slice(0, n)
-    .map(([k, v]) => `${ATTR_INFO[k].name.toLowerCase()} +${v.toFixed(2)}`)
+    .map(([k, v]) => `${lowerStart(ATTR_INFO[k].name)} +${v.toFixed(2)}`)
     .join(", ");
 }
 
@@ -67,7 +68,7 @@ export function teamWeek(w: World, f: Fighter): TeamLine[] {
   const led = [spar && `${plural(spar, "sparring session")}`, drill && `${plural(drill, "drilling session")}`, film && `${plural(film, "film session")}`].filter(Boolean) as string[];
   out.push({
     role: "head",
-    name: hc.name === "Your head coach" ? "The head coach" : hc.name,
+    name: /^Your head coach$/.test(hc.name) ? "The head coach" : hc.name,
     job: "Head coach",
     own: !!hc.own,
     line: wk.why ? wk.why : `Ran the week you wrote${led.length ? `: ${join(led)}` : ""}.`,
@@ -75,6 +76,7 @@ export function teamWeek(w: World, f: Fighter): TeamLine[] {
 
   // The striking, wrestling, grappling and strength rooms: your own coach a line each, the gym's in one.
   const gym: string[] = [];
+  let gymRan = 0;
   let gymGain: string[] = [];
   for (const area of ["striking", "wrestling", "grappling", "sc"] as const) {
     const n = ran.filter((s) => SESSIONS[s].area === area && s !== "recovery").length;
@@ -91,6 +93,7 @@ export function teamWeek(w: World, f: Fighter): TeamLine[] {
         line: work ? `${cap(work)}${g ? `: ${g}` : ""}.` : `No ${area === "sc" ? "strength" : ROOM[area]} this week.`,
       });
     } else if (n) {
+      gymRan += n;
       gym.push(`${COUNT[n] ?? n} ${area === "sc" ? "strength and cardio" : ROOM[area]}`);
       const top = best(wk.growth, MOVES[area], 1);
       if (top) gymGain.push(top);
@@ -98,7 +101,7 @@ export function teamWeek(w: World, f: Fighter): TeamLine[] {
   }
   if (gym.length) {
     gymGain = gymGain.slice(0, 3);
-    out.push({ role: "gym", name: w.gyms[f.gym]?.name ?? "The gym", job: "The gym's coaches", own: false, line: `${cap(join(gym))} ${ran.length > 1 ? "sessions" : "session"}${gymGain.length ? `: ${gymGain.join(", ")}` : ""}.` });
+    out.push({ role: "gym", name: w.gyms[f.gym]?.name ?? "The gym", job: "The gym's coaches", own: false, line: `${cap(join(gym))} ${gymRan > 1 ? "sessions" : "session"}${gymGain.length ? `: ${gymGain.join(", ")}` : ""}.` });
   }
 
   const b = campBout(w, f);

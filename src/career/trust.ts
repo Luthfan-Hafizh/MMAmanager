@@ -103,8 +103,6 @@ export function moraleBump(f: Fighter, fc: FighterCareer | undefined, d: number)
 
 /** The pronouns for a person on the team (old saves have no sex on record: "he"). */
 export const heOf = (p: { sex?: "M" | "F" }) => (p.sex === "F" ? "she" : "he");
-export const hisOf = (p: { sex?: "M" | "F" }) => (p.sex === "F" ? "her" : "his");
-export const himOf = (p: { sex?: "M" | "F" }) => (p.sex === "F" ? "her" : "him");
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** How many weeks unpaid someone stands before leaving: the loyal stay longest. */

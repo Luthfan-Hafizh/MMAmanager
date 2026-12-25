@@ -80,8 +80,6 @@ export const XSPORTS: Record<XSport, XSportDef> = {
   },
 };
 
-export const XSPORT_IDS = Object.keys(XSPORTS) as XSport[];
-
 /** The competitions: one-night superfights, tournaments, and the championships of each year. */
 export type XCompKind = "superfight" | "invitational" | "tournament" | "worlds" | "crossover";
 
@@ -184,3 +182,7 @@ export const XNAMES: [string, XSport, DivisionId, number, string][] = [
 
 /** The countries where sambo is a national sport: a fighter from one can be called to the team. */
 export const SAMBO_NATIONS = new Set(["RU", "KZ", "UZ", "KG", "TJ", "TM", "AZ", "GE", "AM", "BY", "UA", "MN", "BG", "LT", "LV", "EE", "MD", "RS", "FR", "IT", "ES", "VE"]);
+
+/** A competition's name inside a sentence: "at the World Sambo Championships", "at BJJ Stars". */
+export const theComp = (name: string): string =>
+  name === CROSSOVER.name ? "the boxing crossover" : /\b(?:Championships?|Invitational|Cup|Series|Garden)\b/.test(name) ? `the ${name}` : name;

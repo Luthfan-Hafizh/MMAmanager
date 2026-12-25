@@ -6,25 +6,25 @@ import type { Difficulty } from "../career/difficulty";
 import { Rng, hashString } from "../core/rng";
 import { ageAt, dayOf } from "../core/time";
 import { clamp } from "../core/util";
-import { COUNTRY_LIST, countriesIn, countryOf, REGION_IDS, type RegionId } from "../data/countries";
+import { COUNTRY_LIST, countryOf, REGION_IDS, type RegionId } from "../data/countries";
 import { DIVISIONS, type DivisionId, type Sex } from "../data/divisions";
 import { makeName } from "../data/names";
-import { PROMOTIONS, PROMO_IDS, levelOf, promoFor, rosterTarget, type PromoId } from "../data/promotions";
+import { PROMOTIONS, PROMO_IDS, levelOf, promoWith, rosterTarget, type PromoId, namesOn, the, The } from "../data/promotions";
 import { ARTS, type BaseArt } from "../data/styles";
 import { ATTRS, ovrOf } from "../model/attributes";
 import type { Bout, Career, Contract, Fighter, Gym, PromoState, Stance, World } from "../model/types";
 import { defaultTraining } from "../career/training";
 import { ensureSchedule, fixVenues } from "./calendar";
-import { addNews, fullName, gymMembers, gymPlace, nextId, proRun, rankOf, rosterOf, touch, withRng, touchRoster, namesInUse } from "./core";
-import { expectedAttrs, generateFighter, makeRecord, pickCountry } from "./generate";
+import { addNews, coachOf, fullName, gymMembers, gymPlace, nextId, proRun, rankOf, rosterOf, touch, withRng, touchRoster, namesInUse, signedFight } from "./core";
+import { championRecord, expectedAttrs, generateFighter, makeRecord, pickCountry, recordEdge } from "./generate";
 import { createdAttrs, fitOvr, INNATE, innateMean, type AttrEdits } from "./shape";
 import { estimateLegacy, seedRecords } from "./legacy";
 import { applyWorld } from "./history";
 import { setupChallenge } from "../career/modes";
 import { fillGyms } from "./gymfill";
 import { applyRealAmateur, currentStreak, potentialNoise, prospectRoom, realFighter, realGym, realStartLegacy, rosterContext, type RosterFile, leagueBalance } from "./real";
-import { entryElo, p4pOf, refitRankings, updateP4P, updateRankings } from "./rankings";
-import { refitReigns } from "./titles";
+import { entryElo, p4pOf, refitRankings, tidyRankings, updateP4P, updateRankings } from "./rankings";
+import { refitReigns, tidyBelts } from "./titles";
 import { managerPerson } from "../career/advisor";
 import { initBmf, isBeltFight } from "./belts";
 import { fileAway, notify } from "../career/inbox";
@@ -37,6 +37,7 @@ import { applyPick, type SignatureId } from "./traits";
 import { offerFight, refreshCard } from "./matchmaking";
 import { realFightFor, seedRealCards } from "./realcards";
 import { applyIqStyle, fightStyle, grantStyleTech, pickStyles, switchStyle, upgradeStyle } from "./fightstyle";
+import { learnMoves } from "./knowhow";
 import { dayOfIso, familyFirst, isRealRegional, realSignals, realStance, REAL_REGIONAL, startDayOf } from "./real";
 import { styleFit, stylesForArt, type GrappleStyle, type StrikeStyle, type StyleId, type StyleKind, type WrestleStyle } from "../data/fightstyles";
 import type { Build } from "../data/body";
@@ -55,10 +56,13 @@ import { gymFee, gymOptions, gymQuality, isUfcPI, settleClimbs } from "../career
 // The save format's version lives in world/saveversion.ts, so the title screen can read it
 // without this module: bump it there, with a migrate step here.
 import { SAVE_VERSION, OLDEST_SAVE } from "./saveversion";
-import { headlineStep } from "../career/offers";
+import { headlineStep, toFreeAgency } from "../career/offers";
 import { LEVERS } from "../career/difficulty";
 import { hireStaff } from "../career/staff";
 import { startGuide } from "../career/guide";
+import { rebrandAhead, rebrandOld } from "./rebrand";
+import { settleShares } from "../career/share";
+import { stateOf } from "../story/state";
 export { SAVE_VERSION, OLDEST_SAVE };
 
 /** Bring a save from an older format up to date (the roster fills in what it did not keep). */
@@ -431,11 +435,17 @@ export function tidyGyms(w: World): void {
   // Made-up gyms that share a name (two "Kazan Muay Thai" in Kazan, a second "Manchester Top Team").
   const taken = new Set<string>();
   for (const g of Object.values(w.gyms).sort((a, b) => Number(!!b.real) - Number(!!a.real))) {
+    if (!g.real && !g.owner) g.name = opening(g.name);
+    // A gym of the player's own, opened from one with no city on record, had none either.
+    if (g.owner && !g.city) g.city = countryOf(g.country).cities[0];
     if (taken.has(g.name.toLowerCase()) && !g.real && !g.owner) g.name = freeGymName(taken, g.name, g.city, hashString(g.id));
     taken.add(g.name.toLowerCase());
   }
   if (moved) touch(w);
 }
+
+/** A sign over a door starts with a capital: "De Graaf Jiu-Jitsu", whatever the surname does. */
+const opening = (s: string) => s.replace(/^\p{Ll}/u, (c) => c.toUpperCase());
 
 /**
  * A made-up gym's name that no gym has yet: the next of the usual patterns for the
@@ -447,7 +457,7 @@ function freeGymName(taken: Set<string>, name: string, city: string, seed: numbe
   const last = m ? (m[1] ?? m[2] ?? m[3] ?? m[4]) : null;
   const options = GYM_PATTERNS.filter((p) => last || !p.includes("{name}"));
   for (let k = 0; k < options.length; k++) {
-    const n = options[(seed + k) % options.length].replace("{city}", city).replace("{name}", last ?? "");
+    const n = opening(options[(seed + k) % options.length].replace("{city}", city).replace("{name}", last ?? ""));
     if (!taken.has(n.toLowerCase())) return n;
   }
   for (let k = 2; ; k++) if (!taken.has(`${name} ${k}`.toLowerCase())) return `${name} ${k}`;
@@ -455,11 +465,13 @@ function freeGymName(taken: Set<string>, name: string, city: string, seed: numbe
 
 /** Fixes for every save on load, whatever its version. */
 export function repair(w: World): World {
+  namesOn(w.day);
   // Saved before the passes that a world needs only once, and that would undo what has happened
   // in it since if they were run again (a venue, the rankings, a gym).
   const old = (w.fixv ?? 0) < 1;
   // The private coaches of saves from before the team had names get a name and a face.
   if (w.career) ensureStaff(w);
+  settleShares(w);
   // Saves from before the coach built the weeks: a set week becomes the focus it stands for, a week written by hand stays the fighter's own.
   for (const id of w.career?.fighters ?? []) {
     const p = w.career.fc[id]?.plan;
@@ -474,7 +486,7 @@ export function repair(w: World): World {
   applyWorld(w);
   // ONE Championship, added after the save was made: its roster, champions and rankings.
   if (!Object.values(w.fighters).some((f) => f.promo === "one")) seedOne(w, new Rng(`one-${w.seed ?? 0}`), w.day);
-  for (const id of Object.values(w.promos.one?.champs ?? {})) if (id && w.fighters[id] && !w.fighters[id].real && !w.fighters[id].ctrl && w.fighters[id].bouts.length === 0) winningRecord(w.fighters[id]);
+  if ((w.fixv ?? 0) < 2) honestRecords(w);
   tidyGyms(w);
   // A move of weight made before moves waited for a fight (career/moves.ts): out of the rankings
   // at the new weight until a fight there, and the first fight matched by the rank it holds now.
@@ -508,6 +520,11 @@ export function repair(w: World): World {
   if ((w.iqv ?? 0) < 2) {
     for (const f of Object.values(w.fighters)) if (f.real && !(w.career?.fighters ?? []).includes(f.id) && applyIqStyle(f)) grantStyleTech(f);
     w.iqv = 2;
+  }
+  // Everyone but the player's fighters used to stop learning the day the world began: they catch up, once (world/knowhow.ts).
+  if ((w.khv ?? 0) < 1) {
+    for (const f of Object.values(w.fighters)) if (f.status === "active" && !f.ctrl && !(w.career?.fighters ?? []).includes(f.id)) learnMoves(f);
+    w.khv = 1;
   }
   // Amateur opens and local cards used to be booked into the city's famous arena.
   if (old) fixVenues(w);
@@ -592,6 +609,10 @@ export function repair(w: World): World {
       r.ended = "vacated";
     }
   }
+  // An interim champion moved up a weight used to keep the belt left behind.
+  tidyBelts(w);
+  // Free agents, the retired and champions used to keep their number until the month's rankings.
+  tidyRankings(w);
   // A champion who changed weight used to read as one who had left the promotion.
   refitReigns(w);
   // Fighters who went up a weight on a frame too short for it used to pay nothing for it.
@@ -616,7 +637,7 @@ export function repair(w: World): World {
           fighter: won.id,
           from: `${PROMOTIONS[pid as PromoId].short} matchmaker`,
           subject: "First in line for the title",
-          body: `${fullName(won)} beat the champion, ${fullName(c)}, in a fight the belt should have been on. The next fight for the ${DIVISIONS[d].name.toLowerCase()} title is yours.`,
+          body: `You won against the champion, ${fullName(c)}, in a fight the belt should have been on. The next fight for the ${DIVISIONS[d].name.toLowerCase()} title is yours.`,
           facts: [
             { k: "Beat", v: `${fullName(c)}, the champion`, tone: "good" },
             { k: "Next", v: "The title fight", tone: "good" },
@@ -661,13 +682,54 @@ export function repair(w: World): World {
       }
     }
   }
+  // The PFL is MVP from 1 January 2027: its cards, and what was written since then.
+  rebrandOld(w);
+  leaveWrongShow(w);
   // Elite rooms used to hold only the one or two real fighters the roster names.
   if (!w.gymFill) {
     fillGyms(w);
     w.gymFill = 1;
   }
-  if (old) w.fixv = 1;
+  w.fixv = 2;
   return w;
+}
+
+/**
+ * Local shows used to sign a fighter at a weight they don't run (women's bantamweight), and no fight ever
+ * came. In a save from then the contract ends, and the shows that run the weight can call.
+ */
+function leaveWrongShow(w: World): void {
+  for (const id of w.career?.fighters ?? []) {
+    const f = w.fighters[id];
+    if (!f?.promo || f.status !== "active" || signedFight(w, f)) continue;
+    const p = PROMOTIONS[f.promo];
+    if (p.tier === "amateur" || p.divisions.includes(f.div)) continue;
+    const weight = DIVISIONS[f.div].name.toLowerCase();
+    toFreeAgency(w, f);
+    notify(w, {
+      kind: "contract", fighter: f.id, from: "Manager", subject: "Free agent",
+      body: `${The(p.id)} doesn't run ${weight}, so no fight was ever going to come there. The contract is over, and you're a free agent: the shows that do run ${weight} can call, and you can pitch to them from the Contracts page.`,
+    });
+  }
+}
+
+/**
+ * Made-up fighters used to come with records nobody signs (an 0-22 in a world league, a regional
+ * champion at 0-0). In a save from then, the ones who haven't fought since it began get one that fits;
+ * whoever has fought keeps the record they're known by.
+ */
+function honestRecords(w: World): void {
+  for (const f of Object.values(w.fighters)) {
+    if (f.real || f.ctrl || f.bouts.length || !f.promo || f.status !== "active") continue;
+    const tier = PROMOTIONS[f.promo].tier;
+    const level = tier === "league" ? 3 : tier === "regional" ? 2 : tier === "local" ? 1 : 0;
+    if (!level) continue;
+    const champ = Object.values(w.promos[f.promo].champs).includes(f.id);
+    const rng = new Rng(hashString(`${f.id}:record`) ^ w.seed);
+    const n = f.rec.w + f.rec.l;
+    if (n >= 4 && f.rec.w < n * (level === 1 ? 0.35 : 0.5)) f.rec = makeRecord(rng, ovrOf(f.attrs), ageAt(f.birth, w.day), level, false);
+    if (champ) championRecord(rng, f.rec, level);
+  }
 }
 
 export type StartLevel = "amateur" | "debut" | "regional";
@@ -709,6 +771,8 @@ export interface CreatedFighter {
   arc?: CareerArc;
   /** Points moved between attributes before the career (world/shape.ts). */
   edits?: AttrEdits;
+  /** Made by talking to a coach at the gym door (career/door.ts): how far you said this goes, which the coach keeps. */
+  door?: { said: string; far: Talent };
 }
 
 /** The Development pick: how soon a created fighter gets good, and how long the body holds. */
@@ -776,7 +840,7 @@ function makeGym(w: World, rng: Rng, country: string, rep: number): Gym {
   const city = rng.pick(c.cities);
   const { last } = makeName(rng, c.culture, "M");
   const id = nextId(w, "gym");
-  let name = rng.pick(GYM_PATTERNS).replace("{city}", city).replace("{name}", last);
+  let name = opening(rng.pick(GYM_PATTERNS).replace("{city}", city).replace("{name}", last));
   // No two gyms share a name, real or made up (the patterns repeat in a big city).
   const taken = new Set(Object.values(w.gyms).map((x) => x.name.toLowerCase()));
   if (taken.has(name.toLowerCase())) name = freeGymName(taken, name, city, hashString(id));
@@ -881,7 +945,7 @@ export function leaveInstitutes(w: World): number {
         fighter: x.id,
         from: mgr ? (w.career.agency?.name ?? "The agency") : fc.manager ? (fc.manager.person ?? fc.manager.name) : "Your team",
         subject: `${pi.name} closes its door`,
-        body: `The institute is only for fighters under UFC contract, and ${mgr ? `${fullName(x)} isn't` : "you aren't"} one any more. ${to.name} in ${gymPlace(to)} said yes: 4 weeks of settling in before training runs at full speed, and the gym takes ${to.fee}% of purses. The Training page has other gyms to ask.`,
+        body: `The institute is only for fighters under UFC contract, and ${mgr ? `${fullName(x)} isn't` : "you aren't"} one any more. ${to.name} in ${gymPlace(to)} said yes: 4 weeks of settling in before training runs at full speed, and the gym takes ${to.fee}% of purses. Training, under The gym, has other gyms to ask.`,
       });
     }
   }
@@ -943,17 +1007,6 @@ export function contractFor(promo: PromoId, f: Fighter, day: number, rng: Rng, o
  * fighters from everywhere. Generated, as the roster file has no ONE data: about 18 men and 12
  * women at each weight, a champion in each, and a top five.
  */
-/** A world league's made-up champion has a winning record: losses cut to two in five wins at most. */
-function winningRecord(f: Fighter): void {
-  const r = f.rec;
-  if (r.l * 2.5 <= r.w) return;
-  const l = Math.floor(r.w / 2.5);
-  r.l = l;
-  r.decL = Math.min(r.decL, l);
-  r.koL = Math.min(r.koL, l - r.decL);
-  r.subL = l - r.decL - r.koL;
-}
-
 export function seedOne(w: World, rng: Rng, day: number): void {
   const p = PROMOTIONS.one;
   const ps = w.promos.one;
@@ -979,7 +1032,7 @@ export function seedOne(w: World, rng: Rng, day: number): void {
     }
     const champ = members.slice().sort((a, b) => ovrOf(b.attrs) + (b.rec.w - b.rec.l) * 0.8 - (ovrOf(a.attrs) + (a.rec.w - a.rec.l) * 0.8))[0];
     if (champ) {
-      winningRecord(champ);
+      championRecord(rng, champ.rec, 3);
       ps.champs[d] = champ.id;
       champ.elo += 60;
       champ.streak = Math.max(champ.streak, rng.int(2, 5));
@@ -1050,7 +1103,7 @@ function populate(w: World, rng: Rng, promo: PromoId): void {
       }
       f.promo = promo;
       f.contract = contractFor(promo, f, w.day, rng);
-      f.elo = entryElo(promo, ovrOf(f.attrs), 1500) + (f.rec.w - f.rec.l) * 6;
+      f.elo = entryElo(promo, ovrOf(f.attrs), 1500) + recordEdge(f.rec);
       f.lastFight = w.day - rng.int(14, Math.round(p.gap * 1.3));
       f.streak = rng.chance(0.6) ? rng.int(1, 3) : -rng.int(1, 2);
       f.pop = Math.round(clamp((o - 40) * 0.6 + rng.normal(0, 5), 1, 40));
@@ -1062,10 +1115,13 @@ function populate(w: World, rng: Rng, promo: PromoId): void {
     // The champion: the best of them, usually, unless the belt is really held or really empty
     // (seatRegional). The count of reigns is for the UFC, the PFL and ONE, so it stays as it is.
     if (ps.champs[d] === undefined && (p.tier !== "amateur" || rng.chance(0.8))) {
-      // An amateur champion is the one with the record: nobody wins a circuit at 2-7.
+      // An amateur champion is the one with the record: nobody wins a circuit at 2-7. Where nobody
+      // there has won more than was lost (a thin women's division), the next championships crown one.
       const merit = (x: Fighter) => (p.tier === "amateur" ? x.am.w * 10 - x.am.l * 12 + ovrOf(x.attrs) * 0.5 : ovrOf(x.attrs) + x.rec.w * 0.3);
-      const champ = members.slice().sort((a, b) => merit(b) - merit(a))[rng.chance(0.75) ? 0 : 1];
+      const best = members.filter((x) => p.tier !== "amateur" || x.am.w > x.am.l).sort((a, b) => merit(b) - merit(a));
+      const champ = best[rng.chance(0.75) ? 0 : 1] ?? best[0];
       if (champ) {
+        if (p.tier !== "amateur") championRecord(rng, champ.rec, p.tier === "local" ? 1 : 2);
         ps.champs[d] = champ.id;
         champ.elo += 60;
         champ.streak = Math.max(champ.streak, rng.int(2, 5));
@@ -1102,6 +1158,7 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
   applyWorld({} as World);
   // The world begins on the snapshot's Monday (day 0 is 5 October 2026, the first snapshot's).
   const day = startDayOf(roster);
+  namesOn(day);
   const career: Career = {
     mode: o.mode,
     difficulty: o.difficulty,
@@ -1271,6 +1328,8 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
   ensureSchedule(w, rng);
   w.rng = rng.s;
 
+  // What everyone knows, for their level and the fights behind them (world/knowhow.ts).
+  for (const f of Object.values(w.fighters)) if (f.status === "active") learnMoves(f);
   setupCareer(w, roster, o);
   // The first months on the UFC's and the PFL's real calendars, with the real fights booked.
   seedRealCards(w);
@@ -1301,8 +1360,9 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
   // What an older save is put through once when it's opened (repair, above): a new world is made
   // that way already, so the career read back is the one that was saved.
   refitRankings(w);
-  w.fixv = 1;
+  w.fixv = 2;
   w.iqv = 2;
+  w.khv = 1;
   w.arch = 1;
   return w;
 }
@@ -1325,6 +1385,7 @@ export function addControlled(w: World, f: Fighter): void {
     manager: null,
     mediaStyle: "confident",
     shortNotice: true,
+    ...(w.career.mode === "manager" && w.career.agency ? { share: w.career.agency.cut } : {}),
   };
   // A real fighter's record already holds some milestones (a champion has won in the UFC).
   creditRealRecord(w, f);
@@ -1349,6 +1410,7 @@ function setupCareer(w: World, roster: RosterFile, o: NewGameOptions): void {
     if (f) {
       addControlled(w, f);
       if (o.created && o.created.start !== "regional") c.fc[f.id].dayJob = true;
+      if (o.created) keepDoor(w, f, o.created);
       // Easy: a cheap nutritionist on the team from the start, at half a good one's wage (career/difficulty.ts).
       if (LEVERS[o.difficulty].cheapNutritionist && !c.fc[f.id].team?.nutrition) {
         hireStaff(w, f, "nutrition", 60);
@@ -1424,12 +1486,8 @@ export function createPlayerFighter(w: World, cf: CreatedFighter, o: NewGameOpti
     }
     g.amateur = cf.start === "amateur";
     const tier = cf.start === "amateur" ? "amateur" : cf.start === "debut" ? "local" : "regional";
-    const p = promoFor(region, tier) ?? promoFor("na", tier)!;
-    if (!p.divisions.includes(cf.div)) {
-      // Small scenes without the division: start in the nearest region that has it.
-      const alt = REGION_IDS.map((r) => promoFor(r, tier)).find((x) => x && x.divisions.includes(cf.div));
-      g.promo = alt?.id ?? p.id;
-    } else g.promo = p.id;
+    // The home region's show, or the nearest one that runs the weight.
+    g.promo = promoWith(region, tier, cf.div)!.id;
     g.contract = contractFor(g.promo!, g, w.day, rng, { fights: tier === "amateur" ? 99 : 3 });
     g.elo = entryElo(g.promo!, ovrOf(g.attrs), 1200);
     g.lastFight = cf.start === "amateur" ? null : w.day - 60;
@@ -1481,11 +1539,19 @@ export function startNextFighter(w: World, cf: CreatedFighter): Fighter {
   addControlled(w, f);
   const c = w.career;
   if (cf.start !== "regional") c.fc[f.id].dayJob = true;
+  keepDoor(w, f, cf);
   c.living = cf.start === "amateur" ? 1100 : cf.start === "debut" ? 1500 : 2200;
   c.name = fullName(f);
   welcome(w, o, true);
   touch(w);
   return f;
+}
+
+/** What you said at the gym door is what the coach has of you from the first day (story/talks/coach.ts brings it up). */
+function keepDoor(w: World, f: Fighter, cf: CreatedFighter): void {
+  if (!cf.door) return;
+  w.career.fc[f.id].door = { ...cf.door, day: w.day, gym: f.gym };
+  stateOf(w, f, "coach").mem.unshift({ day: w.day, text: `The first night you said: "${cf.door.said}"`, tag: "door" });
 }
 
 function welcome(w: World, o: NewGameOptions, next = false): void {
@@ -1496,25 +1562,44 @@ function welcome(w: World, o: NewGameOptions, next = false): void {
     w.inbox.unshift({
       id: nextId(w, "m"),
       day: w.day,
-      from: w.gyms[f.gym]?.headCoach || "Your head coach",
+      from: coachOf(w.gyms[f.gym]),
       subject: "Welcome to the team",
-      body: `Good to have you at ${w.gyms[f.gym]?.name ?? "the gym"}. ${p ? `You're signed to ${p.name}. ` : ""}Set your training week on the Training page, keep an eye on your inbox for fight offers, and press Continue to move the calendar on. When a fight is signed, the camp starts: plan the cut, pick the sparring partners and build the game plan.`,
+      body: `${o.created?.door ? `"${o.created.door.said}" ${o.created.door.far === "phenom" ? "It's on the wall by the office, with the date." : "I wrote it down the night you said it."} So: good` : "Good"} to have you at ${w.gyms[f.gym]?.name ?? "the gym"}. ${p ? `You're signed to ${p.name}. ` : ""}Set your training week on the Training page, watch Messages for fight offers, and press Continue to move the calendar on. When a fight is signed, the camp starts: plan the cut, pick the sparring partners and build the game plan.`,
       kind: "info",
       read: false,
       fighter: f.id,
     });
   } else {
-    w.inbox.unshift({
-      id: nextId(w, "m"),
-      day: w.day,
-      from: "Agency office",
-      subject: `${c.agency?.name ?? "The agency"} opens its doors`,
-      body: `You manage ${c.fighters.length} fighter${c.fighters.length === 1 ? "" : "s"}. You take ${c.agency?.cut ?? 15}% of every purse and 20% of sponsorship deals. Negotiate their contracts, choose their fights and camps, find them sponsors, and sign more talent from the Scouting page. A good stable builds your reputation; a bad deal costs you clients.`,
-      kind: "info",
-      read: false,
-    });
+    w.inbox.unshift({ id: nextId(w, "m"), day: w.day, from: OFFICE, ...officeOpens(w), kind: "info", read: false });
   }
-  if (!next) addNews(w, { kind: "other", text: "A new season of MMA is under way. The UFC, the PFL and promotions in eight regions have cards on the calendar." });
+  if (!next) {
+    rebrandAhead(w);
+    addNews(w, { kind: "other", text: `A new season of MMA is under way. The UFC, ${the("pfl")} and promotions in eight regions have cards on the calendar.` });
+  }
+}
+
+const OFFICE = "Agency office";
+
+/** The agency's first message: who it is and how it earns. */
+function officeOpens(w: World): { subject: string; body: string } {
+  const c = w.career;
+  return {
+    subject: `${c.agency?.name ?? "The agency"} opens its doors`,
+    body: `You manage ${c.fighters.length} fighter${c.fighters.length === 1 ? "" : "s"}. You take ${c.agency?.cut ?? 15}% of every purse and 20% of sponsorship deals. Negotiate their contracts, choose their fights and camps, find them sponsors, and sign more talent from the Scouting page. A good stable builds your reputation; a bad deal costs you clients.`,
+  };
+}
+
+/** The agency as it was named, with the first clients picked in its own world (New career's agency screen). */
+export function openAgency(w: World, o: { name: string; person: string; clients: string[]; guide: boolean }): void {
+  const c = w.career;
+  if (!c.agency) return;
+  c.agency.name = o.name.trim() || "New Agency";
+  c.name = o.person.trim() || "You";
+  for (const id of o.clients) if (w.fighters[id]) addControlled(w, w.fighters[id]);
+  const hello = w.inbox.find((m) => m.from === OFFICE);
+  if (hello) Object.assign(hello, officeOpens(w));
+  if (o.guide) startGuide(w);
+  touch(w);
 }
 
 /** Fighters a new manager can sign at the start: young talent outside the top level. */
@@ -1535,10 +1620,4 @@ export function starterClients(w: World, n = 24): Fighter[] {
   return out;
 }
 
-export function regionCountries(region: RegionId) {
-  return countriesIn(region);
-}
-
 export { pickCountry };
-export const ART_LIST = Object.values(ARTS);
-export const seedFrom = (s: string) => hashString(s);

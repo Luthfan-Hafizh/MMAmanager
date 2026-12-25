@@ -4,22 +4,22 @@
 // limited patience for counter offers. Rival bids raise the ceiling.
 
 import { elitePedigree, prospectValue, straightToRegional } from "../world/pedigree";
-import { canMove, moveDivision } from "./moves";
+import { canMove, fitWeight, moveDivision } from "./moves";
 import type { Rng } from "../core/rng";
-import { clamp, money, noticeText, plural } from "../core/util";
+import { capital, clamp, money, noticeText, plural, withA } from "../core/util";
 import { fmtDate, ymd } from "../core/time";
 import { DIVISIONS } from "../data/divisions";
-import { PROMOTIONS, TIER_RANK, promoFor, type PromoId } from "../data/promotions";
+import { PROMOTIONS, TIER_RANK, leagueWith, promoWith, type PromoId, the, The } from "../data/promotions";
 import { ovr, ovrOf } from "../model/attributes";
-import type { BidEnd, ContractOffer, Fact, FightOffer, Fighter, World } from "../model/types";
-import { addNews, fullName, lastBout, nextId, rankOf, resultFor, sceneOf, touch, isChampion, isInterim, withRng, touchRoster } from "../world/core";
+import type { BidEnd, Bout, ContractOffer, Fact, FightOffer, Fighter, World } from "../model/types";
+import { addNews, fullName, lastBout, nextId, rankOf, resultFor, sceneOf, touch, isChampion, isInterim, withRng, touchRoster, beltsOf, weightsText } from "../world/core";
 import { billNo, rematchOf } from "../world/stories";
 import { dropInterim, vacate } from "../world/titles";
 import { promoteInterim, refreshDivision } from "../world/belts";
 import { callOff, cancelBout, withdraw } from "../world/matchmaking";
 import { signTo } from "../world/results";
 import { managerPerson } from "./advisor";
-import { entryElo } from "../world/rankings";
+import { entryElo, unrank } from "../world/rankings";
 import { startCamp } from "./camp";
 import { closeMessages, notify } from "./inbox";
 import { farewellPay, ledger } from "./money";
@@ -32,6 +32,8 @@ import { askOnOffer, owe, thanksText, type SnAsk } from "./snasks";
 import { askOrders } from "./orders";
 import { guideSigned } from "./guide";
 import { levers } from "./difficulty";
+import { managerQuality } from "../story/standing";
+import { cutOf } from "./share";
 
 // ---------- fights ----------
 
@@ -78,8 +80,9 @@ export function acceptFight(w: World, offerId: string): string {
       f.contract.stepIn = true;
     }
     if (o.debut === "ufc") f.tags = [...new Set([...(f.tags ?? []), "ufc-alum"])];
+    fitWeight(w, f, b.div);
     withRng(w, (rng) => leaveTryout(w, rng, f));
-    addNews(w, { kind: "signing", promo: o.debut, fighters: [f.id], text: `${PROMOTIONS[o.debut].short} signs ${fullName(f)}${from ? ` from ${PROMOTIONS[from].short}` : ""} to step in on short notice.` });
+    addNews(w, { kind: "signing", promo: o.debut, fighters: [f.id], text: `${PROMOTIONS[o.debut].short} signs ${fullName(f)}${from ? ` from ${the(from)}` : ""} to step in on short notice.` });
   }
   // Billed as the farewell (career/farewell.ts): half as much again.
   const fw = b.farewell === f.id;
@@ -117,8 +120,8 @@ export function acceptFight(w: World, offerId: string): string {
       fighter: f.id,
       ref: b.id,
       from: "Head coach",
-      subject: `Short-notice camp: ${fullName(opp)}, ${days <= 1 ? "tomorrow" : `${days} days`}`,
-      body: `We're in: ${fullName(f)} vs ${fullName(opp)} at ${ev?.name}.${where} There's no time for a real camp, so forget the long game plan: ${bare ? "there's no weight to make, so stay sharp and keep the gas tank in mind. Check the plan on the Next fight page." : "make the weight safely, stay sharp, and keep the gas tank in mind. Check the cut and the plan on the Next fight page."}`,
+      subject: `Short-notice camp: ${fullName(opp)}, ${days <= 1 ? "tomorrow" : `${plural(days, "day")}`}`,
+      body: `We're in: ${fullName(f)} vs ${fullName(opp)} at ${ev?.name}.${where} There's no time for a real camp, so forget the long game plan: ${bare ? "there's no weight to make, so stay sharp and keep the gas tank in mind. Check the plan under Fight." : "make the weight safely, stay sharp, and keep the gas tank in mind. Check the cut and the plan under Fight."}`,
     });
   } else if (o.stay) {
     notify(w, {
@@ -127,7 +130,7 @@ export function acceptFight(w: World, offerId: string): string {
       ref: b.id,
       from: "Head coach",
       subject: `New opponent: ${fullName(opp)}`,
-      body: `It's on against ${fullName(opp)} instead. We prepared for someone else, so look at the game plan again on the Next fight page: ${plural(days, "day")} to adjust.`,
+      body: `It's on against ${fullName(opp)} instead. We prepared for someone else, so look at the game plan again: ${plural(days, "day")} to adjust.`,
     });
   } else {
     notify(w, {
@@ -137,7 +140,7 @@ export function acceptFight(w: World, offerId: string): string {
       from: "Head coach",
       // A fight signed months out: the camp itself starts six weeks out, as the coach's week runs it.
       subject: `${days > 49 ? "Fight signed" : "Camp starts"}: ${fullName(opp)}, ${fmtDate(o.day)}`,
-      body: `It's signed: ${fw ? "the last one. " : ""}${fullName(f)} vs ${fullName(opp)}${billNo(w, b)} at ${ev?.name}${rematchOf(w, b)}${fw ? ", billed as the farewell" : ""}.${where} ${days > 49 ? `The fight is ${plural(Math.round(days / 7), "week")} away, so the normal training goes on for now: the fight camp starts six weeks out, around ${fmtDate(o.day - 42)}${fw ? ". Make it a camp to remember" : ""}. Set ${toSet} on the Next fight page any time before then.` : `${plural(Math.max(1, Math.round(days / 7)), "week")} to get ready${fw ? ": make it a camp to remember" : ""}. Set ${toSet} on the Next fight page.`}${w.career.fc[f.id]?.plan.custom ? " Your training week is written by hand: switch it to a fight camp when the camp starts." : " The coach turns the training week into the fight camp when it's time."}`,
+      body: `It's signed: ${fw ? "the last one. " : ""}${fullName(f)} vs ${fullName(opp)}${billNo(w, b)} at ${ev?.name}${rematchOf(w, b, f)}${fw ? ", billed as the farewell" : ""}.${where} ${days > 49 ? `The fight is ${plural(Math.round(days / 7), "week")} away, so the normal training goes on for now: the fight camp starts six weeks out, around ${fmtDate(o.day - 42)}${fw ? ". Make it a camp to remember" : ""}. Set ${toSet} under Fight any time before then.` : `${plural(Math.max(1, Math.round(days / 7)), "week")} to get ready${fw ? ": make it a camp to remember" : ""}. Set ${toSet} under Fight.`}${w.career.fc[f.id]?.plan.custom ? " Your training week is written by hand: switch it to a fight camp when the camp starts." : " The coach turns the training week into the fight camp when it's time."}`,
     });
   }
   if (fw) {
@@ -249,7 +252,7 @@ export function declineFight(w: World, offerId: string, auto = false, reason?: D
       dropInterim(w, o.promo, f.div, "stripped");
       refreshDivision(w, o.promo, f.div);
       if (fc) fc.goals = fc.goals.filter((g) => !g.startsWith("refused:"));
-      notify(w, { kind: "info", fighter: f.id, from: PROMOTIONS[o.promo].short, subject: "Stripped of the interim title", body: `${fullName(f)} turned down a second fight for the belts. The interim title has been taken away.` });
+      notify(w, { kind: "info", fighter: f.id, from: PROMOTIONS[o.promo].short, subject: "Stripped of the interim title", body: `You turned down a second fight for the belts. The interim title has been taken away.` });
       addNews(w, { kind: "title", promo: o.promo, fighters: [f.id], big: true, text: `${fullName(f)} has been stripped of the ${PROMOTIONS[o.promo].short} interim title after turning down two fights for the belts.` });
     } else if (!auto) {
       notify(w, { kind: "info", fighter: f.id, from: PROMOTIONS[o.promo].short, subject: "A warning from the matchmaker", body: `The promotion expects its interim champion to fight for the belts. Turn down the next one and the interim title will be taken.` });
@@ -270,7 +273,7 @@ export function declineFight(w: World, offerId: string, auto = false, reason?: D
       if (fc) fc.goals = fc.goals.filter((g) => !g.startsWith("refused:"));
       promoteInterim(w, o.promo, f.div);
       refreshDivision(w, o.promo, f.div);
-      notify(w, { kind: "info", fighter: f.id, from: PROMOTIONS[o.promo].short, subject: "Stripped of the title", body: `${fullName(f)} turned down a second title defence. The belt has been vacated.` });
+      notify(w, { kind: "info", fighter: f.id, from: PROMOTIONS[o.promo].short, subject: "Stripped of the title", body: `You turned down a second title defence. The belt has been vacated.` });
       addNews(w, { kind: "title", promo: o.promo, fighters: [f.id], big: true, text: `${fullName(f)} has been stripped of the ${PROMOTIONS[o.promo].short} title after refusing to defend it.` });
     } else if (!auto) {
       notify(w, { kind: "info", fighter: f.id, from: PROMOTIONS[o.promo].short, subject: "A warning from the matchmaker", body: `The promotion expects its champion to defend. Turn down the next defence and the belt will be taken.` });
@@ -295,7 +298,7 @@ export function expireOffers(w: World): void {
 export function askForFight(w: World, f: Fighter): string {
   const fc = w.career.fc[f.id];
   if (!fc) return "";
-  if (w.career.fightOffers.some((o) => o.fighter === f.id && o.status === "open")) return "There is an offer waiting in the inbox.";
+  if (w.career.fightOffers.some((o) => o.fighter === f.id && o.status === "open")) return "There is an offer waiting in Messages.";
   if (f.booked) return "There is already a fight booked.";
   fc.asked = true;
   fc.lastAsk = undefined;
@@ -400,7 +403,7 @@ export function makeContractOffer(w: World, rng: Rng, f: Fighter, promo: PromoId
   // The relationship with the promotion moves where its deal opens and how far it will go.
   const rap = rapport(w, f.id, promo);
   const value = valueOf(w, f, promo) * dealFactor(rap);
-  const mgr = w.career.mode === "manager" ? 0.08 + (w.career.agency?.rep ?? 20) / 800 : fc?.manager ? 0.06 + fc.manager.quality / 1000 : 0;
+  const mgr = w.career.mode === "manager" ? 0.08 + (w.career.agency?.rep ?? 20) / 800 : fc?.manager ? 0.06 + managerQuality(w, f) / 1000 : 0;
   let opening = Math.round((value * (0.82 + rng.next() * 0.1) * (1 + mgr)) / 100) * 100;
   let limit = Math.round(value * (1.12 + mgr + (opts.rivals ?? 0) * 0.08 + rng.next() * 0.12));
   const champ = isChampion(w, f) && f.promo === promo;
@@ -483,20 +486,20 @@ export function makeContractOffer(w: World, rng: Rng, f: Fighter, promo: PromoId
   w.career.contractOffers.push(offer);
   const who = w.career.mode === "manager" ? fullName(f) : "you";
   const cur = f.promo && f.contract && f.promo !== promo ? PROMOTIONS[f.promo].short : null;
-  const terms = `${fights} fights at ${money(offer.show)} to show${offer.win ? ` and ${money(offer.win)} to win` : " (a flat purse)"}, rising ${money(offer.escal)} with each win${offer.signBonus ? `, plus a ${money(offer.signBonus)} signing bonus` : ""}`;
+  const terms = `${plural(fights, "fight")} at ${money(offer.show)} to show${offer.win ? ` and ${money(offer.win)} to win` : " (a flat purse)"}, rising ${money(offer.escal)} with each win${offer.signBonus ? `, plus ${withA(money(offer.signBonus))} signing bonus` : ""}`;
   const left = f.contract?.left ?? 0;
   const outNow = !!opts.approach && !!cur && promo === "ufc" && !!f.contract?.outClause;
   const lead =
     outNow
-      ? `${p.name} wants ${who} now, and the out clause in the ${cur} deal lets the move happen at once: `
+      ? `${The(p.id)} wants ${who} now, and the out clause in the ${cur} deal lets the move happen at once: `
       : opts.approach && cur
-      ? `${p.name} wants ${who} when the ${cur} deal is done (${left} fight${left === 1 ? "" : "s"} left). Sign now and the move happens after the last ${cur} fight: `
+      ? `${The(p.id)} wants ${who} when the ${cur} deal is done (${left} fight${left === 1 ? "" : "s"} left). Sign now and the move happens after the last ${cur} fight: `
       : matched
-      ? `${p.short} matches the ${PROMOTIONS[opts.match!.promo].short} to keep ${who}: `
+      ? `${The(p.id)} matches ${the(opts.match!.promo)} to keep ${who}: `
       : opts.match
-      ? `${p.short} can't go as far as the ${PROMOTIONS[opts.match.promo].short}, but wants to keep ${who}: `
-      : `${p.name} offers ${who} `;
-  const back = last ? ` Last time ${p.short} offered ${money(last.show)}${last.win ? ` + ${money(last.win)}` : " flat"} (${last.how === "rejected" ? "turned down" : last.how === "expired" ? "left to lapse" : "withdrawn"} ${fmtDate(last.day, { year: false })}); it comes back at that level, moved by the results since.` : "";
+      ? `${The(p.id)} can't go as far as ${the(opts.match.promo)}, but wants to keep ${who}: `
+      : `${The(p.id)} offers ${who} `;
+  const back = last ? ` Last time ${the(p.id)} offered ${money(last.show)}${last.win ? ` + ${money(last.win)}` : " flat"} (${last.how === "rejected" ? "turned down" : last.how === "expired" ? "left to lapse" : "withdrawn"} ${fmtDate(last.day, { year: false })}); it comes back at that level, moved by the results since.` : "";
   notify(w, {
     kind: "contract",
     fighter: f.id,
@@ -518,7 +521,7 @@ export function makeContractOffer(w: World, rng: Rng, f: Fighter, promo: PromoId
 /** The numbers that matter in a contract offer, for the message and the Contracts page. */
 export function contractFacts(w: World, f: Fighter, o: ContractOffer): Fact[] {
   const facts: Fact[] = [
-    { k: "Fights", v: `${o.fights}, over ${Math.round(o.termDays / 365)} years` },
+    { k: "Fights", v: `${o.fights}, over ${plural(Math.round(o.termDays / 365), "year")}` },
     { k: "Purse", v: o.win ? `${money(o.show)} + ${money(o.win)} to win` : `${money(o.show)} flat` },
     { k: "A fight, all in", v: `About ${money(perFight(o.show, o.win))}` },
   ];
@@ -526,9 +529,9 @@ export function contractFacts(w: World, f: Fighter, o: ContractOffer): Fact[] {
   if (o.approach && f.promo && f.promo !== o.promo && f.contract && f.contract.left > 0) {
     facts.push(o.promo === "ufc" && f.contract.outClause ? { k: "Starts", v: "Now: the out clause", tone: "good" } : { k: "Starts", v: `After the last ${PROMOTIONS[f.promo].short} fight (${f.contract.left} left)` });
   }
-  if (o.matches) facts.push({ k: "Matches", v: `The ${PROMOTIONS[o.matches].short}'s offer`, tone: "good" });
+  if (o.matches) facts.push({ k: "Matches", v: `${The(o.matches)}'s offer`, tone: "good" });
   if (o.trial) facts.push({ k: "One-fight deal", v: "Win, and the full deal follows", tone: "warn" });
-  if (o.matchRight) facts.push({ k: "Right to match", v: `The ${PROMOTIONS[o.promo].short} can match another promotion's offer and keep the fighter`, tone: "warn" });
+  if (o.matchRight) facts.push({ k: "Right to match", v: `${The(o.promo)} can match another promotion's offer and keep the fighter`, tone: "warn" });
   if (o.auction) facts.push({ k: "Bidding war", v: "Others are bidding: this offer knows it" });
   if (o.last) facts.push({ k: "Last time", v: `${money(o.last.show)}${o.last.win ? ` + ${money(o.last.win)}` : " flat"} (${o.last.how === "rejected" ? "turned down" : o.last.how === "expired" ? "lapsed" : "withdrawn"})` });
   const paid = marketPay(w, f);
@@ -580,7 +583,28 @@ export function clauseLeverage(w: World, f: Fighter, promo: PromoId): boolean {
   return (r !== null && r <= 5) || f.pop >= 60 || (f.promo !== promo && isChampion(w, f));
 }
 
-export function counterOffer(w: World, rng: Rng, offerId: string, ask: { show: number; win: number; fights: number; rematch?: boolean; headline?: number; noChamp?: boolean; out?: boolean }): CounterResult {
+/** What's asked for at the table: the money, the fights and the clauses. */
+export interface Ask {
+  show: number;
+  win: number;
+  fights: number;
+  rematch?: boolean;
+  headline?: number;
+  noChamp?: boolean;
+  out?: boolean;
+}
+
+/**
+ * What the clauses asked for are worth to the promotion, as a factor on the money: the rematch about 8%
+ * of the deal, each step of the headliner bonus about 6%, dropping the champion's clause about 6%, a UFC
+ * out clause about 12%.
+ */
+export function clauseCost(o: ContractOffer, ask: Partial<Ask>): number {
+  const steps = Math.max(0, (ask.headline ?? 0) - (o.headline ?? 0)) / headlineStep(o.show);
+  return 1 + (ask.rematch && !o.rematch ? 0.08 : 0) + steps * 0.06 + (ask.noChamp && o.champClause ? 0.06 : 0) + (ask.out && o.promo === "pfl" && !o.outClause ? 0.12 : 0);
+}
+
+export function counterOffer(w: World, rng: Rng, offerId: string, ask: Ask): CounterResult {
   const o = w.career.contractOffers.find((x) => x.id === offerId);
   if (!o || o.status !== "open") return { outcome: "walked", text: "That offer is gone." };
   o.rounds++;
@@ -590,13 +614,9 @@ export function counterOffer(w: World, rng: Rng, offerId: string, ask: { show: n
   const noChamp = !!ask.noChamp && o.champClause;
   const wantsClauses = (!!ask.rematch && !o.rematch) || (ask.headline ?? 0) > (o.headline ?? 0) || out || noChamp;
   if (wantsClauses && f && !clauseLeverage(w, f, o.promo)) {
-    return { outcome: "countered", text: `${PROMOTIONS[o.promo].short} won't talk about clauses: those are for champions, top-five contenders and the names that sell. The money is still on the table.` };
+    return { outcome: "countered", text: `${The(o.promo)} won't talk about clauses: those are for champions, top-five contenders and the names that sell. The money is still on the table.` };
   }
-  // A clause is worth money to the promotion: the rematch about 8% of the deal, each step of the
-  // headliner bonus about 6%, dropping the champion's clause about 6%, a UFC out clause about 12%.
-  const steps = Math.max(0, (ask.headline ?? 0) - (o.headline ?? 0)) / headlineStep(o.show);
-  const clauseCost = 1 + (ask.rematch && !o.rematch ? 0.08 : 0) + steps * 0.06 + (noChamp ? 0.06 : 0) + (out ? 0.12 : 0);
-  const wantTotal = (ask.show + ask.win * 0.6) * clauseCost;
+  const wantTotal = (ask.show + ask.win * 0.6) * clauseCost(o, ask);
   const limitTotal = o.limit * (o.win ? 1.6 : 1);
   const curTotal = o.show + o.win * 0.6;
   // More fights on the deal is worth a little to the promotion.
@@ -609,13 +629,13 @@ export function counterOffer(w: World, rng: Rng, offerId: string, ask: { show: n
     if (ask.headline) o.headline = Math.max(o.headline ?? 0, ask.headline);
     if (noChamp) o.champClause = false;
     if (out) o.outClause = true;
-    return { outcome: "accepted", text: `${PROMOTIONS[o.promo].short} agrees to those terms. Sign when you're ready.` };
+    return { outcome: "accepted", text: `${The(o.promo)} agrees to those terms. Sign when you're ready.` };
   }
   if (o.patience <= 0) {
     o.status = "withdrawn";
     recordBid(w, o, "withdrawn");
     closeMessages(w, o.id, "Withdrawn");
-    return { outcome: "walked", text: `${PROMOTIONS[o.promo].short} has had enough and pulled the offer.` };
+    return { outcome: "walked", text: `${The(o.promo)} has had enough and pulled the offer.` };
   }
   o.patience--;
   const step = (limitTotal - curTotal) * (0.45 + rng.next() * 0.3);
@@ -626,7 +646,7 @@ export function counterOffer(w: World, rng: Rng, offerId: string, ask: { show: n
   const final = o.patience === 0;
   return {
     outcome: final ? "final" : "countered",
-    text: `${PROMOTIONS[o.promo].short} ${final ? "makes its final offer" : "comes back"}: ${o.fights} fights, ${money(o.show)}${o.win ? ` + ${money(o.win)}` : " flat"}.`,
+    text: `${PROMOTIONS[o.promo].short} ${final ? "makes its final offer" : "comes back"}: ${plural(o.fights, "fight")}, ${money(o.show)}${o.win ? ` + ${money(o.win)}` : " flat"}.`,
   };
 }
 
@@ -644,9 +664,10 @@ function joinPromotion(w: World, f: Fighter, promo: PromoId, t: Terms): PromoId 
     // A champion leaving vacates the belt (an interim champion is promoted); an interim champion leaves the interim belt.
     const ps = w.promos[old];
     if (ps.champs[f.div] === f.id || ps.interim[f.div] === f.id) {
-      addNews(w, { kind: "title", promo: old, fighters: [f.id], big: true, text: `${fullName(f)} vacates the ${PROMOTIONS[old].short} ${ps.champs[f.div] === f.id ? "" : "interim "}title to sign with the ${PROMOTIONS[promo].short}.` });
+      addNews(w, { kind: "title", promo: old, fighters: [f.id], big: true, text: `${fullName(f)} vacates the ${PROMOTIONS[old].short} ${ps.champs[f.div] === f.id ? "" : "interim "}title to sign with ${the(promo)}.` });
       vacate(w, f, "vacated");
     }
+    unrank(w, f, old);
     if (fc && f.contract && PROMOTIONS[f.contract.promo].tier !== "amateur") fc.lastDeal = { promo: f.contract.promo, show: f.contract.show, win: f.contract.win, ended: w.day };
   }
   f.promo = promo;
@@ -658,6 +679,7 @@ function joinPromotion(w: World, f: Fighter, promo: PromoId, t: Terms): PromoId 
   if (old !== promo) {
     f.joined = w.day;
     f.elo = entryElo(promo, ovrOf(f.attrs), f.elo);
+    fitWeight(w, f);
   }
   f.contract = {
     promo,
@@ -678,7 +700,7 @@ function joinPromotion(w: World, f: Fighter, promo: PromoId, t: Terms): PromoId 
   };
   if (t.signBonus) {
     if (w.career.mode === "fighter") ledger(w, { amount: t.signBonus, what: `${PROMOTIONS[promo].short} signing bonus`, cat: "bonus", fighter: f.id });
-    else ledger(w, { amount: Math.round(t.signBonus * (w.career.agency!.cut / 100)), what: `Commission on ${fullName(f)}'s signing bonus`, cat: "commission", fighter: f.id });
+    else ledger(w, { amount: Math.round(t.signBonus * (cutOf(w, f.id) / 100)), what: `Commission on ${fullName(f)}'s signing bonus`, cat: "commission", fighter: f.id });
   }
   if (promo === "ufc") f.tags = [...new Set([...(f.tags ?? []), "ufc-alum"])];
   // Nothing left to try out for (career/tryout.ts).
@@ -708,10 +730,10 @@ export function signContract(w: World, rng: Rng, offerId: string): string {
       closeMessages(w, o.id, "Matched");
       lapseOthers(w, f, "");
       joinPromotion(w, f, from, { fights: o.fights, show: o.show, win: o.win, escal: o.escal, signBonus: o.signBonus, champClause: true, termDays: o.termDays, matchRight: true } as never);
-      addNews(w, { kind: "signing", promo: from, fighters: [f.id], big: PROMOTIONS[o.promo].tier === "major", text: `The ${PROMOTIONS[from].short} matches the ${PROMOTIONS[o.promo].short}'s offer for ${fullName(f)}, who stays.` });
-      notify(w, { kind: "contract", fighter: f.id, from: PROMOTIONS[from].name, subject: `${PROMOTIONS[from].short} matches`, body: `The ${PROMOTIONS[from].short} used its right to match: ${fullName(f)} stays, on the ${PROMOTIONS[o.promo].short}'s terms (${o.fights} fights at ${money(o.show)}${o.win ? ` + ${money(o.win)}` : " flat"}).` });
+      addNews(w, { kind: "signing", promo: from, fighters: [f.id], big: PROMOTIONS[o.promo].tier === "major", text: `${The(from)} matches ${the(o.promo)}'s offer for ${fullName(f)}, who stays.` });
+      notify(w, { kind: "contract", fighter: f.id, from: PROMOTIONS[from].name, subject: `${PROMOTIONS[from].short} matches`, body: `${The(from)} used its right to match: you stay, on ${the(o.promo)}'s terms (${plural(o.fights, "fight")} at ${money(o.show)}${o.win ? ` + ${money(o.win)}` : " flat"}).` });
       touch(w);
-      return `The ${PROMOTIONS[from].short} matched the offer: ${fullName(f)} stays, on the same money.`;
+      return `${The(from)} matched the offer: ${w.career.mode === "manager" ? `${fullName(f)} stays` : "you stay"}, on the same money.`;
     }
   }
   // An exclusive deal still has fights to run: the UFC's approach is signed now and starts when that deal is done.
@@ -724,10 +746,10 @@ export function signContract(w: World, rng: Rng, offerId: string): string {
     withRng(w, (r) => leaveTryout(w, r, f));
     lapseOthers(w, f, o.id);
     closeMessages(w, o.id, "Signed");
-    adjustRapport(w, f, from, -6, `Agreed to join the ${PROMOTIONS[o.promo].short} when the deal is done`);
-    addNews(w, { kind: "signing", promo: o.promo, fighters: [f.id], big: o.promo === "ufc", text: `${fullName(f)} has agreed to join the ${PROMOTIONS[o.promo].short} when the ${PROMOTIONS[from].short} contract is done${left === 1 ? ", with one fight left on it" : ""}.` });
+    adjustRapport(w, f, from, -6, `Agreed to join ${the(o.promo)} when the deal is done`);
+    addNews(w, { kind: "signing", promo: o.promo, fighters: [f.id], big: o.promo === "ufc", text: `${fullName(f)} has agreed to join ${the(o.promo)} when the ${PROMOTIONS[from].short} contract is done${left === 1 ? ", with one fight left on it" : ""}.` });
     touch(w);
-    return `Signed: ${fullName(f)} joins the ${PROMOTIONS[o.promo].short} when the ${PROMOTIONS[from].short} deal is done (${left} fight${left === 1 ? "" : "s"} left).`;
+    return `Signed: ${w.career.mode === "manager" ? `${fullName(f)} joins` : "you join"} ${the(o.promo)} when the ${PROMOTIONS[from].short} deal is done (${left} fight${left === 1 ? "" : "s"} left).`;
   }
   if (f.booked && f.promo !== o.promo) return w.bouts[f.booked]?.pending ? "Answer the fight offer on the table first." : "Finish the fight that is booked first.";
   void rng;
@@ -742,13 +764,37 @@ export function signContract(w: World, rng: Rng, offerId: string): string {
     fc.divAsk = undefined;
   }
   if (PROMOTIONS[o.promo].tier === "major" || PROMOTIONS[o.promo].tier === "league") {
-    addNews(w, { kind: "signing", promo: o.promo, fighters: [f.id], text: `${fullName(f)} signs with the ${PROMOTIONS[o.promo].short}${old && old !== o.promo ? ` from ${PROMOTIONS[old].short}` : ""}.` });
+    addNews(w, { kind: "signing", promo: o.promo, fighters: [f.id], text: `${fullName(f)} signs with ${the(o.promo)}${old && old !== o.promo ? ` from ${the(old)}` : ""}.` });
   }
   if (w.career.mode === "manager" && w.career.agency) w.career.agency.rep = clamp(w.career.agency.rep + TIER_RANK[PROMOTIONS[o.promo].tier] * 0.6, 0, 100);
   // How offers under the deal are answered: asked the day it's signed.
   askOrders(w, f);
   touch(w);
   return `Signed with ${PROMOTIONS[o.promo].name}.`;
+}
+
+/** Out of a promotion with a fight there: the offer on the table lapses, and the card goes on without them. */
+function offTheCards(w: World, f: Fighter, from: PromoId): void {
+  const out = (b: Bout) => withRng(w, (rng) => withdraw(w, rng, b, f.id, "no longer with the promotion"));
+  for (const o of w.career.fightOffers) {
+    if (o.fighter !== f.id || o.promo !== from || o.status !== "open") continue;
+    o.status = "withdrawn";
+    closeMessages(w, o.id, "Withdrawn");
+    const b = Object.values(w.bouts).find((x) => x.pending === o.id);
+    if (b?.status !== "booked") continue;
+    b.pending = undefined;
+    // A place in a fight already made goes to somebody else; one made for this offer was never on.
+    if (o.stay || o.replaced) out(b);
+    else cancelBout(w, b, "Withdrawn");
+  }
+  const b = f.booked ? w.bouts[f.booked] : undefined;
+  if (b?.status === "booked" && b.promo === from) {
+    const opp = w.fighters[b.a === f.id ? b.b : b.a];
+    out(b);
+    notify(w, { kind: "camp", fighter: f.id, from: `${PROMOTIONS[from].short} matchmaker`, subject: "The fight is off", body: `You're no longer with ${the(from)}, so the fight against ${opp ? fullName(opp) : "the opponent"} at ${w.events[b.ev]?.name ?? "the next card"} is off.` });
+  }
+  const fc = w.career.fc[f.id];
+  if (fc && !f.booked) fc.camp = null;
 }
 
 /**
@@ -758,13 +804,18 @@ export function signContract(w: World, rng: Rng, offerId: string): string {
 export function toFreeAgency(w: World, f: Fighter): void {
   const fc = w.career.fc[f.id];
   if (fc && f.contract && PROMOTIONS[f.contract.promo].tier !== "amateur") fc.lastDeal = { promo: f.contract.promo, show: f.contract.show, win: f.contract.win, ended: w.day };
-  if (f.promo) {
-    const ps = w.promos[f.promo];
-    const held = ps.champs[f.div] === f.id ? "" : ps.interim[f.div] === f.id ? "interim " : null;
-    if (held !== null) {
-      addNews(w, { kind: "title", promo: f.promo, fighters: [f.id], big: true, text: `${fullName(f)} leaves the ${PROMOTIONS[f.promo].short} as ${held}champion, and the ${held}title is vacated.` });
+  const from = f.promo;
+  if (from) {
+    // The belts held, at any weight; then off every list there.
+    const belts = beltsOf(w, f);
+    const interim = Object.values(w.promos[from].interim).includes(f.id);
+    if (belts.length || interim) {
+      const as = belts.length > 1 ? `${weightsText(belts)} champion, and both titles are` : belts.length ? "champion, and the title is" : "interim champion, and the interim title is";
+      addNews(w, { kind: "title", promo: from, fighters: [f.id], big: true, text: `${fullName(f)} leaves ${the(from)} as ${as} vacated.` });
       vacate(w, f, "vacated");
     }
+    unrank(w, f, from);
+    offTheCards(w, f, from);
   }
   f.promo = null;
   f.freeSince = w.day;
@@ -775,7 +826,7 @@ export function toFreeAgency(w: World, f: Fighter): void {
 
 export function rejectContract(w: World, offerId: string): string {
   const o = w.career.contractOffers.find((x) => x.id === offerId);
-  if (!o || o.status !== "open") return "";
+  if (!o || o.status !== "open") return "This offer is no longer open.";
   const f = w.fighters[o.fighter];
   const walks = o.renewal && f.promo === o.promo && f.contract && f.contract.left <= 0;
   const champ = walksAsChampion(w, f, o);
@@ -786,7 +837,7 @@ export function rejectContract(w: World, offerId: string): string {
     // Walking away from the promotion: free agency.
     const short = PROMOTIONS[o.promo].short;
     toFreeAgency(w, f);
-    notify(w, { kind: "contract", fighter: f.id, from: "Manager", subject: "Free agent", body: `${fullName(f)} turned down ${short}'s new deal and is a free agent${champ ? `, and the ${short} title has been vacated` : ""}. Other promotions can make offers now, and ${short} may come back with about the same money.` });
+    notify(w, { kind: "contract", fighter: f.id, from: "Manager", subject: "Free agent", body: `You turned down ${the(o.promo)}'s new deal, so ${w.career.mode === "manager" ? `${fullName(f)} is` : "you're"} a free agent${champ ? `, and the ${short} title has been vacated` : ""}. Other promotions can make offers now, and ${the(o.promo)} may come back with about the same money.` });
     return champ ? `Free agent: the ${short} title is vacated.` : "Offer rejected: free agent.";
   }
   return "Offer rejected.";
@@ -803,16 +854,16 @@ export function ufcInterest(w: World, f: Fighter): { chance: number; note: strin
   const run = bestReign(w, f);
   if (run && run.promo !== "ufc" && !run.lostIt) {
     const t = PROMOTIONS[run.promo].tier;
-    if (t === "league" && o >= 68) return { chance: 0.75, note: `${reignText(run)}: the UFC wants the best of the ${PROMOTIONS[run.promo].short}.` };
+    if (t === "league" && o >= 68) return { chance: 0.75, note: `${capital(reignText(run))}: the UFC wants the best of ${the(run.promo)}.` };
     // A long regional reign skips the Contender Series (Salahdine Parnasse's in KSW); a
     // shorter one goes through it (Bilal Hasan's at Cage Fury), see career/tryout.ts.
-    if (t === "regional" && longReign(run) && o >= 70) return { chance: 0.5, note: `${reignText(run)}: a reign like that doesn't need the Contender Series.` };
+    if (t === "regional" && longReign(run) && o >= 70) return { chance: 0.5, note: `${capital(reignText(run))}: a reign like that doesn't need the Contender Series.` };
   }
-  if (f.promo && PROMOTIONS[f.promo].tier === "league" && o >= 76 && f.streak >= 2) return { chance: 0.35, note: `A run like that in the ${PROMOTIONS[f.promo].short} gets noticed in Las Vegas.` };
+  if (f.promo && PROMOTIONS[f.promo].tier === "league" && o >= 76 && f.streak >= 2) return { chance: 0.35, note: `A run like that in ${the(f.promo)} gets noticed in Las Vegas.` };
   // The PFL's top five are wanted off a loss too, when they're good enough for the UFC's fifteen:
   // a #6 at 82 overall used to wait out deal after deal for a two-fight streak at the right moment.
   const rk = f.promo ? rankOf(w, f) : null;
-  if (f.promo && PROMOTIONS[f.promo].tier === "league" && rk !== null && rk > 0 && rk <= 5 && o >= 78) return { chance: 0.3, note: `#${rk} in the ${PROMOTIONS[f.promo].short}: the UFC wants the best of it.` };
+  if (f.promo && PROMOTIONS[f.promo].tier === "league" && rk !== null && rk > 0 && rk <= 5 && o >= 78) return { chance: 0.3, note: `#${rk} in ${the(f.promo)}: the UFC wants the best of it.` };
   if (!f.promo && o >= 76) return { chance: 0.4, note: "The UFC has seen enough." };
   return null;
 }
@@ -829,12 +880,12 @@ export function ufcRoad(w: World, f: Fighter): string[] | null {
   const tier = f.promo ? PROMOTIONS[f.promo].tier : null;
   const streak = f.streak > 0 ? `won ${f.streak} in a row` : f.streak < 0 ? `lost ${-f.streak} in a row` : "no streak";
   const rk = f.promo ? rankOf(w, f) : null;
-  const where = rk === 0 ? `, ${PROMOTIONS[f.promo!].short} champion` : rk ? `, #${rk} in the ${PROMOTIONS[f.promo!].short}` : "";
+  const where = rk === 0 ? `, ${PROMOTIONS[f.promo!].short} champion` : rk ? `, #${rk} in ${the(f.promo!)}` : "";
   const lines: string[] = [];
   const said = w.career.fc[f.id]?.bids?.ufc;
   if (said && said.how === "rejected" && w.day - said.day < 150) lines.push(`You turned the UFC down on ${fmtDate(said.day)}: it waits about five months before asking again.`);
   if (tier === "league") {
-    lines.push(`The UFC talks to a ${PROMOTIONS[f.promo!].short} fighter in the last fight or the last four months of a deal${f.contract?.outClause ? " (your UFC out clause opens it at any time)" : ""}, and when a deal is done.`);
+    lines.push(`The UFC talks to ${withA(PROMOTIONS[f.promo!].short)} fighter in the last fight or the last four months of a deal${f.contract?.outClause ? " (your UFC out clause opens it at any time)" : ""}, and when a deal is done.`);
     lines.push(`It wants a champion, a 76 overall on a two-fight win streak, or a 78 in the top five.`);
   } else if (tier === "regional" || tier === "local") {
     lines.push("Most fighters get there through the Contender Series: invitations go out each summer to fighters of 33 or younger with five wins and a 62 overall, who hold the title, have won three in a row, or have a winning record and the last win.");
@@ -848,7 +899,7 @@ export function ufcRoad(w: World, f: Fighter): string[] | null {
   if (tier === "amateur") {
     // An amateur's standing is the amateur record and the circuit's ranking.
     const am = amRankOf(w, f);
-    lines.push(`Now: ${o} overall, ${f.am.w}-${f.am.l}${f.am.d ? `-${f.am.d}` : ""} as an amateur, ${streak}${am ? `, #${am.rank} on ${PROMOTIONS[am.promo].short}` : ""}.`);
+    lines.push(`Now: ${o} overall, ${f.am.w}-${f.am.l}${f.am.d ? `-${f.am.d}` : ""} as an amateur, ${streak}${am ? `, #${am.rank} on ${the(am.promo)}` : ""}.`);
   } else lines.push(`Now: ${o} overall, ${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""}, ${streak}${where}.`);
   return lines;
 }
@@ -862,10 +913,9 @@ function answerRival(w: World, rng: Rng, f: Fighter, rival: ContractOffer): void
     recordBid(w, x, "withdrawn");
     closeMessages(w, x.id, "Replaced");
   }
-  const short = PROMOTIONS[f.promo].short;
   // The PFL matches; a regional show can't pay UFC money, but asks all the same.
   if (exclusiveDeal(f.promo)) makeContractOffer(w, rng, f, f.promo, { renewal: true, rivals: 1, match: { promo: rival.promo, perFight: perFight(rival.show, rival.win) } });
-  else makeContractOffer(w, rng, f, f.promo, { renewal: true, note: `${short} can't pay what the ${PROMOTIONS[rival.promo].short} pays, but wants to keep you.` });
+  else makeContractOffer(w, rng, f, f.promo, { renewal: true, note: `${The(f.promo)} can't pay what ${the(rival.promo)} pays, but wants to keep you.` });
 }
 
 /**
@@ -916,13 +966,13 @@ export function careerInterest(w: World, rng: Rng): void {
         deal.fights += 1;
         deal.end = Math.max(deal.end, w.day + 210);
         const short = PROMOTIONS[f.promo].short;
-        notify(w, { kind: "contract", fighter: f.id, from: PROMOTIONS[f.promo].name, subject: "The champion's clause", body: `${fullName(f)}'s ${short} deal is done, but the champion's clause holds: while the belt is held, the deal runs on a fight at a time on the same terms. A new deal can still be agreed, and pays better.` });
+        notify(w, { kind: "contract", fighter: f.id, from: PROMOTIONS[f.promo].name, subject: "The champion's clause", body: `Your ${short} deal is done, but the champion's clause holds: while the belt is yours, the deal runs on a fight at a time on the same terms. A new deal can still be agreed, and pays better.` });
         makeContractOffer(w, rng, f, f.promo, { renewal: true, note: "The champion's clause keeps you here; a new deal would pay better." });
         continue;
       }
       const losing = f.streak <= -3 || (f.promo === "ufc" && f.streak <= -2 && f.rec.l > f.rec.w * 0.6);
       if (losing) {
-        notify(w, { kind: "contract", fighter: f.id, from: PROMOTIONS[f.promo].name, subject: "Released", body: `${PROMOTIONS[f.promo].short} has decided not to renew ${fullName(f)}'s contract after the recent results. ${fullName(f)} is a free agent.` });
+        notify(w, { kind: "contract", fighter: f.id, from: PROMOTIONS[f.promo].name, subject: "Released", body: `${The(f.promo)} has decided not to renew your contract after the recent results. You're a free agent.` });
         toFreeAgency(w, f);
         continue;
       }
@@ -934,19 +984,18 @@ export function careerInterest(w: World, rng: Rng): void {
     }
     // Releases mid-contract after a bad run at the top.
     if (f.promo === "ufc" && f.streak <= -3 && rng.chance(0.6)) {
-      notify(w, { kind: "contract", fighter: f.id, from: "UFC", subject: "Released by the UFC", body: `Three losses in a row: the UFC has released ${fullName(f)}. Time to rebuild elsewhere.` });
+      notify(w, { kind: "contract", fighter: f.id, from: "UFC", subject: "Released by the UFC", body: `Three losses in a row: the UFC has released you. Time to rebuild elsewhere.` });
       toFreeAgency(w, f);
     }
     if (!f.promo || !f.contract) {
       // Free agent: offers come at the level the record deserves (a promotion that offered
       // before comes back at about the same money), and from the UFC when it wants the fighter.
-      const asia = ["ea", "oc", "wa"].includes(region);
-      const target = (o >= 74 ? (asia ? "one" : "pfl") : o >= 60 ? promoFor(region, "regional")?.id : o >= 50 && age >= 17 ? promoFor(region, "local")?.id : promoFor(region, "amateur")?.id) as PromoId | undefined;
-      if (target && rng.chance(0.7)) makeContractOffer(w, rng, f, target, { note: fc?.bids?.[target] ? `${PROMOTIONS[target].short} comes back.` : "Your manager has found you a home." });
+      const target = o >= 74 ? leagueWith(region, f.div) : promoWith(region, o >= 60 ? "regional" : (o >= 50 && age >= 17) || !f.amateur ? "local" : "amateur", f.div)?.id;
+      if (target && rng.chance(0.7)) makeContractOffer(w, rng, f, target, { note: fc?.bids?.[target] ? `${The(target)} comes back.` : "Your manager has found you a home." });
       // A free agent of that level is wanted by both world leagues: a bidding war.
-      if (o >= 74 && rng.chance(0.45)) {
-        const other: PromoId = target === "one" ? "pfl" : "one";
-        makeContractOffer(w, rng, f, other, { note: `${PROMOTIONS[other].short} heard ${PROMOTIONS[target!].short} made an offer and wants to beat it.`, rivals: 1 });
+      const other: PromoId = target === "one" ? "pfl" : "one";
+      if (o >= 74 && target && PROMOTIONS[other].divisions.includes(f.div) && rng.chance(0.45)) {
+        makeContractOffer(w, rng, f, other, { note: `${The(other)} heard ${the(target)} made an offer and wants to beat it.`, rivals: 1 });
       }
       const ufc = ufcInterest(w, f);
       if (ufc && rng.chance(ufc.chance)) makeContractOffer(w, rng, f, "ufc", { note: ufc.note, rivals: target === "pfl" || target === "one" ? 1 : 0 });
@@ -959,18 +1008,19 @@ export function careerInterest(w: World, rng: Rng): void {
       const pv = prospectValue(f, year);
       // A world medal, a circuit title or an elite background from another sport: the
       // regional promotion calls with a pro debut; medals and a ranking hurry the local show.
-      const reg = promoFor(region, "regional");
-      if (straightToRegional(f, year, age) && reg && reg.divisions.includes(f.div) && rng.chance(0.35)) {
+      const reg = promoWith(region, "regional", f.div);
+      if (straightToRegional(f, year, age) && reg && rng.chance(0.35)) {
         const why = elitePedigree(f.pedigree) && !(f.medals ?? []).some((m) => !m.real) ? "A background like that doesn't need a long amateur career." : "The medal tables are where the scouts look first.";
         makeContractOffer(w, rng, f, reg.id, { note: `${why} ${reg.short} wants a pro debut.` });
       } else if (age >= 17.5 && ((am.w >= 4 && am.w >= am.l * 2) || (pv >= 0.15 && am.w >= 2 && am.w > am.l)) && rng.chance(0.45 + pv * 0.3)) {
-        const local = promoFor(region, "local") ?? promoFor("na", "local");
-        if (local) makeContractOffer(w, rng, f, local.id, { note: pv >= 0.15 ? "The medals did the talking: time to turn pro." : "Time to turn pro." });
+        const local = promoWith(region, "local", f.div);
+        const none = local && local.tier !== "local" ? ` No local show runs ${DIVISIONS[f.div].name.toLowerCase()}, so it starts at ${local.short}.` : "";
+        if (local) makeContractOffer(w, rng, f, local.id, { note: `${pv >= 0.15 ? "The medals did the talking: time to turn pro." : "Time to turn pro."}${none}` });
       }
     } else if (tier === "local") {
       if ((f.rec.w >= 4 && f.streak >= 2 && o >= 55) || isChampion(w, f)) {
-        const reg = promoFor(region, "regional");
-        if (reg && reg.divisions.includes(f.div) && rng.chance(0.4)) makeContractOffer(w, rng, f, reg.id, { note: "The regional promotion has been watching." });
+        const reg = promoWith(region, "regional", f.div);
+        if (reg && rng.chance(0.4)) makeContractOffer(w, rng, f, reg.id, { note: "The regional promotion has been watching." });
       }
     } else if (tier === "regional") {
       // Most of the regional scene reaches the UFC through the Contender Series (the
@@ -978,8 +1028,8 @@ export function careerInterest(w: World, rng: Rng): void {
       const ufc = ufcInterest(w, f);
       if (ufc && rng.chance(ufc.chance)) makeContractOffer(w, rng, f, "ufc", { note: ufc.note });
       if ((isChampion(w, f) || (f.rec.w >= 8 && f.streak >= 3)) && o >= 64 && rng.chance(0.25)) {
-        const lg: PromoId = ["ea", "oc", "wa"].includes(region) && rng.chance(0.7) ? "one" : "pfl";
-        makeContractOffer(w, rng, f, lg, { note: `The ${PROMOTIONS[lg].short} wants you on its roster.` });
+        const lg = leagueWith(region, f.div, ["ea", "oc", "wa"].includes(region) && rng.chance(0.7) ? "one" : "pfl");
+        if (lg) makeContractOffer(w, rng, f, lg, { note: `${The(lg)} wants you on its roster.` });
       }
     }
   }
@@ -1007,15 +1057,15 @@ function endTrial(w: World, rng: Rng, f: Fighter): void {
   const last = lastBout(w, f);
   const res = last ? resultFor(last, f.id) : null;
   if (res === "W") {
-    makeContractOffer(w, rng, f, f.promo, { renewal: true, note: deal.stepIn ? `The short-notice fight is won: ${p.short} offers the full deal.` : `The one-fight deal is won: ${p.short} offers the full deal.` });
+    makeContractOffer(w, rng, f, f.promo, { renewal: true, note: deal.stepIn ? `The short-notice fight is won: ${the(p.id)} offers the full deal.` : `The one-fight deal is won: ${the(p.id)} offers the full deal.` });
     return;
   }
   const fought = res !== "L" || (!!last?.res && (last.res.method === "DEC" || last.res.round >= 2));
   if (deal.stepIn && fought) {
-    makeContractOffer(w, rng, f, f.promo, { renewal: true, note: res === "L" ? `Stepping in on short notice counted: ${p.short} offers a deal after the loss.` : `${p.short} offers a deal after the short-notice fight.` });
+    makeContractOffer(w, rng, f, f.promo, { renewal: true, note: res === "L" ? `Stepping in on short notice counted: ${the(p.id)} offers a deal after the loss.` : `${The(p.id)} offers a deal after the short-notice fight.` });
     return;
   }
-  notify(w, { kind: "contract", fighter: f.id, from: p.name, subject: "The one-fight deal is done", body: `${p.short} won't go further after ${deal.stepIn ? "a first-round loss" : "the loss"}. ${fullName(f)} is a free agent${deal.stepIn ? ": the regional shows will call" : ""}.` });
+  notify(w, { kind: "contract", fighter: f.id, from: p.name, subject: "The one-fight deal is done", body: `${The(p.id)} won't go further after ${deal.stepIn ? "a first-round loss" : "the loss"}. You're a free agent${deal.stepIn ? ": the regional shows will call" : ""}.` });
   toFreeAgency(w, f);
 }
 
@@ -1043,13 +1093,13 @@ export function startSignedDeals(w: World): void {
     fc.next = undefined;
     const old = joinPromotion(w, f, n.promo, n);
     const to = PROMOTIONS[n.promo].short;
-    addNews(w, { kind: "signing", promo: n.promo, fighters: [f.id], big: n.promo === "ufc", text: `${fullName(f)} joins the ${to}${old ? ` from the ${PROMOTIONS[old].short}` : ""}.` });
+    addNews(w, { kind: "signing", promo: n.promo, fighters: [f.id], big: n.promo === "ufc", text: `${fullName(f)} joins ${the(n.promo)}${old ? ` from ${the(old)}` : ""}.` });
     notify(w, {
       kind: "contract",
       fighter: f.id,
       from: PROMOTIONS[n.promo].name,
       subject: `Welcome to the ${to}`,
-      body: `The ${old ? PROMOTIONS[old].short : "old"} deal is done and the ${to} contract starts today: ${n.fights} fights at ${money(n.show)}${n.win ? ` + ${money(n.win)} to win` : " flat"}${n.signBonus ? `, and the ${money(n.signBonus)} signing bonus is paid` : ""}. The matchmaker will be in touch about a first fight.`,
+      body: `The ${old ? PROMOTIONS[old].short : "old"} deal is done and the ${to} contract starts today: ${plural(n.fights, "fight")} at ${money(n.show)}${n.win ? ` + ${money(n.win)} to win` : " flat"}${n.signBonus ? `, and the ${money(n.signBonus)} signing bonus is paid` : ""}. The matchmaker will be in touch about a first fight.`,
     });
     touch(w);
   }

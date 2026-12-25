@@ -6,9 +6,9 @@
 
 import { dayOf, ymd } from "../core/time";
 import { DIVISIONS } from "../data/divisions";
-import { PROMOTIONS, PROMO_IDS, type PromoId } from "../data/promotions";
+import { PROMOTIONS, PROMO_IDS, type PromoId, the, The } from "../data/promotions";
 import { cleanFinish, isFinish, lowDetail, methodPhrase } from "../engine/sim";
-import type { Award, AwardKind, Bout, World } from "../model/types";
+import type { Award, AwardKind, Bout, Fighter, World } from "../model/types";
 import { addNews, fullName, stageFights } from "./core";
 import { notify } from "../career/inbox";
 
@@ -35,11 +35,18 @@ function list(n: number, word: string): string {
   return `${words[n] ?? n} ${n === 1 ? word : plural}`;
 }
 
-/** The year's fights at one promotion. */
-function boutsOf(w: World, promo: PromoId, year: number): Bout[] {
+/** A year's fights, by promotion. */
+function boutsIn(w: World, year: number): Map<PromoId, Bout[]> {
   const from = dayOf(year, 0, 1);
   const to = dayOf(year + 1, 0, 1);
-  return Object.values(w.bouts).filter((b) => b.promo === promo && b.status === "done" && b.res && b.day >= from && b.day < to);
+  const by = new Map<PromoId, Bout[]>();
+  for (const b of Object.values(w.bouts)) {
+    if (b.status !== "done" || !b.res || b.day < from || b.day >= to) continue;
+    const l = by.get(b.promo);
+    if (l) l.push(b);
+    else by.set(b.promo, [b]);
+  }
+  return by;
 }
 
 function fighterOfYear(w: World, bouts: Bout[]): { id: string; why: string } | null {
@@ -124,18 +131,21 @@ function vs(w: World, b: Bout): string {
   return `${fullName(x)} ${b.res?.winner ? "over" : "and"} ${fullName(y)}`;
 }
 
-/** The awards for a year, once. Called in January for the year just gone. */
-export function yearEndAwards(w: World, year: number): void {
-  w.awards ??= [];
-  if (w.awards.some((a) => a.year === year)) return;
-  // Only a whole year: the months before the world began aren't in it.
-  if (dayOf(year, 0, 1) < w.start - 31) return;
+/** The first year this world hands awards out for: a whole one, since the months before it began aren't in it. */
+export function firstAwardYear(w: World): number {
+  const y = ymd(w.start).y;
+  return dayOf(y, 0, 1) < w.start - 31 ? y + 1 : y;
+}
+
+/** What a year's fights hand out: the UFC's six, and a Fighter of the Year where there were `least` fights or more. */
+export function yearAwards(w: World, year: number, least = 10): Award[] {
   const out: Award[] = [];
+  const all = boutsIn(w, year);
   for (const promo of PROMO_IDS) {
     const p = PROMOTIONS[promo];
     if (!p.rankSize) continue;
-    const bouts = boutsOf(w, promo, year);
-    if (bouts.length < 10) continue;
+    const bouts = all.get(promo) ?? [];
+    if (bouts.length < least) continue;
     const foy = fighterOfYear(w, bouts);
     if (foy) out.push({ year, promo, kind: "fighter", fighters: [foy.id], why: foy.why });
     if (promo !== "ufc") continue;
@@ -153,6 +163,32 @@ export function yearEndAwards(w: World, year: number): void {
     const nc = newcomerOfYear(w, bouts, year);
     if (nc) out.push({ year, promo, kind: "newcomer", fighters: [nc.id], why: nc.why });
   }
+  return out;
+}
+
+/** Who'd win if the year ended today. Nobody in the months before the world's first whole year. */
+export function awardRace(w: World): Award[] {
+  const { y } = ymd(w.day);
+  return y < firstAwardYear(w) ? [] : yearAwards(w, y, 1);
+}
+
+/** The awards for a year, once. Called in January for the year just gone. */
+/** The award told to the one who has it: a title for the year is what you are, a finish or a fight is yours. */
+function won(w: World, a: Award, f: Fighter): string {
+  const of = (n: string) => (n.endsWith("s") ? `${n}'` : `${n}'s`);
+  const what = `${of(the(a.promo))} ${AWARD_NAME[a.kind]}`;
+  const b = a.bout ? w.bouts[a.bout] : undefined;
+  if (a.kind === "fighter" || a.kind === "newcomer" || !b?.res) return `You're ${what} for ${a.year}: ${a.why}.`;
+  const opp = fullName(w.fighters[b.a === f.id ? b.b : b.a]);
+  const how = a.kind === "fight" ? methodPhrase(b.res.method, b.res.detail) : a.kind === "upset" ? a.why.replace(/^.* as a /, "as a ") : `${lowDetail(b.res.detail)} in round ${b.res.round}`;
+  const whose = w.career.mode === "fighter" ? "yours" : of(fullName(f));
+  return `${of(The(a.promo))} ${AWARD_NAME[a.kind]} for ${a.year} is ${whose}, ${a.kind === "fight" ? "the one with" : "over"} ${opp}${a.kind === "upset" ? "," : ":"} ${how}.`;
+}
+
+export function yearEndAwards(w: World, year: number): void {
+  w.awards ??= [];
+  if (year < firstAwardYear(w) || w.awards.some((a) => a.year === year)) return;
+  const out = yearAwards(w, year);
   w.awards.push(...out);
   for (const a of out) {
     const who = w.fighters[a.fighters[0]];
@@ -167,7 +203,7 @@ export function yearEndAwards(w: World, year: number): void {
         fighter: id,
         from: `${PROMOTIONS[a.promo].short} awards`,
         subject: `${AWARD_NAME[a.kind]} ${year}`,
-        body: `${fullName(f)} is the ${PROMOTIONS[a.promo].short}'s ${AWARD_NAME[a.kind].toLowerCase()} for ${year}: ${a.why}. It goes on the record, on the Legacy page and on the fighter's page.`,
+        body: `${won(w, a, f)} It goes on the record, on the Legacy page and on your own page.`,
         facts: [
           { k: "Award", v: AWARD_NAME[a.kind], tone: "good" },
           { k: "Year", v: String(year) },

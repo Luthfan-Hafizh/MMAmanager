@@ -7,25 +7,28 @@
 
 import { assists } from "./difficulty";
 import { Rng, hashString } from "../core/rng";
-import { aAn, clamp, money, plural } from "../core/util";
-import { ageAt, fmtDate } from "../core/time";
+import { aAn, clamp, lowerStart, money, plural, withA } from "../core/util";
+import { ageAt } from "../core/time";
 import { countryOf } from "../data/countries";
 import { DIVISIONS, neighbourDivisions } from "../data/divisions";
 import { makeName } from "../data/names";
-import { PROMOTIONS, TIER_RANK, type PromoId } from "../data/promotions";
+import { PROMOTIONS, PROMO_IDS, TIER_RANK, type PromoId, the, The } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Bout, ContractOffer, FightOffer, Fighter, World } from "../model/types";
-import { fullName, isChampion, isInterim, rankOf } from "../world/core";
+import { firstName, fullName, isChampion, isInterim, rankOf } from "../world/core";
 import { outlookRoom } from "../world/development";
 import { betterGyms } from "./gymfit";
 import { preview, winProb } from "../world/odds";
+import { managerQuality } from "../story/standing";
 import { boutLimit, cutCheck, noticeHurt, onNight, sizeGap } from "./shortnotice";
 import { INJURY } from "../data/injuries";
 
 const INJURY_FOR = (id?: string) => (id ? INJURY[id] : undefined);
-import { counterOffer, valueOf } from "./offers";
+import { valueOf } from "./offers";
 import { perFight } from "./standing";
 import { headCoachOf } from "./staff";
+import { readerWords, wordsFor } from "./clientwords";
+
 
 export type Verdict = "take" | "pass" | "think" | "sign" | "counter" | "wait";
 
@@ -64,7 +67,7 @@ export function adviserOf(w: World, f: Fighter): Adviser {
     return { name: "Your analyst", role: "analyst", quality: clamp(45 + (a?.staff ?? 0) * 10 + (a?.rep ?? 20) / 4, 30, 90), style: "steady" };
   }
   const m = w.career.fc[f.id]?.manager;
-  if (m) return { name: m.person ?? m.name, role: "manager", quality: m.quality, style: m.style ?? "steady" };
+  if (m) return { name: m.person ?? m.name, role: "manager", quality: managerQuality(w, f), style: m.style ?? "steady" };
   // The head coach who runs the camp: your own, or the gym's.
   const h = headCoachOf(w, f);
   return { name: h.name, role: "coach", quality: clamp(h.own ? 40 + 3 * h.tactics : h.q, 20, 90), style: "steady" };
@@ -86,16 +89,18 @@ function rankText(r: number | null): string {
   return r === 0 ? "the champion" : r ? `#${r}` : "unranked";
 }
 
-function finish(verdict: Verdict, reasons: Reason[], adv: Adviser, extra: Partial<Advice> = {}): Advice {
+/** `names`: what a reason may start with that keeps its capital inside a sentence. */
+function finish(verdict: Verdict, reasons: Reason[], adv: Adviser, extra: Partial<Advice> = {}, names: string[] = []): Advice {
   reasons.sort((a, b) => b.weight - a.weight);
-  const top = reasons.find((r) => (verdict === "pass" || verdict === "wait" ? r.good === false : r.good === true)) ?? reasons[0];
+  // "Don't sign yet" is followed by what they'd still pay, not by what's good about the offer.
+  const top = reasons.find((r) => (verdict === "pass" || verdict === "wait" || verdict === "counter" ? r.good === false : r.good === true)) ?? reasons[0];
   const lead = verdict === "take" ? "Take it." : verdict === "pass" ? "I'd pass." : verdict === "sign" ? "Sign it." : verdict === "counter" ? "Don't sign yet." : verdict === "wait" ? "Wait." : "Your call.";
   let headline = top ? `${lead} ${top.text}` : lead;
   if (verdict === "think") {
     // A split decision: the best case for it, and the main thing against it.
     const pro = reasons.find((r) => r.good === true);
     const con = reasons.find((r) => r.good === false);
-    headline = [lead, pro?.text, con ? `Against it: ${con.text.charAt(0).toLowerCase()}${con.text.slice(1)}` : ""].filter(Boolean).join(" ");
+    headline = [lead, pro?.text, con ? `Against it: ${lowerStart(con.text, ...names)}` : ""].filter(Boolean).join(" ");
   }
   return {
     who: adv.role === "manager" ? `${adv.name}, your manager` : adv.role === "coach" ? (adv.name === "Your head coach" ? adv.name : `${adv.name}, head coach`) : adv.name,
@@ -121,7 +126,8 @@ export function adviseFight(w: World, f: Fighter, o: FightOffer): Advice {
   const days = Math.max(0, o.day - w.day);
   const limit = boutLimit(b ?? o);
   const reasons: Reason[] = [];
-  const add = (good: boolean | null, weight: number, text: string) => reasons.push({ good, text, weight: Math.abs(weight) });
+  const say = wordsFor(w, f);
+  const add = (good: boolean | null, weight: number, text: string) => reasons.push({ good, text: say(text), weight: Math.abs(weight) });
   let score = 0;
 
   // The chances, as this adviser reads them.
@@ -160,7 +166,12 @@ export function adviseFight(w: World, f: Fighter, o: FightOffer): Advice {
   if (o.debut) {
     score += 2.5;
     const back = o.debut === "ufc" && f.tags?.includes("ufc-alum");
-    add(true, 2.5, `It's a way ${back ? "back " : ""}into the ${PROMOTIONS[o.debut].short}: one fight now, and the contract talk after it.${back ? "" : " A debut on short notice is how plenty of careers started."}`);
+    add(true, 2.5, `It's a way ${back ? "back " : ""}into ${the(o.debut)}: one fight now, and the contract talk after it.${back ? "" : " A debut on short notice is how plenty of careers started."}`);
+    // A promotion without the fighter's own weight: signing is a move, too.
+    if (!PROMOTIONS[o.debut].divisions.includes(f.div)) {
+      score -= 0.8;
+      add(false, 0.8, `${The(o.debut)} has no ${DIVISIONS[f.div].name.toLowerCase()} division: sign, and you fight at ${DIVISIONS[o.div].name.toLowerCase()} from then on.`);
+    }
   }
 
   // The money (the coach leaves that to others).
@@ -184,7 +195,7 @@ export function adviseFight(w: World, f: Fighter, o: FightOffer): Advice {
   if (!o.stay && days < 28) {
     const pen = (1 - days / 28) * 1.2;
     score -= pen;
-    add(false, pen, days <= 3 ? `${days <= 1 ? "Tomorrow" : `${days} days`}: no camp at all.` : `${plural(days, "day")} to get ready: no real camp.`);
+    add(false, pen, days <= 3 ? `${days <= 1 ? "Tomorrow" : `${plural(days, "day")}`}: no camp at all.` : `${plural(days, "day")} to get ready: no real camp.`);
   }
   const cut = cutCheck(f, limit, Math.max(1, days));
   if (f.div !== o.div) {
@@ -206,9 +217,9 @@ export function adviseFight(w: World, f: Fighter, o: FightOffer): Advice {
   // The body.
   if (f.injury && f.injury.until > o.day) {
     score -= 2;
-    add(false, 2, `The ${f.injury.name.toLowerCase()} won't be healed by then.`);
+    add(false, 2, `The ${lowerStart(f.injury.name)} won't be healed by then.`);
   } else if (f.injury && f.injury.until > w.day) {
-    add(null, 0.3, `The ${f.injury.name.toLowerCase()} should be healed in time.`);
+    add(null, 0.3, `The ${lowerStart(f.injury.name)} should be healed in time.`);
   }
   if (f.dmg > 120 && ageAt(f.birth, w.day) > 32) {
     score -= 0.5;
@@ -223,7 +234,7 @@ export function adviseFight(w: World, f: Fighter, o: FightOffer): Advice {
   const idle = f.lastFight === null ? 0 : w.day - f.lastFight;
   if (idle > 300) {
     score += 0.6;
-    add(true, 0.6, `You haven't fought in ${Math.round(idle / 30)} months. You need to stay active.`);
+    add(true, 0.6, `You haven't fought in ${plural(Math.round(idle / 30), "month")}. You need to stay active.`);
   }
   if (o.shortNotice && !o.stay) {
     score += 0.4;
@@ -234,13 +245,20 @@ export function adviseFight(w: World, f: Fighter, o: FightOffer): Advice {
   if (b && b.a && b.b) {
     const pv = preview(w, b);
     const theirs = pv.keys[b.a === opp.id ? 0 : 1][0];
-    if (theirs) add(null, 0.2, `Watch for this: ${theirs.charAt(0).toLowerCase()}${theirs.slice(1)}`);
+    // "Take it down: takedowns 17 against…" is said to them; to you it's the way they win.
+    if (theirs) add(null, 0.2, `The way ${opp.surname} wins it: ${lowerStart(theirs, opp.surname).replace(": ", ", ")}`);
   }
 
   // Temperament.
   score += adv.style === "bold" ? 0.3 : adv.style === "careful" ? -0.3 : 0;
   const verdict: Verdict = score >= 0.5 ? "take" : score <= -0.5 ? "pass" : "think";
-  return finish(verdict, reasons, adv, { chance: est });
+  return finish(verdict, reasons, adv, { chance: est }, [opp.surname, f.surname, firstName(f)]);
+}
+
+/** The manager's read of how far the promotion will go: the better the manager, the closer. */
+export function ceilingRead(w: World, f: Fighter, o: ContractOffer): number {
+  const adv = adviserOf(w, f);
+  return Math.round((o.limit * (1 + err(`${o.id}:c:${adv.name}`, adv.quality) * 0.15)) / 100) * 100;
 }
 
 /** Should we sign this contract, and if not, what do we ask for? */
@@ -248,84 +266,59 @@ export function adviseContract(w: World, f: Fighter, o: ContractOffer): Advice {
   const adv = adviserOf(w, f);
   const p = PROMOTIONS[o.promo];
   const reasons: Reason[] = [];
-  const add = (good: boolean | null, weight: number, text: string) => reasons.push({ good, text, weight: Math.abs(weight) });
+  const say = wordsFor(w, f);
+  const add = (good: boolean | null, weight: number, text: string) => reasons.push({ good, text: say(text), weight: Math.abs(weight) });
   const value = valueOf(w, f, o.promo);
   const curTier = f.promo ? TIER_RANK[PROMOTIONS[f.promo].tier] : 0;
   const newTier = TIER_RANK[p.tier];
   if (adv.role === "coach") {
     // A coach doesn't do numbers.
-    if (newTier > curTier) add(true, 2, `${p.short} is a step up. That's what we've been training for.`);
-    else if (newTier < curTier) add(false, 1, `${p.short} is a step down from where you are.`);
+    if (newTier > curTier) add(true, 2, `${The(o.promo)} is a step up. That's what we've been training for.`);
+    else if (newTier < curTier) add(false, 1, `${The(o.promo)} is a step down from where you are.`);
     add(null, 1, "I'm a coach, not an agent: a manager would know what they'd really pay.");
     return finish(newTier >= curTier ? "sign" : "think", reasons, adv);
   }
-  // The manager's read of how far the promotion will go.
-  const ceiling = Math.round((o.limit * (1 + err(`${o.id}:c:${adv.name}`, adv.quality) * 0.15)) / 100) * 100;
+  const ceiling = ceilingRead(w, f, o);
   const target = Math.max(o.show, Math.round((ceiling * 0.97) / 100) * 100);
   const opening = o.show;
-  if (newTier > curTier) add(true, 2, o.promo === "ufc" ? "It's the UFC: the stage that makes careers." : `${p.short} is a step up.`);
-  if (o.renewal) add(null, 0.5, `${p.short} wants to keep you.`);
+  if (newTier > curTier) add(true, 2, o.promo === "ufc" ? "It's the UFC: the stage that makes careers." : `${The(o.promo)} is a step up.`);
+  if (o.renewal) add(null, 0.5, `${The(o.promo)} wants to keep you.`);
   const rank = f.promo === o.promo ? rankOf(w, f) : null;
   const leverage = (rank !== null && rank <= 10 ? 1 : 0) + (f.streak >= 3 ? 1 : 0) + (f.pop >= 50 ? 1 : 0) + (isChampion(w, f) ? 2 : 0);
-  if (leverage >= 2) add(true, 1, `You have leverage: ${[rank !== null && rank <= 10 ? `ranked ${rankText(rank)}` : "", f.streak >= 3 ? `${f.streak} wins in a row` : "", f.pop >= 50 ? "a following" : ""].filter(Boolean).join(", ")}.`);
+  if (leverage >= 2) add(true, 1, `You have leverage: ${[rank === 0 ? (isInterim(w, f) ? "the interim belt" : "the belt") : rank !== null && rank <= 10 ? `ranked ${rankText(rank)}` : "", f.streak >= 3 ? `${f.streak} wins in a row` : "", f.pop >= 50 ? "a following" : ""].filter(Boolean).join(", ")}.`);
   if (opening >= value * 1.05) add(true, 1, `${money(opening)} a fight is above your market value (${money(value)}).`);
   else if (opening < value * 0.9) add(false, 1, `${money(opening)} a fight is under your market value (${money(value)}).`);
-  if (o.signBonus) add(true, 0.6, `There's a ${money(o.signBonus)} signing bonus.`);
+  if (o.signBonus) add(true, 0.6, `There's ${withA(money(o.signBonus))} signing bonus.`);
   const rising = ageAt(f.birth, w.day) < 28 && outlookRoom(f, w.day) > 4;
-  if (rising && o.fights > 3) add(null, 0.5, `You're still improving: a shorter deal (${o.fights - 1} fights) lets us renegotiate sooner.`);
+  if (rising && o.fights > 3) add(null, 0.5, `You're still improving: a shorter deal (${plural(o.fights - 1, "fight")}) lets us renegotiate sooner.`);
   if (o.approach && f.promo && f.promo !== o.promo && f.contract && f.contract.left > 0) add(null, 0.8, `Sign it and the move is done: it starts after your last ${PROMOTIONS[f.promo].short} fight.`);
-  if (o.matches) add(true, 0.8, `They matched the ${PROMOTIONS[o.matches].short}: the money is the same, so it's about the stage.`);
+  if (o.matches) add(true, 0.8, `They matched ${the(o.matches)}: the money is the same, so it's about the stage.`);
   if (o.last && o.last.how === "rejected") add(null, 0.6, `They came back after you said no; push too hard and they may walk this time.`);
   // The other offers on the table, a fight all in.
   const rivals = w.career.contractOffers.filter((x) => x.fighter === f.id && x.status === "open" && x.id !== o.id);
   for (const x of rivals) {
     const mine = perFight(o.show, o.win);
     const theirs = perFight(x.show, x.win);
-    add(theirs > mine * 1.05 ? false : theirs < mine * 0.95 ? true : null, 1, `${PROMOTIONS[x.promo].short} is offering too: about ${money(theirs)} a fight all in, against ${money(mine)} here.`);
+    add(theirs > mine * 1.05 ? false : theirs < mine * 0.95 ? true : null, 1, `${The(x.promo)} is offering too: about ${money(theirs)} a fight all in, against ${money(mine)} here.`);
   }
   // A better offer elsewhere?
   const other = (["ufc", "pfl"] as PromoId[]).filter((x) => x !== o.promo).map((x) => ({ x, v: valueOf(w, f, x) })).sort((a, b) => b.v - a.v)[0];
   const freeAgency = o.renewal && f.contract && f.contract.left <= 0;
   let verdict: Verdict;
   let counter: Advice["counter"];
+  const yes = o.table?.agreed;
   if (freeAgency && !rivals.length && other && other.v > Math.max(opening, ceiling) * 1.35 && !isChampion(w, f) && TIER_RANK[PROMOTIONS[other.x].tier] >= newTier) {
     verdict = "wait";
-    add(false, 1.5, `${PROMOTIONS[other.x].short} would pay about ${money(other.v)}. Test free agency.`);
-  } else if (opening >= target) {
+    add(false, 1.5, `${The(other.x)} would pay about ${money(other.v)}. Test free agency.`);
+  } else if (opening >= target || (yes && (o.patience <= 1 || opening >= target * 0.93))) {
     verdict = "sign";
-    add(true, 1.2, `I don't think they'll go much higher than ${money(Math.max(opening, ceiling))}.`);
+    add(true, yes ? 2.2 : 1.2, yes ? "They said yes to your number, and asking again costs their patience." : `I don't think they'll go much higher than ${money(Math.max(opening, ceiling))}.`);
   } else {
     verdict = "counter";
     counter = { show: target, win: o.win ? target : 0, fights: rising && o.fights > 3 ? o.fights - 1 : o.fights };
-    add(false, 1.2, `They'll go to about ${money(ceiling)}. Ask for ${money(target)}${o.win ? ` and ${money(target)}` : ""}.`);
+    add(false, yes ? 1.6 : 1.2, `${yes ? "They said yes too quickly: they'd" : "They'd"} go to about ${money(ceiling)}. Ask for ${money(target)}${o.win ? ` and ${money(target)}` : ""}.`);
   }
-  return finish(verdict, reasons, adv, { counter });
-}
-
-/** The manager handles the negotiation: one counter at their read of the ceiling, then the best that comes back. */
-export function managerNegotiate(w: World, rng: Rng, offerId: string): string[] {
-  const o = w.career.contractOffers.find((x) => x.id === offerId);
-  if (!o || o.status !== "open") return ["That offer is gone."];
-  const f = w.fighters[o.fighter];
-  const a = adviseContract(w, f, o);
-  const log: string[] = [];
-  if (!a.counter) {
-    log.push(`${a.who.split(",")[0]}: "This is as good as it gets. Sign it."`);
-    return log;
-  }
-  const r = counterOffer(w, rng, o.id, a.counter);
-  log.push(`${a.who.split(",")[0]} asks for ${money(a.counter.show)}${a.counter.win ? ` + ${money(a.counter.win)}` : ""} over ${a.counter.fights} fights.`);
-  log.push(r.text);
-  if (r.outcome === "countered") {
-    // One more step towards the middle, never past the ceiling the manager reads.
-    const mid = Math.round(((o.show + a.counter.show) / 2) / 100) * 100;
-    if (mid > o.show) {
-      const r2 = counterOffer(w, rng, o.id, { show: mid, win: o.win ? mid : 0, fights: a.counter.fights });
-      log.push(`Meet in the middle: ${money(mid)}.`);
-      log.push(r2.text);
-    }
-  }
-  return log;
+  return finish(verdict, reasons, adv, { counter }, [...PROMO_IDS.map((x) => PROMOTIONS[x].short), f.surname, firstName(f)]);
 }
 
 /** What the team thinks about an injury decision (hurt in camp, or the belt). */
@@ -334,17 +327,18 @@ export function adviseInjury(w: World, f: Fighter, actions: string[], ref?: stri
   const inj = f.injury;
   if (!inj) return null;
   const reasons: Reason[] = [];
-  const add = (good: boolean | null, weight: number, text: string) => reasons.push({ good, text, weight: Math.abs(weight) });
+  const say = wordsFor(w, f);
+  const add = (good: boolean | null, weight: number, text: string) => reasons.push({ good, text: say(text), weight: Math.abs(weight) });
   const left = inj.until - w.day;
   if (actions.includes("hold")) {
     const months = Math.round(left / 30.4);
     if (months <= 12) {
-      add(true, 2, `${months} months is a long time, but champions have held belts through longer. Keep it and unify when you're back.`);
+      add(true, 2, `${plural(months, "month")} is a long time, but champions have held belts through longer. Keep it and unify when you're back.`);
       add(null, 1, "The interim champion will be waiting: your first fight back is for both belts.");
       const a = finish("take", reasons, adv);
       return { ...a, label: "Keep it", headline: `Keep it. ${reasons[0].text}` };
     }
-    add(false, 2, `${months} months out: the division can't wait that long. Vacate, and you're first in line when you're fit.`);
+    add(false, 2, `${plural(months, "month")} out: the division can't wait that long. Vacate, and you're first in line when you're fit.`);
     const a = finish("pass", reasons, adv);
     return { ...a, label: "Vacate", headline: `Vacate it. ${reasons[0].text}` };
   }
@@ -401,10 +395,18 @@ export const QUESTIONS: { id: string; q: string }[] = [
   { id: "plan", q: "What's the plan from here?" },
 ];
 
+/** A question as it's asked: by the fighter, or by the agency about its client. */
+export function questionOf(w: World, f: Fighter, id: string): string {
+  const q = QUESTIONS.find((x) => x.id === id)?.q ?? id;
+  if (w.career.mode !== "manager") return q;
+  const name = firstName(f);
+  return q.replace("What am I", `What is ${name}`).replace("Am I", `Is ${name}`).replace("Should I", `Should ${name}`);
+}
+
 /** A conversation with the team about the career. */
 export function ask(w: World, f: Fighter, id: string): Answer {
   const adv = adviserOf(w, f);
-  const q = QUESTIONS.find((x) => x.id === id)?.q ?? id;
+  const q = questionOf(w, f, id);
   const o = ovrOf(f.attrs);
   const rank = rankOf(w, f);
   const age = ageAt(f.birth, w.day);
@@ -417,7 +419,7 @@ export function ask(w: World, f: Fighter, id: string): Answer {
       const ufc = valueOf(w, f, "ufc");
       const pfl = valueOf(w, f, "pfl");
       const here = f.promo && f.promo !== "ufc" && f.promo !== "pfl" && f.promo !== "one" ? valueOf(w, f, f.promo) : 0;
-      a = `Per fight, to show: the UFC would value you at about ${money(ufc)}, the PFL at ${money(pfl)}${here ? `, ${PROMOTIONS[f.promo!].short} at ${money(here)}` : ""}. ${f.streak >= 3 ? `The ${f.streak}-fight run is pushing that up.` : f.streak <= -2 ? "The losses are costing us at the table; a win fixes that." : "Win and finish, and it goes up."}`;
+      a = `Per fight, to show: the UFC would value you at about ${money(ufc)}, ${the("pfl")} at ${money(pfl)}${here ? `, ${PROMOTIONS[f.promo!].short} at ${money(here)}` : ""}. ${f.streak >= 3 ? `The ${f.streak}-fight run is pushing that up.` : f.streak <= -2 ? "The losses are costing us at the table; a win fixes that." : "Win and finish, and it goes up."}`;
     }
   } else if (id === "ready") {
     const next = tier === "amateur" ? { n: "turning pro", lvl: 50 } : tier === "local" ? { n: "a regional promotion", lvl: 60 } : tier === "regional" ? { n: "the UFC", lvl: 68 } : tier === "league" ? { n: "the UFC", lvl: 76 } : { n: rank === 0 ? "defending the belt" : "the title", lvl: 85 };
@@ -449,7 +451,7 @@ export function ask(w: World, f: Fighter, id: string): Answer {
     const steps: string[] = [];
     if (isInterim(w, f)) steps.push("You hold the interim belt, so every fight is for it now: a defence while the champion is out, the unification when the champion is back. Win that and the belt is yours outright.");
     else if (tier === "amateur" || tier === "local") steps.push("Build the record: a few more wins and the regional shows will call.");
-    else if (tier === "regional") steps.push(isChampion(w, f) ? "Defend the belt once, and the UFC or the PFL will want you." : "Get the regional title, or a run of wins, for the call-up.");
+    else if (tier === "regional") steps.push(isChampion(w, f) ? `Defend the belt once, and the UFC or ${the("pfl")} will want you.` : "Get the regional title, or a run of wins, for the call-up.");
     else if (tier === "league") steps.push("Win the league fights in front of you; when the deal is done, the UFC can talk.");
     else if (rank === null) steps.push("Get a ranked name on the record and you're in the top fifteen.");
     else if (rank > 5) steps.push(`From ${rankText(rank)}, beat someone above you and call out the next one.`);
@@ -461,14 +463,10 @@ export function ask(w: World, f: Fighter, id: string): Answer {
     // Not for a fighter who moved in the last eighteen months: give the new room time.
     const settled = w.career.fc[f.id]?.gymSince === undefined || w.day - (w.career.fc[f.id]?.gymSince ?? 0) >= 540;
     const move = g && settled && (room > 1.5 || age < 30) ? betterGyms(w, f, 1)[0] : undefined;
-    if (move) steps.push(`${move.opt.g.name} would do more for you than ${g!.name}: training ${move.growth >= 0 ? "+" : ""}${Math.round(move.growth * 100)}%, a ceiling ${move.ceiling >= 0 ? "+" : ""}${move.ceiling} higher. Look at it on the Training page, under Gym.`);
+    if (move) steps.push(`${move.opt.g.name} would do more for you than ${g!.name}: training ${move.growth >= 0 ? "+" : ""}${Math.round(move.growth * 100)}%, a ceiling ${move.ceiling >= 0 ? "+" : ""}${move.ceiling} higher. Look at it in Training, under The gym.`);
     a = steps.join(" ");
   }
-  return { q, a: `${a}` };
-}
-
-export function adviceDate(w: World): string {
-  return fmtDate(w.day);
+  return { q, a: readerWords(w, f, a) };
 }
 
 export { fullName };

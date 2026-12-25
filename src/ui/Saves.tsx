@@ -16,7 +16,7 @@ const ago = (t: number) => {
   return `${Math.round(s / 86400)} days ago`;
 };
 
-export function SavesPanel() {
+export function SavesPanel({ onChange }: { onChange?: () => void }) {
   const w = useWorld();
   const [copies, setCopies] = useState<SaveMeta[]>([]);
   const [baks, setBaks] = useState<SaveMeta[]>([]);
@@ -24,8 +24,11 @@ export function SavesPanel() {
   const refresh = async () => {
     setCopies(await listCopies(w.id));
     setBaks(await listBackups(w.id));
+    onChange?.();
   };
-  useEffect(() => void refresh(), [w.id]);
+  useEffect(() => {
+    void refresh();
+  }, [w.id]);
 
   const make = async () => {
     const cur = getState().world;
@@ -65,32 +68,33 @@ export function SavesPanel() {
   };
 
   return (
-    <div className="stack" style={{ gap: 10 }}>
-      <p className="muted" style={{ margin: 0 }}>The career saves itself after every Continue. A copy keeps it as it is now, to come back to: before a title fight, a contract, a big decision.</p>
-      <div className="row">
-        <input className="input" style={{ flex: 1, minWidth: 0 }} value={label} maxLength={60} placeholder={`Copy, ${fmtDate(w.day)}`} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void make()} aria-label="Name of the copy" />
+    <>
+      <div className="sv-new">
+        <input className="input" value={label} maxLength={60} placeholder={`Copy, ${fmtDate(w.day)}`} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void make()} aria-label="Name of the copy" />
         <button className="btn primary" onClick={() => void make()} disabled={copies.length >= MAX_COPIES}>Save a copy</button>
+        <p>{copies.length >= MAX_COPIES ? `${MAX_COPIES} is the most a career keeps: delete one to save another.` : "Before a title fight, a contract, a big decision."}</p>
       </div>
-      <div className="saves-list">
-        <div className="tiny dim up">Your copies · {copies.length} of {MAX_COPIES}</div>
-        {copies.length === 0 && <div className="small dim">None yet.</div>}
+      <h4 className="sv-h">Your copies <span>{copies.length} of {MAX_COPIES}</span></h4>
+      {copies.length === 0 && <p className="sv-none">None yet.</p>}
+      <ul className="sv">
         {copies.map((m) => (
-          <div key={m.key} className="saves-row">
-            <div><b>{m.label}</b><span className="tiny dim">{fmtDate(m.day)} in the game · {m.rec ?? ""} · saved {ago(m.savedAt)}</span></div>
+          <li key={m.key}>
+            <div><b>{m.label}</b><span>{fmtDate(m.day)} in the game{m.rec ? `, ${m.rec}` : ""}. Saved {ago(m.savedAt)}</span></div>
             <button className="btn sm" onClick={() => void load(m)}>Load</button>
             <button className="btn sm ghost" onClick={() => void remove(m)} aria-label={`Delete ${m.label}`}>Delete</button>
-          </div>
+          </li>
         ))}
-        <div className="tiny dim up" style={{ marginTop: 8 }}>Monthly backups · kept by the game</div>
-        {baks.length === 0 && <div className="small dim">The first one is kept at the start of next month in the game.</div>}
+      </ul>
+      <h4 className="sv-h">Monthly backups <span>Kept by the game, the last three</span></h4>
+      {baks.length === 0 && <p className="sv-none">The first one is kept at the start of next month in the game.</p>}
+      <ul className="sv">
         {baks.map((m) => (
-          <div key={`b${m.slot}`} className="saves-row">
-            <div><b>{fmtDate(m.day)}</b><span className="tiny dim">{m.rec ?? ""} · saved {ago(m.savedAt)}</span></div>
+          <li key={`b${m.slot}`}>
+            <div><b>{fmtDate(m.day)}</b><span>{m.rec ? `${m.rec}. ` : ""}Saved {ago(m.savedAt)}</span></div>
             <button className="btn sm" onClick={() => void load(m)}>Restore</button>
-            <span />
-          </div>
+          </li>
         ))}
-      </div>
-    </div>
+      </ul>
+    </>
   );
 }

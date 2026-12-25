@@ -244,14 +244,15 @@ export interface FightSound {
 
 /**
  * mine: the player's side; title: a belt on it; shownT: the clock as it's on screen; view: the
- * round over or the fight over as the page shows it, once the last line is up.
+ * round over or the fight over as the page shows it, once the last line is up, and the result told.
  */
-export function useFightSound(sim: FightSim, mine: 0 | 1, paused: boolean, shownT: number, title: boolean, view: { between: boolean; over: boolean }): FightSound {
+export function useFightSound(sim: FightSim, mine: 0 | 1, paused: boolean, shownT: number, title: boolean, view: { between: boolean; over: boolean; /** The result is out: a decision's once the cards are read. */ told: boolean }): FightSound {
   const st = useRef({
     seen: sim.log.length,
     started: sim.steps > 0,
     between: view.between,
     over: view.over,
+    told: view.told,
     clapR: -1,
     booR: -1,
     lastAct: sim.t,
@@ -351,11 +352,12 @@ export function useFightSound(sim: FightSim, mine: 0 | 1, paused: boolean, shown
     }
     s.between = view.between;
 
-    // The end of the fight: the bell for a decision, then the result, after the last line's sounds.
-    if (!s.over && view.over) {
+    // The end of the fight: the bell when it went the distance, then the result, after the last line's
+    // sounds, or as the winner's name is read out.
+    const dec = view.over && ["DEC", "DRAW"].includes(sim.outcome().method);
+    if (!s.over && view.over && dec) bell(3);
+    if (!s.told && view.over && view.told) {
       const out = sim.outcome();
-      const dec = out.method === "DEC" || out.method === "DRAW";
-      if (dec) bell(3);
       const side = out.winner === "a" ? 0 : out.winner === "b" ? 1 : null;
       window.setTimeout(() => {
         sting(side === null ? "draw" : side === mine ? (title ? "title" : "win") : "loss");
@@ -363,7 +365,8 @@ export function useFightSound(sim: FightSim, mine: 0 | 1, paused: boolean, shown
           roar(side === mine ? 0.8 : 0.5);
           applause(4, 0.7);
         } else boo(0.3);
-      }, dec ? 1400 : Math.max(400, s.quiet - performance.now() + 1200));
+      }, dec ? 60 : Math.max(400, s.quiet - performance.now() + 1200));
+      s.told = true;
     }
     s.over = view.over;
 

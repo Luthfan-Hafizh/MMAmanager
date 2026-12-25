@@ -24,45 +24,57 @@ export interface Findable {
 export const FINDABLE: Findable[] = [
   { label: "Own a promotion", to: "/promoter", panel: ["Buy a promotion"], keys: "buy a promotion promoter owner run shows events tickets", when: (w) => !w.career.promoter },
   { label: "Book a main event", to: "/promoter", panel: ["Book a main event"], keys: "promoter headline card book fight own promotion", when: (w) => !!w.career.promoter },
-  { label: "Ticket prices", to: "/promoter", keys: "promoter gate crowd sell promotion own promotion", when: (w) => !!w.career.promoter },
+  { label: "Ticket prices", to: "/promoter", panel: ["Ticket prices"], keys: "promoter gate crowd own promotion", when: (w) => !!w.career.promoter },
   { label: "A gym of your own", to: "/finances", panel: ["A gym of your own", "Your gym", "The agency's gym"], keys: "own gym buy open build start membership sell gym" },
   { label: "Investments", to: "/finances", panel: ["Investments"], keys: "invest savings stocks shares grow money withdraw" },
   { label: "Monthly costs and income", to: "/finances", panel: ["The month"], keys: "budget bills costs spending expenses living sponsors sponsorship salary job" },
-  { label: "Transactions", to: "/finances", panel: ["Transactions"], keys: "ledger payments history purse paid money" },
-  { label: "Contract and buyout", to: "/contracts", panel: ["Current deal"], keys: "contract deal buyout buy out release renegotiate clauses champion clause out clause fights left" },
-  { label: "Contract offers", to: "/contracts", panel: ["Offers"], keys: "sign promotion offer bidding war free agency counter" },
-  { label: "Matchmakers", to: "/contracts", panel: ["Matchmakers"], keys: "matchmaker relationship rapport ask for a fight request turned down decline" },
-  { label: "Headline a card at home", to: "/contracts", panel: ["Matchmakers"], keys: "main event home country city card headline ask promoter homecoming", when: (w) => w.career.fighters.some((id) => !!w.fighters[id] && mayHeadline(w, w.fighters[id])) },
-  { label: "Fly early for a fight abroad", to: "/fight", panel: ["Fight camp"], keys: "travel trip flight fly jet lag time zone abroad altitude settle" },
+  { label: "Every payment", to: "/finances", panel: ["Every payment"], keys: "ledger payments transactions history purse paid money books" },
+  { label: "What the next purse leaves", to: "/finances", panel: ["The next purse"], keys: "net purse take home gym cut manager cut tax show win", mode: "fighter" },
+  { label: "A job, a loan, how you live", to: "/finances", panel: ["The month"], keys: "job work loan borrow advance lifestyle living lean comfortable", mode: "fighter" },
+  { label: "Contract and buyout", to: "/contracts", panel: ["The deal"], keys: "contract deal buyout buy out release renegotiate clauses champion clause out clause fights left" },
+  { label: "Contract offers", to: "/contracts", keys: "sign promotion offer negotiate table free agency counter" },
+  { label: "Pitch to a promotion", to: "/contracts", panel: ["The promotions"], keys: "pitch call promotion bidding war manager contender series one-fight deal ask" },
+  { label: "Your manager", to: "/contracts", panel: ["Your manager"], keys: "manager agent hire fire part ways commission cut", mode: "fighter" },
+  { label: "Standing orders", to: "/contracts", panel: ["Standing orders"], keys: "accept every fight automatic answer short notice terms champion active defences" },
+  { label: "Matchmakers", to: "/contracts", panel: ["The promotions"], keys: "matchmaker relationship rapport ask for a fight request turned down decline" },
+  { label: "Headline a card at home", to: "/contracts", panel: ["A main event at home", "A main event near home"], keys: "main event home country city card headline ask promoter homecoming", when: (w) => w.career.fighters.some((id) => !!w.fighters[id] && mayHeadline(w, w.fighters[id])) },
+  { label: "Fly early for a fight abroad", to: "/fight?tab=camp", panel: ["Fight camp"], keys: "travel trip flight fly jet lag time zone abroad altitude settle" },
   { label: "Road to the UFC", to: "/contracts", panel: ["Road to the UFC"], keys: "ufc contender series dwcs get signed what it looks for" },
   { label: "Job security", to: "/contracts", panel: ["Job security"], keys: "cut released job safe warned", mode: "fighter" },
   { label: "Call someone out", to: "/media", panel: ["Call someone out"], keys: "callout call out challenge rival want next" },
+  { label: "How the fight sells", to: "/media", panel: ["How the fight sells"], keys: "hype road to the fight media day press schedule interest" },
+  { label: "Fight talk", to: "/media", panel: ["Fight talk"], keys: "talk about a fight mock credit doubt comment opinion" },
   { label: "The BMF title", to: "/media", panel: ["The BMF title"], keys: "bmf baddest belt" },
   { label: "Rivalries", to: "/media", panel: ["Rivalries"], keys: "rival heat feud bad blood trash talk" },
   { label: "In the press", to: "/media", panel: ["In the press"], keys: "press conference media day interview headlines quotes" },
-  { label: "Fight camp", to: "/fight", panel: ["Fight camp"], keys: "camp away camp altitude sparring partners opponent drills game plan" },
-  { label: "Change gym", to: "/training", panel: ["Gym"], keys: "move gym switch gym new gym find a gym team" },
-  { label: "Change weight class", to: "/training", panel: ["Weight class"], keys: "move up move down division weight cut" },
+  { label: "Fight camp", to: "/fight?tab=camp", panel: ["Fight camp"], keys: "camp away camp altitude sparring partners opponent drills game plan" },
+  { label: "Change gym", to: "/training?tab=gym", panel: ["Gym"], keys: "move gym switch gym new gym find a gym team" },
+  { label: "Change weight class", to: "/training?tab=body", panel: ["Weight class"], keys: "move up move down division weight cut" },
   { label: "Training sessions", to: "/training", panel: ["Sessions"], keys: "train week plan drills schedule rest" },
-  { label: "Style coaching", to: "/training", panel: ["Style coaching"], keys: "style coach fighting style learn technique" },
-  { label: "Longevity", to: "/training", panel: ["Longevity"], keys: "age decline prime body clock wear" },
+  { label: "Style coaching", to: "/training?tab=styles", panel: ["Style coaching"], keys: "style coach fighting style learn technique" },
+  { label: "Longevity", to: "/training?tab=body", panel: ["Longevity"], keys: "age decline prime body clock wear" },
   { label: "Your own staff", to: "/team", panel: ["Your own people"], keys: "hire staff coach nutritionist strength cutman psychologist own people fire" },
   { label: "Manager", to: "/team", panel: ["Manager"], keys: "manager agent representation", mode: "fighter" },
-  { label: "Retire", to: "/fighter", panel: ["The end"], keys: "retire retirement farewell fight last fight quit stop", mode: "fighter" },
+  { label: "Retire", to: "/fighter/story", panel: ["The end"], keys: "retire retirement farewell fight last fight quit stop", mode: "fighter" },
+  { label: "What the promotions need", to: "/agency?tab=market", panel: ["What the promotions need"], keys: "needs board matchmakers looking for ties", mode: "manager" },
   { label: "Sign a prospect", to: "/scouting", keys: "sign pitch prospect scout recruit new client", mode: "manager" },
-  { label: "Commission", to: "/agency", panel: ["Commission"], keys: "commission cut percentage fee", mode: "manager" },
-  { label: "Specialists", to: "/agency", panel: ["Specialists"], keys: "specialist hire staff agency coach", mode: "manager" },
-  { label: "Promises", to: "/agency", panel: ["Promises"], keys: "promise client happy unhappy", mode: "manager" },
-  { label: "Other agencies", to: "/agency", panel: ["Other agencies"], keys: "rival agencies competition", mode: "manager" },
+  { label: "Commission", to: "/agency?tab=office", panel: ["What you ask of new clients"], keys: "commission cut percentage fee", mode: "manager" },
+  { label: "Agents and specialists", to: "/agency?tab=office", panel: ["The staff"], keys: "specialist hire staff agency agent scout lawyer liaison places capacity", mode: "manager" },
+  { label: "Promises", to: "/agency", panel: ["Promises", "Your clients"], keys: "promise client happy unhappy", mode: "manager" },
+  { label: "Other agencies", to: "/agency?tab=market", panel: ["The agencies"], keys: "rival agencies competition reputation", mode: "manager" },
   { label: "Compare two fighters", to: "/compare", keys: "versus vs head to head tale of the tape compare" },
   { label: "Medal tables", to: "/amateur", panel: ["The medallists"], keys: "medals amateur championships immaf gamma table country" },
   { label: "Title history", to: "/titles", keys: "lineage champions belts history reigns" },
   { label: "Hall of fame and records", to: "/legacy", keys: "hall of fame records legacy all time" },
-  { label: "Saves", to: "/settings", panel: ["Saves"], keys: "save load backup export import file slot" },
-  { label: "Data editor", to: "/settings", panel: ["Editor"], keys: "edit editor database data pack mod change fighters" },
-  { label: "Display and controls", to: "/settings", panel: ["Display and controls"], keys: "night mode dark theme light text size keyboard shortcuts" },
-  { label: "Sound and music", to: "/settings", panel: ["Sound"], keys: "music sound volume mute" },
-  { label: "The world as spreadsheets", to: "/settings", panel: ["The world as spreadsheets"], keys: "export csv spreadsheet excel data download" },
+  { label: "Saves", to: "/settings?tab=saves", panel: ["Saves"], keys: "save load backup export import file slot" },
+  { label: "Data editor", to: "/settings?tab=saves", panel: ["Editor"], keys: "edit editor database data pack mod change fighters" },
+  { label: "Day or night", to: "/settings?tab=look", panel: ["Day or night"], keys: "night mode dark theme light appearance colours colour blind" },
+  { label: "Display and controls", to: "/settings?tab=look", panel: ["Display and controls"], keys: "full screen window keyboard shortcuts controller gamepad" },
+  { label: "Difficulty", to: "/settings?tab=play", panel: ["Difficulty"], keys: "difficulty easy normal hard very hard help odds" },
+  { label: "Media days, surprises, conversations", to: "/settings?tab=play", panel: ["How this career plays"], keys: "media day face-off team answers unexpected twists chaos calm talk pace speed text" },
+  { label: "Sound and music", to: "/settings?tab=look", panel: ["Sound"], keys: "music sound volume mute" },
+  { label: "Version and updates", to: "/settings?tab=game", panel: ["Game version"], keys: "version update restart build about" },
+  { label: "The world as spreadsheets", to: "/settings?tab=saves", panel: ["The world as spreadsheets"], keys: "export csv spreadsheet excel data download" },
 ];
 
 /** Every word typed is somewhere in the text: "own promotion" finds "Own a promotion". */
@@ -92,11 +104,18 @@ export function focusPanel(titles: string[]): void {
       return;
     }
     hit.dispatchEvent(new CustomEvent("jump-open"));
-    // An attribute, not a class: React redraws the class when a folded panel opens.
-    hit.setAttribute("data-found", "");
-    setTimeout(() => hit.removeAttribute("data-found"), 2000);
-    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    requestAnimationFrame(() => hit.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" }));
+    requestAnimationFrame(() => pointAt(hit, "start"));
   };
   setTimeout(look, 30);
+}
+
+/** Bring something on the page into view and mark it for a moment. */
+export function pointAt(hit: HTMLElement, block: ScrollLogicalPosition): void {
+  // An attribute, not a class: React redraws the class when a folded panel opens.
+  hit.removeAttribute("data-found");
+  void hit.offsetWidth;
+  hit.setAttribute("data-found", "");
+  setTimeout(() => hit.removeAttribute("data-found"), 2000);
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  hit.scrollIntoView({ behavior: still ? "auto" : "smooth", block });
 }

@@ -3,11 +3,9 @@
 // Contender Series ten Tuesdays from August, and every region its own shows.
 
 import type { Rng } from "../core/rng";
-import { hashString } from "../core/rng";
 import { nextDow, ymd, dayOf } from "../core/time";
-import { PROMOTIONS, PROMO_IDS, VENUES, type PromoId, RTU_DIVS } from "../data/promotions";
+import { PROMOTIONS, PROMO_IDS, VENUES, type PromoId, RTU_DIVS, brandOn } from "../data/promotions";
 import { FIELD_LEAD, champPlans, planKey, roundName } from "./champdates";
-import { countryOf } from "../data/countries";
 import type { MMAEvent, World } from "../model/types";
 import { nextId } from "./core";
 import { type DivisionId } from "../data/divisions";
@@ -71,13 +69,21 @@ export function takeTo(w: World, ev: MMAEvent, city: string, country: string, ve
   ev.city = city;
   ev.country = country;
   ev.venue = venue;
-  const p = PROMOTIONS[ev.promo];
-  if (p.naming !== "city") return;
-  const ps = w.promos[ev.promo];
-  const key = `${ymd(ev.day).y}:${city}`;
+  if (cityNamed(ev.promo, ev.day)) ev.name = cityName(w, ev.promo, ev.day, city);
+}
+
+/** Cards that carry the name of their city: the PFL's, until it became MVP (which numbers them). */
+function cityNamed(id: PromoId, day: number): boolean {
+  return PROMOTIONS[id].naming === "city" && !brandOn(id, day).cards;
+}
+
+/** "PFL Chicago", and "PFL Chicago 2" for a second one there that year. */
+function cityName(w: World, id: PromoId, day: number, city: string): string {
+  const ps = w.promos[id];
+  const key = `${ymd(day).y}:${city}`;
   const k = (ps.cityCount[key] ?? 0) + 1;
   ps.cityCount[key] = k;
-  ev.name = `${p.short} ${city}${k > 1 ? ` ${k}` : ""}`;
+  return `${brandOn(id, day).short} ${city}${k > 1 ? ` ${k}` : ""}`;
 }
 
 /** Saves from before the fix: an amateur open or a local card booked into a famous arena moves to a hall. */
@@ -158,18 +164,12 @@ function createEvent(w: World, rng: Rng, id: PromoId, day: number): MMAEvent {
   }
   const place = rng.pick(p.cities);
   const { city, country } = splitCity(place);
-  if (p.naming === "city") {
-    const year = ymd(day).y;
-    const key = `${year}:${city}`;
-    const k = (ps.cityCount[key] ?? 0) + 1;
-    ps.cityCount[key] = k;
-    return addEvent(w, { promo: id, name: `${p.short} ${city}${k > 1 ? ` ${k}` : ""}`, day, city, country, venue: venueFor(rng, city, id, false), kind: "standard" });
-  }
+  if (cityNamed(id, day)) return addEvent(w, { promo: id, name: cityName(w, id, day, city), day, city, country, venue: venueFor(rng, city, id, false), kind: "standard" });
   const number = ps.counter++;
   if (p.naming === "amateur") {
     return addEvent(w, { promo: id, name: `${p.short} Open ${number}`, day, city, country, venue: venueFor(rng, city, id, false), kind: "amateur", number });
   }
-  return addEvent(w, { promo: id, name: `${p.short} ${number}`, day, city, country, venue: venueFor(rng, city, id, false), kind: "standard", number });
+  return addEvent(w, { promo: id, name: `${brandOn(id, day).cards ?? p.short} ${number}`, day, city, country, venue: venueFor(rng, city, id, false), kind: "standard", number });
 }
 
 /** The Contender Series: ten Tuesday nights from the first week of August. */
@@ -302,15 +302,6 @@ export function markDone(w: World, ev: MMAEvent): void {
   ev.status = "done";
   const i = w.upcoming.indexOf(ev.id);
   if (i >= 0) w.upcoming.splice(i, 1);
-}
-
-/** Flavour seed for an event (for repeatable descriptions). */
-export function eventSeed(ev: MMAEvent): number {
-  return hashString(ev.id + ev.name);
-}
-
-export function countryName(code: string): string {
-  return countryOf(code).name;
 }
 
 /** Billing sections: numbered UFC cards 5 main card / 4 prelims / early prelims; others 5-6 main card. */

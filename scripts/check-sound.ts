@@ -45,9 +45,9 @@ function count(item: string): number {
 const sum = (list: string) => list.split(/, | and /).reduce((a, it) => a + count(it), 0);
 /** Shots a landed line says landed. */
 function shownLanded(text: string): number {
-  let m = text.match(/^In the clinch, .+? lands (.+?)(?:; .+ blocks the rest)?\.$/);
+  let m = text.match(/^(?:(?:In the clinch|Against the fence), .+? lands|.+? finds room inside for|.+? gets through in the clinch with|Short work inside from .+?, who lands) (.+?)(?:; .+ blocks the rest)?\.$/);
   if (m) return sum(m[1]);
-  m = text.match(/ drops (.+?) from .+?: (it lands|both land|all of them land|([a-z]+) lands?)\.$/);
+  m = text.match(/ (?:drops|lets go with) (.+?) from .+?: (it lands|both land|all of them land|([a-z]+) lands?)\.$/);
   if (m) return m[2] === "it lands" ? 1 : m[2] === "both land" ? 2 : m[2] === "all of them land" ? sum(m[1]) : NUM[m[3]] ?? 1;
   if (/, and both land\.$/.test(text)) return 2;
   m = text.match(/, and all ([a-z]+) land\.$/);

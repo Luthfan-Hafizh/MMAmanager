@@ -212,13 +212,13 @@ export function seriesLine(w: World, b: Bout): string | null {
   return past.length === 1 ? `They met before: ${lastText} (${when}).` : `${score}. Last time: ${lastText} (${when}).`;
 }
 
-/** For a booking: ", a rematch of Poirier's 2019 decision win", or nothing for a first meeting. */
-export function rematchOf(w: World, b: Bout): string {
+/** For a booking: ", a rematch of Poirier's 2019 decision win" ("your" for `me`), or nothing for a first meeting. */
+export function rematchOf(w: World, b: Bout, me?: Fighter): string {
   const past = meetingsBefore(w, b);
   if (!past.length) return "";
   const last = past[past.length - 1];
   const lw = winnerOf(last);
-  if (past.length === 1) return lw ? `, a rematch of ${w.fighters[lw]?.surname}'s ${ymd(last.day).y} ${methodShort(last)} win` : `, a rematch after the ${methodShort(last)} in ${ymd(last.day).y}`;
+  if (past.length === 1) return lw ? `, a rematch of ${lw === me?.id ? "your" : `${w.fighters[lw]?.surname}'s`} ${ymd(last.day).y} ${methodShort(last)} win` : `, a rematch after the ${methodShort(last)} in ${ymd(last.day).y}`;
   const s = scoreOf(past, b.a, b.b);
   return s.a === s.b ? `, the decider with the series at ${s.a}–${s.b}` : `, their ${past.length === 2 ? "trilogy" : `fight number ${past.length + 1}`}`;
 }

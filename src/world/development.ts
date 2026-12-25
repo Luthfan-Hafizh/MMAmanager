@@ -14,9 +14,10 @@ import { ageAt } from "../core/time";
 import { DIVISIONS, type DivisionId } from "../data/divisions";
 import { ATTRS, ovrOf, type AttrKey } from "../model/attributes";
 import type { Fighter, World } from "../model/types";
-import { drain, type Steps } from "../core/steps";
+import { type Steps } from "../core/steps";
 import { CLOCKS, clockWeight } from "./bodyclock";
 import { thinkingStyle } from "../data/fightstyles";
+import { knowHow, knownLevels, learnMoves } from "./knowhow";
 
 // The lighter men run on speed and grow up sooner; the heavier keep their power, and their prime, into the mid-thirties.
 // It sets when the growing is done, the body's age for retiring, and with PRIME_HOLD when the fade starts.
@@ -177,11 +178,6 @@ export function applyOvrChange(f: Fighter, delta: number, rng: Rng): void {
   }
 }
 
-/** The monthly pass for every active fighter. */
-export function monthlyDevelopment(w: World, rng: Rng): void {
-  drain(monthlyDevelopmentSteps(w, rng));
-}
-
 /** The month's development, a few hundred fighters at a step. */
 export function* monthlyDevelopmentSteps(w: World, rng: Rng): Steps<void> {
   let n = 0;
@@ -216,6 +212,9 @@ export function* monthlyDevelopmentSteps(w: World, rng: Rng): Steps<void> {
     // Training fatigue and sharpness drift for the world's fighters.
     if (!f.ctrl) {
       f.sharp = clamp(f.sharp + (f.booked ? 6 : -4), 30, 85);
+      // They go on learning: a move at a time, all at once for somebody new to the world (world/knowhow.ts).
+      const gap = knowHow(f) - knownLevels(f);
+      if (gap > 0) learnMoves(f, gap > 4 ? gap : 1);
       // They grow into their styles with the years in the gym, as far as their fight IQ takes them.
       const st = f.style;
       if (st) {

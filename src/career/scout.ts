@@ -13,6 +13,7 @@
 // contradict a line; your read wins where you have one.
 
 import type { Bout, Camp, Fighter, StaffMember, World } from "../model/types";
+import { forOpponent } from "../engine/plan";
 import { hashString } from "../core/rng";
 import { clamp, money } from "../core/util";
 import { fullName } from "../world/core";
@@ -24,6 +25,7 @@ import { difficultyOf, studyGame } from "./difficulty";
 import { staffName } from "./people";
 import { ledger } from "./money";
 import { notify } from "./inbox";
+import { cantPay } from "./bank";
 
 export type Sure = "sure" | "likely" | "hunch";
 export const SURE_NAMES: Record<Sure, string> = { sure: "Sure", likely: "Likely", hunch: "A hunch" };
@@ -73,7 +75,7 @@ export interface Scout {
 
 export function scoutOf(w: World, f: Fighter): Scout {
   const fc = w.career.fc[f.id];
-  const p = fc?.team?.scout ? fc.staff?.scout : undefined;
+  const p = fc?.team?.scout && !fc.camp?.noScout ? fc.staff?.scout : undefined;
   if (p) return { name: staffName(p), n: p.n, own: p, you: false };
   const d = difficultyOf(w);
   // Easy: a good analyst comes with the gym; Normal, a fair one.
@@ -236,8 +238,8 @@ export function planFromReport(plan: FightPlan, rep: CampReport, canWrestle: boo
 
 /** The report in a line or two of facts, for the inbox. */
 function reportFacts(rep: CampReport, opp: Fighter): { k: string; v: string }[] {
-  const he = (t: string) => (opp.sex === "F" ? t.replace(/\bhe\b/g, "she").replace(/\bhis\b/g, "her").replace(/\bhim\b/g, "her") : t);
-  const facts = rep.lines.map((l) => ({ k: he(LINE_NAMES[l.k]), v: `${l.says} · ${SURE_NAMES[l.sure].toLowerCase()}` }));
+  const he = (t: string) => forOpponent(t, opp.sex);
+  const facts = rep.lines.map((l) => ({ k: he(LINE_NAMES[l.k]), v: `${he(l.says)} · ${SURE_NAMES[l.sure].toLowerCase()}` }));
   if (rep.habits.length) facts.push({ k: "On tape", v: he(rep.habits.map((h) => `${TELLS[h.tell].text} (${h.mine ? "you saw it" : SURE_NAMES[h.sure].toLowerCase()})`).join("; ")) });
   return facts;
 }
@@ -250,7 +252,21 @@ export function scoutWeek(w: World, f: Fighter, camp: Camp, b: Bout): void {
   if (w.career.mode !== "fighter") return;
   const opp = w.fighters[b.a === f.id ? b.b : b.a];
   if (!opp) return;
+  const own = scoutOf(w, f).own;
+  const short = own?.fee && camp.scoutPaid !== own.id ? cantPay(w, own.fee) : null;
+  // No money for the fee: this camp goes without the private scout.
+  if (short) camp.noScout = true;
   const s = scoutOf(w, f);
+  if (short) {
+    notify(w, {
+      kind: "camp",
+      fighter: f.id,
+      ref: b.id,
+      from: "The bank",
+      subject: `No money for ${staffName(own!)}'s report`,
+      body: `${staffName(own!)} asks ${money(own!.fee!)} for a camp. ${short} This one goes on ${s.you ? "your own read of the tape" : "the read of the gym's analyst"}.`,
+    });
+  }
   if (s.own && camp.scoutPaid !== s.own.id) {
     camp.scoutPaid = s.own.id;
     if (s.own.fee) ledger(w, { amount: -s.own.fee, what: `Scout ${s.name}: the report on ${opp.surname}`, cat: "camp", fighter: f.id });
@@ -269,7 +285,7 @@ export function scoutWeek(w: World, f: Fighter, camp: Camp, b: Bout): void {
     : stage === 0
       ? `${s.name === "The gym's analyst" ? "The gym's analyst" : s.name} has been through what tape there is${rep.footage < 0.35 ? ", which isn't much: most of it is hunches" : ""}.`
       : turned.length
-        ? `Changed: ${turned.map((l) => `${LINE_NAMES[l.k].toLowerCase()}, now ${l.says.toLowerCase()}`).join("; ")}.`
+        ? forOpponent(`Changed: ${turned.map((l) => `${LINE_NAMES[l.k].toLowerCase()}, now ${l.says.toLowerCase()}`).join("; ")}.`, opp.sex)
         : "The read holds.";
   const fee = s.own && stage === 0 && s.own.fee ? ` Fee for this camp: ${money(s.own.fee)}.` : "";
   notify(w, {

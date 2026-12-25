@@ -47,7 +47,7 @@ function poolFor(w: World, country: string): Pool {
   const hit = m.get(country);
   if (hit) return hit;
   const rng = new Rng(`${w.seed}:officials:${country}`);
-  const culture = countryOf(country)?.culture ?? "en";
+  const { culture } = countryOf(country);
   const taken = new Set<string>();
   const name = () => {
     for (let k = 0; k < 12; k++) {

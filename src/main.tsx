@@ -6,12 +6,14 @@ import { startScreen } from "./state/screen";
 import { startScrollbars } from "./state/scrollbars";
 import { startSound } from "./state/sound";
 import { startSoundWatch } from "./state/soundwatch";
+import { startFaultWatch } from "./state/faultwatch";
 import { colours, showColours, showTheme, theme } from "./state/theme";
 import "./ui/styles.css";
 
 showTheme(theme());
 showColours(colours());
 
+startFaultWatch();
 startApp();
 startScreen();
 startScrollbars();

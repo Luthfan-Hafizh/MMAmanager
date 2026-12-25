@@ -1,18 +1,33 @@
 // Turning a fight down: the reasons, each with how the matchmaker will take it as
 // things stand, and the relationship it is spent from.
 
-import { PROMOTIONS } from "../data/promotions";
+import { useEffect, useRef } from "react";
+import { PROMOTIONS, The } from "../data/promotions";
+import { wordsFor } from "../career/clientwords";
 import type { FightOffer, World } from "../model/types";
 import { askChoices, FAVOUR_DAYS, favourFrom, type SnAsk } from "../career/snasks";
 import { fmtDate } from "../core/time";
 import { declineChoices, rapport, rapportLabel, rapportTone, type DeclineReason } from "../career/promoter";
 
+/** A list opened by a press comes into view: the button that opened it may stand far above or below. */
+function useComesUp(on = true) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!on || !ref.current) return;
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    ref.current.scrollIntoView({ behavior: still ? "auto" : "smooth", block: ref.current.offsetHeight > window.innerHeight * 0.7 ? "start" : "center" });
+    ref.current.querySelector<HTMLElement>(".decline-row")?.focus({ preventScroll: true });
+  }, []);
+  return ref;
+}
+
 export function DeclinePicker({ w, o, onPick, onCancel }: { w: World; o: FightOffer; onPick: (r: DeclineReason) => void; onCancel: () => void }) {
+  const at = useComesUp();
   const choices = declineChoices(w, o);
   const r = rapport(w, o.fighter, o.promo);
   const tone = rapportTone(r);
   return (
-    <div className="decline" role="group" aria-label="Why turn it down">
+    <div className="decline" role="group" aria-label="Why turn it down" ref={at}>
       <div className="decline-h">
         <b>Tell the matchmaker why</b>
         <span className="small">
@@ -41,12 +56,13 @@ export function DeclinePicker({ w, o, onPick, onCancel }: { w: World; o: FightOf
 
 /** One thing to ask for before saying yes: on a short-notice call, or on an ordinary offer. Without `onCancel` it stands open beside the answer. */
 export function AskPicker({ w, o, onPick, onCancel }: { w: World; o: FightOffer; onPick: (a: SnAsk) => void; onCancel?: () => void }) {
+  const at = useComesUp(!!onCancel);
   const choices = askChoices(w, o);
   const ODDS = { likely: ["good", "Likely yes"], even: ["warn", "Could go either way"], long: ["bad", "Long shot"] } as const;
   return (
-    <div className="decline" role="group" aria-label="Ask for something">
+    <div className="decline" role="group" aria-label="Ask for something" ref={at}>
       <div className="decline-h">
-        <b>{o.shortNotice ? "They need you: ask for one thing" : o.yes ? "Before you sign: anything to ask for?" : "Ask for one thing first"}</b>
+        <b>{o.shortNotice ? wordsFor(w, w.fighters[o.fighter])("They need you: ask for one thing") : o.yes ? "Before you sign: anything to ask for?" : "Ask for one thing first"}</b>
         <span className="small">One ask per {o.shortNotice ? "call" : "offer"}. A no keeps the offer as it was.</span>
       </div>
       <div className="decline-list">
@@ -86,9 +102,10 @@ export function FavourChip({ w, fighter, promo, block, line }: { w: World; fight
   const v = favourFrom(w, fighter, promo);
   if (!v || v.used) return null;
   const until = fmtDate(v.day + FAVOUR_DAYS, { year: false });
+  const say = wordsFor(w, w.fighters[fighter]);
   return (
-    <span className={`mini-tag good${line ? " favour-line" : ""}`} style={block ? { gridColumn: "1 / -1", justifySelf: "start" } : line ? undefined : { marginLeft: 6 }} title={`You saved ${w.events[v.ev]?.name ?? "a card"} on short notice. ${v.paid ? "The thank-you on the purse is paid; " : "The next offer comes with 10% more; "}one fight can be turned down at no cost until ${until}.`}>
-      {PROMOTIONS[promo].short} owes you one <span className="favour-until">· to {until}</span>
+    <span className={`mini-tag good${line ? " favour-line" : ""}`} style={block ? { gridColumn: "1 / -1", justifySelf: "start" } : line ? undefined : { marginLeft: 6 }} title={say(`You saved ${w.events[v.ev]?.name ?? "a card"} on short notice. ${v.paid ? "The thank-you on the purse is paid; " : "The next offer comes with 10% more; "}one fight can be turned down at no cost until ${until}.`)}>
+      {say(`${The(promo)} owes you one`)} <span className="favour-until">· to {until}</span>
     </span>
   );
 }

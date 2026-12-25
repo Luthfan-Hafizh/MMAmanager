@@ -3,16 +3,16 @@
 // new prospects, and retirements.
 
 import { hashString, type Rng } from "../core/rng";
-import { clamp } from "../core/util";
+import { clamp, plural } from "../core/util";
 import { ageAt, ymd } from "../core/time";
 import { countryOf, REGION_IDS, type RegionId } from "../data/countries";
 import { DIVISIONS, DIVISION_IDS, type DivisionId } from "../data/divisions";
-import { PROMOTIONS, PROMO_IDS, TIER_RANK, levelOf, promoFor, rosterTarget, type PromoId } from "../data/promotions";
+import { PROMOTIONS, PROMO_IDS, TIER_RANK, levelOf, promoFor, promoWith, rosterTarget, type PromoId, the } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Fighter, FightRecord, World } from "../model/types";
 import { addNews, freeAgents, fullName, isChampion, nextId, rankOf, rosterOf, stageFights, touch, touchRoster, namesInUse, isInterim } from "./core";
 import { contractFor, pickGym } from "./create";
-import { blankRecord, generateFighter, makeRecord } from "./generate";
+import { blankRecord, generateFighter, makeRecord, recordEdge } from "./generate";
 import { entryElo, unrank } from "./rankings";
 import { applyOvrChange, clockShift, yearlyDecline } from "./development";
 import { signTo } from "./results";
@@ -36,6 +36,17 @@ export function release(w: World, f: Fighter, why: string, text?: string): void 
   if (text) addNews(w, { kind: "release", promo: p, fighters: [f.id], big: true, text });
   else if (p === "ufc" && (f.pop > 35 || f.reigns > 0)) addNews(w, { kind: "release", promo: p, fighters: [f.id], text: `${fullName(f)} has been released by the UFC (${why}).` });
   touch(w);
+}
+
+/** Out of a promotion, whatever the reason: the belts, the place in the rankings and the contract stay behind. */
+export function leavePromotion(w: World, f: Fighter, why: "vacated" | "retired"): void {
+  if (f.promo) {
+    vacate(w, f, why);
+    unrank(w, f, f.promo);
+  }
+  f.promo = null;
+  f.contract = null;
+  touchRoster(w, f);
 }
 
 /** A retired fighter's attributes no longer change: one decimal is enough, and the save is lighter for it. */
@@ -99,7 +110,7 @@ function comeBack(w: World, rng: Rng, f: Fighter, away: number, star: boolean): 
     const b = w.bouts[f.bouts[k]];
     if (b?.status === "done") last = b.promo;
   }
-  const back = star && (last === "ufc" || last === "pfl" || last === "one") ? last : null;
+  const back = star && (last === "ufc" || last === "pfl" || last === "one") && PROMOTIONS[last].divisions.includes(f.div) ? last : null;
   if (back) signTo(w, f, back, rng, { fights: 3 });
   else {
     f.promo = null;
@@ -110,13 +121,13 @@ function comeBack(w: World, rng: Rng, f: Fighter, away: number, star: boolean): 
     promo: back ?? undefined,
     fighters: [f.id],
     big: f.reigns > 0,
-    text: `${fullName(f)} comes out of retirement at ${Math.floor(age)}${back ? ` and is back with the ${PROMOTIONS[back].short}` : ", a free agent looking for a fight"}, ${Math.round(away / 30)} months after walking away.`,
+    text: `${fullName(f)} comes out of retirement at ${Math.floor(age)}${back ? ` and is back with ${the(back)}` : ", a free agent looking for a fight"}, ${plural(Math.round(away / 30), "month")} after walking away.`,
   });
   touch(w);
 }
 
 /** Retirement odds a month, on the body's age rather than the calendar's. */
-function retireOdds(w: World, f: Fighter): number {
+export function retireOdds(w: World, f: Fighter): number {
   const age = ageAt(f.birth, w.day) - clockShift(f);
   let yearly: number;
   if (age < 30) yearly = 0.005;
@@ -173,8 +184,8 @@ export function monthlyMarket(w: World, rng: Rng): void {
         nc.win = rank === 0 && (f.promo === "ufc" || f.promo === "pfl" || f.promo === "one") ? 0 : nc.show;
         f.contract = nc;
       } else {
-        if (champ) release(w, f, "", `${fullName(f)} walks out on the ${PROMOTIONS[f.promo].short} as champion: no new deal was agreed, and the title is vacated.`);
-        else if (name) release(w, f, "", `${fullName(f)}${rank ? `, ranked number ${rank},` : ""} leaves the ${PROMOTIONS[f.promo].short} for free agency: no new deal was agreed.`);
+        if (champ) release(w, f, "", `${fullName(f)} walks out on ${the(f.promo)} as champion: no new deal was agreed, and the title is vacated.`);
+        else if (name) release(w, f, "", `${fullName(f)}${rank ? `, ranked number ${rank},` : ""} leaves ${the(f.promo)} for free agency: no new deal was agreed.`);
         else release(w, f, "contract not renewed");
       }
       continue;
@@ -283,7 +294,7 @@ function newcomer(w: World, rng: Rng, promo: PromoId, d: DivisionId, o: number, 
   f.am = makeRecord(rng, o, Math.min(age, 22), 0, true);
   f.promo = promo;
   f.contract = contractFor(promo, f, w.day, rng);
-  f.elo = entryElo(promo, ovrOf(f.attrs), 1500) + (f.rec.w - f.rec.l) * 6;
+  f.elo = entryElo(promo, ovrOf(f.attrs), 1500) + recordEdge(f.rec);
   f.lastFight = w.day - rng.int(prospect ? 60 : 30, 150);
   f.streak = prospect ? rng.int(2, 5) : rng.chance(0.6) ? rng.int(1, 3) : -rng.int(1, 2);
   f.pop = Math.round(clamp((o - 40) * 0.6 + rng.normal(0, 5), 1, 40));
@@ -408,7 +419,7 @@ function signings(w: World, rng: Rng): void {
         f.elo = entryElo(promo, ovrOf(f.attrs), f.elo);
         need--;
         if (promo === "ufc" || ((promo === "pfl" || promo === "one") && f.pop > 25)) {
-          addNews(w, { kind: "signing", promo, fighters: [f.id], text: `${p.short} signs ${fullName(f)} (${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""})${old ? ` from ${PROMOTIONS[old].short}` : ""}.` });
+          addNews(w, { kind: "signing", promo, fighters: [f.id], text: `${p.short} signs ${fullName(f)} (${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""})${old ? ` from ${the(old)}` : ""}.` });
         } else if (old && PROMOTIONS[old].tier === "amateur") {
           // A medallist or an elite athlete turning pro is news on the scene.
           const m = bestMedal(f);
@@ -470,6 +481,8 @@ function candidatesFor(w: World, promo: PromoId, d: DivisionId): Fighter[] {
     // Named for an amateur championship: nobody signs them until it's over (only amateurs can go).
     if (f.amateur && heldByChamp(w, f)) return;
     const age = ageAt(f.birth, w.day);
+    // Nobody turns professional before 18, whoever calls.
+    if (f.amateur && age < 18) return;
     const o = ovrOf(f.attrs);
     if (promo === "ufc") {
       if (o < UFC_LEVEL || age > 34) return;
@@ -488,13 +501,13 @@ function candidatesFor(w: World, promo: PromoId, d: DivisionId): Fighter[] {
     } else if (p.tier === "regional") {
       if (o < 55 || age > 36 || holdsOut(w, f)) return;
       if (f.promo && TIER_RANK[PROMOTIONS[f.promo].tier] >= TIER_RANK.regional) return;
-      if (countryOf(f.country).region !== p.region && rng0(f) > 0.15) return;
+      if (countryOf(f.country).region !== p.region && rng0(f) > 0.15 && promoWith(countryOf(f.country).region, "regional", d)?.id !== promo) return;
       if (f.promo && PROMOTIONS[f.promo].tier === "local" && !(isChampion(w, f) || f.streak >= 2 || f.rec.w >= 6)) return;
     } else if (p.tier === "local") {
       if (age > 37 || holdsOut(w, f)) return;
       if (f.promo && TIER_RANK[PROMOTIONS[f.promo].tier] >= TIER_RANK.local) return;
       if (countryOf(f.country).region !== p.region) return;
-      if (f.promo && PROMOTIONS[f.promo].tier === "amateur" && (age < 18 || f.am.w < 3)) return;
+      if (f.promo && PROMOTIONS[f.promo].tier === "amateur" && f.am.w < 3) return;
     }
     out.push(f);
   };
@@ -509,6 +522,8 @@ function candidatesFor(w: World, promo: PromoId, d: DivisionId): Fighter[] {
     // The medal tables: a world medallist, a circuit champion or an elite background goes straight to the regional show.
     const am = promoFor(p.region as RegionId, "amateur");
     if (am) for (const f of rosterOf(w, am.id, d)) if (straightToRegional(f, ymd(w.day).y, ageAt(f.birth, w.day))) consider(f);
+    // A weight no local show runs: the amateurs of the regions around turn pro here.
+    for (const r of REGION_IDS) if (promoWith(r, "local", d)?.id === promo) for (const f of rosterOf(w, promoFor(r, "amateur")!.id, d)) if (f.am.w >= 4) consider(f);
   } else if (p.tier === "local") {
     const am = promoFor(p.region as RegionId, "amateur");
     if (am) for (const f of rosterOf(w, am.id, d)) consider(f);

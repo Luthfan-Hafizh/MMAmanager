@@ -8,7 +8,7 @@
 import type { Rng } from "../core/rng";
 import { fmtDate, ymd, dayOf } from "../core/time";
 import type { DivisionId } from "../data/divisions";
-import { PROMOTIONS, type PromoId } from "../data/promotions";
+import { PROMOTIONS, type PromoId, the } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Fighter, Message, MMAEvent, World } from "../model/types";
 import { addNews, availableFrom, fullName, isChampion, touch } from "../world/core";
@@ -18,6 +18,7 @@ import { tryoutProspect } from "../world/market";
 import { closeMessages, notify } from "./inbox";
 import { acceptFight, declineFight } from "./offers";
 import { heldByBracket } from "../world/grandprix";
+import { withA } from "../core/util";
 
 /** The season a Contender Series week belongs to (2017 was the first). */
 export function seasonOf(ev: MMAEvent): number {
@@ -54,9 +55,9 @@ export function tryoutReady(w: World, f: Fighter, week: MMAEvent): string | null
   if (won < 5 || (ovrOf(f.attrs) < 62 && !young)) return null;
   if (availableFrom(f) > week.day - 28) return null;
   if (isChampion(w, f)) return `the ${PROMOTIONS[f.promo].short} title`;
-  if (young && ovrOf(f.attrs) < 62) return `a ${won}-${lost} record at ${Math.floor((week.day - f.birth) / 365.25)}`;
+  if (young && ovrOf(f.attrs) < 62) return `${withA(`${won}-${lost}`)} record at ${Math.floor((week.day - f.birth) / 365.25)}`;
   if (f.streak >= 3) return `${f.streak} wins in a row`;
-  if (f.streak >= 1 && lost <= Math.max(2, won / 2)) return `a ${won}-${lost} record`;
+  if (f.streak >= 1 && lost <= Math.max(2, won / 2)) return withA(`${won}-${lost} record`);
   return null;
 }
 
@@ -69,7 +70,7 @@ export function pitchedReady(w: World, f: Fighter, week: MMAEvent): string | nul
   if ((week.day - f.birth) / 365.25 > 33) return null;
   if (f.rec.w < 4 || f.rec.l > f.rec.w || ovrOf(f.attrs) < 58) return null;
   if (availableFrom(f) > week.day - 28) return null;
-  return `a ${f.rec.w}-${f.rec.l} record`;
+  return withA(`${f.rec.w}-${f.rec.l} record`);
 }
 
 /** A pitch the UFC said yes to, in season: this season's invitation, now. False when the season's cards are gone. */
@@ -146,8 +147,8 @@ function invite(w: World, f: Fighter, season: number, weeks: MMAEvent[], why: st
     body: `The UFC's scouts have been watching ${who} at ${short} (${why}), and Dana White wants ${who} on the Contender Series this summer: one fight, three rounds, on a Tuesday night in Las Vegas. Win and impress and a UFC contract is likely; lose, and it's back to ${short} with the door open next year. The ${short} deal lets ${w.career.mode === "manager" ? "the fighter" : "you"} go. Say yes and the week is set; the opponent comes when the card is made.`,
     needs: true,
     actions: [
-      { id: "tryout:yes", label: "Accept the invitation", primary: true },
-      { id: "tryout:no", label: "Not this year", danger: true },
+      { id: "tryout:yes", label: "Accept the invitation", primary: true, hint: "One fight on a Tuesday in Las Vegas, with a UFC contract likely for a win that impresses." },
+      { id: "tryout:no", label: "Not this year", danger: true, hint: `Back to work at ${short}. The door is open again next year.` },
     ],
     facts: [
       { k: "When", v: `One Tuesday between ${fmtDate(first, { year: false })} and ${fmtDate(last, { year: false })}` },
@@ -229,10 +230,10 @@ export function bookTryouts(w: World, rng: Rng, ev: MMAEvent, byDiv: Map<Divisio
         const later = weekFor(w, f, ev.day);
         if (later) {
           t.ev = later.id;
-          notify(w, { kind: "info", fighter: f.id, from: "Dana White's Contender Series", subject: `Contender Series: moved to ${later.name.split(", ").pop()}`, body: `${fullName(f)} can't make ${ev.name}, so the tryout moves to ${later.name} on ${fmtDate(later.day)}.` });
+          notify(w, { kind: "info", fighter: f.id, from: "Dana White's Contender Series", subject: `Contender Series: moved to ${later.name.split(", ").pop()}`, body: `You can't make ${ev.name}, so the tryout moves to ${later.name} on ${fmtDate(later.day)}.` });
         } else {
           t.yes = false;
-          notify(w, { kind: "info", fighter: f.id, from: "Dana White's Contender Series", subject: "No Contender Series this year", body: `${fullName(f)} can't make any of this season's weeks. The scouts will look again next summer.` });
+          notify(w, { kind: "info", fighter: f.id, from: "Dana White's Contender Series", subject: "No Contender Series this year", body: `You can't make any of this season's weeks. The scouts will look again next summer.` });
         }
         continue;
       }
@@ -276,13 +277,12 @@ export function leaveTryout(w: World, rng: Rng, f: Fighter): boolean {
   const fc = w.career.fc[f.id];
   const to = fc ? signedBig(w, f) : null;
   if (!fc || !to) return false;
-  const short = PROMOTIONS[to].short;
   let gone = false;
   const t = fc.tryout;
   if (t && !t.done && t.yes !== false && t.season >= ymd(w.day).y - 2016) {
     t.yes = false;
     t.ev = undefined;
-    closeMessages(w, refOf(t.season, f), `Signed with the ${short}`);
+    closeMessages(w, refOf(t.season, f), `Signed with ${the(to)}`);
     gone = true;
   }
   for (const o of w.career.fightOffers) {
@@ -307,8 +307,8 @@ export function leaveTryout(w: World, rng: Rng, f: Fighter): boolean {
       sub.booked = b.id;
       setOdds(w, b);
       orderCard(w, ev);
-      addNews(w, { kind: "booking", promo: "dwcs", fighters: [f.id, sub.id, stay.id], text: `${fullName(f)} is off ${ev.name} after signing with the ${short}. ${fullName(sub)} gets the chance against ${fullName(stay)}.` });
-    } else withdraw(w, rng, b, f.id, `signed with the ${short}`);
+      addNews(w, { kind: "booking", promo: "dwcs", fighters: [f.id, sub.id, stay.id], text: `${fullName(f)} is off ${ev.name} after signing with ${the(to)}. ${fullName(sub)} gets the chance against ${fullName(stay)}.` });
+    } else withdraw(w, rng, b, f.id, `signed with ${the(to)}`);
     if (fc.camp?.bout === b.id) fc.camp = null;
     gone = true;
   }
@@ -318,7 +318,7 @@ export function leaveTryout(w: World, rng: Rng, f: Fighter): boolean {
     fighter: f.id,
     from: "Dana White's Contender Series",
     subject: "No tryout needed",
-    body: `${w.career.mode === "manager" ? `${fullName(f)} is` : "You're"} under contract with the ${short} now, so the Contender Series spot goes to another prospect. ${b && ev?.promo === "dwcs" ? "The camp ends; the first fight on the new deal comes from the matchmaker." : "The summer is free for the first fight on the new deal."}`,
+    body: `${w.career.mode === "manager" ? `${fullName(f)} is` : "You're"} under contract with ${the(to)} now, so the Contender Series spot goes to another prospect. ${b && ev?.promo === "dwcs" ? "The camp ends; the first fight on the new deal comes from the matchmaker." : "The summer is free for the first fight on the new deal."}`,
   });
   touch(w);
   return true;

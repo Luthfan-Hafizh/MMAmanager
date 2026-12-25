@@ -1,17 +1,17 @@
 // The accountant: the year's tax return in January, and a Central Withholding Agreement for a
 // fighter from abroad booked on a US card (career/tax.ts has the rules).
 
-import { money } from "../core/util";
-import { countryOf } from "../data/countries";
+import { money, plural } from "../core/util";
+import { landOf } from "../data/countries";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fact, Fighter, Message, World } from "../model/types";
-import { fullName, signedFight } from "../world/core";
+import { signedFight } from "../world/core";
 import { notify } from "./inbox";
 import { ledger } from "./money";
 import { CWA_DAYS, CWA_FEE, CWA_HOLD, GROUP_NAMES, taxGroup, taxHome, US_HOLD, yearBooks, yearTax } from "./tax";
 
 function placeName(code: string): string {
-  return countryOf(code).name;
+  return landOf(code);
 }
 
 /** January: last year's return for each of the player's fighters, settled against what was paid. */
@@ -52,7 +52,7 @@ export function taxReturn(w: World, f: Fighter, year: number): void {
     fighter: f.id,
     from: "Accountant",
     subject: Math.abs(diff) < 50 ? `Tax return ${year}: settled` : diff > 0 ? `Tax return ${year}: ${money(diff)} more to pay` : `Tax return ${year}: ${money(-diff)} back`,
-    body: `${fullName(f)} pays tax ${where}. The year's purses, bonuses and sponsors came to ${money(books.income)}; the gym, the team, camps, travel and fees to ${money(books.costs)}. Living costs come off nothing.${us}`,
+    body: `You pay tax ${where}. The year's purses, bonuses and sponsors came to ${money(books.income)}; the gym, the team, camps, travel and fees to ${money(books.costs)}. Living costs come off nothing.${us}`,
     facts,
   });
 }
@@ -84,16 +84,16 @@ export function cwaDaily(w: World): void {
       ref: b.id,
       from: "Accountant",
       subject: "A US card: 30% held back, unless we apply now",
-      body: `${f.surname} fights in ${ev.city} on ${ev.name}, and pays tax in ${placeName(taxHome(w, f))}: the promotion will hold back ${Math.round(US_HOLD * 100)}% of the purse as US tax${purse ? ` (${money(Math.round(purse * US_HOLD))} of ${money(purse)} with the win)` : ""}, settled at the year's end. A Central Withholding Agreement with the IRS, applied for at least ${CWA_DAYS} days before the fight, cuts that to about ${Math.round(CWA_HOLD * 100)}%. I charge ${money(CWA_FEE)} to prepare it. The money comes back anyway, less the tax at home: it's worth it when the purse is big or cash is short.`,
+      body: `You fight in ${ev.city} on ${ev.name}, and you pay tax in ${placeName(taxHome(w, f))}: the promotion will hold back ${Math.round(US_HOLD * 100)}% of the purse as US tax${purse ? ` (${money(Math.round(purse * US_HOLD))} of ${money(purse)} with the win)` : ""}, settled at the year's end. A Central Withholding Agreement with the IRS, applied for at least ${CWA_DAYS} days before the fight, cuts that to about ${Math.round(CWA_HOLD * 100)}%. I charge ${money(CWA_FEE)} to prepare it. The money comes back anyway, less the tax at home: it's worth it when the purse is big or cash is short.`,
       facts: [
         { k: "Held back", v: `${Math.round(US_HOLD * 100)}%, or about ${Math.round(CWA_HOLD * 100)}% with the agreement` },
-        { k: "Deadline", v: `${CWA_DAYS} days before the fight: ${ev.day - w.day - CWA_DAYS} days left` },
+        { k: "Deadline", v: `${CWA_DAYS} days before the fight: ${plural(ev.day - w.day - CWA_DAYS, "day")} left` },
         { k: "Fee", v: money(CWA_FEE) },
       ],
       actions: [
-        { id: "cwa:apply", label: `Apply (${money(CWA_FEE)})`, primary: true },
-        { id: "cwa:always", label: "Apply for every US fight" },
-        { id: "cwa:no", label: "Let them hold the 30%" },
+        { id: "cwa:apply", label: `Apply (${money(CWA_FEE)})`, primary: true, hint: `About ${Math.round(CWA_HOLD * 100)}% held back instead of ${Math.round(US_HOLD * 100)}%, this time.` },
+        { id: "cwa:always", label: "Apply for every US fight", cost: CWA_FEE, hint: `The accountant sees to it from now on: ${money(CWA_FEE)} a fight, and this question isn't asked again.` },
+        { id: "cwa:no", label: "Let them hold the 30%", hint: "Free. The money comes back, or doesn't, when the year's tax is settled." },
       ],
       needs: true,
     });

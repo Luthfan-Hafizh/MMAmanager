@@ -1,8 +1,9 @@
-// The promotions of the world: the UFC at the top, the PFL beside it, the
-// Contender Series as the tryout, then a regional and a local show and an
-// amateur circuit in each of the eight regions. Card numbers and cities are
+// The promotions of the world: the UFC at the top, the PFL beside it (MVP from 1
+// January 2027), the Contender Series as the tryout, then a regional and a local show
+// and an amateur circuit in each of the eight regions. Card numbers and cities are
 // approximate, for flavour.
 
+import { dayOf } from "../core/time";
 import type { RegionId } from "./countries";
 import { DIVISIONS, type DivisionId } from "./divisions";
 
@@ -78,6 +79,63 @@ const AM: DivisionId[] = [...MEN, "WSW", "WFLY", "WBW"];
 
 const D = (p: PromoDef) => p;
 
+/** What a promotion is called: its full name, and the short one the pages and the headlines use. */
+export interface Brand {
+  name: string;
+  short: string;
+  /** What its cards are numbered as, when they carry the name of no city ("MVP MMA 2"). */
+  cards?: string;
+}
+
+/**
+ * The PFL and Most Valuable Promotions merged on 30 July 2026. The PFL's last card was PFL Lyon on
+ * 19 December 2026; from 1 January 2027 everything runs as MVP. The id stays "pfl" in the data and
+ * in every save: one promotion, one roster, one line of champions, under two names.
+ */
+export const MVP_DAY = dayOf(2027, 0, 1);
+const AS_PFL: Brand = { name: "Professional Fighters League", short: "PFL" };
+const AS_MVP: Brand = { name: "Most Valuable Promotions", short: "MVP", cards: "MVP MMA" };
+
+/** The day the names are read on: the open world's. With no world open, the day a new one starts. */
+let nameDay = -Infinity;
+
+/** The world's day, for the promotions' names: told when a world is opened or made, and as each day begins. */
+export function namesOn(day: number | null): void {
+  nameDay = day ?? -Infinity;
+}
+
+/** What a promotion was called on a day: a belt won in 2026 was the PFL's, one won in 2027 is MVP's. */
+export function brandOn(id: PromoId, day: number): Brand {
+  return id === "pfl" ? (day >= MVP_DAY ? AS_MVP : AS_PFL) : PROMOTIONS[id];
+}
+
+/** Whose belt a reign was: the name on the day it ended, or today's for one still going. */
+export const reignShort = (r: { promo: PromoId; lost?: number }): string => brandOn(r.promo, r.lost ?? nameDay).short;
+
+/** The name the real records before the world use ("won the PFL Lightweight Championship"). */
+export const realShort = (id: PromoId): string => brandOn(id, -Infinity).short;
+
+/** Every name a promotion has had, for the search boxes. */
+export const namesOf = (id: PromoId): string => (id === "pfl" ? `${AS_MVP.name} ${AS_MVP.short} MMA ${AS_PFL.name} ${AS_PFL.short}` : `${PROMOTIONS[id].name} ${PROMOTIONS[id].short}`);
+
+/** The names that take an article in a sentence: the UFC, the PFL. MVP, ONE, KSW and Cage Warriors don't. */
+const ARTICLE = new Set(["UFC", "PFL"]);
+
+/** A promotion in a sentence: "the UFC", "MVP". `day` for what it was called then. */
+export function the(id: PromoId, day = nameDay): string {
+  if (id === "dwcs") return "the Contender Series";
+  // A fighter who has none any more: the sentence still reads.
+  const short = brandOn(id, day)?.short;
+  if (!short) return "the promotion";
+  return ARTICLE.has(short) ? `the ${short}` : short;
+}
+
+/** The same at the start of a sentence. */
+export function The(id: PromoId, day = nameDay): string {
+  const s = the(id, day);
+  return s[0].toUpperCase() + s.slice(1);
+}
+
 export const PROMOTIONS: Record<PromoId, PromoDef> = {
   ufc: D({
     id: "ufc", name: "Ultimate Fighting Championship", short: "UFC", tier: "major", region: "global", prestige: 100,
@@ -87,9 +145,13 @@ export const PROMOTIONS: Record<PromoId, PromoDef> = {
     day: 5, color: "#d7263d",
   }),
   pfl: D({
-    id: "pfl", name: "Professional Fighters League", short: "PFL", tier: "league", region: "global", prestige: 72,
+    id: "pfl", tier: "league", region: "global", prestige: 72,
+    get name() { return brandOn("pfl", nameDay).name; },
+    get short() { return brandOn("pfl", nameDay).short; },
     eventsPerYear: 24, cardSize: 11, lead: 63, gap: 98, divisions: ["FLY", "BW", "FW", "LW", "WW", "MW", "LHW", "HW", "WFLY", "WBW"], rosterPerDiv: 26, rankSize: 10, roundSec: 300,
-    showLow: 10000, showHigh: 400000, naming: "city",
+    // As the PFL a card is named for its city; as MVP they're numbered, on from MVP MMA 1 (Rousey vs.
+    // Carano, 16 May 2026): world/calendar.ts cardName.
+    showLow: 10000, showHigh: 400000, firstNumber: 2, naming: "city",
     cities: ["Dubai, AE", "Riyadh, SA", "Madrid, ES", "Paris, FR", "Lyon, FR", "Brussels, BE", "Belfast, GB-NIR", "Chicago, US", "Nashville, US", "Sioux Falls, US", "Orlando, US", "Atlanta, US", "Cape Town, ZA", "Lagos, NG", "Johannesburg, ZA", "Abu Dhabi, AE", "Pittsburgh, US", "Charlotte, US", "Dublin, IE", "Milan, IT"],
     day: 5, color: "#c8a24a",
   }),
@@ -224,12 +286,39 @@ export function promo(id: PromoId): PromoDef {
   return PROMOTIONS[id];
 }
 
-export function promosOfTier(tier: Tier): PromoDef[] {
-  return PROMO_IDS.map((id) => PROMOTIONS[id]).filter((p) => p.tier === tier);
-}
-
 export function promoFor(region: RegionId, tier: Tier): PromoDef | undefined {
   return PROMO_IDS.map((id) => PROMOTIONS[id]).find((p) => p.tier === tier && p.region === region);
+}
+
+/** The regions next door, nearest first: where a fighter goes when nobody at home runs the weight. */
+const NEXT_DOOR: Record<RegionId, RegionId[]> = {
+  na: ["sa", "we", "ee"],
+  sa: ["na", "we", "ee"],
+  we: ["ee", "na", "sa"],
+  ee: ["we", "na", "sa"],
+  ea: ["oc", "na", "ee", "we", "sa"],
+  af: ["we", "ee", "sa", "na"],
+  wa: ["ee", "we", "na", "sa"],
+  oc: ["ea", "na", "we", "ee", "sa"],
+};
+
+/**
+ * Where a fighter of this weight fights on a stage: the home region's show if it runs the weight, the
+ * nearest one that does, and with none anywhere the stage above, the same way. (No local show runs
+ * women's bantamweight: the first pro fight there is at a regional one.)
+ */
+export function promoWith(region: RegionId, tier: "amateur" | "local" | "regional", div: DivisionId): PromoDef | undefined {
+  for (const r of [region, ...NEXT_DOOR[region]]) {
+    const p = promoFor(r, tier);
+    if (p?.divisions.includes(div)) return p;
+  }
+  return tier === "amateur" ? promoWith(region, "local", div) : tier === "local" ? promoWith(region, "regional", div) : undefined;
+}
+
+/** The world league that calls a fighter of this weight: ONE first from Asia, Oceania and the Middle East, MVP (the PFL until 2027) first from the rest, and only one that runs the weight. */
+export function leagueWith(region: RegionId, div: DivisionId, first: PromoId = ["ea", "oc", "wa"].includes(region) ? "one" : "pfl"): PromoId | undefined {
+  const order: PromoId[] = first === "one" ? ["one", "pfl"] : ["pfl", "one"];
+  return order.find((id) => PROMOTIONS[id].divisions.includes(div));
 }
 
 /** Title fights are five rounds in professional MMA; amateur and tryout bouts are three. */

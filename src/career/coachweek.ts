@@ -18,6 +18,8 @@ import { drillFor } from "./camp";
 import { coachFor } from "./staff";
 import { coachQuality, SESSIONS, styleSessions, TEMPLATES } from "./training";
 import { JOBS, jobOf } from "./grind";
+import { plural, withA, lowerStart } from "../core/util";
+import { aHurt } from "./injury";
 
 export const FOCUS_IDS: TrainingFocus[] = ["balanced", "striking", "wrestling", "grappling", "conditioning"];
 
@@ -27,14 +29,6 @@ export const FOCUS_NAMES: Record<TrainingFocus, string> = {
   wrestling: "Wrestling",
   grappling: "Grappling",
   conditioning: "Strength and conditioning",
-};
-
-export const FOCUS_DESC: Record<TrainingFocus, string> = {
-  balanced: "A bit of everything. The coach says when one side falls behind.",
-  striking: "Hands, kicks and the clinch.",
-  wrestling: "Shots, the fence and top control.",
-  grappling: "Jiu-jitsu, scrambles and submissions.",
-  conditioning: "The engine and the body.",
 };
 
 /** The gym's set week each focus starts from. */
@@ -67,7 +61,7 @@ const AREA_AVOID: Record<string, SessionId[]> = {
 
 function sname(s: SessionId): string {
   const n = SESSIONS[s].name;
-  return n.startsWith("MMA") ? n : n.toLowerCase();
+  return lowerStart(n, "Muay");
 }
 
 function list(xs: string[], or = false): string {
@@ -106,7 +100,6 @@ export function coachWeek(w: World, f: Fighter, plan: TrainingPlan): CoachWeek {
   const fc = w.career.fc[f.id];
   const focus = plan.focus ?? focusOfTemplate(plan.template);
   const head = coachFor(w, f, "head", coachQuality);
-  const he = f.sex === "F" ? "she" : "he";
   const why: string[] = [];
   let intensity = plan.intensity;
   const cb = campBout(w, f);
@@ -120,7 +113,7 @@ export function coachWeek(w: World, f: Fighter, plan: TrainingPlan): CoachWeek {
     base = "taper";
     phase = "taper";
     intensity = 0;
-    why.push(`Fight week: light drilling, film and rest, so ${he} arrives fresh.`);
+    why.push("Fight week: light drilling, film and rest, so you arrive fresh.");
   } else if (cb && cb.days <= 15) {
     base = "camp";
     phase = "sharpen";
@@ -129,7 +122,7 @@ export function coachWeek(w: World, f: Fighter, plan: TrainingPlan): CoachWeek {
   } else if (cb && cb.days <= 42) {
     base = "camp";
     phase = "camp";
-    why.push(`Fight camp, ${Math.round(cb.days / 7)} weeks out: sparring twice, conditioning twice, the game plan in the film room.`);
+    why.push(`Fight camp, ${plural(Math.round(cb.days / 7), "week")} out: sparring twice, conditioning twice, the game plan in the film room.`);
   } else if (fresh) {
     base = "light";
     phase = "after";
@@ -137,7 +130,7 @@ export function coachWeek(w: World, f: Fighter, plan: TrainingPlan): CoachWeek {
     why.push("Back from the fight: a light week while the knocks heal.");
   } else if (cb) {
     phase = "base";
-    why.push(`The camp's base, ${Math.round(cb.days / 7)} weeks out: the ${FOCUS_NAMES[focus].toLowerCase()} work goes on, the fight-specific work starts six weeks out.`);
+    why.push(`The camp's base, ${plural(Math.round(cb.days / 7), "week")} out: the ${FOCUS_NAMES[focus].toLowerCase()} work goes on, the fight-specific work starts six weeks out.`);
   }
   let week = [...(TEMPLATES.find((t) => t.id === base) ?? TEMPLATES[0]).week];
   if (phase === "sharpen") {
@@ -216,7 +209,7 @@ export function coachWeek(w: World, f: Fighter, plan: TrainingPlan): CoachWeek {
     const gone = spare(week, keep);
     if (gone) {
       week[week.indexOf(gone)] = "drilling";
-      why.push(`One technique session for the ${TECHNIQUES[plan.drill].name.toLowerCase()}, in place of a ${sname(gone)} session.`);
+      why.push(`One technique session for the ${lowerStart(TECHNIQUES[plan.drill].name)}, in place of ${withA(sname(gone))} session.`);
     }
   }
 
@@ -269,7 +262,7 @@ export function coachNotes(w: World, f: Fighter, plan: TrainingPlan, fatigueAfte
     const def = defOf(injured);
     const avoid = new Set<SessionId>(["sparring", ...(def.sessions ?? []), ...(AREA_AVOID[def.area] ?? [])]);
     const risky = [...new Set(plan.week.filter((s) => avoid.has(s)))];
-    if (risky.length) out.push(`"${list(risky.map(sname)).replace(/^./, (c) => c.toUpperCase())} with a ${injured.name.toLowerCase()}? I'd keep you off it until it heals."`);
+    if (risky.length) out.push(`"${list(risky.map(sname)).replace(/^./, (c) => c.toUpperCase())} with ${aHurt(injured.name)}? I'd keep you off it until it heals."`);
   }
   // (In fight week the fatigue on the night is said above.)
   if (fatigueAfter > 70 && !(cb && cb.days <= 8)) out.push(`"This runs you past 70 fatigue. The growth drops and the injuries come."`);

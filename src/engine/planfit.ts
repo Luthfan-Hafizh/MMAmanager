@@ -198,11 +198,16 @@ export function fitWord(s: number): string {
 /** How hard the factors bite, and the most any one attribute moves (tuned in the lab against fights). */
 export let FIT_GAIN = 2.5;
 export let FIT_CAP = 0.45;
-export function tuneFit(gain: number, cap: number): void {
-  FIT_GAIN = gain;
-  FIT_CAP = cap;
-}
-
+/**
+ * A good plan wins rounds more than it ends fights: it puts a fighter where the opponent is weak,
+ * but the power, the chin and the choke are what they were. On these attributes the factors count
+ * less (with the full effect, both camps' plans took six points off the decisions in every fight of yours).
+ */
+export let FIT_FINISH = 0.4;
+const FINISHERS = new Set<AttrKey>(["power", "chin", "recovery", "subs", "subDef", "groundStrikes", "strikeDef"]);
+/** The strikes themselves, in between: one habit found on tape once made a flyweight's knees half as good again, and half his fights knockouts. */
+export let FIT_STRIKE = 0.55;
+const STRIKERS = new Set<AttrKey>(["boxing", "kicks", "clinchStrikes", "counters"]);
 /**
  * The multipliers on each side's attributes. `k` scales everything (the difficulty and how
  * sharp the camp got the plan); `blunt` takes some of the good away (he prepared for it).
@@ -216,6 +221,6 @@ export function fitMods(fs: PlanFactor[], k: number, blunt = 0): { me: Mods; opp
     for (const [a, v] of Object.entries(x.me)) me[a as AttrKey] = (me[a as AttrKey] ?? 0) + (v as number) * g;
     for (const [a, v] of Object.entries(x.opp)) opp[a as AttrKey] = (opp[a as AttrKey] ?? 0) + (v as number) * g;
   }
-  for (const m of [me, opp]) for (const a of Object.keys(m) as AttrKey[]) m[a] = clamp(m[a]!, -FIT_CAP, FIT_CAP);
+  for (const m of [me, opp]) for (const a of Object.keys(m) as AttrKey[]) m[a] = clamp(m[a]!, -FIT_CAP, FIT_CAP) * (FINISHERS.has(a) ? FIT_FINISH : STRIKERS.has(a) ? FIT_STRIKE : 1);
   return { me, opp };
 }

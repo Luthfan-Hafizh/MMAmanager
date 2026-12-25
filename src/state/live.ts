@@ -5,6 +5,7 @@
 // and only then is the tape thrown away: no way out of the fight screen plays
 // the fight again.
 
+import { guard } from "../core/faults";
 import { FightSim, type FightInput, type Tape } from "../engine/sim";
 import type { Bout, World } from "../model/types";
 import { onNight } from "../career/shortnotice";
@@ -13,7 +14,7 @@ import { fightInputFor } from "../world/results";
 import { saneFighter } from "../world/sane";
 
 // Bumped when the engine changes: an old tape would play back as a different fight.
-const VERSION = 18;
+const VERSION = 19;
 
 type Setup = Omit<FightInput, "a" | "b">;
 
@@ -90,9 +91,13 @@ export function liveFight(w: World, b: Bout): FightSim {
   if (kept) {
     saneFighter(w.fighters[b.a]);
     saneFighter(w.fighters[b.b]);
-    const sim = FightSim.replay({ ...kept.input, a: onNight(w.fighters[b.a], b), b: onNight(w.fighters[b.b], b) }, kept.tape);
-    running.set(id, { sim, input: kept.input, wid: w.id, bid: b.id, day: w.day, written: mark(sim) });
-    return sim;
+    const sim = guard(w, "a watched fight's tape", () => FightSim.replay({ ...kept.input, a: onNight(w.fighters[b.a], b), b: onNight(w.fighters[b.b], b) }, kept.tape));
+    // A tape that can't be played back is thrown away, and the fight starts again from the first bell.
+    if (!sim) dropLive(w, b);
+    else {
+      running.set(id, { sim, input: kept.input, wid: w.id, bid: b.id, day: w.day, written: mark(sim) });
+      return sim;
+    }
   }
   const mine: 0 | 1 = w.fighters[b.a].ctrl ? 0 : 1;
   const rng = boutRng(w, b);

@@ -63,10 +63,6 @@ export function useSound(): SoundSettings {
   );
 }
 
-export function soundSettings(): SoundSettings {
-  return settings;
-}
-
 export function setSound(p: Partial<SoundSettings>): void {
   settings = { ...settings, ...p };
   try {
@@ -153,6 +149,18 @@ export function unlockAudio(): void {
     refreshAmbience();
   }
   if (ctx.state === "suspended") void ctx.resume();
+}
+
+/**
+ * Something to hear as soon as the audio is awake. The first press of all wakes it, which takes a moment
+ * (longer over Bluetooth), and a sample asked for by then used to be lost. Three seconds late it stays quiet.
+ */
+export function onceAwake(play: () => void): void {
+  unlockAudio();
+  if (!ctx) return;
+  if (ctx.state === "running") return play();
+  const asked = performance.now();
+  ctx.resume().then(() => { if (performance.now() - asked < 3000) play(); }, () => undefined);
 }
 
 /** The context, when sound can play and the bus is heard. */

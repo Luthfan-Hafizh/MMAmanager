@@ -139,13 +139,15 @@ export async function collectApart(seeds: number[], days: number, k: number): Pr
   try {
     const worker = async () => {
       for (let seed = left.shift(); seed !== undefined; seed = left.shift()) {
-        const args = ["--max-old-space-size=1300", process.argv[1], "--collect", String(seed), String(days), String(k), join(dir, `w${seed}.json`)];
+        const args = ["--max-old-space-size=800", process.argv[1], "--collect", String(seed), String(days), String(k), join(dir, `w${seed}.json`)];
         const code = await new Promise<number | null>((done) => spawn(process.execPath, args, { stdio: "inherit" }).on("exit", done));
         if (code !== 0) throw new Error(`world ${seed} stopped (${code})`);
         console.log(`  world ${seed} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
       }
     };
-    await Promise.all([worker(), worker(), worker()]);
+    // Three worlds at a time; `--jobs=N` for more, or for fewer beside other work.
+    const jobs = Math.max(1, Number(process.argv.find((a) => a.startsWith("--jobs="))?.slice(7)) || 3);
+    await Promise.all(Array.from({ length: jobs }, worker));
     const out: Lab = { pairs: [], rows: [] };
     for (const seed of seeds) {
       const f = JSON.parse(readFileSync(join(dir, `w${seed}.json`), "utf8")) as { pairs: Omit<Pair, "x">[]; x: string; rows: Row[] };

@@ -52,6 +52,70 @@ export function arcOf(f: Fighter): ArcPoint[] {
   return out;
 }
 
+/**
+ * The arc as the charts draw it: the monthly places, the belts won and lost between two of them (a reign
+ * of three weeks would never show) and today's place at the end.
+ */
+export function rankArc(w: World, f: Fighter): ArcPoint[] {
+  const arc = arcOf(f);
+  if (!arc.length) return arc;
+  if (f.status === "active" && w.day > arc[arc.length - 1].day) {
+    const r = rankOf(w, f);
+    const now = r === 0 || isInterim(w, f) ? 0 : r;
+    const last = arc[arc.length - 1];
+    if (now !== last.rank) arc.push({ day: w.day, ovr: last.ovr, rank: now });
+  }
+  const reigns = Object.values(w.promos).flatMap((ps) => ps.reigns.filter((r) => r.fighter === f.id));
+  const held = (day: number) => reigns.some((r) => r.won <= day && (r.lost ?? Infinity) > day);
+  const add = (day: number, rank: number | null) => {
+    if (day <= arc[0].day || day > w.day) return;
+    const at = arc.findIndex((p) => p.day > day);
+    const i = at < 0 ? arc.length : at;
+    if (arc[i - 1].rank !== rank) arc.splice(i, 0, { day, ovr: arc[i - 1].ovr, rank });
+  };
+  for (const r of reigns) {
+    add(r.won, 0);
+    // After it: the next place noted, or none for a champion who left.
+    if (r.lost !== undefined && !held(r.lost)) add(r.lost, r.ended === "moved" || r.ended === "retired" ? null : arc.find((p) => p.day >= r.lost! && !held(p.day))?.rank ?? null);
+  }
+  return arc;
+}
+
+/**
+ * Where the fighter was and since when, the first from `from` on: from where a real fighter was when the
+ * world began, the fights fought (the amateurs and the tryout nights aside) and the day of joining today's
+ * promotion.
+ */
+export function staysOf(w: World, f: Fighter, from: number): { day: number; p: PromoId }[] {
+  const pro = (p: PromoId | null): p is PromoId => !!p && PROMOTIONS[p].tier !== "amateur" && PROMOTIONS[p].tier !== "tryout";
+  const seen: { day: number; p: PromoId; joined?: boolean }[] = f.prior ? [{ day: w.start, p: f.prior.promo }] : [];
+  let amateur = false;
+  for (const id of f.bouts) {
+    const b = w.bouts[id];
+    if (b?.status !== "done") continue;
+    if (pro(b.promo)) seen.push({ day: b.day, p: b.promo });
+    else if (!seen.length) amateur = true;
+  }
+  if (pro(f.promo)) {
+    // A league folded into another keeps no day of joining (0): then it's the first fight there, or today.
+    const known = !seen.some((x) => x.p !== f.promo && x.day >= f.joined);
+    if (known) seen.push({ day: f.joined, p: f.promo, joined: true });
+    else if (seen[seen.length - 1].p !== f.promo) seen.push({ day: w.day, p: f.promo });
+  }
+  seen.sort((a, b) => a.day - b.day);
+  const out: { day: number; p: PromoId }[] = [];
+  for (const x of seen) {
+    if (out.length && out[out.length - 1].p === x.p) continue;
+    // Whoever fought there first was already there before it, unless it came after the amateurs, a signing or
+    // (the world keeps arcs for the biggest promotions and the player's own) a bigger promotion nobody noted.
+    const there = !x.joined && !amateur && (f.ctrl || PROMOTIONS[x.p].tier === "major" || PROMOTIONS[x.p].tier === "league");
+    const day = !out.length && there ? from : Math.max(from, x.day);
+    if (out.length && out[out.length - 1].day === day) out[out.length - 1] = { day, p: x.p };
+    else out.push({ day, p: x.p });
+  }
+  return out;
+}
+
 /** The place a fighter held about `days` ago (the month nearest before), or undefined when there's no record that far back. */
 export function placeAgo(f: Fighter, day: number, days: number): number | null | undefined {
   const arc = arcOf(f);

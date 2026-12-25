@@ -2,7 +2,7 @@
 // tables. A separate file, fetched only when someone opens a real fighter.
 
 import { useEffect, useState } from "react";
-import { PROMOTIONS, type PromoId } from "../data/promotions";
+import { realShort, type PromoId } from "../data/promotions";
 import type { FarewellPast } from "../model/types";
 import { pastReignsOf, type Lineage } from "./lineage";
 import { isoOf } from "../core/time";
@@ -132,7 +132,7 @@ export function realTitleWin(h: FighterHistory, promo: string): { date: string; 
 
 /** A fight on the promotion's cards, by the event's name (the UFC's include The Ultimate Fighter's finales). */
 function atPromo(event: string, promo: PromoId): boolean {
-  return promo === "ufc" ? /^(UFC|The Ultimate Fighter)\b/.test(event) : event.startsWith(PROMOTIONS[promo].short);
+  return promo === "ufc" ? /^(UFC|The Ultimate Fighter)\b/.test(event) : event.startsWith(realShort(promo));
 }
 
 /**
@@ -142,7 +142,7 @@ function atPromo(event: string, promo: PromoId): boolean {
  */
 export function farewellPast(h: FighterHistory | null | undefined, l: Lineage | null | undefined, id: string, promo: PromoId): FarewellPast | undefined {
   if (!h && !l) return undefined;
-  const short = PROMOTIONS[promo].short;
+  const short = realShort(promo);
   let fights = 0;
   let titleFights = 0;
   let bonuses = 0;

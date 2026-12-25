@@ -21,6 +21,8 @@ import { packNow, unpack } from "../src/state/codec";
 import { heldByRtu } from "../src/world/roadtoufc";
 import { HOF_LEGACY, HOF_WAIT, legacyParts } from "../src/world/legacy";
 import { isFinish } from "../src/engine/sim";
+import { COUNTRIES } from "../src/data/countries";
+import { makeName, NAME_POOLS } from "../src/data/names";
 
 const quick = process.argv.includes("--quick");
 const years = quick ? 1 : Number(process.argv.find((a: string) => /^\d+$/.test(a)) ?? 3);
@@ -46,6 +48,44 @@ console.log(`World created in ${Date.now() - t0} ms: ${Object.keys(w.fighters).l
 
 const errors: string[] = [];
 const ufcStart = Object.values(w.fighters).filter((f) => f.promo === "ufc" && f.status === "active").length;
+
+// Every country names its people from its own list (data/names.ts): no name in it twice, and no
+// surname that keeps coming back. Saragih used to be one Indonesian, or Malaysian, in twenty-five.
+{
+  const twice = (l: string[]) => l.filter((x, i) => l.indexOf(x) !== i);
+  for (const [id, mix] of Object.entries(NAME_POOLS))
+    for (const [, p] of mix) {
+      const d = [...twice(p.m), ...twice(p.f), ...(id === "korean" || id === "vietnamese" ? [] : twice(p.l))];
+      if (d.length) errors.push(`names: ${id} has ${d.slice(0, 4).join(", ")} twice`);
+    }
+  let worst = "";
+  let most = 0;
+  for (const c of Object.values(COUNTRIES)) {
+    for (const id of [c.culture, ...(c.alt ? [c.alt[0]] : [])]) if (!NAME_POOLS[id]) errors.push(`names: ${c.name} has no list "${id}"`);
+    const r = new Rng(`names:${c.code}`);
+    const n = new Map<string, number>();
+    for (let i = 0; i < 1500; i++) {
+      const { first, last } = makeName(r, c.alt && r.chance(c.alt[1]) ? c.alt[0] : c.culture, i % 5 ? "M" : "F");
+      if (!first || !last) errors.push(`names: ${c.name} made "${first} ${last}"`);
+      n.set(last, (n.get(last) ?? 0) + 1);
+    }
+    const [top, k] = [...n].sort((a, b) => b[1] - a[1])[0];
+    const share = k / 1500;
+    // Kim and Nguyen really are that common.
+    if (share > (c.code === "KR" || c.code === "VN" ? 0.12 : 0.065)) errors.push(`names: ${top} is ${(100 * share).toFixed(1)}% of ${c.name}`);
+    if (c.code !== "KR" && c.code !== "VN" && share > most) [most, worst] = [share, `${top}, ${(100 * share).toFixed(1)}% of ${c.name}`];
+  }
+  const seen = new Map<string, string>();
+  let same = 0;
+  for (const f of Object.values(w.fighters)) {
+    if (f.status !== "active") continue;
+    const n = `${f.first} ${f.surname}`;
+    if (seen.has(n) && !(f.real && w.fighters[seen.get(n)!]?.real)) same++;
+    seen.set(n, f.id);
+  }
+  if (same) errors.push(`names: ${same} made-up fighters share a full name with another`);
+  console.log(`Names: ${Object.keys(NAME_POOLS).length} lists for ${Object.keys(COUNTRIES).length} countries; the most common surname is ${worst}`);
+}
 
 // The regional promotions with real names start as they really are: the real champions and
 // interim champions hold the belts, the belts nobody holds are empty, the rankings open in the

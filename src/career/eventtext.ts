@@ -6,9 +6,9 @@
 // lines are about the fighter, the scene and the people the game made up.
 
 import { countryOf } from "../data/countries";
-import { PROMOTIONS } from "../data/promotions";
+import { PROMOTIONS, the } from "../data/promotions";
 import type { Fighter, FighterCareer, World } from "../model/types";
-import { rankOf } from "../world/core";
+import { rankOf, firstName } from "../world/core";
 
 export interface StoryCtx {
   w: World;
@@ -58,7 +58,7 @@ const camp = (s: StoryCtx) => (s.days !== null ? `${s.days} days out from the ne
 /** The same as a clause that can follow "you're". */
 const youre = (s: StoryCtx) => (s.days !== null ? `you're ${s.days} days out from the next fight` : "there's no fight booked yet");
 const run = (s: StoryCtx) =>
-  s.streak >= 3 ? `${s.streak} wins in a row` : s.streak <= -2 ? `${-s.streak} losses in a row` : s.streak > 0 ? "coming off a win" : s.streak < 0 ? "coming off a loss" : "between fights";
+  s.streak >= 3 ? `on a ${s.streak}-fight win streak` : s.streak <= -2 ? `on a ${-s.streak}-fight losing streak` : s.streak > 0 ? "coming off a win" : s.streak < 0 ? "coming off a loss" : "between fights";
 
 interface Words {
   why: (s: StoryCtx) => string;
@@ -72,7 +72,7 @@ export const EVENT_WORDS: Record<string, Words> = {
     more: (s) => lv(s, "Nobody at this level tests, but the habit you start now is the one you bring to the pros.", "The commission at this level tests now and then; the big leagues test everyone.", "On this stage the testers can knock at six in the morning, any morning."),
   },
   fans: {
-    why: (s) => `${fame(s, "A small but loyal following", "The following has grown", "The following is huge")}, and you're ${run(s)}: the fan club wants its moment.`,
+    why: (s) => `${fame(s, "A small but loyal following", "The following has grown", "The following is huge")}, and you're ${run(s)}: the fan club wants ${s.streak < 0 ? "to show it's still there" : "its moment"}.`,
     more: (s) => fame(s, `A dozen people and a cake, in a function room in ${s.home}.`, "A hall booked, a queue expected, phones out.", "Security, a barrier and a line round the block."),
   },
   hospital: {
@@ -100,7 +100,10 @@ export const EVENT_WORDS: Record<string, Words> = {
     more: (s) => lv(s, "Amateur footage, filmed on a phone from the stands, and somehow everywhere.", "The promotion's clip, with ten times its usual views.", "Every MMA page has posted it; the promotion has it on the main account."),
   },
   podcast: {
-    why: (s) => `You're ${run(s)} and ${fame(s, "people are starting to ask who you are", "people want to hear you talk", "everyone wants the interview")}.`,
+    why: (s) =>
+      s.streak < 0
+        ? `You're ${run(s)}, and ${fame(s, "a comeback is a story a small show can tell", "people want to hear how you bounce back", "everyone wants to hear how you bounce back")}.`
+        : `You're ${run(s)} and ${fame(s, "people are starting to ask who you are", "people want to hear you talk", "everyone wants the interview")}.`,
     more: (s) => fame(s, "A small show, but the host knows the sport.", "A show the fighters listen to.", "One of the biggest shows in combat sports, three hours long."),
   },
   shadysponsor: {
@@ -120,7 +123,7 @@ export const EVENT_WORDS: Record<string, Words> = {
     more: (s) => (s.days !== null && s.days < 42 ? "It lands in the middle of a camp, which makes every choice harder." : "There's no fight close, at least, so time is the one thing there is."),
   },
   aicallout: {
-    why: (s) => `You're ${run(s)}${s.rank !== null && s.rank > 0 ? `, ranked #${s.rank}` : ""}: that makes you a name worth calling out.`,
+    why: (s) => `You're ${run(s)}${s.rank !== null && s.rank > 0 ? `, ranked #${s.rank}` : ""}: ${s.streak < 0 ? "that's when the callers line up" : "that makes you a name worth calling out"}.`,
     more: (s) => lv(s, "It's a post on a local page, but people are sharing it.", "The regional press has picked it up.", "The MMA sites have it, and the promotion's matchmaker has seen it."),
   },
   robbery: {
@@ -157,7 +160,7 @@ export const EVENT_WORDS: Record<string, Words> = {
     more: (s) => lv(s, "An amateur can take months off without losing a contract.", "Months out at this level means someone else takes your spot on the next cards.", "Months out on the big stage means the rankings move on without you."),
   },
   coachoffer: {
-    why: (s) => `You're ${run(s)}, and good coaches go looking for fighters on the way up.`,
+    why: (s) => `You're ${run(s)}, and ${s.streak < 0 ? "that's when a fighter listens to a new voice" : "good coaches go looking for fighters on the way up"}.`,
     more: (s) => lv(s, "One-on-one coaching would be a first at this level.", "It's the kind of help the regional pros rarely get.", "The top names have this, and pay for it."),
   },
   legendcamp: {
@@ -169,7 +172,7 @@ export const EVENT_WORDS: Record<string, Words> = {
     more: () => "Gyms have split over less.",
   },
   managercut: {
-    why: (s) => `You're ${run(s)}, the purses are bigger, and your manager has noticed.`,
+    why: (s) => `${s.streak < 0 ? "Win or lose" : `You're ${run(s)}`}, the purses are bigger, and your manager has noticed.`,
     more: (s) => lv(s, "At this level a manager mostly makes calls.", "A good manager is the difference between a regional deal and a big one.", "On this stage the manager's deals are worth more than any single fight."),
   },
   partnerleaves: {
@@ -181,7 +184,7 @@ export const EVENT_WORDS: Record<string, Words> = {
     more: (s) => lv(s, "", "A bigger stage is a big jump from the regional shows.", "A rival league with money to spend wants a name from this roster."),
   },
   sponsorwar: {
-    why: (s) => `${fame(s, "A rising name", "A known name", "One of the faces of the sport")}, ${run(s)}: sponsors pay for that.`,
+    why: (s) => `${fame(s, "A rising name", "A known name", "One of the faces of the sport")}, ${s.streak < 0 ? "win or lose" : run(s)}: sponsors pay for that.`,
     more: (s) => fame(s, "Two offers at once is new: a year ago there were none.", "Brands compare you with the other names now.", "Your agent has a spreadsheet for this kind of thing."),
   },
   documentary: {
@@ -189,12 +192,12 @@ export const EVENT_WORDS: Record<string, Words> = {
     more: (s) => lv(s, "Cameras in an amateur's camp: the story is the climb.", "The story is the regional fighter trying to break through.", "The story is the camp before a fight on the biggest stage."),
   },
   holdout: {
-    why: (s) => `You're ${run(s)} and your deal pays like you're not. The contract has fights left, but leverage doesn't last.`,
+    why: (s) => `${s.streak < 0 ? "You're one of the best at your weight" : `You're ${run(s)}`}, and your deal pays like you're not. The contract has fights left, but leverage doesn't last.`,
     more: (s) => lv(s, "", "Regional promotions remember who held out, and who didn't.", "Big promotions have let stars sit out rather than pay. They have also paid."),
   },
   visa: {
     why: (s) => `The fight is abroad, ${camp(s)}, and the embassy has questions about the paperwork.`,
-    more: (s) => `Travelling on a ${s.country} passport, the queue is longer than anyone planned for.`,
+    more: (s) => `Travelling on a passport from ${s.country}, the queue is longer than anyone planned for.`,
   },
   badclip: {
     why: () => "Someone was filming, the way someone always is now.",
@@ -346,7 +349,7 @@ export const EVENT_WORDS: Record<string, Words> = {
     more: () => "The screenshots are already on every fight page, whatever happens next.",
   },
   pedclaim: {
-    why: (s) => `You're ${run(s)}, and fans of the ${s.promo} love a before-and-after photo.`,
+    why: (s) => `You're ${run(s)}, and fans of ${s.f.promo ? the(s.f.promo) : s.promo} love a before-and-after photo.`,
     more: () => "Videos like this get views because nobody can prove a negative in a comment section.",
   },
   burnout: {
@@ -381,7 +384,7 @@ export const EVENT_WORDS: Record<string, Words> = {
     more: (s) => lv(s, "", "Small shows book late, and consulates don't hurry for anyone.", "Even the big promotions wait on a consulate's stamp."),
   },
   rivalagency: {
-    why: (s) => `${s.f.first} is ${run(s)}, and a winning client is worth calling.`,
+    why: (s) => `${firstName(s.f)} is ${run(s)}, and a winning client is worth calling.`,
     more: (s) => fame(s, "Agencies watch the regional cards for exactly this.", "A name on the rise gets phone calls.", "Every agency in the sport knows this name."),
   },
   advance: {

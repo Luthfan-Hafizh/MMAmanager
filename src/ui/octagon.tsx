@@ -7,7 +7,7 @@
 // to the mat as it lands, a stuffed shot is stopped, a tap taps. With reduced motion, the flashes only.
 // Beside the scorebug, a small figure per fighter: head, body and legs coloured by the damage.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { FightSim, Place } from "../engine/sim";
 import type { Fx } from "./fightsound";
 
@@ -145,7 +145,7 @@ function move(e: Fx, now: Now, body: (SVGGElement | null)[], ring: (SVGCircleEle
  * place: where the line on screen left the fight (the engine's now if none); n: the lines on screen,
  * for the drift; listen: the sounds as they play (useFightSound), for the moves.
  */
-export function Octagon({ sim, label, place, n, listen }: { sim: FightSim; label: string; place?: Place; n?: number; listen?: (fn: (e: Fx) => void) => () => void }) {
+export function Octagon({ sim, label, place, n, listen, children }: { sim: FightSim; label: string; place?: Place; n?: number; listen?: (fn: (e: Fx) => void) => () => void; /** What they are doing there, under where it is. */ children?: ReactNode }) {
   const at = place ?? sim.whereNow();
   const lines = n ?? sim.log.length;
   // The angle the pair faces drifts a little with every new line, and turns more on the feet.
@@ -196,7 +196,7 @@ export function Octagon({ sim, label, place, n, listen }: { sim: FightSim; label
           {order.map(dot)}
         </g>
       </svg>
-      <figcaption>{label}</figcaption>
+      <figcaption>{label}{children && <small>{children}</small>}</figcaption>
     </figure>
   );
 }

@@ -4,7 +4,7 @@
 // may walk to another agency. One open promise per client at a time.
 
 import { fmtDate } from "../core/time";
-import { clamp } from "../core/util";
+import { lowerStart, clamp } from "../core/util";
 import { PROMOTIONS, TIER_RANK } from "../data/promotions";
 import type { ClientPromise, Fighter, World } from "../model/types";
 import { fullName, nextId } from "../world/core";
@@ -58,7 +58,7 @@ export function makePromise(w: World, f: Fighter, kind: PromiseKind): string {
   };
   w.career.promises = [...(w.career.promises ?? []), p].slice(-120);
   moraleShift(w, f, 6, "A promise from the agency");
-  return `Promised ${fullName(f)}: ${def.label.toLowerCase()}, by ${fmtDate(p.due)}.`;
+  return `Promised ${fullName(f)}: ${lowerStart(def.label)}, by ${fmtDate(p.due)}.`;
 }
 
 function fightsDone(f: Fighter): number {

@@ -4,11 +4,11 @@
 // fans, legacy, morale. Missing it stings. Every January, the year in review: the fights,
 // the money, the best win, the rankings and what the year did to the division.
 
-import { money, plural } from "../core/util";
+import { money, plural, lowerStart } from "../core/util";
 import { dayOf, ymd } from "../core/time";
-import { countryOf } from "../data/countries";
+import { countryOf, landOf } from "../data/countries";
 import { DIVISIONS } from "../data/divisions";
-import { PROMOTIONS, TIER_RANK } from "../data/promotions";
+import { PROMOTIONS, TIER_RANK, the } from "../data/promotions";
 import { isFinish } from "../engine/sim";
 import type { Bout, Fact, Fighter, Message, World } from "../model/types";
 import { addLegacy, fullName, isChampion, rankOf, recordText, touch } from "../world/core";
@@ -44,7 +44,7 @@ export interface ChapterDone {
 const MONTH = 30.4;
 
 const LABEL: Record<GoalId, (n: number) => string> = {
-  signbig: () => "Sign with the UFC or the PFL",
+  signbig: () => `Sign with the UFC or ${the("pfl")}`,
   belt: () => "Win a title",
   streak: (n) => `Win ${n} in a row`,
   finishes: (n) => `Finish ${n} opponents`,
@@ -175,7 +175,7 @@ export function chapterProgress(w: World, f: Fighter, c: Chapter): { text: strin
         return ev && ev.country === f.country && (t === "major" || t === "league");
       });
       ok = !!at;
-      text = ok ? `Fought at home: ${w.events[at!.ev]?.name ?? ""}` : `No big card in ${countryOf(f.country).name} yet`;
+      text = ok ? `Fought at home: ${w.events[at!.ev]?.name ?? ""}` : `No big card in ${landOf(f.country)} yet`;
       break;
     }
     case "unbeaten": {
@@ -267,10 +267,11 @@ function askedBy(w: World, f: Fighter): { from: string; subject: string; why: st
   const k = (w.day + f.id.length) % 4;
   if (fc.chapterAsk === undefined) {
     const paper = `${town} ${["Herald", "Sports Radio", "Evening News", "Gazette"][k]}`;
+    const The_ = k === 1 ? paper : `The ${paper}`;
     return {
       from: paper,
       subject: `${paper} asks: what's the goal?`,
-      why: `The ${paper} is doing a piece on ${town}'s new fighter, and asks the question every new fighter gets: what's the goal? Whatever ${me ? f.surname : "you"} say${me ? "s" : ""} goes in print, and the team will build the next stretch around it. A local sponsor has already offered a bonus if it happens.`,
+      why: `${The_} is doing a piece on ${town}'s new fighter, and asks the question every new fighter gets: what's the goal? Whatever ${me ? f.surname : "you"} say${me ? "s" : ""} goes in print, and the team will build the next stretch around it. A local sponsor has already offered a bonus if it happens.`,
     };
   }
   if (isChampion(w, f)) {
@@ -283,7 +284,7 @@ function askedBy(w: World, f: Fighter): { from: string; subject: string; why: st
   if (last && !last.ok) {
     return {
       from: manager(w),
-      subject: `After ${last.label.toLowerCase()}: a new target`,
+      subject: `After ${lowerStart(last.label)}: a new target`,
       why: `${last.label} didn't happen in time. The team sits down to reset: a goal that fits where ${you} ${me ? "is" : "are"} now, and a sponsor willing to back it.`,
     };
   }
@@ -291,7 +292,7 @@ function askedBy(w: World, f: Fighter): { from: string; subject: string; why: st
     return {
       from: "Your sponsor",
       subject: `${last.label} done. What's next?`,
-      why: `The sponsor that paid the bonus for "${last.label.toLowerCase()}" wants to back the next one. They want to know what ${you} ${me ? "is" : "are"} chasing now.`,
+      why: `The sponsor that paid the bonus for "${lowerStart(last.label)}" wants to back the next one. They want to know what ${you} ${me ? "is" : "are"} chasing now.`,
     };
   }
   const show = ["The Ground Game", "Corner Talk Live", "Off the Cage", "The Long Round"][k];
@@ -328,7 +329,7 @@ function offerGoals(w: World, f: Fighter): Message | null {
       ...ch.map((c, i) => {
         const odds = goalOdds(w, f, c.id, c.n);
         const by = dayText(w.day + Math.round(MONTHS[c.id] * MONTH));
-        return { id: `chapter:${c.id}:${c.n}`, label: chapterLabel(c), primary: i === 0, hint: `By ${by}, ${money(payFor(f, c.id))} bonus. ${odds.word}: ${odds.why.charAt(0).toLowerCase()}${odds.why.slice(1)}.` };
+        return { id: `chapter:${c.id}:${c.n}`, label: chapterLabel(c), primary: i === 0, hint: `By ${by}, ${money(payFor(f, c.id))} bonus. ${odds.word}: ${lowerStart(odds.why)}.` };
       }),
       { id: "chapter:none", label: "No goal for now", hint: "Nothing to win or lose. Asked again in about three months." },
     ],
@@ -401,7 +402,7 @@ function closeChapter(w: World, f: Fighter, c: Chapter, ok: boolean, how: string
     from: manager(w),
     subject: ok ? `Chapter done: ${label}` : `Chapter missed: ${label}`,
     body: ok
-      ? `${name} did it: ${label.toLowerCase()}. ${w.career.mode === "fighter" ? `The sponsor pays the ${money(c.pay)} bonus, ` : ""}the fans noticed, and it goes in the story of the career (legacy +2, morale up). Time for the next goal.`
+      ? `${name} did it: ${lowerStart(label)}. ${w.career.mode === "fighter" ? `The sponsor pays the ${money(c.pay)} bonus, the` : "The"} fans noticed, and it goes in the story of the career (legacy +2, morale up). Time for the next goal.`
       : `${how}. ${label} didn't happen in time, and it stings (morale down). A new goal next month: there's always the next chapter.`,
     facts: [{ k: "Goal", v: label, tone: ok ? "good" : "bad" }, { k: "Where it ended", v: how }],
   });
@@ -466,7 +467,7 @@ export function yearInReview(w: World): void {
       fighter: f.id,
       from: manager(w),
       subject: `${year} in review: ${w.career.mode === "manager" ? fullName(f) : "your year"}`,
-      body: `${lines.join(" ")} Here's ${year} in numbers, and where ${w.career.mode === "manager" ? f.first : "you"} stand going into ${t.y}.`,
+      body: `${lines.join(" ")} Here's ${year} in numbers, and where you stand going into ${t.y}.`,
       facts,
     });
   }

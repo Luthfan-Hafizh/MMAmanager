@@ -126,16 +126,16 @@ export function rangeProfile(f: Fighter, traits: Traits = traitsOf(f), noElbows 
   const k = f.tech;
   const elbows = noElbows ? 0 : k.elbows ?? 0;
   return {
-    long: c01(0.6 * t.range + 0.5 * t.teep + 0.45 * t.kick + 0.35 * t.jab + 0.3 * t.blitz + 0.35 * t.flash + 0.15 * t.lowKick
+    long: c01(0.6 * t.range + 0.5 * t.teep + 0.45 * t.kick + 0.35 * t.jab + 0.3 * t.blitz + 0.35 * t.flash + 0.15 * t.lowKick + 0.15 * t.stepIn + 0.2 * t.adapt
       + 0.04 * (k.teep ?? 0) + 0.03 * (k.jab ?? 0) + 0.015 * ((k.bodyKick ?? 0) + (k.headKick ?? 0) + (k.switchKick ?? 0))),
-    mid: c01(0.45 * t.counter + 0.35 * t.jab + 0.35 * t.power + 0.3 * t.volume + 0.3 * t.lowKick + 0.25 * t.mix + 0.2 * t.read
+    mid: c01(0.45 * t.counter + 0.35 * t.jab + 0.35 * t.power + 0.3 * t.volume + 0.3 * t.lowKick + 0.25 * t.mix + 0.2 * t.read + 0.3 * t.roll + 0.45 * t.stepIn + 0.2 * t.threat
       + 0.03 * ((k.counterRight ?? 0) + (k.checkHook ?? 0) + (k.overhand ?? 0)) + 0.015 * ((k.calfKick ?? 0) + (k.legKick ?? 0))),
-    inside: c01(0.9 * t.inside + 0.75 * t.elbow + 0.25 * t.body + 0.2 * t.power + 0.2 * t.clinch + 0.15 * t.headMove
+    inside: c01(0.9 * t.inside + 0.75 * t.elbow + 0.25 * t.body + 0.2 * t.power + 0.2 * t.clinch + 0.15 * t.headMove + 0.3 * t.brawl + 0.2 * t.wade + 0.15 * t.iron + 0.15 * t.roll
       + 0.05 * (elbows + (k.uppercut ?? 0)) + 0.04 * (k.liverShot ?? 0)),
-    clinch: c01(1.0 * t.clinch + 0.25 * t.elbow + 0.45 * t.fence + 0.4 * t.throw + 0.15 * t.catch + 0.1 * t.inside
+    clinch: c01(1.0 * t.clinch + 0.25 * t.elbow + 0.45 * t.fence + 0.4 * t.throw + 0.15 * t.catch + 0.1 * t.inside + 0.4 * t.pin + 0.45 * t.lock
       + 0.06 * (k.plumKnees ?? 0) + 0.03 * (elbows + (k.cageWrestling ?? 0) + (k.bodyLock ?? 0) + (k.judoThrow ?? 0)) + 0.02 * (k.trip ?? 0)),
     keep: c01(0.55 * t.range + 0.4 * t.teep + 0.3 * t.jab + 0.2 * t.counter + 0.15 * t.blitz + 0.2 * t.kick + 0.04 * (k.teep ?? 0) + 0.03 * (k.jab ?? 0)),
-    close: c01(0.5 * t.cage + 0.35 * t.headMove + 0.45 * t.inside + 0.4 * t.clinch + 0.2 * t.elbow + 0.15 * t.volume),
+    close: c01(0.5 * t.cage + 0.35 * t.headMove + 0.45 * t.inside + 0.4 * t.clinch + 0.2 * t.elbow + 0.15 * t.volume + 0.35 * t.wade + 0.3 * t.stepIn + 0.25 * t.brawl + 0.2 * t.roll + 0.25 * t.lock),
   };
 }
 
@@ -158,10 +158,10 @@ export function homeRange(rp: RangeProfile): RangeId {
 
 /** What a fighter's styles bring to a range, in a few words. */
 const CRAFT: Record<RangeId, [keyof Traits, string][]> = {
-  long: [["teep", "the teep"], ["kick", "the kicks"], ["range", "footwork at range"], ["jab", "the jab"], ["flash", "head kicks"], ["blitz", "blitzing in"]],
-  mid: [["counter", "counters"], ["power", "power"], ["volume", "volume"], ["lowKick", "low kicks"], ["jab", "the jab"], ["mix", "mixing it up"]],
-  inside: [["elbow", "elbows"], ["inside", "short hooks and uppercuts"], ["clinch", "knees in close"], ["body", "body shots"], ["headMove", "slipping inside"]],
-  clinch: [["clinch", "the plum and knees"], ["fence", "fence work"], ["throw", "throws"], ["elbow", "elbows"], ["catch", "catching kicks"]],
+  long: [["teep", "the teep"], ["kick", "the kicks"], ["range", "footwork at range"], ["jab", "the jab"], ["flash", "head kicks"], ["blitz", "blitzing in"], ["stepIn", "kicks to step in behind"]],
+  mid: [["counter", "counters"], ["power", "power"], ["volume", "volume"], ["lowKick", "low kicks"], ["jab", "the jab"], ["mix", "mixing it up"], ["roll", "the shoulder roll"], ["stepIn", "the step in behind the kick"], ["threat", "the takedown threat"]],
+  inside: [["elbow", "elbows"], ["inside", "short hooks and uppercuts"], ["clinch", "knees in close"], ["body", "body shots"], ["headMove", "slipping inside"], ["brawl", "swinging back"], ["wade", "walking through kicks"]],
+  clinch: [["clinch", "the plum and knees"], ["fence", "fence work"], ["throw", "throws"], ["elbow", "elbows"], ["catch", "catching kicks"], ["lock", "the body lock"], ["pin", "pinning on the fence"]],
 };
 
 /** A fighter's craft at a range in a few words, strongest first (no elbows under amateur rules). */

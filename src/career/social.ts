@@ -4,11 +4,13 @@
 // champion gets laughed at. The other fighter answers in character: some fire
 // back, some accept, some never reply.
 
-import type { Rng } from "../core/rng";
-import { clamp } from "../core/util";
+import { hashString, type Rng } from "../core/rng";
+import { clamp, tidyText } from "../core/util";
+import { readerWords } from "./clientwords";
 import { fmtDate } from "../core/time";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fighter, World } from "../model/types";
+import type { SceneLine } from "../story/types";
 import { addNews, fullName, isChampion, rankOf } from "../world/core";
 import { addHeat, addMoment, addPop, fcOf, heatOf, stageMul } from "./rivals";
 import { farewellSet } from "./farewell";
@@ -54,7 +56,7 @@ export function bmfEligible(w: World, f: Fighter): boolean {
 }
 
 export function calloutCheck(w: World, f: Fighter, t: Fighter, viaTalk = false): CalloutCheck {
-  const no = (why: string): CalloutCheck => ({ ok: false, why, credible: false, bookable: false, bmf: false });
+  const no = (why: string): CalloutCheck => ({ ok: false, why: readerWords(w, f, why), credible: false, bookable: false, bmf: false });
   if (t.id === f.id) return no("That's you.");
   if (f.status !== "active") return no("Retired fighters don't call anyone out.");
   if (farewellSet(w, f)) return no("Your farewell is set: the last fight is the only one left.");
@@ -62,7 +64,8 @@ export function calloutCheck(w: World, f: Fighter, t: Fighter, viaTalk = false):
   if (t.ctrl) return no("That's one of your own fighters.");
   if (t.gym === f.gym) return no(`You train with ${t.surname}.`);
   const fc = fcOf(w, f);
-  if (!viaTalk && fc?.lastSocial !== undefined && w.day - fc.lastSocial < COOLDOWN) return no(`You called someone out on ${fmtDate(fc.lastSocial, { year: false })}. Give it a few days or the fans stop listening.`);
+  if (!fc) return no(`${f.surname} isn't yours to speak for any more.`);
+  if (!viaTalk && fc.lastSocial !== undefined && w.day - fc.lastSocial < COOLDOWN) return no(`You called someone out on ${fmtDate(fc.lastSocial, { year: false })}. The fans will listen again from ${fmtDate(fc.lastSocial + COOLDOWN, { year: false })}.`);
   const samePromo = !!f.promo && t.promo === f.promo;
   const bookable = samePromo && t.div === f.div && PROMOTIONS[f.promo!].tier !== "amateur";
   const sf = standing(w, f);
@@ -76,13 +79,31 @@ export function calloutCheck(w: World, f: Fighter, t: Fighter, viaTalk = false):
   return { ok: true, credible, bookable, bmf };
 }
 
-function line(rng: Rng, f: Fighter, t: Fighter, tone: CallTone, bmf: boolean): string {
+/** The things there are to say in each tone. */
+function lines(f: Fighter, t: Fighter, tone: CallTone, bmf: boolean): string[] {
   const n = t.surname;
   const him = they(t, "him", "her");
-  if (bmf) return pick(rng, [`${n}, that BMF belt belongs to someone who fights like it. Bring it.`, `The BMF title should be on the line against me, ${n}. Let's give the fans a war.`]);
-  if (tone === "respect") return pick(rng, [`${n} is one of the best out there. I want to test myself against the best. Let's do it.`, `Nothing but respect for ${n}, but I think I beat ${him}. Let's find out.`, `${n} vs me makes sense for everybody. I'm ready when ${they(t, "he", "she")} is.`]);
-  if (tone === "callout") return pick(rng, [`${n}, you're next. Sign the contract.`, `I want ${n}. No more waiting around.`, `Everyone's talking about ${n}. Put ${him} in front of me.`]);
-  return pick(rng, [`${n} is overrated and everybody in the gym knows it. I'll prove it.`, `${n} has been ducking me. Stop hiding.`, `I'd stop ${n} inside two rounds. Easy money.`, `${n} talks like a champion and fights like a prospect.`]);
+  if (bmf) return [`${n}, that BMF belt belongs to someone who fights like it. Bring it.`, `The BMF title should be on the line against me, ${n}. Let's give the fans a war.`];
+  if (tone === "respect") return [`${n} is one of the best out there. I want to test myself against the best. Let's do it.`, `Nothing but respect for ${n}, but I think I beat ${him}. Let's find out.`, `${n} vs me makes sense for everybody. I'm ready when ${they(t, "he", "she")} is.`];
+  if (tone === "callout") return [`${n}, you're next. Sign the contract.`, `I want ${n}. No more waiting around.`, `Everyone's talking about ${n}. Put ${him} in front of me.`];
+  return [`${n} is overrated and everybody in the gym knows it. I'll prove it.`, `${n} has been ducking me. Stop hiding.`, `I'd stop ${n} inside two rounds. Easy money.`, `${n} talks like a champion and fights like a prospect.`];
+}
+
+/** The words as they'd be said today, there to be read before they're chosen. */
+export function callWords(w: World, f: Fighter, t: Fighter, tone: CallTone, asBmf = true): string {
+  const list = lines(f, t, tone, asBmf && calloutCheck(w, f, t, true).bmf && tone !== "respect");
+  return tidyText(list[hashString(`${w.seed}:${f.id}:${t.id}:${tone}:${Math.floor(w.day / 10)}`) % list.length]);
+}
+
+/** How likely somebody is to hit back, by their own character and what was said. */
+export function fireOdds(t: Fighter, tone: CallTone): number {
+  const p = t.pers;
+  return clamp((p.controversy - 6) / 14 + (tone === "trash" ? 0.25 : 0) - (p.temperament - 10) / 30, 0.05, 0.85);
+}
+
+/** How likely they are to say yes, when they don't hit back. */
+export function yesOdds(w: World, f: Fighter, t: Fighter): number {
+  return clamp(0.25 + t.pers.ambition / 40 + (standing(w, f) < standing(w, t) ? 0.15 : 0) + (t.streak <= -1 ? -0.15 : 0), 0.1, 0.8);
 }
 
 export interface CalloutResult {
@@ -91,43 +112,56 @@ export interface CalloutResult {
   reply: string;
   heat: number;
   pop: number;
+  /** How it was taken, and the answer as a line of a conversation. */
+  how: "laughed" | "fire" | "yes" | "silent";
+  back: SceneLine | null;
 }
 
-/** Call a fighter out in public. */
-export function callOut(w: World, rng: Rng, f: Fighter, t: Fighter, tone: CallTone, opts: { viaTalk?: boolean; asBmf?: boolean } = {}): CalloutResult {
+/** Call a fighter out in public. `words`: what's said, when it was chosen beforehand. A real fighter's answer is told, never made up as a quote. */
+export function callOut(w: World, rng: Rng, f: Fighter, t: Fighter, tone: CallTone, opts: { viaTalk?: boolean; asBmf?: boolean; words?: string } = {}): CalloutResult {
   const ck = calloutCheck(w, f, t, opts.viaTalk);
-  if (!ck.ok) return { text: ck.why ?? "Not possible.", quote: "", reply: "", heat: 0, pop: 0 };
+  if (!ck.ok) return { text: ck.why ?? "Not possible.", quote: "", reply: "", heat: 0, pop: 0, how: "silent", back: null };
   const fc = fcOf(w, f)!;
   const bmf = ck.bmf && (opts.asBmf ?? true);
   const tm = stageMul(f);
   const fame = clamp(t.pop / 45, 0.5, 2);
-  const quote = line(rng, f, t, tone, bmf);
+  const quote = opts.words ?? tidyText(pick(rng, lines(f, t, tone, bmf)));
   let popGain: number;
   let heat: number;
   let reply: string;
+  let how: CalloutResult["how"] = "silent";
+  let back: SceneLine | null = null;
+  const says = (verb: string, quotes: string[], told: string[]): string => {
+    const said = pick(rng, t.real ? told : quotes);
+    back = t.real ? { by: "scene", text: said } : { by: "other", who: t.surname, text: said };
+    return t.real ? said : `${t.surname}${verb}: "${said}"`;
+  };
   if (!ck.credible) {
     popGain = addPop(f, tone === "trash" ? -0.5 : -0.25);
     heat = addHeat(w, f, t, 3, `Called out ${t.surname}, who laughed it off`);
-    reply = `${t.surname}: "${pick(rng, ["Who?", "Get a few more wins and call me back.", "I don't know who that is, and neither do the fans.", "Nice try. Go and get ranked."])}"`;
+    how = "laughed";
+    reply = says("", ["Who?", "Get a few more wins and call me back.", "I don't know who that is, and neither do the fans.", "Nice try. Go and get ranked."], [`${t.surname} is asked about it at an airport, and has to ask who that is.`, `${t.surname} likes somebody else's joke about it. That's the whole answer.`, `${t.surname} doesn't answer. The fans do, and they're laughing.`]);
   } else {
     popGain = addPop(f, { respect: 0.5, callout: 0.9, trash: 1.5 }[tone] * tm * fame * (bmf ? 1.4 : 1));
     heat = addHeat(w, f, t, { respect: 6, callout: 12, trash: 22 }[tone] + (bmf ? 4 : 0), bmf ? "Called out for the BMF title" : `Called out (${CALL_TONES[tone].label.toLowerCase()})`);
-    const p = t.pers;
-    const fire = clamp((p.controversy - 6) / 14 + (tone === "trash" ? 0.25 : 0) - (p.temperament - 10) / 30, 0.05, 0.85);
-    const accept = clamp(0.25 + p.ambition / 40 + (standing(w, f) < standing(w, t) ? 0.15 : 0) + (t.streak <= -1 ? -0.15 : 0), 0.1, 0.8);
+    const fire = fireOdds(t, tone);
+    const accept = yesOdds(w, f, t);
     const roll = rng.next();
     if (roll < fire) {
       heat = addHeat(w, f, t, 9, `${t.surname} fired back`);
       addPop(f, 0.4 * tm);
       addPop(t, 0.4);
-      reply = `${t.surname} fires back: "${pick(rng, [`${f.surname} needs my name to sell tickets.`, `I'll put ${they(f, "him", "her")} to sleep and go home early.`, `Careful what you wish for, ${f.surname}.`, `${f.surname}? I've seen better on the regional scene.`])}"`;
+      how = "fire";
+      reply = says(" fires back", [`${f.surname} needs my name to sell tickets.`, `I'll put ${they(f, "him", "her")} to sleep and go home early.`, `Careful what you wish for, ${f.surname}.`, `${f.surname}? I've seen better on the regional scene.`], [`${t.surname} answers within the hour, and it isn't friendly.`, `${t.surname} records an answer in the car, and it's a long one.`, `${t.surname} is asked about it the same evening, and the camera has to move back.`, `${t.surname} posts a clip of a knockout, and your name under it.`]);
       addMoment(w, f, "reply", reply, t.id);
     } else if (roll < fire + accept * (1 - fire)) {
-      reply = `${t.surname} answers: "${pick(rng, ["You got it. Tell the matchmaker.", "Let's do it. Name the date.", "I don't need to talk. Send the contract."])}"`;
+      how = "yes";
+      reply = says(" answers", ["You got it. Tell the matchmaker.", "Let's do it. Name the date.", "I don't need to talk. Send the contract."], [`${t.surname} says yes before the evening is over.`, `${t.surname} answers with a yes, and asks for a date.`, `${t.surname} is up for it, and says so to the first camera there is.`]);
       if (ck.bookable) fc.callout = { target: t.id, until: w.day + 180, ok: true };
       addMoment(w, f, "reply", reply, t.id);
     } else {
       reply = `${t.surname} doesn't answer.`;
+      back = { by: "scene", text: reply };
     }
   }
   if (ck.bookable && ck.credible && !(fc.callout?.target === t.id && fc.callout.ok)) fc.callout = { target: t.id, until: w.day + 150 };
@@ -137,11 +171,11 @@ export function callOut(w: World, rng: Rng, f: Fighter, t: Fighter, tone: CallTo
   const big = f.promo && (PROMOTIONS[f.promo].tier === "major" || PROMOTIONS[f.promo].tier === "league");
   if (ck.credible && (big || t.pop > 30 || f.pop > 30)) {
     addNews(w, { kind: "booking", promo: f.promo ?? undefined, fighters: [f.id, t.id], text: bmf ? `${fullName(f)} calls out ${fullName(t)} for the BMF title.` : `${fullName(f)} calls out ${fullName(t)}${isChampion(w, t) ? ", the champion" : ""}.` });
-    if (reply.includes("fires back") && (big || t.pop > 40)) addNews(w, { kind: "booking", promo: t.promo ?? undefined, fighters: [t.id, f.id], text: `${fullName(t)} fires back at ${fullName(f)}.` });
+    if (how === "fire" && (big || t.pop > 40)) addNews(w, { kind: "booking", promo: t.promo ?? undefined, fighters: [t.id, f.id], text: `${fullName(t)} fires back at ${fullName(f)}.` });
   }
   const gain = Math.round(popGain * 10) / 10;
   const text = `"${quote}" ${reply}${ck.credible ? "" : " The fans aren't buying it yet."}`;
-  return { text, quote, reply, heat, pop: gain };
+  return { text, quote, reply, heat, pop: gain, how, back };
 }
 
 // ---------- fight talk ----------
@@ -181,6 +215,31 @@ export function talkableFights(w: World, f: Fighter, limit = 6): Bout[] {
   return out.slice(0, limit);
 }
 
+/** The fans side with whoever was kicked when they were down: for certain with the bigger name, now and then after a knockout. */
+export function mockRisk(w: World, f: Fighter, b: Bout): number {
+  const loser = w.fighters[b.res!.winner === "a" ? b.b : b.a];
+  return loser.pop > f.pop + 10 ? 1 : b.res!.method === "KO" ? 0.35 : 0;
+}
+
+const closeOne = (b: Bout) => b.res!.verdict === "split" || b.res!.verdict === "majority";
+
+/** What there is to say about a fight, in each tone: the words as they'd be said, to be read first. */
+export function talkWords(w: World, f: Fighter, b: Bout, tone: TalkTone): string {
+  const winner = w.fighters[b.res!.winner === "a" ? b.a : b.b];
+  const loser = w.fighters[b.res!.winner === "a" ? b.b : b.a];
+  if (tone === "callout") return callWords(w, f, winner, "callout");
+  const list: Record<Exclude<TalkTone, "callout">, string[]> = {
+    credit: [`Great performance by ${winner.surname}. Respect.`, `${winner.surname} looked sharp. Credit where it's due.`, `Tough night for ${loser.surname}, big win for ${winner.surname}. That's the sport.`],
+    doubt: closeOne(b)
+      ? [`${winner.surname} won that? Most people had it the other way.`, `I had it for ${loser.surname}. And I'd have finished both of them.`]
+      : [`That's it? I'm not impressed. ${winner.surname} isn't on my level.`, `Good win. Ask me again when ${winner.surname} has beaten somebody who hits back.`, `Everybody's talking about ${winner.surname}. I watched it twice and I still don't know why.`],
+    mock: [`${loser.surname} folded the moment it got hard. Same as always.`, `${loser.surname} should think about another job.`, `Nobody's surprised. ${loser.surname} was never that good.`],
+  };
+  const from = list[tone];
+  return tidyText(from[hashString(`${f.id}:${b.id}:${tone}`) % from.length]);
+}
+
+/** Say something about a fight in your division, and see how it's taken. */
 export function talkFight(w: World, rng: Rng, f: Fighter, b: Bout, tone: TalkTone): string {
   const fc = fcOf(w, f);
   if (!fc || !b.res?.winner) return "";
@@ -188,38 +247,28 @@ export function talkFight(w: World, rng: Rng, f: Fighter, b: Bout, tone: TalkTon
   const loser = w.fighters[b.res.winner === "a" ? b.b : b.a];
   fc.talked = [b.id, ...(fc.talked ?? [])].slice(0, 80);
   const tm = stageMul(f);
-  const close = b.res.verdict === "split" || b.res.verdict === "majority";
-  let text: string;
+  const close = closeOne(b);
+  const words = talkWords(w, f, b, tone);
+  let after = "";
   if (tone === "credit") {
     addPop(f, 0.35 * tm);
     addHeat(w, f, winner, -5);
-    text = pick(rng, [`Great performance by ${winner.surname}. Respect.`, `${winner.surname} looked sharp tonight. Credit where it's due.`, `Tough night for ${loser.surname}, big win for ${winner.surname}. That's the sport.`]);
   } else if (tone === "callout") {
-    const r = callOut(w, rng, f, winner, "callout", { viaTalk: true });
+    const r = callOut(w, rng, f, winner, "callout", { viaTalk: true, words });
     return r.text;
   } else if (tone === "doubt") {
     addHeat(w, f, winner, 10, `Wasn't impressed by the win over ${loser.surname}`);
     addPop(f, (close ? 1.1 : 0.6) * tm);
-    text = close ? `${winner.surname} won that? Most people had it the other way. I'd have finished both of them.` : `That's it? I'm not impressed. ${winner.surname} isn't on my level.`;
-    if (close) text += " The fans agree it was close.";
+    if (close) after = " The fans agree it was close.";
   } else {
-    const backlash = loser.pop > f.pop + 10 || (b.res.method === "KO" && rng.chance(0.35));
+    const risk = mockRisk(w, f, b);
+    const backlash = risk >= 1 || (risk > 0 && rng.chance(risk));
     addHeat(w, f, loser, 14, `Mocked the loss to ${winner.surname}`);
-    if (backlash) {
-      addPop(f, -1.2);
-      text = `${loser.surname} folded the moment it got hard. The fans didn't like that one.`;
-    } else {
-      addPop(f, (0.9 + f.pers.controversy / 25) * tm);
-      text = pick(rng, [`${loser.surname} folded the moment it got hard. Same as always.`, `${loser.surname} should think about another job.`, `Nobody's surprised. ${loser.surname} was never that good.`]);
-    }
+    addPop(f, backlash ? -1.2 : (0.9 + f.pers.controversy / 25) * tm);
+    if (backlash) after = " The fans didn't like that one.";
   }
-  addMoment(w, f, "talk", `"${text}"`, tone === "mock" ? loser.id : winner.id);
-  return `"${text}"`;
-}
-
-/** The heat between the player's fighter and the people they've talked about lately. */
-export function heatWith(w: World, f: Fighter, other: Fighter): number {
-  return heatOf(w, f.id, other.id);
+  addMoment(w, f, "talk", `"${words}"${after}`, tone === "mock" ? loser.id : winner.id);
+  return `"${words}"${after}`;
 }
 
 /** The people worth calling out: the champion and the ranked names in the division, rivals, and the BMF holder. */

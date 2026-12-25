@@ -1,36 +1,40 @@
-import { choiceOdds, situation, teamView } from "../../career/eventstory";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+// Messages (docs/plans/version-5-ui.md): who writes, what they say, and what you can answer. What wants
+// an answer stays on top of the list until it has one; every answer shows what it costs and what your
+// team makes of it, on the answer itself.
+
+import { useEffect, useState, type ReactNode } from "react";
+import type { ContractOffer, Message, World } from "../../model/types";
 import { fmtDate } from "../../core/time";
-import type { Message } from "../../model/types";
+import { countWord } from "../../core/util";
 import { answer } from "../../career/actions";
-import { deadlineOf, deadlineText, decisions } from "../../career/waiting";
-import { openSession, sessionById } from "../../career/media";
 import { adviseContract, adviseInjury } from "../../career/advisor";
-import { AdviceCard, FightOfferView } from "../advice";
-import { AskPicker, DeclinePicker } from "../decline";
-import { canAsk } from "../../career/snasks";
-import { changed, toast, useWorld } from "../../state/store";
-import { fullName } from "../../world/core";
-import { go, Link } from "../router";
-import { Empty, Facts, Seg } from "../components";
-import { Icons } from "../icons";
-import { MSG_ICON, MSG_KIND, MSG_TONE } from "../messages";
-import { SignDialog } from "../contractpaper";
-import type { ContractOffer } from "../../model/types";
+import { cantChoose } from "../../career/bank";
+import { situation, teamView } from "../../career/eventstory";
 import { markOf } from "../../career/guide";
+import { openSession, sessionById } from "../../career/media";
+import { canAsk } from "../../career/snasks";
+import { deadlineOf, deadlineText, decisions, invitations } from "../../career/waiting";
+import { fullName } from "../../world/core";
+import { changed, toast, useWorld } from "../../state/store";
+import { AdviceCard, FightOfferView } from "../advice";
+import { Choices, Replies, TooDear } from "../choices";
+import { Empty, Facts, Seg } from "../components";
+import { SignDialog } from "../contractpaper";
+import { AskPicker, DeclinePicker } from "../decline";
 import { GuideMark } from "../guide";
+import { MSG_KIND } from "../messages";
+import { go, Link, useVisit } from "../router";
+import { Oct } from "../scene";
+import { paragraphs, voiceOf } from "../voice";
+import { useMedia } from "../screen";
 
-/** The answers to a decision, with the guide's ring when it's the step under way. */
-function MarkRow({ at, children }: { at: ReturnType<typeof markOf>; children: ReactNode }) {
-  const row = <div className="row">{children}</div>;
-  return <div style={{ marginTop: 18 }}>{at ? <GuideMark at={at}>{row}</GuideMark> : row}</div>;
-}
-
-/** A big moment gets the full banner: belts, results, life, injuries, and anything the game flagged with facts. */
-const big = (m: Message) => m.kind === "title" || (m.kind === "result" && !!m.ref) || m.kind === "life" || m.kind === "injury" || (!!m.needs && !m.done && !!m.facts?.length);
+/** A big moment gets the stage: belts, results, the turns a life takes, injuries. */
+const big = (m: Message) => m.kind === "title" || (m.kind === "result" && !!m.ref) || m.kind === "injury" || (m.kind === "life" && !!m.needs);
 
 /** Messages drawn in the list at a time. */
 const LIST_PAGE = 50;
+
+const NONE: string[] = [];
 
 /** Within a day, the fight comes first: the result, then the belt, then the rest as they came. */
 function inOrder(list: Message[]): Message[] {
@@ -39,44 +43,58 @@ function inOrder(list: Message[]): Message[] {
   return [...list].sort((a, b) => b.day - a.day || rank(a) - rank(b) || at.get(a)! - at.get(b)!);
 }
 
+/** On a phone the list and the message are two pages: the list, and what was opened from it. */
+const NARROW = "(max-width: 860px)";
+
+/** What stands open on a message besides its answers: the reasons for a no, or what could be asked for. */
+type Open = { id: string; what: "no" | "ask" } | null;
+
 export function Inbox({ id }: { id?: string }) {
   const w = useWorld();
-  const [filter, setFilter] = useState<"all" | "unread" | "past">("all");
+  const narrow = useMedia(NARROW);
+  const [filter, setFilter] = useVisit<"all" | "unread" | "past">("inbox.filter", "all");
   // Earlier careers in this world: filed apart, under their own tab.
   const past = w.inbox.filter((m) => m.past).length;
-  // The reasons for turning a fight down, open for this message.
-  const [picking, setPicking] = useState<string | null>(null);
-  // The short-notice asks, open for this message.
-  const [asking, setAsking] = useState<string | null>(null);
+  const [open, setOpen] = useState<Open>(null);
   // A contract being signed on paper: the offer and the message it came in.
   const [signing, setSigning] = useState<{ o: ContractOffer; msg: string } | null>(null);
-  // On a phone the list and the message stack: opening one scrolls to it.
-  const bodyRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (id && bodyRef.current && window.matchMedia("(max-width: 860px)").matches) bodyRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [id]);
+  // The message open while the address names none, and what was read since "Unread" was chosen. Both stay
+  // until something else is chosen: gone the moment it's read or answered, the next would open in its
+  // place, be read in turn, and so on to the end of the list.
+  const [held, hold] = useVisit<string | undefined>("inbox.held", undefined, true);
+  const [seen, see] = useVisit<string[]>("inbox.seen", NONE);
   // What needs you stays on top until it's answered, the one that runs out soonest first, whatever
-  // the filter; the rest is for your information. One just opened stays among the unread.
+  // the filter; the rest is for your information.
   const waiting = decisions(w);
   const wait = filter === "past" ? [] : waiting;
-  const rest = inOrder(w.inbox.filter((m) => (filter === "past" ? !!m.past : !m.past && !waiting.includes(m) && (filter === "unread" ? !m.read || m.id === id : true))));
-  const cur = w.inbox.find((m) => m.id === id) ?? wait[0] ?? rest[0];
+  const rest = inOrder(w.inbox.filter((m) => (filter === "past" ? !!m.past : !m.past && !waiting.includes(m) && (filter === "unread" ? !m.read || m.id === (id ?? held) || seen.includes(m.id) : true))));
+  // On a phone nothing is open, and so nothing read, until it's chosen.
+  const cur = w.inbox.find((m) => m.id === id) ?? (narrow ? undefined : w.inbox.find((m) => m.id === held) ?? wait[0] ?? rest[0]);
+  useEffect(() => {
+    if (cur && held !== cur.id) hold(cur.id);
+  });
   // The newest 50 drawn, 50 more at a time: years of messages made the page slow to open. The
   // one open is always in the list.
-  const [pages, setPages] = useState(1);
-  useEffect(() => setPages(1), [filter]);
+  const [pages, setPages] = useVisit("inbox.pages", 1);
+  const choose = (v: typeof filter) => {
+    hold(undefined);
+    see(NONE);
+    setPages(1);
+    setFilter(v);
+  };
   const shownTo = Math.max(pages * LIST_PAGE, (cur ? rest.indexOf(cur) : -1) + 1);
   const older = rest.length - shownTo;
   useEffect(() => {
     if (cur && !cur.read) {
       cur.read = true;
+      see((was) => [...was, cur.id]);
       changed();
     }
   }, [cur?.id]);
   const act = (a: string) => {
     if (!cur) return;
     if (cur.kind === "contract" && a === "negotiate") {
-      go(`/contracts/${cur.fighter ?? ""}`);
+      go(cur.ref ? `/contracts/table/${cur.ref}` : `/contracts/${cur.fighter ?? ""}`);
       return;
     }
     if (cur.kind === "contract" && a === "sign" && cur.ref) {
@@ -93,6 +111,9 @@ export function Inbox({ id }: { id?: string }) {
       if (s) go(`/media/session/${s.id}`);
       return;
     }
+    const chosen = cur.actions?.find((x) => x.id === a);
+    const no = chosen ? cantChoose(w, cur, chosen) : null;
+    if (no) return toast(no, "bad");
     const text = answer(w, cur.id, a);
     if (a.startsWith("ask:")) {
       // The matchmaker's reply is the offer now.
@@ -105,18 +126,16 @@ export function Inbox({ id }: { id?: string }) {
     if (text) toast(text, a.startsWith("decline") || a === "reject" || a === "pull-out" ? "info" : "good");
     changed();
   };
-  // The guided first camp marks the message it's at (career/guide.ts).
-  const mark = cur ? markOf(w, cur) : null;
   // The decision answered, the next one waiting: one button away.
   const nextUp = waiting.filter((m) => m.id !== cur?.id);
+  const pick = (a: { id: string }) => (cur?.kind === "offer" && a.id === "decline" ? setOpen({ id: cur.id, what: "no" }) : act(a.id));
   // Keys 1 to 9 answer the open decision (not while typing, not with a modifier).
-  const pick = (a: { id: string }) => (cur?.kind === "offer" && a.id === "decline" ? (setAsking(null), setPicking(cur.id)) : act(a.id));
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
       const t = e.target as HTMLElement | null;
       if (t && t.closest("input, textarea, select, [contenteditable=true], [role=dialog]")) return;
-      if (!cur || !cur.actions || cur.done || picking === cur.id) {
+      if (!cur || !cur.actions || cur.done || (open?.id === cur.id && open.what === "no")) {
         if ((e.key === "n" || e.key === "N") && nextUp.length) go(`/inbox/${nextUp[0].id}`);
         return;
       }
@@ -130,207 +149,164 @@ export function Inbox({ id }: { id?: string }) {
   });
   const markAll = () => {
     for (const m of w.inbox) m.read = true;
+    see(NONE);
     changed();
   };
   const row = (m: Message) => {
-    const Ic = MSG_ICON[m.kind] ?? Icons.inbox;
-    const need = m.needs && !m.done;
     const by = deadlineOf(w, m);
+    const v = voiceOf(w, m.from, m);
     return (
-      <div key={m.id} className={`msg tone-${MSG_TONE[m.kind] ?? "blue"}${cur?.id === m.id ? " on" : ""}${m.read ? "" : " unread"}${need ? " need" : ""}`} onClick={() => go(`/inbox/${m.id}`)}>
-        <div className="k"><Ic /> {MSG_KIND[m.kind]}</div>
-        <div style={{ minWidth: 0 }}>
-          <div className="s">{m.subject}</div>
-          <div className="f ellip">{m.from}</div>
-        </div>
-        {by !== undefined ? <div className={`d by${by - w.day <= 1 ? " soon" : ""}`}>Answer {deadlineText(w, by)}</div> : <div className="d">{fmtDate(m.day, { year: false })}</div>}
-      </div>
+      <Link key={m.id} to={`/inbox/${m.id}`} className={`mi${cur?.id === m.id ? " on" : ""}${m.read ? "" : " unread"}${m.needs && !m.done ? " asks" : ""}`} aria-current={cur?.id === m.id ? "true" : undefined}>
+        <Oct initials={v.initials} color={v.color} size="sm" />
+        <span className="mi-b">
+          <b>{m.subject}</b>
+          <small>{v.name}</small>
+        </span>
+        {by !== undefined ? <span className={`mi-d by${by - w.day <= 1 ? " soon" : ""}`}>{by <= w.day ? "Today" : by === w.day + 1 ? "Tomorrow" : `By ${fmtDate(by, { year: false })}`}</span> : <span className="mi-d">{fmtDate(m.day, { year: false })}</span>}
+      </Link>
     );
   };
+  const unread = w.inbox.filter((m) => !m.read && !m.past && !waiting.includes(m)).length;
+  const first = waiting[0];
+  const firstBy = first ? deadlineOf(w, first) : undefined;
+  const still = first ? undefined : invitations(w)[0];
   return (
-    <div className="panel">
+    <>
+      <section className="band band-line">
+        <div className="wrap">
+          <h1>{waiting.length ? `${countWord(waiting.length)} ${waiting.length === 1 ? "answer" : "answers"} wanted` : unread ? `${unread} to read` : "All read"}</h1>
+          <p>{first ? <>{firstBy !== undefined ? `The first runs out ${deadlineText(w, firstBy).replace(/^by /, "on ")}` : "The days wait for it"}: <Link to={`/inbox/${first.id}`} className="link">{first.subject}</Link></> : still ? <>Nothing has to be answered. Open until {deadlineText(w, still.by!).replace(/^by /, "").replace("today", "tonight")}: <Link to={still.to!} className="link">{still.title}</Link></> : "Nobody waits for an answer."}</p>
+          <div className="band-line-r">
+            <Seg value={filter} onChange={choose} options={[{ v: "all", label: "All" }, { v: "unread", label: "Unread" }, ...(past ? [{ v: "past" as const, label: `Earlier careers (${past})` }] : [])]} />
+            {unread > 0 && <button className="btn sm ghost" onClick={markAll}>Mark all read</button>}
+          </div>
+        </div>
+      </section>
       {signing && w.fighters[signing.o.fighter] && (
         <SignDialog w={w} f={w.fighters[signing.o.fighter]} offer={signing.o} sign={() => answer(w, signing.msg, "sign") ?? ""} onClose={() => { setSigning(null); changed(); }} />
       )}
-      <div className="panel-h">
-        <Seg value={filter} onChange={setFilter} options={[{ v: "all", label: "All" }, { v: "unread", label: "Unread" }, ...(past ? [{ v: "past" as const, label: `Earlier careers (${past})` }] : [])]} />
-        <div className="acts">
-          <button className="btn sm ghost" onClick={markAll}>Mark all read</button>
-        </div>
+      <div className="wrap msgs">
+        {!(narrow && cur) && (
+          <nav className="msgs-list" data-keep="inbox" aria-label="Messages">
+            {wait.length > 0 && <h2>Wants an answer <b>{wait.length}</b></h2>}
+            {wait.map(row)}
+            {wait.length > 0 && rest.length > 0 && <h2>To read</h2>}
+            {rest.length === 0 && !wait.length && <Empty title={filter === "unread" ? "Nothing unread" : "Nothing here"} />}
+            {rest.slice(0, shownTo).map(row)}
+            {older > 0 && (
+              <button className="btn sm msgs-more" onClick={() => setPages(Math.ceil(shownTo / LIST_PAGE) + 1)}>
+                {older > LIST_PAGE ? `Show ${LIST_PAGE} more of ${older} older` : `Show ${older} older message${older === 1 ? "" : "s"}`}
+              </button>
+            )}
+          </nav>
+        )}
+        {(!narrow || cur) && (
+          <article className={`mr${cur && big(cur) ? " staged" : ""}`} key={cur?.id ?? "none"}>
+            {narrow && <Link to="/inbox" className="textlink mr-back">All messages</Link>}
+            {cur ? <Reading w={w} m={cur} open={open?.id === cur.id ? open.what : null} setOpen={(what) => setOpen(what ? { id: cur.id, what } : null)} act={act} pick={pick} nextUp={nextUp} /> : <Empty title="No messages">What people write to you is read here.</Empty>}
+          </article>
+        )}
       </div>
-      <div className="inbox">
-        <div className="inbox-list">
-          {wait.length > 0 && <div className="inbox-g wait">Needs you <b>{wait.length}</b></div>}
-          {wait.map(row)}
-          {wait.length > 0 && rest.length > 0 && <div className="inbox-g">For your information</div>}
-          {rest.length === 0 && <Empty title={filter === "unread" ? "Nothing unread" : "Nothing here"} />}
-          {rest.slice(0, shownTo).map(row)}
-          {older > 0 && (
-            <button className="btn sm ghost inbox-more" onClick={() => setPages(Math.ceil(shownTo / LIST_PAGE) + 1)}>
-              {older > LIST_PAGE ? <>Show {LIST_PAGE} more <span className="muted">· {older} older</span></> : `Show ${older} older message${older === 1 ? "" : "s"}`}
-            </button>
-          )}
+    </>
+  );
+}
+
+/** The answers to a decision, with the guide's ring when it's the step under way. */
+const Ringed = ({ at, children }: { at: ReturnType<typeof markOf>; children: ReactNode }) => (at ? <GuideMark at={at}>{children}</GuideMark> : <>{children}</>);
+
+/** What an open offer's own sheet says already: said once is enough. */
+const ON_SHEET = new Set(["Weight", "Your rank there", "Purse", "Answer by", "The cut", "Rounds"]);
+
+/** One message: who and what on top, their words, the facts, and the answers. */
+function Reading({ w, m, open, setOpen, act, pick, nextUp }: { w: World; m: Message; open: "no" | "ask" | null; setOpen: (o: "no" | "ask" | null) => void; act: (a: string) => void; pick: (a: { id: string }) => void; nextUp: Message[] }) {
+  // The guided first camp marks the message it's at (career/guide.ts).
+  const mark = markOf(w, m);
+  const v = voiceOf(w, m.from, m);
+  const f = m.fighter ? w.fighters[m.fighter] : undefined;
+  const wants = !!m.actions && !m.done;
+  const by = deadlineOf(w, m);
+  const agency = w.career.mode === "manager";
+  const offer = m.kind === "offer" && m.ref ? w.career.fightOffers.find((x) => x.id === m.ref) : undefined;
+  const live = offer && offer.status === "open" && !m.done ? offer : undefined;
+  const deal = m.kind === "contract" && m.ref && !m.done ? w.career.contractOffers.find((x) => x.id === m.ref && x.status === "open") : undefined;
+  const session = m.data?.session ? sessionById(w, String(m.data.session)) : undefined;
+  const injury = m.kind === "injury" && f && m.needs && wants ? adviseInjury(w, f, m.actions!.map((x) => x.id), m.ref) : null;
+  const tv = wants ? teamView(w, m) : null;
+  // Every answer with its price and the team's word on it, or a plain row of buttons.
+  const told = wants && (m.actions!.some((a) => a.hint) || m.kind === "life");
+  // A fight a standing order said yes to is a question about the terms: they're open from the start.
+  const asking = !!live && (open === "ask" || (!!live.yes && open !== "no")) && canAsk(w, live);
+  const stage = big(m);
+  const facts = live ? m.facts?.filter((x) => !ON_SHEET.has(x.k)) : m.facts;
+  // The answers come straight after the words: what led to it and where you stand are read under them.
+  const why = m.data?.why && <p className="mr-why"><b>Why now</b> {String(m.data.why)}</p>;
+  return (
+    <>
+      <header className={`mr-h${stage ? ` on-dark${m.kind === "title" ? " gold" : ""}` : ""}`}>
+        <Oct initials={v.initials} color={v.color} size={stage ? "lg" : undefined} />
+        <div>
+          <p className="mr-who">
+            <b>{v.name}</b>
+            <span>{m.needs && !m.done ? "wants an answer" : MSG_KIND[m.kind]}</span>
+            <span>{fmtDate(m.day, { dow: true })}</span>
+            {f && <Link to={`/fighter/${f.id}`} className="link">{fullName(f)}</Link>}
+            {m.past && <span className="badge">{m.past}</span>}
+          </p>
+          <h2>{m.subject}</h2>
+          {by !== undefined && <p className={`mr-by${m.needs && by - w.day <= 1 ? " soon" : ""}`}>Answer {deadlineText(w, by)}{wants && m.actions!.length > 1 && <span className="mr-keys"> · keys 1 to {Math.min(9, m.actions!.length)} answer</span>}</p>}
         </div>
-        <div className="msg-body" ref={bodyRef}>
-          {cur ? (
-            <>
-              {(() => {
-                const Ic = MSG_ICON[cur.kind] ?? Icons.inbox;
-                return (
-                  <div key={cur.id} className={`msg-banner tone-${MSG_TONE[cur.kind] ?? "blue"}${big(cur) ? " big" : ""}`}>
-                    <span className="msg-banner-i"><Ic /></span>
-                    <span className="msg-banner-k">{cur.needs && !cur.done ? `Decision · ${MSG_KIND[cur.kind]}` : MSG_KIND[cur.kind]}</span>
-                    {cur.needs && !cur.done && cur.actions && cur.actions.length > 1 && <span className="msg-banner-keys">Keys 1–{Math.min(9, cur.actions.length)} answer</span>}
-                  </div>
-                );
-              })()}
-              <h3>{cur.subject}</h3>
-              <div className="from">
-                {cur.past && <span className="badge" style={{ marginRight: 8 }}>{cur.past}</span>}
-                {cur.from} · {fmtDate(cur.day, { dow: true })}
-                {deadlineOf(w, cur) !== undefined && " "}
-                {deadlineOf(w, cur) !== undefined && <b className="msg-by">Answer {deadlineText(w, deadlineOf(w, cur)!)}</b>}
-                {cur.fighter && w.fighters[cur.fighter] && (
-                  <>
-                    {" · "}
-                    <Link to={`/fighter/${cur.fighter}`}>{fullName(w.fighters[cur.fighter])}</Link>
-                  </>
-                )}
-              </div>
-              {cur.data?.why && <p className="msg-why"><b>Why now</b>{String(cur.data.why)}</p>}
-              {cur.facts && cur.facts.length > 0 && (mark === "purse" ? <GuideMark at="purse"><Facts facts={cur.facts} /></GuideMark> : <Facts facts={cur.facts} />)}
-              <div className="text">{cur.body}</div>
-              {cur.kind === "life" && cur.needs && !cur.done && cur.fighter && w.fighters[cur.fighter] && (
-                <div className="msg-sit" aria-label="Where you stand">
-                  <span className="label">Where you stand</span>
-                  {situation(w, w.fighters[cur.fighter]).map((x) => (
-                    <span key={x.k} className={`sit ${x.tone ?? ""}`}><i>{x.k}</i>{x.v}</span>
-                  ))}
-                </div>
-              )}
-              {cur.data?.session && (() => {
-                const s = sessionById(w, String(cur.data!.session));
-                return s ? (
-                  <div className="notice" style={{ marginTop: 14 }}>
-                    {s.done ? (s.skipped ? "Skipped." : s.summary) : `${s.questions.filter((q) => q.picked !== undefined).length} of ${s.questions.length} questions answered.`}{" "}
-                    <Link to={`/media/session/${s.id}`} className="textlink">{s.done ? "See it" : "Back to the press room"}</Link>
-                  </div>
-                ) : null;
-              })()}
-              {cur.kind === "offer" && cur.ref && !cur.done && (() => {
-                const o = w.career.fightOffers.find((x) => x.id === cur.ref);
-                const f = o ? w.fighters[o.fighter] : null;
-                return o && f && o.status === "open" ? <div style={{ marginTop: 18 }}><FightOfferView w={w} o={o} f={f} /></div> : null;
-              })()}
-              {cur.kind === "injury" && cur.fighter && cur.needs && !cur.done && cur.actions && (() => {
-                const f = w.fighters[cur.fighter!];
-                const a = f ? adviseInjury(w, f, cur.actions!.map((x) => x.id), cur.ref) : null;
-                return a ? <div style={{ marginTop: 18 }}><AdviceCard a={a} /></div> : null;
-              })()}
-              {cur.kind === "contract" && cur.ref && !cur.done && (() => {
-                const o = w.career.contractOffers.find((x) => x.id === cur.ref);
-                const f = o ? w.fighters[o.fighter] : null;
-                return o && f && o.status === "open" ? <div style={{ marginTop: 18 }}><AdviceCard a={adviseContract(w, f, o)} /></div> : null;
-              })()}
-              {cur.actions && !cur.done && picking === cur.id && cur.kind === "offer" && (() => {
-                const o = w.career.fightOffers.find((x) => x.id === cur.ref && x.status === "open");
-                return o ? (
-                  <div style={{ marginTop: 18 }}>
-                    <DeclinePicker w={w} o={o} onCancel={() => setPicking(null)} onPick={(r) => { setPicking(null); act(`decline:${r}`); }} />
-                  </div>
-                ) : null;
-              })()}
-              {cur.actions && !cur.done && cur.kind === "offer" && (() => {
-                const o = w.career.fightOffers.find((x) => x.id === cur.ref && x.status === "open");
-                // A fight a standing order said yes to is a question about the terms: they're open from the start.
-                const open = !!o && (asking === cur.id || (!!o.yes && picking !== cur.id));
-                return o && open && canAsk(w, o) ? (
-                  <div style={{ marginTop: 18 }}>
-                    <AskPicker w={w} o={o} onCancel={o.yes ? undefined : () => setAsking(null)} onPick={(k) => { setAsking(null); act(`ask:${k}`); }} />
-                  </div>
-                ) : null;
-              })()}
-              {cur.actions && !cur.done && picking !== cur.id && (cur.actions.some((a) => a.hint) || cur.kind === "life") && (() => {
-                const tv = teamView(w, cur);
-                return (
-                  <div className="msg-choices">
-                    <div className="label">What each choice does{tv ? ` · ${tv.who}'s view` : ""}</div>
-                    <ul>
-                      {cur.actions.filter((a) => a.hint || tv).map((a) => {
-                        const od = choiceOdds(a.hint);
-                        return (
-                          <li key={a.id} className={a.danger ? "danger" : a.primary ? "primary" : ""}>
-                            <b>{a.label}</b>
-                            <span>
-                              {a.hint}
-                              {(od.band || od.lasts) && (
-                                <span className="odds">
-                                  {od.band && <span className={`mini-tag ${od.band === "likely" ? "good" : od.band === "even" ? "gold" : ""}`}>{od.pct}% chance · {od.band}</span>}
-                                  {od.lasts && <span className="mini-tag">Lasts {od.lasts}</span>}
-                                </span>
-                              )}
-                              {tv?.lines[a.id] && <em className="tv">"{tv.lines[a.id]}"</em>}
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                );
-              })()}
-              {cur.actions && !cur.done && picking !== cur.id && (
-                <MarkRow at={mark}>
-                  {cur.actions.map((a, i) => (
-                    <button key={a.id} className={`btn${a.primary ? " primary" : a.danger ? " danger" : ""}`} onClick={() => pick(a)}>
-                      {i < 9 && cur.actions!.length > 1 && <kbd className="key-hint">{i + 1}</kbd>}
-                      {a.label}{cur.kind === "offer" && a.id === "decline" ? "…" : ""}
-                    </button>
-                  ))}
-                  {cur.kind === "offer" && cur.ref && asking !== cur.id && (() => {
-                    const o = w.career.fightOffers.find((x) => x.id === cur.ref);
-                    return o && !o.yes && canAsk(w, o) ? <button className="btn" onClick={() => { setPicking(null); setAsking(cur.id); }}>Ask for…</button> : null;
-                  })()}
-                  {cur.kind === "offer" && cur.ref && (() => {
-                    const o = w.career.fightOffers.find((x) => x.id === cur.ref);
-                    return o ? <Link to={`/fighter/${o.opp}`} className="btn ghost">Scout the opponent</Link> : null;
-                  })()}
-                  {cur.kind === "contract" && cur.data?.first && w.fighters[String(cur.data.first)] && <Link to={`/fighter/${cur.data.first}`} className="btn ghost">Scout {w.fighters[String(cur.data.first)].surname}</Link>}
-                </MarkRow>
-              )}
-              {cur.outcome && (
-                <div className="msg-outcome">
-                  {cur.outcome.pick && <div className="label">You chose: <b>{cur.outcome.pick}</b></div>}
-                  {cur.outcome.facts.length > 0 ? <Facts facts={cur.outcome.facts} /> : <div className="tiny dim">Nothing in the numbers moved.</div>}
-                </div>
-              )}
-              {cur.done && (cur.done.length > 28 ? <p className="msg-done">{cur.done}</p> : <div className="badge" style={{ marginTop: 16 }}>{cur.done}</div>)}
-              {(cur.done || !cur.needs) && nextUp.length > 0 && (
-                <div className="next-decision">
-                  <span>{nextUp.length === 1 ? "One more decision waits" : `${nextUp.length} more decisions wait`}: <b>{nextUp[0].subject}</b></span>
-                  <button className="btn primary sm" onClick={() => go(`/inbox/${nextUp[0].id}`)}>Next decision <kbd className="key-hint">N</kbd></button>
-                </div>
-              )}
-              {cur.data?.away && (
-                <div style={{ marginTop: 16 }}>
-                  <Link to={`/away/${cur.id}`} className="btn primary">See the summary</Link>
-                </div>
-              )}
-              {cur.kind === "camp" && cur.ref && cur.fighter && w.bouts[cur.ref]?.status === "booked" && w.career.fighters.includes(cur.fighter) && (
-                <div style={{ marginTop: 16 }}>
-                  <Link to={`/fight/${cur.fighter}?tab=camp`} className={`btn${cur.stop ? " primary" : ""}`}>Open the fight camp</Link>
-                </div>
-              )}
-              {cur.kind === "result" && cur.ref && w.bouts[cur.ref] && (
-                <div style={{ marginTop: 16 }}>
-                  <Link to={`/event/${w.bouts[cur.ref].ev}`} className="btn">See the card</Link>
-                </div>
-              )}
-            </>
+      </header>
+      <div className="mr-say">{paragraphs(m.body).map((p, i) => <p key={i}>{p}</p>)}</div>
+      {!told && why}
+      {facts && facts.length > 0 && <Ringed at={mark === "purse" ? "purse" : null}><Facts facts={facts} /></Ringed>}
+      {session && (
+        <p className="notice">
+          {session.done ? (session.skipped ? "Skipped." : session.summary) : `${session.questions.filter((q) => q.picked !== undefined).length} of ${session.questions.length} questions answered.`}{" "}
+          <Link to={`/media/session/${session.id}`} className="textlink">{session.done ? "See it" : "Back to the press room"}</Link>
+        </p>
+      )}
+      {live && w.fighters[live.fighter] && <FightOfferView w={w} o={live} f={w.fighters[live.fighter]} />}
+      {injury && <AdviceCard a={injury} />}
+      {deal && w.fighters[deal.fighter] && <AdviceCard a={adviseContract(w, w.fighters[deal.fighter], deal)} />}
+      {live && wants && open === "no" && <DeclinePicker w={w} o={live} onCancel={() => setOpen(null)} onPick={(r) => { setOpen(null); act(`decline:${r}`); }} />}
+      {live && wants && asking && <AskPicker w={w} o={live} onCancel={live.yes ? undefined : () => setOpen(null)} onPick={(k) => { setOpen(null); act(`ask:${k}`); }} />}
+      {wants && open !== "no" && (
+        <Ringed at={mark === "purse" ? null : mark}>
+          {told ? (
+            <Replies w={w} m={m} onPick={pick} view={tv} />
           ) : (
-            <Empty title="No messages" />
+            <div className="mr-bar">
+              <Choices w={w} m={m} onPick={pick} keys />
+              {live && !live.yes && open !== "ask" && canAsk(w, live) && <button className="btn" onClick={() => setOpen("ask")}>Ask for…</button>}
+              {offer && <Link to={`/fighter/${offer.opp}`} className="textlink">Scout the opponent</Link>}
+              {m.kind === "contract" && m.data?.first && w.fighters[String(m.data.first)] && <Link to={`/fighter/${m.data.first}`} className="textlink">Scout {w.fighters[String(m.data.first)].surname}</Link>}
+            </div>
           )}
+          <TooDear w={w} m={m} />
+        </Ringed>
+      )}
+      {told && why}
+      {m.kind === "life" && m.needs && !m.done && f && (
+        <dl className="mr-sit" aria-label={agency ? `Where ${f.surname} stands` : "Where you stand"}>
+          <dt>{agency ? `Where ${f.surname} stands` : "Where you stand"}</dt>
+          {situation(w, f).map((x) => <dd key={x.k} className={x.tone}><i>{x.k}</i> {x.v}</dd>)}
+        </dl>
+      )}
+      {m.outcome && (
+        <div className="mr-out">
+          {m.outcome.pick && <p className="tk-you">{m.outcome.pick}</p>}
+          {m.outcome.facts.length > 0 ? <Facts facts={m.outcome.facts} /> : <p className="small dim">Nothing in the numbers moved.</p>}
         </div>
+      )}
+      {m.done && <p className="mr-done">{m.done}</p>}
+      <div className="row mr-more">
+        {m.data?.away && <Link to={`/away/${m.id}`} className="btn primary">See the summary</Link>}
+        {m.kind === "camp" && m.ref && m.fighter && w.bouts[m.ref]?.status === "booked" && w.career.fighters.includes(m.fighter) && <Link to={`/fight/${m.fighter}?tab=camp`} className={`btn${m.stop ? " primary" : ""}`}>Open the fight camp</Link>}
+        {m.kind === "result" && m.ref && w.bouts[m.ref] && <Link to={`/event/${w.bouts[m.ref].ev}`} className="btn">See the card</Link>}
+        {(m.done || !m.needs) && nextUp.length > 0 && (
+          <button className="btn primary" onClick={() => go(`/inbox/${nextUp[0].id}`)}>{nextUp.length === 1 ? "One more wants an answer" : `${nextUp.length} more want an answer`} <kbd className="key-hint tail">N</kbd></button>
+        )}
       </div>
-    </div>
+    </>
   );
 }

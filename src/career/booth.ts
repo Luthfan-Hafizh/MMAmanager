@@ -5,11 +5,12 @@
 
 import { fmtDate } from "../core/time";
 import { clamp, money } from "../core/util";
-import { PROMOTIONS, type PromoId } from "../data/promotions";
+import { PROMOTIONS, type PromoId, the } from "../data/promotions";
 import type { Bout, Fighter, MMAEvent, Message, World } from "../model/types";
 import { addNews, fullName, touch } from "../world/core";
 import { notify } from "./inbox";
 import { ledger } from "./money";
+import { youAre } from "./clientwords";
 
 const FEE: Record<string, number> = { major: 6000, league: 3000, regional: 800, local: 300 };
 
@@ -44,7 +45,7 @@ export function joinBooth(w: World): string {
   if (p.tier === "major" || p.tier === "league") addNews(w, { kind: "other", promo: o.promo, fighters: [f.id], text: `${fullName(f)} joins ${p.short}'s broadcast team.` });
   notify(w, { kind: "info", fighter: f.id, from: `${p.short} broadcast`, subject: "Welcome to the booth", body: `A headset, a seat cageside and ${money(o.fee)} a card. Before each main event the producer will ask for your call on air: who wins, and how. Get them right and the producers notice; get too many wrong and the seat goes to someone else.` });
   touch(w);
-  return `${fullName(f)} joins ${p.short}'s booth.`;
+  return `${youAre(w, f)} in ${the(o.promo)}'s booth now.`;
 }
 
 export function leaveBooth(w: World): string {
@@ -155,7 +156,7 @@ export function boothAfterEvent(w: World, ev: MMAEvent): void {
         : "No winner to call: the night ended without one.";
   if (bt.rating < 20) {
     w.career.booth = undefined;
-    notify(w, { kind: "info", fighter: f.id, from: `${p.short} broadcast`, subject: "The booth goes another way", body: `${line} After ${bt.calls} calls, ${bt.right} right, ${p.short} gives the seat to someone else. Thanks for the work.` });
+    notify(w, { kind: "info", fighter: f.id, from: `${p.short} broadcast`, subject: "The booth goes another way", body: `${line} After ${bt.calls} calls, ${bt.right} right, ${the(p.id)} gives the seat to someone else. Thanks for the work.` });
   } else {
     notify(w, { kind: "info", fighter: f.id, from: `${p.short} broadcast`, subject: `${A?.surname ?? "?"} vs ${B?.surname ?? "?"}: ${howRight ? "you called it" : sideRight ? "half right" : "the call missed"}`, body: `${line} ${money(bt.fee)} for the night. Calls so far: ${bt.right} right of ${bt.calls}.`, facts: [{ k: "Producers' opinion", v: `${bt.rating}/100`, tone: d > 0 ? "good" : d < 0 ? "bad" : undefined }] });
   }

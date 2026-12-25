@@ -6,7 +6,7 @@
 import type { Rng } from "../core/rng";
 import { fmtDate, ymd } from "../core/time";
 import { money } from "../core/util";
-import { countryOf } from "../data/countries";
+import { landOf } from "../data/countries";
 import { DIVISIONS } from "../data/divisions";
 import { simulate } from "../engine/sim";
 import type { Fighter, Message, MMAEvent, World } from "../model/types";
@@ -16,8 +16,9 @@ import { notify } from "../career/inbox";
 import { ledger } from "../career/money";
 import { chronicle } from "./history";
 import { moraleShift } from "../career/trust";
-
-export type SpecialKind = "stadium" | "debut" | "charity";
+import { cutOf } from "../career/share";
+import { openAir } from "../career/weather";
+import { youOr } from "../career/clientwords";
 
 const STADIUMS: { city: string; country: string; venue: string; seats: number }[] = [
   { city: "Las Vegas", country: "US", venue: "Allegiant Stadium", seats: 61000 },
@@ -48,7 +49,7 @@ const NEW_LANDS: { city: string; country: string; venue: string }[] = [
 
 export function specialLabel(ev: Pick<MMAEvent, "special" | "country">): string | null {
   if (ev.special === "stadium") return "Stadium show";
-  if (ev.special === "debut") return `First card in ${countryOf(ev.country).name}`;
+  if (ev.special === "debut") return `First card in ${landOf(ev.country)}`;
   if (ev.special === "charity") return "Charity night";
   return null;
 }
@@ -71,7 +72,7 @@ export function specialCardsMonthly(w: World, rng: Rng): void {
     if (!ev) return;
     const s = rng.pick(STADIUMS);
     Object.assign(ev, { city: s.city, country: s.country, venue: s.venue, special: "stadium" as const });
-    addNews(w, { kind: "other", promo: "ufc", ev: ev.id, big: true, text: `${ev.name} goes outdoors: ${s.venue} in ${s.city}, ${fmtDate(ev.day)}, with room for ${s.seats.toLocaleString("en-US")}. The biggest gate of the year, and a bigger crowd than most fighters will ever see.` });
+    addNews(w, { kind: "other", promo: "ufc", ev: ev.id, big: true, text: `${ev.name} goes ${openAir(ev) ? "outdoors" : "to a stadium"}: ${s.venue} in ${s.city}, ${fmtDate(ev.day)}, with room for ${s.seats.toLocaleString("en-US")}. The biggest gate of the year, and a bigger crowd than most fighters will ever see.` });
   } else if (t.m === 3 && rng.chance(0.6)) {
     const been = visited(w);
     const lands = NEW_LANDS.filter((x) => !been.has(x.country));
@@ -81,13 +82,13 @@ export function specialCardsMonthly(w: World, rng: Rng): void {
     const s = rng.pick(lands);
     Object.assign(ev, { city: s.city, country: s.country, venue: s.venue, special: "debut" as const });
     if (ev.kind === "fightnight") ev.name = "UFC Fight Night";
-    addNews(w, { kind: "other", promo: "ufc", ev: ev.id, big: true, text: `The UFC goes to ${countryOf(s.country).name} for the first time: ${s.venue}, ${s.city}, on ${fmtDate(ev.day)}. The country's own fighters will be first in line for the card.` });
-    chronicle(w, "debut", `The UFC's first card in ${countryOf(s.country).name}: ${s.venue}, ${s.city}.`);
+    addNews(w, { kind: "other", promo: "ufc", ev: ev.id, big: true, text: `The UFC goes to ${landOf(s.country)} for the first time: ${s.venue}, ${s.city}, on ${fmtDate(ev.day)}. The country's own fighters will be first in line for the card.` });
+    chronicle(w, "debut", `The UFC's first card in ${landOf(s.country)}: ${s.venue}, ${s.city}.`);
     // A fighter from there gets the call.
     for (const id of w.career.fighters) {
       const f = w.fighters[id];
       if (!f || f.country !== s.country || f.promo !== "ufc" || f.booked || f.status !== "active") continue;
-      notify(w, { kind: "news", fighter: f.id, from: "UFC matchmaker", subject: `The first UFC card in ${countryOf(s.country).name}`, body: `The UFC is coming to ${s.city}, and a card there needs its home fighters. Expect a call for ${fmtDate(ev.day)}: fight in front of your own country, the first time it has ever seen the UFC.` });
+      notify(w, { kind: "news", fighter: f.id, from: "UFC matchmaker", subject: `The first UFC card in ${landOf(s.country)}`, body: `The UFC is coming to ${s.city}, and a card there needs its home fighters. Expect a call for ${fmtDate(ev.day)}: fight in front of your own country, the first time it has ever seen the UFC.` });
       offerFight(w, rng, ev, f);
     }
   } else if (t.m === 9) {
@@ -114,8 +115,8 @@ export function specialResults(w: World, ev: MMAEvent): void {
       f.pop = Math.min(100, f.pop + lift);
       if (!isControlled(w, f.id)) continue;
       if (ev.special === "charity") charityAsk(w, f, ev);
-      else if (home && won) notify(w, { kind: "news", fighter: f.id, from: "The team", subject: `A hero at home`, body: `${fullName(f)} won on the first UFC card ${countryOf(ev.country).name} has ever seen. The country will remember the night, and the following back home just grew.`, facts: [{ k: "Popularity", v: `+${lift}`, tone: "good" }] });
-      else if (ev.special === "stadium") notify(w, { kind: "news", fighter: f.id, from: "The team", subject: `${ev.venue}`, body: `${fullName(f)} fought in a stadium: tens of thousands of people, and a night most fighters never get. ${won ? "And won it." : "It didn't go the way it should have, but the crowd saw a fight."}`, facts: [{ k: "Popularity", v: `+${lift}`, tone: "good" }] });
+      else if (home && won) notify(w, { kind: "news", fighter: f.id, from: "The team", subject: `A hero at home`, body: `You won on the first UFC card ${landOf(ev.country)} has ever seen. The country will remember the night, and the following back home just grew.`, facts: [{ k: "Popularity", v: `+${lift}`, tone: "good" }] });
+      else if (ev.special === "stadium") notify(w, { kind: "news", fighter: f.id, from: "The team", subject: `${ev.venue}`, body: `You fought in a stadium: tens of thousands of people, and a night most fighters never get. ${won ? "And won it." : "It didn't go the way it should have, but the crowd saw a fight."}`, facts: [{ k: "Popularity", v: `+${lift}`, tone: "good" }] });
     }
   }
 }
@@ -128,11 +129,11 @@ function charityAsk(w: World, f: Fighter, ev: MMAEvent): void {
     ref: `charity:${ev.id}:${f.id}`,
     from: "UFC community team",
     subject: "Give a share of the purse?",
-    body: `${ev.name} was the charity night. Most of the fighters on the card are giving a quarter of their show money to the children's hospitals. ${money(give)} from ${fullName(f)} would be named on the night's list. Nobody has to.`,
+    body: `${ev.name} was the charity night. Most of the fighters on the card are giving a quarter of their show money to the children's hospitals. A gift of ${money(give)} would put your name on the night's list${w.career.mode === "manager" ? ", out of the fighter's own purse" : ""}. Nobody has to.`,
     data: { give },
     actions: [
-      { id: "charity:give", label: `Give ${money(give)}`, primary: true },
-      { id: "charity:keep", label: "Keep the purse" },
+      { id: "charity:give", label: `Give ${money(give)}`, primary: true, hint: "Popularity and morale up, and named on the night's list." },
+      { id: "charity:keep", label: "Keep the purse", hint: "Nothing changes. Nobody has to." },
     ],
   });
 }
@@ -159,15 +160,15 @@ function exhibitionOffer(w: World, rng: Rng): void {
     ref: `exh:${f.id}:${w.day}`,
     from: "Exhibition promoter",
     subject: `One more night: ${f.surname} v ${opp.surname}`,
-    body: `A promoter wants ${fullName(f)} back for one night: an exhibition with ${fullName(opp)}, three rounds, no record, no rankings, a big crowd who remember them both. ${money(purse)} to show up. Retired fighters' bodies don't always say yes.`,
+    body: `A promoter wants you back for one night: an exhibition with ${fullName(opp)}, three rounds, no record, no rankings, a big crowd who remember you both. ${money(purse)} to show up. Retired fighters' bodies don't always say yes.`,
     data: { opp: opp.id, purse },
     facts: [
       { k: "Opponent", v: `${fullName(opp)}, ${opp.rec.w}-${opp.rec.l}` },
       { k: "Purse", v: money(purse), tone: "good" },
     ],
     actions: [
-      { id: "exh:yes", label: "Take the exhibition", primary: true },
-      { id: "exh:no", label: "Stay retired" },
+      { id: "exh:yes", label: "Take the exhibition", primary: true, hint: `${w.career.mode === "manager" ? `${money(purse)} to your client, ${cutOf(w, f.id)}% of it to you` : `${money(purse)} paid`}, and a little more popularity, win or lose. It goes on no record.` },
+      { id: "exh:no", label: "Stay retired", hint: "Nothing changes: the last fight stays the last fight." },
     ],
   });
 }
@@ -177,7 +178,7 @@ export function answerSpecial(w: World, m: Message, action: string): string {
   if (!f) return "";
   if (action === "charity:give") {
     const give = Number(m.data?.give ?? 0);
-    ledger(w, { amount: -give, what: "Charity night donation", cat: "other", fighter: f.id });
+    if (w.career.mode === "fighter") ledger(w, { amount: -give, what: "Charity night donation", cat: "other", fighter: f.id });
     f.pop = Math.min(100, f.pop + 2);
     moraleShift(w, f, 3, "Gave to the charity night");
     addNews(w, { kind: "other", fighters: [f.id], text: `${fullName(f)} gives ${money(give)} of the purse to the charity night's children's hospitals.` });
@@ -194,13 +195,16 @@ export function answerSpecial(w: World, m: Message, action: string): string {
     const won = out.winner === "a";
     const lost = out.winner === "b";
     const how = out.winner ? `${out.method === "DEC" ? "a decision" : out.method === "SUB" ? "a submission" : "a stoppage"} in round ${out.round}` : "a draw";
-    ledger(w, { amount: purse, what: `Exhibition with ${fullName(opp)}`, cat: "purse", fighter: f.id });
+    // A client's night is the client's purse: the agency gets its cut of it.
+    const cut = w.career.mode === "manager" ? cutOf(w, f.id) : 0;
+    if (cut) ledger(w, { amount: Math.round((purse * cut) / 100), what: `${cut}% of ${fullName(f)}'s exhibition`, cat: "commission", fighter: f.id });
+    else ledger(w, { amount: purse, what: `Exhibition with ${fullName(opp)}`, cat: "purse", fighter: f.id });
     f.pop = Math.min(100, f.pop + (won ? 4 : 2));
     const x = (w.career.exhibitions ?? []).find((e) => e.opp === opp.id && !e.res);
     if (x) x.res = won ? "W" : lost ? "L" : "D";
     const text = won ? `${fullName(f)} beats ${fullName(opp)} by ${how} in an exhibition: the old timing still there.` : lost ? `${fullName(opp)} beats ${fullName(f)} by ${how} in an exhibition between two retired fighters.` : `${fullName(f)} and ${fullName(opp)} go the distance in their exhibition: called a draw, and nobody minded.`;
     addNews(w, { kind: "other", fighters: [f.id, opp.id], big: true, text });
-    notify(w, { kind: "result", fighter: f.id, from: "Exhibition promoter", subject: `Exhibition: ${won ? "a win" : lost ? "a loss" : "a draw"} with ${opp.surname}`, body: `${text} ${money(purse)} paid. It goes on no record.`, facts: [{ k: "Result", v: won ? "Win" : lost ? "Loss" : "Draw", tone: won ? "good" : lost ? "bad" : undefined }, { k: "Purse", v: money(purse), tone: "good" }] });
+    notify(w, { kind: "result", fighter: f.id, from: "Exhibition promoter", subject: `Exhibition: ${won ? "a win" : lost ? "a loss" : "a draw"} with ${opp.surname}`, body: `${won ? `${youOr(w, f)} beat ${fullName(opp)} by ${how}: the old timing still there.` : lost ? `${fullName(opp)} beat ${youOr(w, f, false)} by ${how}.` : `${youOr(w, f)} and ${fullName(opp)} went the distance: called a draw, and nobody minded.`} ${money(purse)} paid. It goes on no record.`, facts: [{ k: "Result", v: won ? "Win" : lost ? "Loss" : "Draw", tone: won ? "good" : lost ? "bad" : undefined }, { k: "Purse", v: money(purse), tone: "good" }] });
     touch(w);
     return `The exhibition: ${won ? "won" : lost ? "lost" : "a draw"}, by ${how}.`;
   }

@@ -15,9 +15,9 @@
 // once and hear back with more.
 
 import type { Rng } from "../core/rng";
-import { clamp, money, noticeText } from "../core/util";
+import { clamp, money, noticeText, plural, lowerStart } from "../core/util";
 import { fmtDate } from "../core/time";
-import { PROMOTIONS, type PromoId } from "../data/promotions";
+import { PROMOTIONS, type PromoId, The, the } from "../data/promotions";
 import type { Fact, FightOffer, Fighter, FighterCareer, World } from "../model/types";
 import { addNews, fullName, isChampion, rankOf } from "../world/core";
 import { boutLimit, cutCheck } from "./shortnotice";
@@ -205,7 +205,7 @@ export function declineChoices(w: World, o: FightOffer): DeclineChoice[] {
       : { id: "hurt", label: "I'm carrying an injury", take: "They aren't convinced: you've been training at full tilt.", tone: "bad", cost: 6 },
     x.short
       ? { id: "camp", label: "Not enough time to get ready", take: `Fair on ${noticeText(x.days)}; it happens.`, tone: "good", cost: x.days <= 14 ? 0 : 1 }
-      : { id: "camp", label: "Not enough time to get ready", take: `${Math.round(x.days / 7)} weeks is a full camp. What's the real reason?`, tone: "bad", cost: 5 },
+      : { id: "camp", label: "Not enough time to get ready", take: `${plural(Math.round(x.days / 7), "week")} is a full camp. What's the real reason?`, tone: "bad", cost: 5 },
     x.weight
       ? { id: "weight", label: "I can't make that weight safely", take: "Understood: they'd rather you make weight.", tone: "good", cost: 1 }
       : { id: "weight", label: "I can't make that weight safely", take: "You make that weight every time.", tone: "bad", cost: 5 },
@@ -257,7 +257,7 @@ export function applyDecline(w: World, rng: Rng, o: FightOffer, reason: DeclineR
   const p = PROMOTIONS[o.promo];
   const before = rapport(w, f.id, o.promo);
   if (!choice.raise && owedNo(w, o) && fc?.favour) fc.favour.used = true;
-  adjustRapport(w, f, o.promo, -choice.cost, `Turned down ${opp.surname}: ${choice.label.charAt(0).toLowerCase()}${choice.label.slice(1)}`);
+  adjustRapport(w, f, o.promo, -choice.cost, `Turned down ${opp.surname}: ${lowerStart(choice.label)}`);
   if (choice.raise) {
     // The same fight, a better number, a few days to answer.
     const k = 1.15 + rng.next() * 0.1;
@@ -265,7 +265,7 @@ export function applyDecline(w: World, rng: Rng, o: FightOffer, reason: DeclineR
     o.win = Math.round((o.win * k) / 100) * 100;
     o.raised = true;
     o.expires = Math.max(w.day, Math.min(o.day - 7, w.day + 3));
-    return { reply: `${p.short} comes back with ${money(o.show)} to show${o.win ? ` and ${money(o.win)} to win` : ""} for the same fight. Answer by ${fmtDate(o.expires)}.`, raised: true, cost: choice.cost };
+    return { reply: `${The(p.id)} comes back with ${money(o.show)} to show${o.win ? ` and ${money(o.win)} to win` : ""} for the same fight. Answer by ${fmtDate(o.expires)}.`, raised: true, cost: choice.cost };
   }
   if (fc) {
     // The matchmaker moves on from this opponent for a while.
@@ -284,7 +284,7 @@ export function applyDecline(w: World, rng: Rng, o: FightOffer, reason: DeclineR
     if (p.tier !== "amateur") addNews(w, { kind: "booking", promo: o.promo, fighters: [f.id, opp.id], text: `${fullName(f)} has turned down a fight with ${fullName(opp)}, and ${opp.surname}'s team says so.` });
   }
   const after = rapport(w, f.id, o.promo);
-  const terms = before === after ? "" : ` Relations with ${p.short}: ${rapportLabel(after).toLowerCase()} (${after < before ? "" : "+"}${Math.round(after - before)}).`;
+  const terms = before === after ? "" : ` Relations with ${the(p.id)}: ${rapportLabel(after).toLowerCase()} (${after < before ? "" : "+"}${Math.round(after - before)}).`;
   const next = fc?.lastAsk && fc.lastAsk > w.day ? ` No new offer before ${fmtDate(fc.lastAsk)}, and it won't be ${opp.surname}.` : ` The next offer won't be ${opp.surname}.`;
   return { reply: `${choice.take}${terms}${next}`, cost: choice.cost };
 }

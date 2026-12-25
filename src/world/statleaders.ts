@@ -72,7 +72,7 @@ export function statLeaders(w: World, o: LeaderFilter): LeaderList[] {
     const real = pool.filter((f) => f.official && f.prior?.promo === "ufc" && f.prior.n >= LEADER_MIN.officialFights);
     const sub = (f: Fighter) => `${f.prior?.n ?? 0} UFC fights`;
     const of = (k: (f: Fighter) => number, text: (v: number) => string) => real.map((f) => ({ f, v: k(f), text: text(k(f)), sub: sub(f) }));
-    const min = `min. ${LEADER_MIN.officialFights} UFC fights`;
+    const min = `At least ${LEADER_MIN.officialFights} UFC fights`;
     return [
       list("slpm", "Strikes landed per minute", `Significant strikes, ${min}`, of((f) => f.official!.slpm, (v) => v.toFixed(2))),
       list("acc", "Striking accuracy", `Significant strikes landed of those thrown, ${min}`, of((f) => f.official!.acc / 100, pct)),
@@ -90,7 +90,7 @@ export function statLeaders(w: World, o: LeaderFilter): LeaderList[] {
   const sub = (f: Fighter) => `${f.stats.fights} fight${f.stats.fights === 1 ? "" : "s"}, ${Math.round(mins(f.stats))} min`;
   const rated = pool.filter((f) => f.stats.fights >= LEADER_MIN.fights && mins(f.stats) >= LEADER_MIN.minutes);
   const row = (f: Fighter, v: number, text: string) => ({ f, v, text, sub: sub(f) });
-  const min = `min. ${LEADER_MIN.fights} fights`;
+  const min = `At least ${LEADER_MIN.fights} fights`;
   return [
     list("sigL", "Significant strikes landed", "Every fight in this world", pool.filter(has).map((f) => row(f, f.stats.sigL, num(f.stats.sigL)))),
     list("slpm", "Strikes landed per minute", min, rated.map((f) => row(f, f.stats.sigL / mins(f.stats), (f.stats.sigL / mins(f.stats)).toFixed(2)))),

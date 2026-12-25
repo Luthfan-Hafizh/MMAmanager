@@ -78,8 +78,11 @@ export function useFold(label: string | undefined, keep?: boolean) {
   return { foldable: !!key, folded: !!key && folded, toggle, props };
 }
 
-/** A long page with the row of links: `page` names it, for what each panel's fold is kept under. */
-export function JumpPage({ page, children }: { page: string; children: ReactNode }) {
+/**
+ * A page whose panels fold: `page` names it, for what each panel's fold is kept under. With `links`,
+ * a row of links to the panels stays under the tabs, for a page too long to look over.
+ */
+export function JumpPage({ page, links, children }: { page: string; links?: boolean; children: ReactNode }) {
   const host = useRef<HTMLDivElement | null>(null);
   const bar = useRef<HTMLElement | null>(null);
   const scope = useRef<Scope>({ page, order: new Map() });
@@ -135,7 +138,7 @@ export function JumpPage({ page, children }: { page: string; children: ReactNode
       ro?.disconnect();
       root.removeProperty("--jump-h");
     };
-  }, [items.length >= 3]);
+  }, [links && items.length >= 3]);
   // The marked link stays in view in the row, without moving the page.
   useEffect(() => {
     const row = bar.current?.querySelector<HTMLElement>(".onpage-row");
@@ -154,7 +157,7 @@ export function JumpPage({ page, children }: { page: string; children: ReactNode
   };
   return (
     <FoldCtx.Provider value={scope.current}>
-      {items.length >= 3 && (
+      {links && items.length >= 3 && (
         <nav ref={bar} className="onpage" aria-label="On this page">
           <div className="onpage-row">
             {items.map((x) => (

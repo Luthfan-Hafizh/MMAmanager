@@ -7,7 +7,7 @@ import type { Rng } from "../core/rng";
 import { ageAt, ymd } from "../core/time";
 import { clamp } from "../core/util";
 import { DIVISIONS, type DivisionId } from "../data/divisions";
-import { PROMOTIONS, PROMO_IDS, type PromoId } from "../data/promotions";
+import { PROMOTIONS, PROMO_IDS, type PromoId, The } from "../data/promotions";
 import { ovrOf, pillarRating, type Pillar } from "../model/attributes";
 import type { Fighter, World } from "../model/types";
 import { addNews, fullName, rankOf, touch } from "./core";
@@ -153,8 +153,8 @@ function riseYearly(w: World, rng: Rng): void {
     if (Math.abs(now - was) >= 3 && (p.tier === "league" || p.prestige >= 45)) {
       const up = now > was;
       const text = up
-        ? `${p.short} lands a bigger broadcast deal: purses go up about ${Math.round(((now - was) / 40) * 100)}%, and fighters are calling it a real alternative now.`
-        : `${p.short} loses its broadcast deal and cuts back: purses fall, and some of its best are looking elsewhere.`;
+        ? `${The(p.id)} lands a bigger broadcast deal: purses go up about ${Math.round(((now - was) / 40) * 100)}%, and fighters are calling it a real alternative now.`
+        : `${The(p.id)} loses its broadcast deal and cuts back: purses fall, and some of its best are looking elsewhere.`;
       addNews(w, { kind: "other", promo: id, big: p.tier === "league", text });
       if (p.tier === "league") chronicle(w, "promo", text);
     }
@@ -181,7 +181,7 @@ function womenYearly(w: World, rng: Rng): void {
   (divs[pick.promo] ??= []).push(pick.d);
   applyWorld(w);
   const p = PROMOTIONS[pick.promo];
-  const text = `${p.short} adds a women's ${DIVISIONS[pick.d].name.replace(/^Women's /, "").toLowerCase()} division: the women's game keeps growing, and the first champion will be crowned within the year.`;
+  const text = `${The(p.id)} adds a women's ${DIVISIONS[pick.d].name.replace(/^Women's /, "").toLowerCase()} division: the women's game keeps growing, and the first champion will be crowned within the year.`;
   addNews(w, { kind: "other", promo: pick.promo, big: p.tier === "league", text });
   chronicle(w, "promo", text);
   touch(w);
@@ -210,7 +210,7 @@ function classYearly(w: World): void {
       continue;
     }
     f.pop = Math.min(100, f.pop + 5);
-    notify(w, { kind: "news", fighter: f.id, from: "The press", subject: `The class of ${year}`, body: `${fullName(f)} is named in the class of ${year}: the five prospects the sport is watching. The attention brings fans, and expectations with them.`, facts: [{ k: "Popularity", v: "+5", tone: "good" }] });
+    notify(w, { kind: "news", fighter: f.id, from: "The press", subject: `The class of ${year}`, body: `You're named in the class of ${year}: the five prospects the sport is watching. The attention brings fans, and expectations with them.`, facts: [{ k: "Popularity", v: "+5", tone: "good" }] });
   }
 }
 

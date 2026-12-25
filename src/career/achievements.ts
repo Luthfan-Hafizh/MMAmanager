@@ -4,8 +4,8 @@ import { endKind, isFinish } from "../engine/sim";
 import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fighter, World } from "../model/types";
-import { fullName } from "../world/core";
 import { notify } from "./inbox";
+import { lowerStart } from "../core/util";
 
 export const ACHIEVEMENTS: Record<string, { name: string; desc: string }> = {
   "first-win": { name: "First blood", desc: "Win a professional fight." },
@@ -31,7 +31,7 @@ function grant(w: World, f: Fighter, id: string, quiet = false): boolean {
   if (w.career.achievements.some((a) => a.id === id && a.fighter === f.id)) return false;
   w.career.achievements.push({ id, day: w.day, fighter: f.id });
   const a = ACHIEVEMENTS[id];
-  if (!quiet) notify(w, { kind: "info", fighter: f.id, from: "Milestone", subject: `${a.name}`, body: `${fullName(f)}: ${a.desc}`, read: false });
+  if (!quiet) notify(w, { kind: "info", fighter: f.id, from: "Milestone", subject: `${a.name}`, body: `You did it: ${lowerStart(a.desc)}`, read: false });
   return true;
 }
 
@@ -88,7 +88,7 @@ export function grantQuiet(w: World, f: Fighter, id: string): boolean {
 /** A milestone's name and what it asked, for the result message: "Dynasty (defend a UFC title three times)". */
 export function achievementText(id: string): string {
   const a = ACHIEVEMENTS[id];
-  return a ? `${a.name} (${a.desc.charAt(0).toLowerCase()}${a.desc.slice(1).replace(/\.$/, "")})` : id;
+  return a ? `${a.name} (${lowerStart(a.desc).replace(/\.$/, "")})` : id;
 }
 
 /**

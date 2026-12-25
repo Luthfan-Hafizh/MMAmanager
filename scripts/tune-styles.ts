@@ -2,16 +2,28 @@
 // in style-lab.ts), then moves each style's trait strength toward an even chance against the
 // average one of its kind, a few rounds over, and writes the table (src/data/stylebalance.ts).
 // Run it after an engine change that moves the styles apart; the style check says when.
-//   node scripts/run.mjs scripts/tune-styles.ts [--rounds=5] [--n=150] [--kind=strike|wrestle|grapple, or a list: wrestle,grapple] [--lo=0.6] [--hi=1.5]
+//   node scripts/run.mjs scripts/tune-styles.ts [--rounds=5] [--n=150] [--kind=strike|wrestle|grapple, or a list: wrestle,grapple] [--lo=0.6] [--hi=1.5] [--jobs=8]
 import { readFileSync, writeFileSync } from "node:fs";
 import { STYLE_BALANCE } from "../src/data/stylebalance";
 import { FIGHT_STYLES, type StyleId, type StyleKind } from "../src/data/fightstyles";
-import { REF, ladder } from "./style-lab";
+import { REF, ladderFrom, ladderPart, ladderParts, type LadderPart } from "./style-lab";
+import { inThreads, jobsFrom, reply, threadPart } from "./pool";
+
+/** A round of one kind with the balance as it stands, in one thread's share. */
+interface Part extends LadderPart { balance: Partial<Record<StyleId, number>> }
+const part = threadPart<Part>();
+if (part) {
+  Object.assign(STYLE_BALANCE, part.balance);
+  reply(ladderPart(part));
+} else await tune();
+
+async function tune(): Promise<void> {
 
 const args = process.argv.slice(2);
 const arg = (k: string, d: number) => Number(args.find((a) => a.startsWith(`--${k}=`))?.split("=")[1] ?? d);
 const rounds = arg("rounds", 5);
 const n = arg("n", 150);
+const jobs = jobsFrom(args);
 const only = args.find((a) => a.startsWith("--kind="))?.split("=")[1];
 const kinds: StyleKind[] = only ? (only.split(",") as StyleKind[]) : ["strike", "wrestle", "grapple"];
 /** How far a style's strength moves per point of its distance from an even chance. */
@@ -23,7 +35,8 @@ const HI = arg("hi", 2.2);
 for (let it = 1; it <= rounds; it++) {
   for (const kind of kinds) {
     // The same fights every round: only the balance changes between them.
-    const L = ladder(kind, n, 9000 + kinds.indexOf(kind) * 1000);
+    const parts = ladderParts(kind, n, 9000 + (["strike", "wrestle", "grapple"] as const).indexOf(kind) * 1000, jobs);
+    const L = ladderFrom(parts, await inThreads<Part, number[]>(parts.map((p) => ({ ...p, balance: { ...STYLE_BALANCE } })), jobs));
     const worst = Math.max(...L.ids.filter((i) => !REF.includes(i)).map((i) => Math.abs(L.strength[i] - 0.5)));
     console.log(`round ${it}, ${kind}: furthest from even ${(worst * 100).toFixed(1)} points`);
     for (const id of [...L.ids].sort((a, b) => L.strength[b] - L.strength[a])) {
@@ -64,3 +77,4 @@ ${body}
 `,
 );
 console.log(`\nWrote src/data/stylebalance.ts (${ids.length} styles balanced)`);
+}

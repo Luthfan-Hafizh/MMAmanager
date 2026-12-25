@@ -4,52 +4,81 @@
 //   - the press never asks about an answer to its own question, and names aren't said twice;
 //   - an amateur champion is the champion, and nobody is above the one who beat them pound for pound;
 //   - a double champion isn't asked for "the second belt", and a change of weight isn't leaving;
+//   - a champion of two weights who loses, gives up or is stripped of one belt fights where the other is;
 //   - "Never" means no takedowns; a camp can change; a camp that begins is announced;
 //   - a head injury in camp can ask for a later card, with a yes and a no;
+//   - hurt and fighting anyway, the fight can be thought about again, and in fight week the doctors ask;
+//   - an agency never pays a client's own fine, loan or gift; a fighter does;
+//   - an agency reads about its client, not "you"; a client says when it's enough, and may give another year;
+//   - hurt outside the gym (a crash, the neurologist's rest), or let go while hurt, with a fight booked: the fight is dealt with;
 //   - every short frame pays for going up a weight, for a move or for one fight, and gets it back;
 //     every tall one keeps its level; the first fight there is the one named;
-//   - a trip abroad can start early, and a ranked fighter can headline at home.
+//   - a trip abroad can start early, and a ranked fighter can headline at home;
+//   - a fighter who leaves a promotion is off its lists the same day, an interim champion takes a belt
+//     left behind, and no question is left open or answered with nothing;
+//   - an invitation has a last day, and past it the answer is its own no;
+//   - every weight has a show to fight at from anywhere, and made-up fighters have records a promotion signs;
+//   - the bank: past the limit nothing more is bought, a letter offers the ways out, and the debt
+//     ends in a plan or in court, never in a number without a floor.
 //   npm run check:career
 
 import rosterJson from "../public/data/roster.json";
 import lineageJson from "../public/data/lineage.json";
-import { createWorld } from "../src/world/create";
+import { createWorld, repair } from "../src/world/create";
 import type { RosterFile } from "../src/world/real";
-import type { Bout, Camp, MediaSession, Message, MMAEvent, World } from "../src/model/types";
+import type { Bout, Camp, Fighter, MediaSession, Message, MMAEvent, World } from "../src/model/types";
 import { Rng } from "../src/core/rng";
-import { DIVISIONS, neighbourDivisions, type DivisionId } from "../src/data/divisions";
+import { DIVISIONS, neighbourDivisions, type DivisionId, DIVISION_IDS } from "../src/data/divisions";
 import { PAST_TITLES } from "../src/data/pasttitles";
-import { PROMOTIONS, type PromoId } from "../src/data/promotions";
+import { PROMOTIONS, type PromoId, promoWith } from "../src/data/promotions";
 import { clockGap } from "../src/data/clock";
+import { REGION_IDS } from "../src/data/countries";
 import { DRAG, frameFit, payFrame, shortFor, TOO_SHORT } from "../src/data/body";
 import { onNight } from "../src/career/shortnotice";
 import { FightSim, readFight } from "../src/engine/sim";
 import { advance, advanceDay, fightNight, openFightNight, quickSim, resolvePlayerBout } from "../src/sim/advance";
 import { cwaDaily } from "../src/career/accountant";
-import { answer } from "../src/career/actions";
-import { blocking } from "../src/career/inbox";
+import { answerBrand, brandDaily, brandMonthlyAll } from "../src/career/brand";
+import { freemem } from "node:os";
+import { inThreads, jobsFrom, reply, threadPart } from "./pool";
+import { positiveTest } from "../src/world/testing";
+import { specialResults } from "../src/world/specialcards";
+import { bankMonthly, brokeUntil, cantChoose, cantPay, overdraft, PLAN_FEE, PLAN_MONTHS } from "../src/career/bank";
+import { advanceFor, grindMonthly, takeLoan } from "../src/career/grind";
+import { answer, autoAnswer, closeInvitations } from "../src/career/actions";
+import { campLine, campWarnings } from "../src/career/campline";
+import { blocking, lastDay, notify } from "../src/career/inbox";
+import { retirePlayer } from "../src/career/retire";
+import { agencyTalk, cantRaise, clientEndDaily, clientEndMonthly, raiseEnd, wouldListen } from "../src/career/clientend";
+import { aboutClient } from "../src/career/clientwords";
+import { deadlineOf } from "../src/career/waiting";
 import { askChoices, canAsk as canAskTerms } from "../src/career/snasks";
 import { setOfferOrder, setTerms } from "../src/career/orders";
 import { askReign, REIGN_PLANS, setReignPlan } from "../src/career/reign";
 import { rapport } from "../src/career/promoter";
 import { afterSession, comebackQuestions, quotable } from "../src/career/pressbook";
-import { secondBeltMonthly } from "../src/career/superfight";
+import { aiDoubleChampsMonthly, offerTwoBelts, secondBeltMonthly } from "../src/career/superfight";
 import { changeCamp, prepParts, swapCost } from "../src/career/camp";
 import { drillOver, mixOf, partnersOver, weeksToCome } from "../src/career/campmix";
-import { playerInjured, postponeBout } from "../src/career/injury";
+import { answerInjury, lookAgain, playerInjured, postponeBout } from "../src/career/injury";
 import { INJURY } from "../src/data/injuries";
 import { aiWeightMonthly, askMove, canAsk, canMove, moveDivision, moveOutlook, settleClimbs, shiftWeight, weightAskDaily } from "../src/career/moves";
 import { bestFly, chooseFly, FLY_DAYS, lagAfter, tripOf, tripPrep, type Trip } from "../src/career/trip";
 import { askHome, canAskHome, homePlace, mayHeadline } from "../src/career/homenight";
 import { amChampion, amPlace, amRankLabel, updateAmRanks } from "../src/world/amateur";
-import { fullName, nameLines, offeredFight, rankOf, signedFight, withRng } from "../src/world/core";
+import { fullName, nameLines, offeredFight, rankOf, signedFight, withRng, touchRoster } from "../src/world/core";
 import { homeNightOf, makeBout, offerFight, readyFor, wantsOffer } from "../src/world/matchmaking";
-import { p4pOf } from "../src/world/rankings";
-import { applyResult, fightInputFor } from "../src/world/results";
-import { refitReigns, reignOver } from "../src/world/titles";
+import { p4pOf, tidyRankings, updateRankings } from "../src/world/rankings";
+import { applyResult, fightInputFor, stripAtScale } from "../src/world/results";
+import { refitReigns, reignOver, tidyBelts, vacate } from "../src/world/titles";
+import { toFreeAgency } from "../src/career/offers";
+import { dropClient, pitch } from "../src/career/agency";
 
 const roster = rosterJson as unknown as RosterFile;
-const fails: string[] = [];
+let fails: string[] = [];
+/** The parts: none needs another's result, so they run side by side (`--only word` for some, `--jobs=1` for one after another). */
+const parts: { name: string; run: () => void }[] = [];
+const part = (name: string, run: () => void) => parts.push({ name, run });
 const ok = (what: string, yes: boolean, more = "") => {
   if (!yes) fails.push(`${what}${more ? ` (${more})` : ""}`);
   return yes;
@@ -115,8 +144,7 @@ function free(w: World): void {
   (f as { susp?: number }).susp = 0;
 }
 
-// ---- Offers: the order says yes, the fight still comes to be signed, with one thing to ask for ----
-{
+part("Offers: the order says yes, the fight still comes to be signed, with one thing to ask for", () => {
   const w = make(11, "ufc-arman-tsarukyan");
   const f = mine(w);
   setOfferOrder(w, f, "all");
@@ -161,19 +189,22 @@ function free(w: World): void {
       if (of && bt && msg) {
         seen++;
         const name = x.events[of.ev].name;
-        ok("an offer has the rounds and the card's name as they stand", of.rounds === bt.rounds && (of.shortNotice || (msg.body.includes(` ${bt.rounds} rounds`) && msg.body.includes(`at ${name} on`))), `${of.rounds} and ${bt.rounds}, ${name}: ${msg.body.slice(0, 200)}`);
+        ok("an offer has the rounds and the card's name as they stand", of.rounds === bt.rounds && (of.shortNotice || (new RegExp(` (?:${bt.rounds}|${bt.rounds === 5 ? "Five" : "Three"}) rounds`).test(msg.body) && msg.body.includes(`at ${name} on`))), `${of.rounds} and ${bt.rounds}, ${name}: ${msg.body.slice(0, 200)}`);
       }
       day(x, "decline:camp");
     }
   }
-  // With the question off, the day it is signed and the day the camp begins both stop Continue.
+  // With the question off, the day it is signed and the day the camp begins both stop Continue: one
+  // stop when it's signed seven weeks out or closer, since the camp starts that day ("Camp starts"),
+  // two when it's further out ("Fight signed", then "Fight camp starts" six weeks out). Offers the
+  // order doesn't take (a belt, short notice) are turned down, so every stop is the order's.
   const q = make(12, "ufc-arman-tsarukyan");
   const g = mine(q);
   setOfferOrder(q, g, "all");
   setTerms(q, g, false);
   const stops: Message[] = [];
-  for (let k = 0; k < 60 && stops.length < 2; k++) {
-    for (const x of blocking(q)) answer(q, x.id, x.kind === "offer" ? "accept" : x.actions?.[0]?.id ?? "ok");
+  for (let k = 0; k < 60 && stops.length < 2 && !stops[0]?.subject.startsWith("Camp starts"); k++) {
+    for (const x of blocking(q)) answer(q, x.id, x.kind === "offer" ? "decline:camp" : x.actions?.[0]?.id ?? "ok");
     const ev = fightNight(q);
     if (ev) {
       for (const b of openFightNight(q, ev)) resolvePlayerBout(q, b, quickSim(q, b));
@@ -184,12 +215,12 @@ function free(w: World): void {
     if (x?.stop) stops.push(x);
     if (x) x.read = true;
   }
-  ok("a fight an order signed stops Continue, and so does the start of the camp", stops.length === 2 && stops.every((x) => x.kind === "camp"), stops.map((x) => x.subject).join(" / "));
+  const both = stops.length === 2 ? stops[0].ref === stops[1].ref && stops[0].subject.startsWith("Fight signed") : stops.length === 1 && stops[0].subject.startsWith("Camp starts");
+  ok("a fight an order signed stops Continue, and so does the start of the camp", both && stops.every((x) => x.kind === "camp") && stops[0].body.startsWith("Signed for you"), stops.map((x) => `${x.subject} (${x.body.slice(0, 40)}…)`).join(" / ") || "no stop");
   console.log(`Offers: "${m?.body.slice(0, 90)}..."; Continue stopped at ${stops.map((x) => `"${x.subject}"`).join(" and ")}`);
-}
+});
 
-// ---- The champion's pace, and the calls to save a card ----
-{
+part("The champion's pace, and the calls to save a card", () => {
   const w = make(13, "ufc-joshua-van");
   const f = mine(w);
   askReign(w, f);
@@ -231,10 +262,9 @@ function free(w: World): void {
     }
   }
   console.log(`The reign: ${q?.actions?.map((a) => a.label).join(" / ")}; non-stop gives ${year.toFixed(1)} title fights a year`);
-}
+});
 
-// ---- The press, and names ----
-{
+part("The press, and names", () => {
   const w = make(14);
   const f = mine(w);
   for (const bad of ["Every word. Write it down again.", "I'd say it louder.", "Tonight I prove it.", "He's never felt power like mine."]) ok(`"${bad}" isn't an answer to bring back`, !quotable(bad));
@@ -261,10 +291,9 @@ function free(w: World): void {
   });
   ok("no name is written twice at the top of a page", twice.length === 0, twice.slice(0, 4).map(fullName).join(", "));
   console.log(`The press: kept ${kept.length} of 3 answers; asked again: "${back[0]?.q.slice(0, 110)}"`);
-}
+});
 
-// ---- An amateur champion, and pound for pound ----
-{
+part("An amateur champion, and pound for pound", () => {
   const w = createWorld(roster, { name: "Career", seed: 15, mode: "fighter", difficulty: "normal", created: { first: "Am", surname: "Champ", sex: "M", country: "PL", div: "BW", age: 20, height: 68, reach: 69, stance: "orthodox", art: "wrestling", talent: "prospect", start: "amateur" } } as never);
   const f = mine(w);
   const promo = f.promo!;
@@ -301,11 +330,34 @@ function free(w: World): void {
   withRng(p, (rng) => applyResult(p, rng, b, out));
   const now = p4pOf(p, "ufc", 15);
   ok("nobody stands above the champion who beat them, pound for pound", now.indexOf(lo.id) >= 0 && (now.indexOf(hi.id) < 0 || now.indexOf(lo.id) < now.indexOf(hi.id)), `${fullName(lo)} #${now.indexOf(lo.id) + 1}, ${fullName(hi)} #${now.indexOf(hi.id) + 1}`);
-  console.log(`Standing: ${before} -> "${label}"; ${fullName(lo)} beat ${fullName(hi)}: #${now.indexOf(lo.id) + 1} and #${now.indexOf(hi.id) + 1} pound for pound`);
-}
 
-// ---- Belts: the real two-weight champions, the second belt, and a reign that ended with a move ----
-{
+  // A win over a ranked fighter a weight up counts at home; a loss there costs half of one at home.
+  const trip = (win: boolean) => {
+    const q = make(17, "ufc-petr-yan");
+    const ps = q.promos.ufc;
+    const me = q.fighters[ps.ranks.BW![11]];
+    const them = q.fighters[ps.ranks.FW![4]];
+    const night = q.upcoming.map((id) => q.events[id]).find((e) => e.promo === "ufc")!;
+    for (const x of [me, them]) x.booked = null;
+    const bout = makeBout(q, night, me, them, "regular");
+    bout.div = "FW";
+    const res = quickSim(q, bout);
+    res.winner = win ? "a" : "b";
+    res.method = "DEC";
+    q.day = night.day;
+    const elo = me.elo;
+    withRng(q, (rng) => applyResult(q, rng, bout, res));
+    updateRankings(q, "ufc", ["BW"]);
+    return { place: rankOf(q, me), change: me.elo - elo };
+  };
+  const won = trip(true);
+  const lost = trip(false);
+  ok("a win over the number five a weight up makes a top-eight fighter at home", won.place !== null && won.place <= 8, `#12 to #${won.place}`);
+  ok("a loss a weight up costs less at home", lost.change < 0 && lost.change > -20, `${lost.change}`);
+  console.log(`Standing: ${before} -> "${label}"; ${fullName(lo)} beat ${fullName(hi)}: #${now.indexOf(lo.id) + 1} and #${now.indexOf(hi.id) + 1} pound for pound`);
+});
+
+part("Belts: the real two-weight champions, the second belt, and a reign that ended with a move", () => {
   // The list in the game against the real title history.
   const L = lineageJson as unknown as Record<string, Record<string, { id?: string; i?: number; w: string; u?: string }[]>> & { start: string };
   const start = (lineageJson as { start: string }).start;
@@ -372,10 +424,298 @@ function free(w: World): void {
   refitReigns(w);
   ok("an older save's reign is put right", (r.ended as string) === "weight" && (r.to as string | undefined) === "FW", `${r.ended}`);
   console.log(`Belts: ${compared} real champions' weights as in the title history; the second belt asked ${dbl} times of a double champion, ${one} of a single one; "${text}"`);
-}
+});
 
-// ---- Never means never ----
-{
+part("A champion of two weights: whatever happens to one belt, the other is where they fight", () => {
+  const both = (ctrl: boolean, clause = false) => {
+    const w = make(18, "ufc-petr-yan");
+    free(w);
+    const ps = w.promos.ufc;
+    const f = ctrl ? mine(w) : Object.values(w.fighters).find((x) => x.promo === "ufc" && x.div === "BW" && !x.ctrl && !x.booked && x.status === "active" && ps.champs.BW !== x.id)!;
+    for (const [d, ago] of [["BW", 400], ["FW", 60]] as const) {
+      for (const r of ps.reigns) if (r.div === d && r.lost === undefined) Object.assign(r, { lost: w.day - ago, ended: "lost" });
+      ps.champs[d] = f.id;
+      ps.interim[d] = null;
+      ps.contender[d] = null;
+      ps.reigns.push({ fighter: f.id, promo: "ufc", div: d, won: w.day - ago, defenses: d === "BW" ? 3 : 0, how: "won" });
+    }
+    if (clause && f.contract) f.contract.rematch = true;
+    f.booked = null;
+    updateRankings(w, "ufc", ["BW", "FW"]);
+    return { w, f, ps };
+  };
+  /** A title fight at one of the weights, won or lost; over the limit on the scale when told so. */
+  const fight = (w: World, f: Fighter, d: DivisionId, win: boolean, heavy = false) => {
+    const ps = w.promos.ufc;
+    const ev = w.upcoming.map((id) => w.events[id]).find((e) => e.promo === "ufc")!;
+    const opp = (ps.ranks[d] ?? []).map((id) => w.fighters[id]).find((x) => x && !x.ctrl && x.id !== f.id && x.status === "active")!;
+    for (const x of [f, opp]) x.booked = null;
+    const b = makeBout(w, ev, f, opp, "title", { div: d });
+    const out = quickSim(w, b);
+    out.winner = win ? "a" : "b";
+    out.method = "DEC";
+    out.detail = "unanimous decision";
+    w.day = ev.day;
+    if (heavy) {
+      b.weighIn = { a: DIVISIONS[d].limit + 4, b: DIVISIONS[d].limit, missA: true };
+      stripAtScale(w, b, f);
+    }
+    withRng(w, (rng) => applyResult(w, rng, b, out));
+    return { b, opp };
+  };
+  /** One belt, at the weight the fighter is at now, ranked nowhere, and nobody's contender at the old one. */
+  const settled = (w: World, f: Fighter, at: DivisionId) => {
+    const ps = w.promos.ufc;
+    const held = (Object.keys(ps.champs) as DivisionId[]).filter((d) => ps.champs[d] === f.id);
+    const open = ps.reigns.filter((r) => r.fighter === f.id && r.lost === undefined);
+    return f.div === at && held.join() === at && open.length === 1 && open[0].div === at && rankOf(w, f) === 0 && !Object.values(ps.ranks).some((l) => l?.includes(f.id)) && (Object.keys(ps.contender) as DivisionId[]).every((d) => ps.contender[d] !== f.id);
+  };
+  const why = (w: World, f: Fighter) => `${fullName(f)} at ${f.div}, belts ${(Object.keys(w.promos.ufc.champs) as DivisionId[]).filter((d) => w.promos.ufc.champs[d] === f.id).join("+") || "none"}, contender at ${(Object.keys(w.promos.ufc.contender) as DivisionId[]).filter((d) => w.promos.ufc.contender[d] === f.id).join("+") || "none"}`;
+
+  for (const ctrl of [false, true]) {
+    const who = ctrl ? "your" : "the world's";
+    let { w, f } = both(ctrl);
+    const { opp } = fight(w, f, "BW", false);
+    ok(`${who} champion of two weights, beaten at home, fights where the other belt is`, settled(w, f, "FW") && w.promos.ufc.champs.BW === opp.id, why(w, f));
+    ({ w, f } = both(ctrl));
+    fight(w, f, "FW", false);
+    ok(`${who} champion of two weights, beaten at the other, stays home`, settled(w, f, "BW"), why(w, f));
+    ({ w, f } = both(ctrl));
+    fight(w, f, "BW", true);
+    ok(`${who} champion of two weights keeps both with a win`, f.div === "BW" && w.promos.ufc.champs.BW === f.id && w.promos.ufc.champs.FW === f.id, why(w, f));
+    ({ w, f } = both(ctrl));
+    fight(w, f, "BW", true, true);
+    ok(`${who} champion of two weights, stripped on the scale, fights where the other belt is`, settled(w, f, "FW"), why(w, f));
+  }
+
+  // The player's: the question closes by itself, a rematch isn't promised, and the message says where the fights are.
+  let { w, f } = both(true, true);
+  offerTwoBelts(w, f, { id: "x" } as Bout);
+  ok("two belts: the promotion asks which", w.inbox.some((m) => m.data?.kind === "twobelts" && m.needs && !m.done));
+  fight(w, f, "BW", false);
+  const told = w.inbox.find((m) => /^Still the/.test(m.subject));
+  ok("one lost, the question is closed", !w.inbox.some((m) => m.data?.kind === "twobelts" && m.needs));
+  ok("and the player is told where the fights are now", !!told && /featherweight/.test(told.body) && /145/.test(told.body), told?.body);
+  const report = w.inbox.find((m) => /^Lost the title/.test(m.subject));
+  ok("no rematch is promised at a weight left for the other belt", !!report && !/rematch|contenders/i.test(report.body) && /still the featherweight champion/.test(report.body), report?.body);
+
+  // The Training page: a move to the other belt's weight keeps that belt, asks nobody and closes the question.
+  ({ w, f } = both(true));
+  offerTwoBelts(w, f, { id: "x" } as Bout);
+  const look = moveOutlook(w, f, "FW");
+  f.walk = 160;
+  const said = moveDivision(w, f, "FW");
+  ok("a move to the other belt's weight keeps that belt", settled(w, f, "FW") && !w.promos.ufc.champs.BW && /keeps? the featherweight belt/.test(said) && !w.inbox.some((m) => m.data?.kind === "twobelts" && m.needs), `${why(w, f)}: ${said}`);
+  ok("and the page says so beforehand", /belt is kept/.test(look.ranks) && /defence/.test(look.first), JSON.stringify(look));
+  // Every answer to the question.
+  for (const keep of ["BW", "FW"] as const) {
+    ({ w, f } = both(true));
+    offerTwoBelts(w, f, { id: "x" } as Bout);
+    answer(w, w.inbox.find((m) => m.data?.kind === "twobelts")!.id, `belts:keep:${keep}`);
+    ok(`"keep the ${keep} belt" keeps that one`, settled(w, f, keep), why(w, f));
+  }
+  // Out for months with both: vacating is said of both, and there's no belt left to choose.
+  ({ w, f } = both(true));
+  offerTwoBelts(w, f, { id: "x" } as Bout);
+  const both2 = withRng(w, (rng) => answerInjury(w, rng, f, "vacate", `belt:ufc:${f.div}`));
+  ok("hurt, a champion of two weights vacates both, and is told so", /bantamweight and featherweight titles are vacant/.test(both2) && !w.promos.ufc.champs.BW && !w.promos.ufc.champs.FW && !w.inbox.some((m) => m.data?.kind === "twobelts" && m.needs), both2);
+  // The world's: after some months the older belt goes.
+  ({ w, f } = both(false));
+  w.day += 100;
+  aiDoubleChampsMonthly(w);
+  ok("the world's champion of two weights settles for the newer belt", settled(w, f, "FW"), why(w, f));
+
+  // Older saves: beaten at home and left at the old weight with the other belt; and a belt kept at a weight left long ago.
+  ({ w, f } = both(false));
+  const heir = w.fighters[w.promos.ufc.ranks.BW![0]];
+  Object.assign(w.promos.ufc.reigns.find((r) => r.fighter === f.id && r.div === "BW" && r.lost === undefined)!, { lost: w.day - 5, ended: "lost" });
+  w.promos.ufc.champs.BW = heir.id;
+  w.promos.ufc.reigns.push({ fighter: heir.id, promo: "ufc", div: "BW", won: w.day - 5, defenses: 0, how: "won" });
+  tidyBelts(w);
+  ok("an older save's champion goes to the belt that was left", settled(w, f, "FW"), why(w, f));
+  ({ w, f } = both(false));
+  w.promos.ufc.champs.BW = heir.id;
+  w.promos.ufc.reigns = w.promos.ufc.reigns.filter((r) => !(r.fighter === f.id && r.div === "BW"));
+  tidyBelts(w);
+  ok("an older save's belt at a weight left long ago is given up", f.div === "BW" && w.promos.ufc.champs.FW !== f.id, why(w, f));
+  console.log(`Two belts: ${told?.subject}; "${said.slice(0, 90)}"`);
+});
+
+part("Hurt outside the gym with a fight booked: nobody walks to the cage with a broken hand unasked", () => {
+  const booked = (seed: number, days: number) => {
+    const w = make(seed);
+    until(w, () => !!signed(w), 200);
+    until(w, () => (signed(w)?.day ?? 0) - w.day <= days, 200);
+    const f = mine(w);
+    f.injury = null;
+    return { w, f, b: signed(w)! };
+  };
+  const { w, f, b } = booked(20, 30);
+  w.career.money = 5e6;
+  const m = notify(w, { kind: "life", fighter: f.id, from: "A dealer", subject: "The car", body: "Yours?", needs: true, actions: [{ id: "tempt:car:yes", label: "Buy it" }], data: { price: 1000 } });
+  let text = "";
+  for (let k = 0; k < 300 && !/crashed/.test(text); k++) text = answerBrand(w, new Rng(k), m, "tempt:car:yes");
+  const asked = w.inbox.find((x) => x.kind === "injury" && x.ref === b.id && x.needs && !x.done);
+  ok("a crash with a fight a month away asks what becomes of the fight", /crashed/.test(text) && !!f.injury && !!asked && asked.actions!.some((a) => a.id === "pull-out"), `${text}; ${asked?.subject}`);
+
+  const r = booked(21, 40);
+  const n = notify(r.w, { kind: "injury", fighter: r.f.id, from: "Neurologist", subject: "The brain scan", body: "Rest.", actions: [{ id: "brain:rest", label: "Rest" }, { id: "brain:on", label: "Carry on" }] });
+  const said = answer(r.w, n.id, "brain:rest");
+  ok("four months' rest takes the booked fight off", !r.f.booked && (r.b.status !== "booked" || (r.b.a !== r.f.id && r.b.b !== r.f.id)) && /is off/.test(said), said);
+
+  const d = booked(22, 20);
+  d.f.injury = { name: "Broken hand", area: "hand", until: d.b.day + 20, severity: 2, from: "training", start: d.w.day };
+  dropClient(d.w, d.f);
+  ok("let go while hurt, the fight goes on without them", !d.f.booked && (d.b.status !== "booked" || (d.b.a !== d.f.id && d.b.b !== d.f.id)));
+  console.log(`Hurt outside the gym: "${asked?.subject}"; "${said.slice(0, 120)}"`);
+});
+
+part("Who pays: in an agency career a client's own fine, loan and gift are the client's", () => {
+  const told: string[] = [];
+  for (const mode of ["manager", "fighter"] as const) {
+    const w = createWorld(roster, { name: "Career", seed: 23, mode, difficulty: "normal", ...(mode === "fighter" ? { takeover: "ufc-joshua-van" } : {}) } as never);
+    const agency = mode === "manager";
+    if (agency) {
+      const free = Object.values(w.fighters).filter((x) => x.promo === "ufc" && x.status === "active" && !x.ctrl && !x.booked).sort((a, b) => a.pop - b.pop).slice(0, 30);
+      for (let k = 0; k < 600 && !w.career.fighters.length; k++) pitch(w, new Rng(k), free[k % free.length], 10);
+      ok("an agency signs its first client", w.career.fighters.length > 0);
+    }
+    until(w, () => w.career.fighters.some((id) => { const b = w.bouts[w.fighters[id]?.booked ?? ""]; return !!b && !b.pending && w.day - w.start > 60; }), 300);
+    const f = w.fighters[w.career.fighters.find((id) => w.bouts[w.fighters[id]?.booked ?? ""]) ?? w.career.fighters[0]];
+    w.career.money = 500_000;
+    f.contract = { ...(f.contract ?? { promo: f.promo ?? "ufc", fights: 4, left: 3, win: 800_000, start: w.day, end: w.day + 700 }), show: 800_000 } as never;
+    const paid = (run: () => void): number => { const was = w.career.money; run(); return Math.round(was - w.career.money); };
+    // The charity night's share, a quarter of the show money.
+    const b = w.bouts[f.booked!];
+    const ev = w.events[b.ev];
+    const say = (m: { id: string; actions?: { id: string; label: string }[] } | undefined, id: string) => (m ? answer(w, m.id, m.actions!.find((a) => a.id.startsWith(id))!.id) : "");
+    const wasStatus = { s: b.status, r: b.res, sp: ev.special };
+    b.status = "done";
+    b.res = { winner: b.a === f.id ? "a" : "b", method: "DEC", round: 3, time: 300, detail: "" } as never;
+    ev.special = "charity";
+    specialResults(w, ev);
+    const ask = w.inbox.find((m) => m.ref === `charity:${ev.id}:${f.id}`);
+    let said = "";
+    const gift = paid(() => { said = say(ask, "charity:give"); });
+    ok(agency ? "a client's gift is the client's" : "a gift comes out of the bank", !!ask && /given/.test(said) && (agency ? gift === 0 : gift === 200_000), `${gift}, ${said}`);
+    b.status = wasStatus.s;
+    b.res = wasStatus.r;
+    ev.special = wasStatus.sp;
+    // A friend's business, and what comes of the loan a year on.
+    const fc = w.career.fc[f.id];
+    let loan = undefined as { id: string; needs?: boolean; actions?: { id: string; label: string }[]; facts?: { k: string; v: string }[] } | undefined;
+    const booked = f.booked;
+    f.booked = undefined as never;
+    for (let k = 0; k < 900 && !loan; k++) {
+      fc.temptDay = -9999;
+      fc.tempted = ["party", "car", "boss"];
+      (fc as { surprise?: number }).surprise = undefined;
+      if (fc.life) (fc.life as { last?: number }).last = undefined as never;
+      brandMonthlyAll(w, new Rng(k));
+      loan = w.inbox.find((m) => m.fighter === f.id && m.needs && !m.done && m.actions?.some((a) => a.id.startsWith("tempt:loan")));
+    }
+    const lent = loan ? paid(() => say(loan, "tempt:loan:half")) : -1;
+    ok(agency ? "a client's loan is the client's money" : "a loan comes out of the bank", !!loan && (agency ? lent === 0 && !!loan.facts?.some((x) => x.k === "Whose money") : lent > 0), `${lent}`);
+    if (fc.loan) {
+      fc.loan = { ...fc.loan, back: true, due: w.day };
+      brandDaily(w, new Rng(1));
+      const back = w.career.ledger.filter((e) => e.what === "A loan paid back").reduce((n, e) => n + e.amount, 0);
+      ok(agency ? "and so is what's paid back" : "and is paid back into it", !fc.loan && (agency ? back === 0 : back === lent), `${back}`);
+    }
+    f.booked = booked;
+    // A failed drug test.
+    const fine = paid(() => positiveTest(w, new Rng(2), f, "a supplement nobody had checked"));
+    const note = w.inbox.find((m) => m.subject === "Failed drug test" && m.fighter === f.id);
+    ok(agency ? "a client's fine is the client's" : "a fine comes out of the bank", (agency ? fine === 0 && /own to pay/.test(note?.body ?? "") : fine === 240_000) && /\$240,000/.test(note?.body ?? ""), `${fine}: ${note?.body}`);
+    told.push(`${mode}: gift ${gift}, loan ${lent}, fine ${fine}`);
+  }
+  console.log(`Who pays: ${told.join("; ")}`);
+});
+
+part("An agency reads about its client, and a client's career ends too", () => {
+  // The words: what's said to the fighter, as the manager reads it.
+  const he = { first: "Petar", surname: "Petrovic", sex: "M" } as Fighter;
+  const she = { first: "Lea", surname: "Martin", sex: "F" } as Fighter;
+  const told: [string, Fighter, string][] = [
+    ["Do you want to fight Volkov? You haven't lost in a year.", he, "Does Petar want to fight Volkov? Petar hasn't lost in a year."],
+    ["If you fight, you risk your knee; if you postpone, your camp starts again.", he, "If Petar fights, he risks his knee; if he postpones, his camp starts again."],
+    ["You're out of it, and you'd still be 5 weeks from fit.", she, "Lea is out of it, and she would still be 5 weeks from fit."],
+    ["\"You're next,\" says Volkov. You don't answer him.", he, "\"You're next,\" says Volkov. Petar doesn't answer him."],
+    ["You and Volkov are rivals now. You both want it.", he, "Petar and Volkov are rivals now. They both want it."],
+    ["The microphone is yours, Martin", she, "The microphone is Lea's"],
+    ["$14k gross; your commission is $2,100.", he, "$14k gross; your commission is $2,100."],
+    ["It comes with a thank-you on the purse, on the first card that fits you both.", he, "It comes with a thank-you on the purse, on the first card that fits them both."],
+  ];
+  for (const [from, f, to] of told) ok("a client's text for the manager", aboutClient(from, f) === to, `"${aboutClient(from, f)}", not "${to}"`);
+
+  // An agency with three clients: one old and beaten, one in the best years, one a champion's age with a belt behind.
+  const w = createWorld(roster, { name: "Career", seed: 29, mode: "manager", difficulty: "normal" } as never);
+  const free = Object.values(w.fighters).filter((x) => x.status === "active" && !x.ctrl && !x.booked && !x.amateur && x.promo && x.pop < 25).sort((a, b) => a.pop - b.pop).slice(0, 60);
+  for (let k = 0; k < 900 && w.career.fighters.length < 3; k++) pitch(w, new Rng(k), free[k % free.length], 10);
+  ok("an agency signs three clients", w.career.fighters.length >= 3, `${w.career.fighters.length}`);
+  const [old, young, third] = w.career.fighters.map((id) => w.fighters[id]);
+  const owner = w.career.retiredFighter;
+  const years = (f: Fighter, n: number, streak: number) => { f.birth = w.day - Math.round(n * 365.25); f.streak = streak; f.booked = undefined as never; f.injury = undefined as never; };
+  years(old, 40, -3);
+  years(young, 26, 3);
+  young.dmg = 20;
+  years(third, 41, -2);
+  w.day += 40;
+  const asked = (f: Fighter) => w.inbox.find((m) => m.fighter === f.id && m.needs && !m.done && m.actions?.some((a) => a.id.startsWith("end:")));
+  // Nobody with the best years ahead hears about it or raises it.
+  ok("a young client isn't ready to hear it", !wouldListen(w, young) && /isn't ready/.test(cantRaise(w, young) ?? "") && !raiseEnd(w, young).msg);
+  for (let k = 0; k < 400 && !asked(old); k++) clientEndMonthly(w, new Rng(k));
+  ok("a client past the best years comes to say it's enough", !!asked(old) && !asked(young), `${asked(old)?.subject}`);
+  ok("and it waits for an answer", blocking(w).some((m) => m.id === asked(old)?.id));
+  // Backed: the career ends, the agency goes on and its owner is still its owner.
+  const rep = w.career.agency!.rep;
+  const said = asked(old) ? answer(w, asked(old)!.id, "end:back") : "";
+  ok("a decision backed ends the career", old.status === "retired" && /has retired/.test(said) && !w.career.fighters.includes(old.id) && !old.ctrl && !old.promo, said);
+  ok("the agency goes on with its owner", w.career.retiredFighter === owner && w.career.retiredAt === undefined && w.career.fighters.includes(young.id) && w.career.agency!.rep > rep);
+  ok("the news tells it", w.news.some((n) => n.kind === "retire" && n.fighters?.includes(old.id)));
+  // One last fight: a year at most, and gone the morning after it.
+  const talk = raiseEnd(w, third);
+  const last = talk.msg ? answer(w, talk.msg, "end:last") : talk.text;
+  ok("one last fight is agreed", w.career.fc[third.id]?.ending?.last === w.day && !!last, last);
+  clientEndDaily(w);
+  ok("nothing ends before it", third.status === "active");
+  w.day += 60;
+  third.booked = undefined as never;
+  third.lastFight = w.day - 1;
+  clientEndDaily(w);
+  ok("the last fight was the last", third.status === "retired" && !w.career.fighters.includes(third.id));
+  // Another year: kept to the day, and asked for once.
+  years(young, 36, -2);
+  w.career.fc[young.id].morale = 80;
+  let agreed = 0;
+  let refused = 0;
+  for (let k = 0; k < 40 && !(agreed && refused); k++) {
+    const x = structuredClone(w) as World;
+    withRng(x, (rng) => { for (let i = 0; i < k; i++) rng.next(); });
+    const f = x.fighters[young.id];
+    for (let i = 0; i < 400 && !x.inbox.some((m) => m.fighter === f.id && m.needs && !m.done && m.subject.includes("had enough")); i++) clientEndMonthly(x, new Rng(i));
+    const m = x.inbox.find((q) => q.fighter === f.id && q.needs && !q.done && q.subject.includes("had enough"));
+    if (!m) break;
+    answer(x, m.id, "end:stay");
+    if (f.status === "retired") { refused++; continue; }
+    agreed++;
+    if (agreed > 1) continue;
+    for (let i = 0; i < 60; i++) clientEndMonthly(x, new Rng(i));
+    ok("another year is left in peace", !x.inbox.some((q) => q.needs && !q.done && q.fighter === f.id && q.subject.includes("had enough")) && !!cantRaise(x, f));
+    x.day += 335;
+    f.booked = undefined as never;
+    clientEndMonthly(x, new Rng(1));
+    const back = x.inbox.find((q) => q.needs && !q.done && q.fighter === f.id && q.subject.includes("had enough"));
+    ok("after it, there's no second year to ask for", !!back && !back.actions!.some((a) => a.id === "end:stay"), back?.actions?.map((a) => a.id).join(", "));
+  }
+  ok("asked for another year, some agree and some don't", agreed > 0 && refused > 0, `${agreed} agreed, ${refused} didn't`);
+  // The coach's word points where an agency can go, and speaks about the client.
+  const words = agencyTalk(w, young, "two knockout losses in the last three fights");
+  ok("the coach's word is for the agency", !/\byou/i.test(words) && /page, in the Story tab, under "The end"/.test(words), words);
+  console.log(`A client's end: backed, one last fight, another year (${agreed} agreed, ${refused} didn't)`);
+});
+
+part("Never means never", () => {
   const w = make(19);
   const pool = Object.values(w.promos.ufc.ranks).flat().map((id) => w.fighters[id!]).filter(Boolean);
   const rng = new Rng(77);
@@ -406,10 +746,9 @@ function free(w: World): void {
   const input = withRng(w, (r) => fightInputFor(w, b, r, 1, false)) as unknown as { own?: boolean[] };
   ok("the player's own plan is marked as the player's in a real fight", !!input.own?.[b.a === f.id ? 0 : 1]);
   console.log(`Takedowns on Never, 160 fights each: ${tally.join(", ")}`);
-}
+});
 
-// ---- The camp: changes, injuries ----
-{
+part("The camp: changes, injuries", () => {
   const w = make(11, "ufc-arman-tsarukyan");
   const f = mine(w);
   until(w, () => {
@@ -463,7 +802,7 @@ function free(w: World): void {
     playerInjured(x, new Rng(900 + s), g, INJURY.concussion, "training");
     const m = x.inbox.find((y) => y.kind === "injury" && !y.done && y.ref === bt.id);
     if (!m?.actions?.some((a) => a.id === "camp-later")) continue;
-    ok("the doctor's question says when it heals and which card is next", m.actions.some((a) => a.id === "camp-on") && m.actions.some((a) => a.id === "pull-out") && !!m.facts?.some((y) => y.k === "If you ask" && /Chance of a yes/.test(y.v)));
+    ok("the doctor's question says when it heals and which card is next", m.actions.some((a) => a.id === "camp-on") && m.actions.some((a) => a.id === "pull-out") && /\d% chance of .+, \d/.test(m.actions.find((a) => a.id === "camp-later")!.hint ?? "") && !!m.facts?.length, m.actions.map((a) => `${a.label}: ${a.hint}`).join(" / "));
     const was = bt.day;
     // Each copy of the world rolls its own dice.
     x.rng = new Rng(`later-${s}`).s;
@@ -478,10 +817,62 @@ function free(w: World): void {
   }
   ok("a later card can be a yes and a no", yes > 0 && no > 0, `${yes} yes, ${no} no`);
   console.log(`The camp: sparring changed for $${cost} (${parts.toFixed(3)} -> ${after.toFixed(3)}), copying partners ${Math.round(share * 100)}% of it; a concussion: "${said.slice(0, 120)}"`);
-}
+});
 
-// ---- Weight: the frame, and the first fight there ----
-{
+part("Hurt and fighting anyway: the question comes again", () => {
+  // One that can be fought with, and won't be healed by the night.
+  const kinds = Object.values(INJURY).filter((d) => d.fightable !== undefined);
+  let told = "";
+  for (let seed = 23; seed < 31 && !told; seed++) {
+    const w = make(seed, "ufc-brandon-royval");
+    const f = mine(w);
+    until(w, () => !!signed(w) && signed(w)!.day - w.day <= 30, 260);
+    const b = signed(w);
+    if (!b) continue;
+    const asks = () => w.inbox.find((m) => m.kind === "injury" && m.ref === b.id && m.needs && !m.done);
+    for (let s = 1; s < 400 && !(f.injury && f.injury.until - b.day > 3 && f.injury.until - b.day <= 14); s++) {
+      const had = asks();
+      if (had) w.inbox.splice(w.inbox.indexOf(had), 1);
+      f.injury = null;
+      playerInjured(w, new Rng(s), f, kinds[s % kinds.length], "training");
+      if (b.status !== "booked") break;
+    }
+    const first = asks();
+    if (b.status !== "booked" || !first) continue;
+    ok("hurt past the night, the fight is asked about", first.actions!.some((a) => a.id === "fight-hurt"), first.subject);
+    answer(w, first.id, "fight-hurt");
+    ok("the camp page's doctor offers to think again", campWarnings(w, f, b, campLine(w, f, b)!).some((x) => x.fix?.act === "hurt"));
+    w.day += 1;
+    const again = lookAgain(w, new Rng(1), f);
+    ok("asked again, it's the same choice as it stands today", !!again && again.id !== first.id && !!again.needs && again.actions!.some((a) => a.id === "pull-out"), again?.subject ?? "nothing");
+    ok("and only one question at a time", lookAgain(w, new Rng(1), f) === again);
+    answer(w, again!.id, "fight-hurt");
+    // Nobody asks until fight week, and then the doctors do; the opponent may be gone before that.
+    let asked = 0;
+    for (let i = 0; i < 60 && b.status === "booked" && w.day < b.day - 4 && !asked; i++) {
+      advanceDay(w);
+      if (asks()) asked = b.day - w.day;
+      else autoAnswer(w);
+    }
+    if (b.status !== "booked") {
+      ok("no question is left open about a fight that's off", !asks(), asks()?.subject);
+      continue;
+    }
+    ok("in fight week the doctors ask it themselves", asked === 5, `${asked} days out; hurt to ${f.injury?.until}, the night ${b.day}`);
+    if (asks()) answer(w, asks()!.id, "fight-hurt");
+    // A second injury on top of the first.
+    playerInjured(w, new Rng(3), f, kinds[0], "training");
+    const q = asks();
+    ok("a second injury on top asks again, or ends it", !!q || !signed(w), b.status);
+    if (q) answer(w, q.id, "pull-out");
+    ok("pulling out takes the fight off, and every question about it", !signed(w) && !asks(), `${b.status}, ${asks()?.subject}`);
+    told = `Hurt and fighting: "${first.subject}", then "${again?.subject}", and in fight week ${asked} days out`;
+  }
+  ok("a world where the fight stands until fight week", !!told);
+  console.log(told);
+});
+
+part("Weight: the frame, and the first fight there", () => {
   const w = make(20, "ufc-ilia-topuria");
   const f = mine(w);
   free(w);
@@ -586,10 +977,9 @@ function free(w: World): void {
   }
   ok("a named first fight came up", named.length > 0);
   console.log(`Weight: speed ${speed.toFixed(1)} -> ${there.toFixed(1)} up, ${back.toFixed(1)} back down; first fights named and made: ${named.join("; ")}`);
-}
+});
 
-// ---- The trip ----
-{
+part("The trip", () => {
   const at = (s: string) => ({ city: s.split(", ")[0], country: s.split(", ")[1] });
   const gap = (a: string, b: string) => clockGap(at(a), at(b));
   ok("Las Vegas to Abu Dhabi is half a day", Math.abs(gap("Las Vegas, US", "Abu Dhabi, AE")) === 12);
@@ -619,7 +1009,7 @@ function free(w: World): void {
       if (!q) day(w);
     }
     const camp = w.career.fc[f.id].camp!;
-    ok("four weeks out the coach asks when to fly", !!q && q.actions!.length >= 2 && !!q.facts?.some((x) => x.k === "Fight week"), q?.subject);
+    ok("four weeks out the coach asks when to fly", !!q && q.actions!.length >= 2 && q.actions!.every((a) => !!a.hint), `${q?.subject}: ${q?.actions?.map((a) => `${a.label}: ${a.hint}`).join(" / ")}`);
     const week = prepParts(w, f, b!).trip;
     const money = w.career.money;
     if (q) answer(w, q.id, "fly:ten");
@@ -646,10 +1036,9 @@ function free(w: World): void {
     ok("too late to change once there", /already/.test(chooseFly(w, f, b!, "week")));
     console.log(`The trip: ${tr!.from.city} to ${tr!.to.city}, ${tr!.hours} hours${tr!.high ? ` and ${tr!.high} m up` : ""}: ${week} in fight week, ${ten} ten days early for $${-paid[0]?.amount}`);
   }
-}
+});
 
-// ---- A fight on offer is no fight booked yet ----
-{
+part("A fight on offer is no fight booked yet", () => {
   const w = make(22, "ufc-ilia-topuria");
   const f = mine(w);
   const open = () => w.career.fightOffers.find((o) => o.fighter === f.id && o.status === "open");
@@ -684,10 +1073,9 @@ function free(w: World): void {
   ok("no fight is offered at the old weight while the promotion thinks about the move", before > 0 && /the answer comes by/.test(said) && cards().every((e) => !wantsOffer(y, g, e)), `${before} cards before; ${said}`);
   until(y, () => y.career.fc[g.id].weightAsk?.outcome !== undefined, 6, "decline:camp");
   ok("and the answer comes when it was promised", y.career.fc[g.id].weightAsk?.outcome !== undefined && !y.inbox.some((x) => /can't happen now/.test(x.body)));
-}
+});
 
-// ---- A main event at home ----
-{
+part("A main event at home", () => {
   const w = make(9, "ufc-tatsuro-taira");
   const f = mine(w);
   ok("a ranked fighter can ask for a card at home", mayHeadline(w, f) && canAskHome(w, f).ok && homePlace(f, "ufc")!.country === "JP");
@@ -723,7 +1111,7 @@ function free(w: World): void {
       playerInjured(x, new Rng(40 + s), g, INJURY.concussion, "training");
       const q = x.inbox.find((y) => y.kind === "injury" && !y.done && y.ref === bt.id);
       if (!q?.actions?.some((a) => a.id === "camp-later")) continue;
-      ok("the doctor's question says a later card isn't at home", !!q.facts?.some((y) => y.k === "If you ask" && /not at home/.test(y.v)));
+      ok("the doctor's question says a later card isn't at home", /not at home/.test(q.actions.find((a) => a.id === "camp-later")!.hint ?? ""), q.actions.map((a) => a.hint).join(" / "));
       x.rng = new Rng(`home-${s}`).s;
       answer(x, q.id, "camp-later");
       if (bt.ev === ev.id || bt.status !== "booked") continue;
@@ -784,12 +1172,225 @@ function free(w: World): void {
   // An unranked fighter is told why not.
   const u = make(9, Object.values(w.fighters).find((x) => x.promo === "ufc" && x.real && x.status === "active" && rankOf(w, x) === null && !x.booked)!.id);
   ok("an unranked fighter can't ask yet", !canAskHome(u, mine(u)).ok && PROMOTIONS.ufc.rankSize > 0);
-}
+});
 
-const secs = Math.round((Date.now() - t0) / 1000);
-if (fails.length) {
-  console.log(`\n${fails.length} failed:`);
-  for (const x of fails) console.log(`  FAIL ${x}`);
-  process.exit(1);
+part("Leaving: the lists, the belts and the questions", () => {
+  // A ranked free agent is on nobody's list the same day, and nobody is promised a title there.
+  const w = make(31, Object.values(make(31).fighters).find((x) => x.promo === "ufc" && x.real && (rankOf(make(31), x) ?? 0) >= 4)?.id ?? "ufc-paddy-pimblett");
+  const f = mine(w);
+  const d = f.div;
+  const was = w.promos.ufc.ranks[d]?.includes(f.id);
+  w.promos.ufc.contender[d] = f.id;
+  toFreeAgency(w, f);
+  ok("a free agent leaves the rankings the same day", !!was && !Object.values(w.promos.ufc.ranks).some((l) => l?.includes(f.id)) && w.promos.ufc.contender[d] !== f.id);
+
+  // A champion who leaves with an interim champion waiting: the belt passes on, above the list.
+  const u = make(32);
+  const c = mine(u);
+  const ps = u.promos.ufc;
+  ps.champs[c.div] = c.id;
+  ps.ranks[c.div] = ps.ranks[c.div]!.filter((id) => id !== c.id);
+  const next = u.fighters[ps.ranks[c.div]![0]];
+  ps.interim[c.div] = next.id;
+  ps.reigns.push({ fighter: next.id, promo: "ufc", div: c.div, won: u.day - 60, defenses: 0, how: "won", interim: true });
+  const before = next.reigns;
+  toFreeAgency(u, c);
+  ok("the interim champion takes a belt left behind", ps.champs[c.div] === next.id && !ps.interim[c.div] && next.reigns === before + 1);
+  ok("and stands above the numbered list", !ps.ranks[c.div]!.includes(next.id));
+  ok("the interim reign is closed", !ps.reigns.some((r) => r.fighter === next.id && r.interim && r.lost === undefined) && ps.reigns.some((r) => r.fighter === next.id && !r.interim && r.lost === undefined));
+
+  // The player's own interim champion hears of it.
+  const v = make(33);
+  const me = mine(v);
+  const vs = v.promos.ufc;
+  const champ = v.fighters[vs.ranks[me.div]!.find((id) => id !== me.id)!];
+  vs.champs[me.div] = champ.id;
+  vs.interim[me.div] = me.id;
+  vs.reigns.push({ fighter: me.id, promo: "ufc", div: me.div, won: v.day - 30, defenses: 0, how: "won", interim: true });
+  vacate(v, champ, "injury");
+  ok("the player's interim champion is told of the promotion", vs.champs[me.div] === me.id && v.inbox.some((m) => m.subject === "Undisputed champion" && m.fighter === me.id));
+
+  // Lists from an older save are put right when it opens.
+  vs.ranks[me.div] = [me.id, f.id, ...vs.ranks[me.div]!];
+  v.fighters[f.id].promo = null;
+  tidyRankings(v);
+  ok("an older save's lists hold only contenders who are there", !vs.ranks[me.div]!.includes(me.id) && !vs.ranks[me.div]!.includes(f.id));
+
+  // A question about something that is over gets an answer in words, and a client who leaves takes the questions along.
+  const m = notify(v, { kind: "result", fighter: me.id, from: "Cageside", subject: "The microphone is yours", body: "", needs: true, actions: [{ id: "callout:nobody", label: "Call out nobody" }] });
+  const said = answer(v, m.id, "callout:nobody");
+  ok("an answer is never silent", said.length > 20 && m.done === said && /moment has passed/.test(said), said);
+  const q = notify(v, { kind: "life", fighter: me.id, from: "Team", subject: "A question", body: "", needs: true, actions: [{ id: "life:yes", label: "Yes" }] });
+  dropClient(v, me);
+  ok("a client who leaves leaves no question open", !q.needs && q.done === "No longer your client");
+
+  // The player's own fighter retires: off the lists the same day too, and the belts stay.
+  const z = make(34);
+  for (const rank of [0, 4]) {
+    const y = make(34, Object.values(z.fighters).find((x) => x.promo === "ufc" && x.real && !x.booked && !offeredFight(z, x) && rankOf(z, x) === rank)!.id);
+    const old = mine(y);
+    const lists = () => Object.values(y.promos.ufc.ranks).some((l) => l?.includes(old.id)) || Object.values(y.promos.ufc.champs).includes(old.id) || Object.values(y.promos.ufc.contender).includes(old.id);
+    const listed = lists();
+    retirePlayer(y, old);
+    ok(`a ${rank ? "contender" : "champion"} who retires is off the lists the same day`, listed && old.status === "retired" && !old.promo && !old.contract && !lists());
+  }
+});
+
+part("Invitations: a last day each, and after it the answer is their own no", () => {
+  const w = make(35);
+  const f = mine(w);
+  const mics = () => w.inbox.filter((m) => m.actions?.some((a) => a.id === "callout:none"));
+  until(w, () => mics().length > 0, 420);
+  const mic = mics()[0];
+  ok("the microphone says until when it's open", !!mic && lastDay(mic) === mic.day + 7 && deadlineOf(w, mic) === lastDay(mic));
+  if (mic) {
+    while (w.day <= lastDay(mic)!) day(w);
+    ok("and stays open until then", !mic.done || w.day > mic.day + 7);
+    day(w);
+    ok("then it's put away with its own no", /^No answer in time\./.test(mic.done ?? "") && lastDay(mic) === undefined, mic.done);
+  }
+  for (let k = 0; k < 120; k++) day(w);
+  const stale = w.inbox.filter((m) => !m.done && !m.needs && m.actions?.length && !m.actions[0].id.startsWith("mate:") && w.day - m.day > 61);
+  ok("nothing stays open for months", !stale.length, stale.map((m) => `${m.subject}, ${w.day - m.day} days`).join("; "));
+
+  // A month abroad doesn't fit any more once a fight is made.
+  until(w, () => { const b = signed(w); return !!b && b.day - w.day > 10 && b.day - w.day < 70; }, 420);
+  const b = signed(w);
+  const away = notify(w, { kind: "training", fighter: f.id, from: "Head coach", subject: "A month abroad?", body: "", actions: [{ id: "trip:thai", label: "Thailand" }, { id: "trip:no", label: "Stay home" }] });
+  const had = w.career.money;
+  const said = answer(w, away.id, "trip:thai");
+  ok("a month abroad gives way to a fight made since", !!b && !w.career.fc[f.id].trip && w.career.money === had && said.includes("too close"), said);
+
+  // Gym mates on one ladder: that question stands while it's theirs, and goes when it isn't.
+  const mate = Object.values(w.fighters).find((x) => x.status === "active" && x.id !== f.id && x.div === f.div && x.promo === f.promo)!;
+  const home = mate.gym;
+  mate.gym = f.gym;
+  const q = notify(w, { kind: "life", fighter: f.id, from: "The team", subject: "Two of ours, one ladder", body: "", data: { mate: mate.id }, actions: [{ id: "mate:fight", label: "We'd fight" }, { id: "mate:refuse", label: "Never" }] });
+  q.day -= 200;
+  closeInvitations(w);
+  const stood = !q.done;
+  mate.gym = home === f.gym ? "" : home;
+  closeInvitations(w);
+  ok("the question about a gym mate lasts as long as they share the gym", stood && !!q.done && /don't share/.test(q.done), q.done);
+});
+
+part("The weights a show runs, and the records of the fighters in it", () => {
+  // Wherever a fighter is from, and at any weight, a show of every stage has fights for them.
+  const bad: string[] = [];
+  for (const r of REGION_IDS) for (const d of DIVISION_IDS) for (const t of ["amateur", "local", "regional"] as const) {
+    const p = promoWith(r, t, d);
+    if (!p?.divisions.includes(d)) bad.push(`${r} ${t} ${d}`);
+  }
+  ok("every weight has a show to fight at, wherever a fighter is from", !bad.length, bad.slice(0, 6).join(", "));
+
+  // An older save with a fighter signed where the weight isn't run: free to find a show that does.
+  const base = make(41);
+  const w = make(41, Object.values(base.fighters).find((x) => x.promo === "ufc" && x.real && x.div === "WBW" && !signedFight(base, x) && rankOf(base, x) === null)?.id);
+  const f = mine(w);
+  const wrong = (Object.values(PROMOTIONS).find((p) => p.tier === "regional" && !p.divisions.includes(f.div)) ?? PROMOTIONS.ufc).id;
+  f.promo = wrong;
+  f.contract = { ...f.contract!, promo: wrong };
+  touchRoster(w, f);
+  repair(w);
+  ok("a fighter signed where the weight isn't run is let go when the save opens", f.div === "WBW" && wrong !== "ufc" && f.promo === null && f.contract === null && w.inbox.some((m) => m.subject === "Free agent" && m.fighter === f.id));
+
+  // The made-up fighters' records: winners, as the real rosters are, and champions more than anyone.
+  let losing = 0;
+  let total = 0;
+  const weak: string[] = [];
+  for (const [id, ps] of Object.entries(w.promos) as [PromoId, (typeof w.promos)[PromoId]][]) {
+    const p = PROMOTIONS[id];
+    if (!["local", "regional", "league"].includes(p.tier)) continue;
+    for (const x of Object.values(w.fighters)) {
+      if (x.promo !== id || x.real || x.status !== "active") continue;
+      const n = x.rec.w + x.rec.l;
+      if (n < 4) continue;
+      total++;
+      if (x.rec.w < n * (p.tier === "local" ? 0.35 : 0.5)) losing++;
+    }
+    for (const c of Object.values(ps.champs)) {
+      const x = c ? w.fighters[c] : null;
+      if (x && !x.real && (x.rec.w < 6 || x.rec.l > Math.ceil(x.rec.w / 3))) weak.push(`${id} ${x.rec.w}-${x.rec.l}`);
+    }
+  }
+  ok("a promotion signs fighters who win", total > 300 && losing === 0, `${losing} of ${total}`);
+  ok("and its champions have won the most", !weak.length, weak.slice(0, 6).join(", "));
+});
+
+part("The bank", () => {
+  const b = make(21, "ufc-paddy-pimblett");
+  const f = mine(b);
+  const c = b.career;
+  c.money = 2000;
+  ok("money in the account pays for itself", cantPay(b, 1500) === null);
+  ok("the overdraft has a limit", overdraft(b) > 0 && overdraft(b) <= 250000 && cantPay(b, 2000 + overdraft(b) + 1) !== null, `${overdraft(b)}`);
+  c.money = -overdraft(b) - 12000;
+  const ask = notify(b, { kind: "life", fighter: f.id, from: "A friend", subject: "Help with the rent?", body: "", needs: true, actions: [{ id: "life:yes", label: "Send $3,000" }, { id: "life:no", label: "Not now" }] });
+  const was = c.money;
+  ok("a choice too dear is refused, with the reason", /\$3,000/.test(cantChoose(b, ask, ask.actions![0]) ?? "") && cantChoose(b, ask, ask.actions![1]) === null);
+  answer(b, ask.id, "life:yes");
+  ok("and the question stays open", !!ask.needs && !ask.done && c.money === was);
+  bankMonthly(b);
+  const letter = b.inbox.find((m) => m.ref === "bank" && m.needs && !m.done);
+  ok("the bank writes, with ways out", !!letter && (letter.actions?.length ?? 0) >= 2 && letter.actions!.some((a) => a.id === "bank:later"));
+  if (letter) answer(b, letter.id, "bank:later");
+  ok("leaving it is an answer", !!letter && !!letter.done);
+  bankMonthly(b);
+  for (const m of b.inbox) if (m.ref === "bank" && m.needs && !m.done) answer(b, m.id, "bank:later");
+  bankMonthly(b);
+  ok("after three months the bank makes a plan", !!c.debt?.plan && c.money === 0 && overdraft(b) === 0, `${c.money}, ${JSON.stringify(c.debt)}`);
+  c.money = -8000;
+  for (let k = 0; k < 3; k++) bankMonthly(b);
+  ok("a plan that fails ends in court", brokeUntil(b) !== null && c.money === 0 && !c.debt);
+  ok("and nobody lends for a while", takeLoan(b, 5000).startsWith("Nobody lends") && !c.debt && advanceFor(b, f) === null);
+  ok("an agency takes no advance on a client's purse", (() => { c.mode = "manager"; const a = advanceFor(b, f); c.mode = "fighter"; return a === null; })());
+  // Agreed early, the plan costs less, and it can be paid off.
+  const p = make(22, "ufc-paddy-pimblett");
+  p.career.money = -overdraft(p) - 5000;
+  const owed = -p.career.money;
+  bankMonthly(p);
+  const l = p.inbox.find((m) => m.ref === "bank" && m.needs && !m.done)!;
+  answer(p, l.id, "bank:plan");
+  ok("a plan agreed in time", !!p.career.debt?.plan && p.career.money === 0 && Math.abs(p.career.debt.left - Math.round(owed * (1 + PLAN_FEE))) <= 1, JSON.stringify(p.career.debt));
+  const left = p.career.debt?.left ?? 0;
+  p.career.money = 1e6;
+  for (let k = 0; k < PLAN_MONTHS; k++) grindMonthly(p);
+  ok("and it's paid off in two years", left > 0 && !p.career.debt && Math.round(1e6 - p.career.money) === left, `${left}, ${p.career.money}`);
+});
+
+interface PartResult { name: string; fails: string[]; lines: string[]; secs: number }
+
+const mineToDo = threadPart<number>();
+if (mineToDo !== null) {
+  // One part, in a thread of its own: what it prints goes back with the result.
+  const x = parts[mineToDo];
+  const said: string[] = [];
+  const log = console.log;
+  console.log = (...a: unknown[]) => void said.push(a.join(" "));
+  const t = Date.now();
+  try {
+    x.run();
+  } catch (e) {
+    fails.push(`${x.name}: it broke: ${(e as Error).stack?.split("\n").slice(0, 3).join(" ") ?? e}`);
+  }
+  console.log = log;
+  reply<PartResult>({ name: x.name, fails, lines: said, secs: (Date.now() - t) / 1000 });
+} else {
+  const args = process.argv.slice(2);
+  const only = args.includes("--only") ? args[args.indexOf("--only") + 1].toLowerCase() : "";
+  const todo = parts.map((x, i) => (x.name.toLowerCase().includes(only) ? i : -1)).filter((i) => i >= 0);
+  // A world takes about 400 MB: as many at once as there's room for.
+  const room = Math.max(1, Math.floor((freemem() / 2 ** 30 - 1) / 0.5));
+  const jobs = args.some((a) => a.startsWith("--jobs=")) ? jobsFrom(args) : Math.min(5, room, jobsFrom(args));
+  const results = await inThreads<number, PartResult>(todo, jobs);
+  for (const r of results) for (const l of r.lines) console.log(l);
+  fails = results.flatMap((r) => r.fails);
+  const secs = Math.round((Date.now() - t0) / 1000);
+  if (args.includes("--times")) for (const r of [...results].sort((a, b) => b.secs - a.secs)) console.log(`  ${r.secs.toFixed(1)} s  ${r.name}`);
+  if (fails.length) {
+    console.log(`\n${fails.length} failed:`);
+    for (const x of fails) console.log(`  FAIL ${x}`);
+    process.exit(1);
+  }
+  console.log(`\nA career's choices hold (${todo.length} parts, ${jobs} at a time, ${secs} s).`);
 }
-console.log(`\nA career's choices hold (${secs} s).`);

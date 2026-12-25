@@ -1,5 +1,6 @@
 // The shapes of everything in a saved world.
 
+import type { Fault } from "../core/faults";
 import type { Build } from "../data/body";
 import type { DivisionId, Sex } from "../data/divisions";
 import type { PromoId } from "../data/promotions";
@@ -712,8 +713,10 @@ export interface MessageAction {
   danger?: boolean;
   /** What this choice does, in a line: the cost, the chances, what can go wrong. */
   hint?: string;
-  /** The choice pays money in (a fee, a purse, a share): the team doesn't read its dollar sign as a cost. */
+  /** The choice pays money in (a fee, a purse, a share): its dollar sign isn't a cost. */
   gain?: boolean;
+  /** What it costs, where the label doesn't say it (career/bank.ts reads the price on the label). */
+  cost?: number;
 }
 
 export interface Message {
@@ -864,6 +867,11 @@ export interface ContractOffer {
   matchRight?: boolean;
   /** This promotion's offer last time, when it comes back. */
   last?: { show: number; win: number; day: number; how: BidEnd };
+  /**
+   * The talk at the table (career/table.ts): what was said, the reasons and tricks used up, the terms it
+   * opened with, whether they've just said yes, and how it ended when it ended there.
+   */
+  table?: { log: import("../story/types").SceneLine[]; gave: string[]; from: { show: number; win: number; fights: number }; agreed?: boolean; end?: string };
 }
 
 export interface SponsorDeal {
@@ -946,6 +954,8 @@ export interface Camp {
   told?: 0 | 1 | 2;
   /** The scout whose fee this camp has paid. */
   scoutPaid?: string;
+  /** The account couldn't cover the private scout's fee: this camp goes on the gym's read. */
+  noScout?: boolean;
   /** Each camp week as it went: fatigue and sharpness after it, the sparring and the intensity (career/campline.ts). */
   log?: { f: number; s: number; sp?: number; i?: 0 | 1 | 2 }[];
   /** How many times the head coach argued a change to his plan this camp (career/coachread.ts: ego). */
@@ -1073,9 +1083,16 @@ export type ReignPlan = "safe" | "steady" | "max" | "big" | "usual" | "active";
 export type OfferOrder = "ask" | "all" | "ranked" | "adviser";
 
 export interface FighterCareer {
+  /** What was said to the coach at the gym door, the first night (career/door.ts): how far this goes. */
+  door?: { said: string; far: "average" | "prospect" | "phenom"; day: number; gym: string };
   id: string;
   /** A farewell fight asked for, and the answer. */
   farewell?: Farewell;
+  /** An agency's client near the end (career/clientend.ts): the day another year was agreed, the day the next fight became the last, the day the agency last raised it. */
+  ending?: { year?: number; last?: number; raised?: number };
+  /** An agency's client: the cut of the purses agreed when they signed, in percent, and the day it was last talked about (career/share.ts). */
+  share?: number;
+  shareAt?: number;
   plan: TrainingPlan;
   /** The day the strength coach last warned of overtraining (cleared once fatigue is back under 70). */
   tired?: number;
@@ -1112,6 +1129,8 @@ export interface FighterCareer {
   campBout?: string;
   asked?: boolean;
   morale?: number;
+  /** The last argument in public, word for word (career/feud.ts). */
+  feud?: import("../career/feud").Feud;
   /** A call-out the matchmaker knows about; ok when the other fighter said yes. */
   callout?: { target: string; until: number; ok?: boolean };
   walkTarget?: number;
@@ -1342,12 +1361,15 @@ export interface MediaQuestion {
   who: string;
   outlet: string;
   q: string;
-  answers: { tone: AnswerTone; text: string; callout?: string; claim?: string }[];
+  /** `act`: something done, not said (a hand offered at the face-off), so nobody quotes it. */
+  answers: { tone: AnswerTone; text: string; callout?: string; claim?: string; act?: boolean }[];
   picked?: number;
   /** The room's reaction, or the opponent's comeback, once answered. */
   reply?: string;
   /** A question about something said before: its answer isn't one to bring back in turn. */
   back?: boolean;
+  /** Brought on by an answer (story/press.ts): the same reporter again, the opponent at the microphone, the face-off. */
+  follow?: "again" | "opp" | "face";
 }
 
 export interface MediaSession {
@@ -1370,6 +1392,10 @@ export interface MediaSession {
   scuffle?: boolean;
   /** Walked out before the questions were done (career/pressbook.ts). */
   walked?: boolean;
+  /** How the room is with the fighter, 0-100, 50 at the start (story/press.ts). */
+  room?: number;
+  /** What the papers made of it the next morning. */
+  heads?: { outlet: string; text: string }[];
   /** The inbox message that asked for it. */
   msg?: string;
   summary?: string;
@@ -1476,10 +1502,14 @@ export interface Career {
   /** How the fighter lives: the monthly budget's choice (career/grind.ts). */
   lifestyle?: import("../career/grind").Lifestyle;
   /** Money borrowed, paid back monthly (career/grind.ts). */
-  debt?: { left: number; pay: number };
+  debt?: { left: number; pay: number; /** The bank's repayment plan (career/bank.ts): no overdraft until it's paid. */ plan?: boolean };
+  /** The account and its limit (career/bank.ts): month-ends in a row past it, when the bank last wrote, a purse it waits for, a bankruptcy. */
+  bank?: { past: number; told?: number; wait?: number; broke?: { day: number; until: number } };
   /** Advances on purses, repaid from them (career/grind.ts). */
   advances?: { bout: string; fighter: string; due: number }[];
   pitches: { fighter: string; day: number; ok: boolean }[];
+  /** An agency's meetings with fighters it wants, the latest last (career/signing.ts). */
+  sittings?: import("../career/signing").Sitting[];
   retiredAt?: number;
   /** The game day the career was last exported to a file. */
   lastExport?: number;
@@ -1493,7 +1523,7 @@ export interface Career {
   /** Coach mode: the retired fighter's gym and protégé (career/modes.ts). */
   coach?: { gym: string; protege: string; since: number; marks?: string[] };
   /** Promoter mode: the promotion owned, the ticket price (x the usual), the books. */
-  promoter?: { id: PromoId; since: number; price: number; profit: number; events: number; paid: number };
+  promoter?: { id: PromoId; since: number; price: number; profit: number; events: number; paid: number; /** Each card's books, the latest last. */ log?: (import("../career/modes").CardBooks & { ev: string; price: number })[] };
   /** A challenge chosen at the start, and how it ended. */
   challenge?: { id: "hardcore" | "belts" | "noscene"; since: number; done?: { day: number; ok: boolean } };
   challengeBelts?: PromoId[];
@@ -1515,6 +1545,8 @@ export interface Career {
   teamMedia?: boolean;
   /** Fighters the player follows (career/follow.ts): their fights on Home, in News and after a skip. */
   follow?: string[];
+  /** The conversations: who wants a word, what was said, what people remember (story/engine.ts). */
+  talks?: import("../story/types").Talks;
 }
 
 /** A storyline between two of the world's fighters (world/stories.ts). */
@@ -1547,6 +1579,10 @@ export interface Edit {
   k: "fighter" | "gym";
   id: string;
   set: Record<string, string | number>;
+  /** What stood there before the first change, exactly: what "Put back" puts back (5.0; older changes have none). */
+  was?: Record<string, string | number>;
+  /** The best overall ever reached, from before the attributes were changed. */
+  best?: number;
 }
 
 export interface World {
@@ -1566,6 +1602,8 @@ export interface World {
   promos: Record<string, PromoState>;
   gyms: Record<string, Gym>;
   news: News[];
+  /** How many of them are older ones kept for good, at the last clear-out (world/core.ts trimNews). */
+  newsOld?: number;
   inbox: Message[];
   career: Career;
   ids: Record<string, number>;
@@ -1577,6 +1615,10 @@ export interface World {
   recordBook?: Record<string, { who: string; v: number }>;
   /** The elite rooms were filled with the world's own prospects (world/gymfill.ts). */
   gymFill?: number;
+  /** What went wrong in the game's own code, so it can be put right (core/faults.ts). */
+  faults?: Fault[];
+  /** The PFL has become MVP in this world (world/rebrand.ts): the news told, the cards renamed. */
+  mvp?: number;
   /** Year-end awards, every January for the year gone (world/awards.ts). */
   awards: Award[];
   /** Open and recent storylines between the world's fighters. */
@@ -1596,6 +1638,8 @@ export interface World {
   amRankV?: number;
   /** The Fight IQ styles were given to the real fighters known for them (1). */
   iqv?: number;
+  /** Everyone's techniques brought up to their level (world/knowhow.ts), once. */
+  khv?: number;
   /** The archiving rules the old bouts were trimmed by (1: lines, ranks and leanings off ordinary fights after two years). */
   arch?: number;
   /** The passes an older save goes through once when it's opened (world/create.ts, repair): 1 the venues, the rankings' open places, a gym set right. */

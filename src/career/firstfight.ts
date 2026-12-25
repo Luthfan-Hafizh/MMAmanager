@@ -100,7 +100,7 @@ export function firstFacts(w: World, f: Fighter, to: DivisionId, ff: FirstFight)
   const tall = Math.round(o.height - f.height);
   const long = Math.round(o.reach - f.reach);
   if (Math.abs(tall) >= 2 || Math.abs(long) >= 2) {
-    facts.push({ k: "Height and reach", v: `${heightText(o.height)}, ${o.reach}" against ${f.surname}'s ${heightText(f.height)}, ${f.reach}"`, tone: tall + long >= 6 ? "bad" : tall + long >= 3 ? "warn" : undefined });
+    facts.push({ k: "Height and reach", v: `${heightText(o.height)}, ${o.reach}" against your ${heightText(f.height)}, ${f.reach}"`, tone: tall + long >= 6 ? "bad" : tall + long >= 3 ? "warn" : undefined });
   }
   return facts;
 }

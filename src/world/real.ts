@@ -517,7 +517,7 @@ export function realFighter(rf: RealFighter, ctx: RealContext, seed: number): Fi
       greed: Math.round(clamp(ps[5] / 5, 1, 20)),
     },
     base: art,
-    tech: withProven(makeTechniques(rng, art, a, cur), provenOf(rf.id), art),
+    tech: withProven(makeTechniques(rng, art, a, cur, true), provenOf(rf.id), art),
     rec,
     am: realAmateur(rf.id).am ?? blankRecord(),
     amateur: false,

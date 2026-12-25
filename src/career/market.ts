@@ -2,8 +2,10 @@
 // now, what they cost, and the coach's pick. The numbers read are the ones the player can see: on
 // Hard a stranger's are ranges, and the pick reads their middles, never the truth behind them.
 
-import type { Fighter, StaffMember, TeamRole, World } from "../model/types";
-import { coachQuality } from "./training";
+import { DIVISIONS } from "../data/divisions";
+import { PROMOTIONS, TIER_RANK } from "../data/promotions";
+import type { Fighter, SessionId, StaffMember, TeamRole, World } from "../model/types";
+import { coachQuality, SESSIONS } from "./training";
 import { oneOnOne, wageOf } from "./staff";
 import { hireBlock, qualityOf, shownNums, specFits } from "./people";
 import { slotOf } from "../data/fightstyles";
@@ -85,6 +87,45 @@ export function coachPick(w: World, f: Fighter, role: TeamRole, list: StaffMembe
     if (score > top) {
       top = score;
       best = p;
+    }
+  }
+  return best;
+}
+
+export interface BestHire {
+  role: TeamRole;
+  p: StaffMember;
+  /** What the role's sessions gain (addsPct), and how many of the week's ten they are. */
+  adds: number;
+  n: number;
+}
+
+/**
+ * The hire that would help most now, over the whole of the week's work: a coach for the side the
+ * week trains comes before one whose sessions it skips. A nutritionist when the cuts are hard, a
+ * scout from the regional stage on, a publicist for a name worth selling. Null when nobody would
+ * add enough to matter.
+ */
+export function bestHire(w: World, f: Fighter, week: SessionId[]): BestHire | null {
+  const pool = w.career.staffMarket?.pool ?? [];
+  const own = w.career.fc[f.id]?.team;
+  const tier = f.promo ? TIER_RANK[PROMOTIONS[f.promo].tier] : 0;
+  const cut = ((f.walk - DIVISIONS[f.div].limit) / f.walk) * 100;
+  let best: BestHire | null = null;
+  let top = 0.6;
+  for (const role of ["head", "striking", "wrestling", "grappling", "sc", "nutrition", "scout", "pr"] as TeamRole[]) {
+    const p = coachPick(w, f, role, pool);
+    if (!p) continue;
+    const n = week.filter((s) => SESSIONS[s].area === role).length;
+    const adds = addsPct(w, f, p);
+    // In percent of the week's growth; the others weighed to stand beside it.
+    const v = role === "nutrition" ? (own?.nutrition ? 0 : Math.max(0, cut - 6.5) * 0.7)
+      : role === "scout" ? (tier >= 2 ? adds * (f.booked ? 0.12 : 0.07) : 0)
+      : role === "pr" ? (own?.pr || tier < 3 ? 0 : f.pop * 0.02)
+      : (adds * n) / 10;
+    if (v > top) {
+      top = v;
+      best = { role, p, adds, n };
     }
   }
   return best;

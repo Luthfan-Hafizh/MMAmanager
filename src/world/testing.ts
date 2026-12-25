@@ -19,6 +19,8 @@ import { vacate } from "./titles";
 import { notify } from "../career/inbox";
 import { ledger } from "../career/money";
 import { testingRate } from "./shifts";
+import { money, plural } from "../core/util";
+import { youOr } from "../career/clientwords";
 
 /** The month's chance a fighter in a testing promotion turns up positive. */
 function risk(f: Fighter): number {
@@ -86,20 +88,24 @@ export function positiveTest(w: World, rng: Rng, f: Fighter, why: string): void 
   const promo = f.promo;
   if (champ) vacate(w, f, "vacated");
   const opp = overturned ? w.fighters[overturned.a === f.id ? overturned.b : overturned.a] : null;
-  const text = `${fullName(f)} tests positive${why ? ` (${why})` : ""} and is suspended for ${months} months${overturned && opp ? `; the win over ${fullName(opp)} becomes a no contest` : ""}${champ ? `, and the ${promo ? PROMOTIONS[promo].short : ""} ${DIVISIONS[f.div].name.toLowerCase()} title is vacated` : ""}.`;
+  const what = `${why ? ` (${why})` : ""}`;
+  const rest = `${plural(months, "month")}${overturned && opp ? `; the win over ${fullName(opp)} becomes a no contest` : ""}${champ ? `, and the ${promo ? PROMOTIONS[promo].short : ""} ${DIVISIONS[f.div].name.toLowerCase()} title is vacated` : ""}.`;
+  const text = `${fullName(f)} tests positive${what} and is suspended for ${rest}`;
   if (promo === "ufc" || promo === "pfl" || promo === "one" || f.ctrl) addNews(w, { kind: "other", promo: promo ?? undefined, fighters: [f.id], big: champ, text });
   if (f.ctrl) {
     const fine = Math.round((f.contract?.show ?? 5000) * 0.3);
-    ledger(w, { amount: -fine, what: "Anti-doping fine", cat: "fine", fighter: f.id });
+    // An agency doesn't pay its client's fine.
+    const client = w.career.mode === "manager";
+    if (!client) ledger(w, { amount: -fine, what: "Anti-doping fine", cat: "fine", fighter: f.id });
     notify(w, {
       kind: "info",
       fighter: f.id,
       from: "Anti-doping agency",
       subject: "Failed drug test",
-      body: `${text} The suspension runs to ${fmtDate(f.susp)}: no fights before then. The fine is ${fine.toLocaleString("en-US")}.`,
+      body: `${youOr(w, f)} tested positive${what}: suspended for ${rest} The suspension runs to ${fmtDate(f.susp)}: no fights before then. The fine is ${money(fine, { exact: true })}${client ? `, and ${f.surname}'s own to pay` : ""}.`,
       facts: [
         { k: "Suspended until", v: fmtDate(f.susp), tone: "bad" },
-        { k: "Fine", v: `$${fine.toLocaleString("en-US")}`, tone: "bad" },
+        { k: client ? `Fine, paid by ${f.surname}` : "Fine", v: money(fine, { exact: true }), tone: "bad" },
         ...(overturned && opp ? [{ k: "Overturned", v: `The win over ${opp.surname}`, tone: "bad" as const }] : []),
       ],
     });

@@ -6,9 +6,9 @@
 
 import type { Rng } from "../core/rng";
 import { ageAt, fmtDate } from "../core/time";
-import { countryOf } from "../data/countries";
+import { landOf } from "../data/countries";
 import { DIVISIONS, type DivisionId } from "../data/divisions";
-import { PROMOTIONS, PROMO_IDS, rosterTarget, type PromoId } from "../data/promotions";
+import { PROMOTIONS, PROMO_IDS, rosterTarget, type PromoId, The } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Fighter, PromoNeed, World } from "../model/types";
 import { nextId, rosterOf } from "./core";
@@ -32,12 +32,12 @@ export function monthlyNeeds(w: World, rng: Rng): void {
       const name = DIVISIONS[d].name.toLowerCase();
       if (short >= 2 && !has(id, d, "depth")) {
         const n = Math.min(3, short);
-        add({ promo: id, div: d, kind: "depth", n, why: `${p.short} needs ${n === 1 ? "a" : n === 2 ? "two" : "three"} ${name}${n === 1 ? "" : "s"}: the roster is ${short} short`, until: w.day + 75 });
+        add({ promo: id, div: d, kind: "depth", n, why: `${The(p.id)} needs ${n === 1 ? "a" : n === 2 ? "two" : "three"} ${name}${n === 1 ? "" : "s"}: the roster is ${short} short`, until: w.day + 75 });
       }
       // An old division wants young blood (the big shows).
       if ((id === "ufc" || id === "pfl" || id === "one") && roster.length >= 8 && !has(id, d, "prospect")) {
         const age = roster.reduce((s, f) => s + ageAt(f.birth, w.day), 0) / roster.length;
-        if (age >= 31.5 && rng.chance(0.5)) add({ promo: id, div: d, kind: "prospect", n: 1, why: `${p.short} wants young ${name}s: the division's average age is ${age.toFixed(1)}`, until: w.day + 90 });
+        if (age >= 31.5 && rng.chance(0.5)) add({ promo: id, div: d, kind: "prospect", n: 1, why: `${The(p.id)} wants young ${name}s: the division's average age is ${age.toFixed(1)}`, until: w.day + 90 });
       }
     }
   }
@@ -52,7 +52,7 @@ export function monthlyNeeds(w: World, rng: Rng): void {
       dec.set(b.div, x);
     }
     for (const [d, [n, k]] of dec) {
-      if (n >= 8 && k / n >= 0.62 && !has(id, d, "finisher")) add({ promo: id, div: d, kind: "finisher", n: 1, why: `${PROMOTIONS[id].short} wants finishers at ${DIVISIONS[d].name.toLowerCase()}: ${Math.round((k / n) * 100)}% of its fights there lately went the distance`, until: w.day + 75 });
+      if (n >= 8 && k / n >= 0.62 && !has(id, d, "finisher")) add({ promo: id, div: d, kind: "finisher", n: 1, why: `${The(id)} wants finishers at ${DIVISIONS[d].name.toLowerCase()}: ${Math.round((k / n) * 100)}% of its fights there lately went the distance`, until: w.day + 75 });
     }
   }
   // A local name for a card coming to a city: the promotion has few fighters from there.
@@ -68,7 +68,7 @@ export function monthlyNeeds(w: World, rng: Rng): void {
     const d = rng.pick(p.divisions);
     const home = rosterOf(w, ev.promo, d).filter((f) => f.country === ev.country).length;
     if (home >= 2 || has(ev.promo, d, "local", ev.country)) continue;
-    add({ promo: ev.promo, div: d, kind: "local", n: 1, ev: ev.id, country: ev.country, why: `${p.short} wants a ${DIVISIONS[d].name.toLowerCase()} from ${countryOf(ev.country).name} for ${ev.name}${ev.name.includes(ev.city) ? "" : ` in ${ev.city}`} (${fmtDate(ev.day, { year: false })})`, until: Math.min(ev.day - 21, w.day + 120) });
+    add({ promo: ev.promo, div: d, kind: "local", n: 1, ev: ev.id, country: ev.country, why: `${The(p.id)} wants a ${DIVISIONS[d].name.toLowerCase()} from ${landOf(ev.country)} for ${ev.name}${ev.name.includes(ev.city) ? "" : ` in ${ev.city}`} (${fmtDate(ev.day, { year: false })})`, until: Math.min(ev.day - 21, w.day + 120) });
     locals++;
   }
   w.needs = keep.slice(-80);

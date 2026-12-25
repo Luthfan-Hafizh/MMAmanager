@@ -1,16 +1,14 @@
 // Shared interface pieces.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { flagUrl, countryOf } from "../data/countries";
-import { DIVISIONS, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, type PromoId } from "../data/promotions";
-import { attrBand, ovr, stars as starsOf } from "../model/attributes";
+import { attrBand, stars as starsOf } from "../model/attributes";
 import type { Fact, Fighter, NewsKind, World } from "../model/types";
 import { formOf, isInterim, rankOf, recordText, fullName } from "../world/core";
-import { Link } from "./router";
+import { Link, useVisit } from "./router";
 import { useFold } from "./jump";
-import { money } from "../core/util";
 import { signaturesOf, topSignatures } from "../world/traits";
 
 /** What kind of story a news item is, in words (the News page filters use the plurals). */
@@ -46,7 +44,7 @@ export function TraitsVersus({ a, b }: { a: Fighter; b: Fighter }) {
 
 export function Flag({ code, lg }: { code: string; lg?: boolean }) {
   const [bad, setBad] = useState(false);
-  if (bad || !code) return <span className="badge" style={{ height: 14, padding: "0 3px", fontSize: 9 }}>{code}</span>;
+  if (bad || !code) return <span className="badge" style={{ height: 14, padding: "0 3px", fontSize: 10 }}>{code}</span>;
   return <img className={`flag${lg ? " lg" : ""}`} src={flagUrl(code, lg ? 40 : 20)} alt={countryOf(code).name} title={countryOf(code).name} loading="lazy" onError={() => setBad(true)} />;
 }
 
@@ -154,21 +152,6 @@ export function TapeRow({ label, a, b, d, gap, title }: { label: ReactNode; a: R
   );
 }
 
-/** A stat tile: a label over a big value, a line under it; with `to` it's a link to where it gets done. */
-export function Tile({ k, v, s, tone, to, onClick, title }: { k: ReactNode; v: ReactNode; s?: ReactNode; tone?: "good" | "bad" | "warn" | "red"; to?: string; onClick?: () => void; title?: string }) {
-  const cls = `tile kt${tone ? ` ${tone}` : ""}`;
-  const body = (
-    <>
-      <div className="t-k">{k}{(to || onClick) && <span className="t-go" aria-hidden="true">→</span>}</div>
-      <div className="t-v">{v}</div>
-      {s && <div className="t-s">{s}</div>}
-    </>
-  );
-  if (to) return <Link to={to} className={cls} title={title}>{body}</Link>;
-  if (onClick) return <button type="button" className={cls} onClick={onClick} title={title}>{body}</button>;
-  return <div className={cls} title={title}>{body}</div>;
-}
-
 /**
  * Two fighters' shapes on one chart: a ring of axes (0 to `max`), A filled in the red
  * corner's colour, B drawn over it in the blue corner's, so the difference shows at a glance.
@@ -215,9 +198,28 @@ export function Bar({ v, max = 100, kind, thin, title }: { v: number; max?: numb
 }
 
 /** `mark` puts a dot on one option (the one a fighter's style would pick, in the game plan); `markTitle` says why. */
-export function Seg<T extends string | number>({ value, options, onChange, mark, markTitle, disabled }: { value: T; options: { v: T; label: string; /** Why it can't be picked now. */ off?: string }[]; onChange: (v: T) => void; mark?: T; markTitle?: string; disabled?: boolean }) {
+/** A slider, filled up to its thumb. */
+export function Range({ value, min, max, step, onChange, label, text, className, disabled }: { value: number; min: number; max: number; step?: number; onChange: (v: number) => void; label: string; text?: string; className?: string; disabled?: boolean }) {
   return (
-    <div className="seg" role="radiogroup">
+    <input
+      type="range"
+      className={className}
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onChange(Number(e.target.value))}
+      aria-label={label}
+      aria-valuetext={text}
+      style={{ ["--v" as string]: `${((value - min) / (max - min || 1)) * 100}%` }}
+    />
+  );
+}
+
+export function Seg<T extends string | number | boolean>({ value, options, onChange, mark, markTitle, disabled, className }: { value: T; options: { v: T; label: string; /** Why it can't be picked now. */ off?: string }[]; onChange: (v: T) => void; mark?: T; markTitle?: string; disabled?: boolean; className?: string }) {
+  return (
+    <div className={`seg${className ? ` ${className}` : ""}`} role="radiogroup">
       {options.map((o) => (
         <button key={String(o.v)} className={[o.v === value ? "on" : "", o.v === mark ? "way" : ""].filter(Boolean).join(" ")} onClick={() => onChange(o.v)} role="radio" aria-checked={o.v === value} disabled={disabled || (!!o.off && o.v !== value)} title={o.off ?? (o.v === mark ? markTitle : undefined)}>
           {o.label}
@@ -314,16 +316,25 @@ export function StickyTools({ children }: { children: ReactNode }) {
 /**
  * A sortable table. `page`: that many rows at a time, with Previous and Next under it.
  * `stick`: the column names stay on screen while the page scrolls (under StickyTools, if any).
+ * `cards`: on a phone a row stands as a card: the first column on a line of its own, the others with
+ * their names over them, and the last (a button, mostly) across the foot. The order is picked from a
+ * list there, since there are no column names to press.
  */
 /** Text sorts as localeCompare does, without making a collator for every comparison. */
 const COLLATE = new Intl.Collator();
 
-export function Table<R>({ cols, rows, rowKey, onRow, highlight, initial, compact, limit, page, stick }: { cols: Col<R>[]; rows: R[]; rowKey: (r: R) => string; onRow?: (r: R) => void; highlight?: (r: R) => boolean; initial?: { key: string; desc?: boolean }; compact?: boolean; limit?: number; page?: number; stick?: boolean }) {
-  const [sort, setSort] = useState<{ key: string; desc: boolean } | null>(initial ? { key: initial.key, desc: initial.desc ?? true } : null);
-  const [at, setAt] = useState(0);
+/** `keep` names the table for Back: the order it was sorted in and the page it was on. */
+export function Table<R>({ keep, cols, rows, rowKey, onRow, highlight, initial, compact, limit, page, stick, cards }: { keep: string; cols: Col<R>[]; rows: R[]; rowKey: (r: R) => string; onRow?: (r: R) => void; highlight?: (r: R) => boolean; initial?: { key: string; desc?: boolean }; compact?: boolean; limit?: number; page?: number; stick?: boolean; cards?: boolean }) {
+  const [sort, setSort] = useVisit<{ key: string; desc: boolean } | null>(`${keep}.sort`, () => (initial ? { key: initial.key, desc: initial.desc ?? true } : null));
+  const [at, setAt] = useVisit(`${keep}.page`, 0);
   const top = useRef<HTMLDivElement | null>(null);
-  // A new filter or a new sort starts from the first page.
-  useEffect(() => setAt(0), [rows, sort]);
+  // A new filter or a new sort starts from the first page; Back to the table, on the page it was on.
+  const was = useRef({ rows, sort });
+  useEffect(() => {
+    if (was.current.rows === rows && was.current.sort === sort) return;
+    was.current = { rows, sort };
+    setAt(0);
+  }, [rows, sort]);
   const sorted = useMemo(() => {
     if (!sort) return rows;
     const c = cols.find((x) => x.key === sort.key);
@@ -350,10 +361,20 @@ export function Table<R>({ cols, rows, rowKey, onRow, highlight, initial, compac
     const above = el ? parseFloat(getComputedStyle(el).getPropertyValue("--tools-h")) || 0 : 0;
     if (el) window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - 120 - above), behavior: "instant" as ScrollBehavior });
   };
+  const orders = cards && rows.length > 3 ? cols.filter((c) => c.sort && typeof c.label === "string" && c.label) : [];
   return (
     <>
+    {orders.length > 1 && (
+      <label className="tbl-by">
+        <span>Sorted by</span>
+        <select className="input" value={sort?.key ?? ""} onChange={(e) => setSort({ key: e.target.value, desc: true })}>
+          {!sort && <option value="">As they come</option>}
+          {orders.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+        </select>
+      </label>
+    )}
     <div className={`tbl-wrap${stick ? " stick" : ""}`} ref={top}>
-      <table className={`tbl${compact ? " compact" : ""}`}>
+      <table className={`tbl${compact ? " compact" : ""}${cards ? " cards" : ""}`}>
         <thead>
           <tr>
             {cols.map((c) => (
@@ -375,7 +396,7 @@ export function Table<R>({ cols, rows, rowKey, onRow, highlight, initial, compac
           {shown.map((r) => (
             <tr key={rowKey(r)} className={`${onRow ? "click" : ""} ${highlight?.(r) ? "me" : ""}`} {...(onRow ? rowLink(() => onRow(r)) : {})}>
               {cols.map((c) => (
-                <td key={c.key} className={`${c.align ?? ""}${c.wide ? " sm-hide" : ""}${c.mid ? " md-hide" : ""}`}>
+                <td key={c.key} data-k={cards && c.label ? c.label : undefined} className={`${c.align ?? ""}${c.wide ? " sm-hide" : ""}${c.mid ? " md-hide" : ""}`}>
                   {c.render(r)}
                 </td>
               ))}
@@ -407,19 +428,11 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   );
 }
 
-export function DivBadge({ d }: { d: DivisionId }) {
-  return <span className="badge" title={DIVISIONS[d].name}>{DIVISIONS[d].short}</span>;
-}
-
 export function PromoBadge({ p }: { p: PromoId | null }) {
   if (!p) return <span className="badge">Free agent</span>;
   const def = PROMOTIONS[p];
   const cls = def.tier === "major" ? "red" : def.tier === "league" ? "gold" : def.tier === "tryout" ? "info" : "";
   return <span className={`badge ${cls}`} title={def.name}>{def.short}</span>;
-}
-
-export function Money({ v, sign }: { v: number; sign?: boolean }) {
-  return <span className={v < 0 ? "bad" : sign && v > 0 ? "good" : ""}>{money(v, { sign })}</span>;
 }
 
 export function Spark({ points, w = 140, h = 36, color = "var(--accent)" }: { points: number[]; w?: number; h?: number; color?: string }) {
@@ -444,7 +457,7 @@ export function Spark({ points, w = 140, h = 36, color = "var(--accent)" }: { po
  * page, thousands of pixels down a long list. Escape closes it, and focus goes to the
  * dialog and back to where it was.
  */
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const box = useRef<HTMLDivElement | null>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -462,7 +475,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   }, []);
   const dialog = (
     <div className="modal-back" onClick={onClose}>
-      <div ref={box} tabIndex={-1} className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={box} tabIndex={-1} className={`modal${wide ? " broad" : ""}`} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
         <div className="panel-h">
           <h3>{title}</h3>
           <div className="acts">
@@ -474,16 +487,6 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
     </div>
   );
   return typeof document === "undefined" ? dialog : createPortal(dialog, document.body);
-}
-
-export function OvrStars({ f }: { f: Fighter }) {
-  const o = ovr(f.attrs);
-  return (
-    <span className="row tight">
-      <Ovr v={o} sm />
-      <Stars v={o} />
-    </span>
-  );
 }
 
 /**
@@ -527,18 +530,24 @@ export function OptRow({ label, help, children, wide }: { label: ReactNode; help
   );
 }
 
-/** The key facts of a message or a situation, as a compact grid. */
+/**
+ * The key facts of a message or a situation: the short ones side by side in even columns, then what
+ * needs a sentence in rows of its own, its words starting where the second column does.
+ */
 export function Facts({ facts }: { facts: Fact[] }) {
   if (!facts.length) return null;
+  const long = (x: Fact) => x.v.length > 36;
   return (
-    <dl className="facts">
-      {facts.map((x, i) => (
-        <div key={i} className={x.v.length > 46 ? "wide" : ""}>
-          <dt>{x.k}</dt>
-          <dd className={x.tone ?? ""}>{x.v}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="facts-in">
+      <dl className="facts">
+        {[...facts.filter((x) => !long(x)), ...facts.filter(long)].map((x, i) => (
+          <div key={i} className={long(x) ? "wide" : ""}>
+            <dt>{x.k}</dt>
+            <dd className={x.tone ?? ""}>{x.v}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
 
@@ -598,55 +607,23 @@ export function ConfirmHost() {
 
 /** A table row or list row that opens something: by click, or Enter and Space from the keyboard. */
 export function rowLink(open: () => void) {
+  // A link or a button in the row does its own thing: a name opens its fighter, whatever the row does.
+  const own = (e: { target: EventTarget; currentTarget: EventTarget }) => {
+    const hit = (e.target as Element).closest?.("a, button, input, select, label, summary");
+    return !!hit && hit !== e.currentTarget;
+  };
   return {
-    onClick: open,
+    onClick: (e: ReactMouseEvent<HTMLElement>) => {
+      if (!own(e)) open();
+    },
     tabIndex: 0,
-    onKeyDown: (e: { key: string; preventDefault: () => void }) => {
-      if (e.key === "Enter" || e.key === " ") {
+    onKeyDown: (e: ReactKeyboardEvent<HTMLElement>) => {
+      if ((e.key === "Enter" || e.key === " ") && !own(e)) {
         e.preventDefault();
         open();
       }
     },
   };
-}
-
-/**
- * A page's wide and narrow columns, with one panel that may sit in either: it goes under
- * the column that is shorter without it, measured before the page is painted, so neither
- * column runs far past the other whatever the career holds (a UFC contender's rankings
- * and stories, an amateur's circuit). Stacked on a phone, it stays at the end.
- */
-export function BalancedCols({ left, right, float }: { left: ReactNode; right: ReactNode; float: ReactNode }) {
-  const L = useRef<HTMLDivElement>(null);
-  const R = useRef<HTMLDivElement>(null);
-  const F = useRef<HTMLDivElement>(null);
-  const [side, setSide] = useState<"l" | "r">("r");
-  useLayoutEffect(() => {
-    const l = L.current;
-    const r = R.current;
-    const f = F.current;
-    if (!l || !r || !f) return;
-    const beside = Math.abs(l.getBoundingClientRect().top - r.getBoundingClientRect().top) < 2;
-    const gap = parseFloat(getComputedStyle(r).rowGap) || 18;
-    const fh = f.offsetHeight + gap;
-    const lh = l.offsetHeight - (side === "l" ? fh : 0);
-    const rh = r.offsetHeight - (side === "r" ? fh : 0);
-    const want = beside && lh + 1 < rh ? "l" : "r";
-    if (want !== side) setSide(want);
-  });
-  const fl = <div ref={F}>{float}</div>;
-  return (
-    <div className="grid">
-      <div className="c8 stack" ref={L}>
-        {left}
-        {side === "l" && fl}
-      </div>
-      <div className="c4 stack" ref={R}>
-        {right}
-        {side === "r" && fl}
-      </div>
-    </div>
-  );
 }
 
 /**

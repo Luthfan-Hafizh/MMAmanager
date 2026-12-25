@@ -5,7 +5,7 @@
 import { assists } from "./difficulty";
 import { campMul } from "./grind";
 import { campReport, planFromReport, reportPrep, scoutWeek } from "./scout";
-import { earlyOver, mixOf, mixWeek, partnersOver, siteOver, weeksToCome } from "./campmix";
+import { earlyOver, mixOf, mixWeek, partnersOver, siteOver, sizeBack, weeksToCome } from "./campmix";
 import { notify } from "./inbox";
 import { nutritionOf, siteCostPerWeek, SITE_NAMES, staffNum, topGymFor } from "./staff";
 import type { Rng } from "../core/rng";
@@ -24,9 +24,13 @@ import { scaleDay, type ScaleResult } from "./weighin";
 import { twistOppScale, twistScale } from "./twists";
 import { flyText, planTrip, tripNight, tripOf } from "./trip";
 import { coachRead, planOnRead } from "./coachread";
+import { cantPay } from "./bank";
+import { youOr } from "./clientwords";
 
 export const SPARRING_NAMES = ["Gym partners", "Brought-in partners", "Elite partners"];
 export const NUTRITION_NAMES = ["Do it yourself", "Nutritionist", "Full cut team"];
+/** The same in a list of what a camp has. */
+export const CUT_WITH = ["no help with the cut", "a nutritionist", "a full cut team"];
 export const CUT_NAMES: Record<Camp["cut"], string> = { early: "Diet down early", standard: "Standard water cut", late: "Big late cut" };
 
 /** What each choice costs at the top level: the partners by the week, the cut support once. */
@@ -98,6 +102,8 @@ export function pickText(w: World, f: Fighter, opp: Fighter | undefined, p: Camp
  */
 export function changeCamp(w: World, f: Fighter, b: Bout, camp: Camp, p: CampPick): string {
   const cost = swapCost(w, f, b, camp, p);
+  const no = cantPay(w, cost);
+  if (no) return no;
   const opp = w.fighters[b.a === f.id ? b.b : b.a];
   const left = weeksToCome(w.day, b.day);
   if (camp.paid) {
@@ -179,6 +185,40 @@ export function startCamp(w: World, f: Fighter, b: Bout): Camp {
   return camp;
 }
 
+/**
+ * A camp the bank won't pay for goes ahead with what it will: the trip and the copied opponent go
+ * first, then the flown-in partners, then the cut team, down to the gym's own people for nothing.
+ */
+function affordCamp(w: World, f: Fighter, b: Bout, camp: Camp): void {
+  const mine = () => Math.round(camp.cost * (w.career.mode === "fighter" ? 1 : 0.35));
+  if (!cantPay(w, mine())) return;
+  const was = camp.cost;
+  const gone: string[] = [];
+  const opp = w.fighters[b.a === f.id ? b.b : b.a];
+  const price = () => (camp.cost = campCost(camp, PROMOTIONS[b.promo].tier, campMul(w, f, camp.site)));
+  const steps: [boolean, () => void][] = [
+    [(camp.site ?? "home") !== "home", () => { gone.push(pickText(w, f, opp, { k: "site", v: camp.site ?? "home" })); camp.site = "home"; camp.guest = undefined; }],
+    [!!camp.drill, () => { gone.push(pickText(w, f, opp, { k: "drill", v: camp.drill })); camp.drill = undefined; }],
+    [camp.sparring > 0, () => { gone.push(pickText(w, f, opp, { k: "sparring", v: camp.sparring })); camp.sparring = 0; }],
+    [camp.nutrition > 0, () => { gone.push(pickText(w, f, opp, { k: "nutrition", v: camp.nutrition })); camp.nutrition = 0; }],
+  ];
+  for (const [there, drop] of steps) {
+    if (!there || !cantPay(w, mine())) continue;
+    drop();
+    price();
+  }
+  if (!gone.length) return;
+  notify(w, {
+    kind: "camp",
+    fighter: f.id,
+    ref: b.id,
+    from: "The bank",
+    subject: "The bank won't pay for the whole camp",
+    body: `The camp ${w.career.mode === "manager" ? `${f.surname} planned` : "you planned"} costs ${money(was)}, more than the account can go to. It goes ahead without ${gone.join(", ")}${camp.cost ? `, for ${money(camp.cost)}` : ", on the gym's own people"}. When there's money again, the camp can still be changed.`,
+    facts: [{ k: "Planned", v: money(was) }, { k: "Now", v: camp.cost ? money(camp.cost) : "Nothing" }, { k: "Without", v: gone.join(", "), tone: "warn" }],
+  });
+}
+
 /** The weekly camp work: film study, and the bill for the camp at its start. */
 export function campWeek(w: World, f: Fighter, filmSessions: number, sparSessions: number, intensity?: 0 | 1 | 2): void {
   const fc = w.career.fc[f.id];
@@ -201,32 +241,49 @@ export function campWeek(w: World, f: Fighter, filmSessions: number, sparSession
   // The week as it went, for the camp's timeline (career/campline.ts).
   camp.log = [...(camp.log ?? []), { f: Math.round(f.fatigue), s: Math.round(f.sharp), sp: sparSessions, i: intensity }].slice(-14);
   if (!camp.paid) {
+    affordCamp(w, f, b, camp);
     camp.had = hadOf(camp);
     camp.paid = true;
     if (camp.cost <= 0) return;
     const opp = w.fighters[b.a === f.id ? b.b : b.a];
     const drill = camp.drill && opp ? `, partners for ${opp.surname}'s ${DRILL_NAMES[camp.drill]}` : "";
-    if (w.career.mode === "fighter") ledger(w, { amount: -camp.cost, what: `Fight camp: ${SPARRING_NAMES[camp.sparring].toLowerCase()}, ${NUTRITION_NAMES[camp.nutrition].toLowerCase()}${drill}`, cat: "camp", fighter: f.id });
+    if (w.career.mode === "fighter") ledger(w, { amount: -camp.cost, what: `Fight camp: ${SPARRING_NAMES[camp.sparring].toLowerCase()}, ${CUT_WITH[camp.nutrition]}${drill}`, cat: "camp", fighter: f.id });
     else ledger(w, { amount: -Math.round(camp.cost * 0.35), what: `Share of ${fullName(f)}'s camp`, cat: "camp", fighter: f.id });
   }
 }
 
-/** Weight on the morning of the weigh-in, and how hard the cut was. */
-export function weighInPlayer(w: World, rng: Rng, f: Fighter, b: Bout): ScaleResult {
-  const fc = w.career.fc[f.id];
-  const camp = fc?.camp;
+/** A weight cut before the dice are thrown: what its size, the days, the diet and the help come to. */
+export interface CutRead {
+  /** Walking inside the limit: nothing to cut. */
+  bare: boolean;
+  /** The chance of missing the weight, 0..1. */
+  miss: number;
+  /** What a cut that makes the weight takes out of the fighter on the night, 0..0.75. */
+  drain: number;
+  /** ONE's hydration test: the chance of failing it. */
+  hyd: number;
+  /** How much bigger (or smaller) the way of cutting makes them on the night, -1..1 (career/campmix.ts sizeBack). */
+  size: number;
+}
+
+/**
+ * The cut as it stands: on the morning of the weigh-in, or with weeks to go (left), and with the
+ * help and the diet the camp has or others being weighed up (as). The scale (weighInPlayer) throws
+ * its dice on exactly this, so what the camp page says of a choice is what the choice does.
+ */
+export function cutRead(w: World, f: Fighter, b: Bout, left = 0, as: Partial<Pick<Camp, "nutrition" | "cut">> = {}): CutRead {
+  const has = w.career.fc[f.id]?.camp;
+  const camp = has ? { ...has, ...as } : undefined;
   const limit = boutLimit(b);
-  const title = b.kind === "title" || b.kind === "interim" || b.kind === "vacant";
-  const allow = title ? 0 : 1;
   const over = (f.walk - limit) / limit; // how far the walking weight is above the limit
   // Walking inside the limit (a heavyweight, a spot a division up) there's nothing to cut: the
   // scale says what the fighter weighs, nobody misses, and nothing is drained.
   const bare = noCut(f, limit);
   const weeks = camp ? (b.day - camp.start) / 7 : 2;
-  const nut = nutritionOf(w, f);
+  const nut = nutritionOf(w, f, as.nutrition);
   const style = camp?.cut ?? "standard";
   // Dieting down early counts by the weeks it was done; a big late cut is the last week's doing.
-  const early = camp ? earlyOver(camp, 0) : 0;
+  const early = camp ? earlyOver(camp, left) : 0;
   // On short notice the clock matters most: what can come off in the days there were.
   const sub = !!b.shortNotice && b.sub === f.id;
   // So does any fight taken inside three weeks: 174 lb to 155 in four days is no easier for
@@ -241,32 +298,49 @@ export function weighInPlayer(w: World, rng: Rng, f: Fighter, b: Bout): ScaleRes
   // The nutritionist's Cutting: the same weight, taken off with less damage.
   difficulty -= (staffNum(w, f, "nutrition", 0) - 10) * 0.03;
   difficulty = clamp(difficulty, -1, 4);
+  // The nutritionist's Communication: a fighter who understands the plan sticks to it.
+  const pMiss = clamp(0.015 + Math.max(0, difficulty - 0.6) * 0.09, 0.005, 0.6) * (1 - f.pers.professionalism / 60) * (1 - (staffNum(w, f, "nutrition", 2) - 10) * 0.03);
+  const cut = Math.max(0, (f.walk - limit) / f.walk);
+  return {
+    bare,
+    miss: bare ? 0 : pMiss,
+    // Drain on fight night: a hard late cut costs cardio and the chin.
+    drain: bare ? 0 : clamp(0.08 + difficulty * 0.12 + (style === "late" ? 0.06 : 0) - 0.04 * early - nut * 0.05, 0, 0.75),
+    hyd: b.promo === "one" && !bare ? hydrationFail(cut, nut, f.pers.professionalism) : 0,
+    size: camp && !bare ? sizeBack(camp, cut, left) : 0,
+  };
+}
+
+/** Weight on the morning of the weigh-in, and how hard the cut was. */
+export function weighInPlayer(w: World, rng: Rng, f: Fighter, b: Bout): ScaleResult {
+  const limit = boutLimit(b);
+  const title = b.kind === "title" || b.kind === "interim" || b.kind === "vacant";
+  const allow = title ? 0 : 1;
+  const read = cutRead(w, f, b);
+  const bare = read.bare;
+  const who = youOr(w, f);
   // ONE's hydration test comes first: nobody steps on the scale until it passes. A fighter who
   // fails rehydrates to pass, and comes in over: the same end as a miss.
   if (b.promo === "one") {
     const cut = Math.max(0, (f.walk - limit) / f.walk);
-    if (rng.chance(bare ? 0 : hydrationFail(cut, nut, f.pers.professionalism))) {
+    if (rng.chance(read.hyd)) {
       const weight = Math.round((limit + allow + 1 + f.walk * (0.012 + rng.next() * 0.02)) * 10) / 10;
       const drain = clamp(0.06 + Math.max(0, cut - 0.03) * 2, 0, 0.4);
       return {
         weight, made: false, drain, hyd: true,
-        text: `${fullName(f)} failed ONE's hydration test: the reading was over 1.0250, and nobody steps on the scale until it passes. Rehydrated to pass, ${f.surname} came in at ${weight.toFixed(1)} lb, ${(weight - limit - allow).toFixed(1)} lb over.`,
+        text: `${who} failed ONE's hydration test: the reading was over 1.0250, and nobody steps on the scale until it passes. Rehydrated to pass, ${youOr(w, f, false)} came in at ${weight.toFixed(1)} lb, ${(weight - limit - allow).toFixed(1)} lb over.`,
       };
     }
   }
-  // The nutritionist's Communication: a fighter who understands the plan sticks to it.
-  const pMiss = clamp(0.015 + Math.max(0, difficulty - 0.6) * 0.09, 0.005, 0.6) * (1 - f.pers.professionalism / 60) * (1 - (staffNum(w, f, "nutrition", 2) - 10) * 0.03);
-  const miss = rng.chance(bare ? 0 : pMiss);
+  const miss = rng.chance(read.miss);
   const weight = bare ? walkScale(f, rng.next()) : miss ? Math.round((limit + allow + 0.2 + rng.next() * rng.next() * 4) * 10) / 10 : Math.round((limit - rng.next() * 0.6 + allow * 0.3) * 10) / 10;
-  // Drain on fight night: a hard late cut costs cardio and the chin.
-  let drain = bare ? 0 : clamp(0.08 + difficulty * 0.12 + (style === "late" ? 0.06 : 0) - 0.04 * early - nut * 0.05, 0, 0.75);
-  if (miss) drain *= 0.7;
+  const drain = miss ? read.drain * 0.7 : read.drain;
   const away = b.limit ? "" : awayText(f, b.div);
   const text = miss
-    ? `${fullName(f)} came in at ${weight.toFixed(1)} lb, ${(weight - limit - allow).toFixed(1)} lb over the ${title ? "title " : ""}limit. ${title ? "Only the opponent can win the belt now. " : ""}The fight goes ahead at a catchweight; part of the purse goes to the opponent.`
+    ? `${who} came in at ${weight.toFixed(1)} lb, ${(weight - limit - allow).toFixed(1)} lb over the ${title ? "title " : ""}limit. ${title ? "Only the opponent can win the belt now. " : ""}The fight goes ahead at a catchweight; part of the purse goes to the opponent.`
     : bare
-    ? `${fullName(f)} weighed in at ${weight.toFixed(1)} lb${away ? ` for a fight at ${DIVISIONS[b.div].name.toLowerCase()} (${limit} lb), ${away}` : `, inside the ${limit} lb limit`}: nothing to cut, and fresh for fight night.`
-    : `${fullName(f)} made weight at ${weight.toFixed(1)} lb.${drain > 0.35 ? " It was a hard cut: expect the gas tank to suffer." : drain < 0.12 ? " An easy cut: fresh for fight night." : ""}`;
+    ? `${who} weighed in at ${weight.toFixed(1)} lb${away ? ` for a fight at ${DIVISIONS[b.div].name.toLowerCase()} (${limit} lb), ${away}` : `, inside the ${limit} lb limit`}: nothing to cut, and fresh for fight night.`
+    : `${who} made weight at ${weight.toFixed(1)} lb.${drain > 0.35 ? " It was a hard cut: expect the gas tank to suffer." : drain < 0.12 ? " An easy cut: fresh for fight night." : ""}`;
   return { weight, made: !miss, drain, text };
 }
 
@@ -376,7 +450,7 @@ export function fightEve(w: World, rng: Rng, b: Bout): void {
     const fc = w.career.fc[id];
     if (!f?.ctrl || !fc) continue;
     if (!fc.camp || fc.camp.bout !== b.id) startCamp(w, f, b);
-    const r = onBrokenScale(f, b, side, weighInPlayer(w, rng, f, b));
+    const r = onBrokenScale(w, f, b, side, weighInPlayer(w, rng, f, b));
     fc.weighed = r.weight;
     fc.campCut = r.drain;
     fc.campPrep = campPrep(w, f, b);
@@ -394,14 +468,14 @@ export function fightEve(w: World, rng: Rng, b: Bout): void {
 }
 
 /** The commission's backup scale reads heavy (career/twists.ts): the reading, and maybe the miss, change. */
-function onBrokenScale(f: Fighter, b: Bout, side: "a" | "b", r: ScaleResult): ScaleResult {
+function onBrokenScale(w: World, f: Fighter, b: Bout, side: "a" | "b", r: ScaleResult): ScaleResult {
   const add = twistScale(b, side).add;
   if (!add) return r;
   const title = b.kind === "title" || b.kind === "interim" || b.kind === "vacant";
   const top = boutLimit(b) + (title ? 0 : 1);
   const weight = Math.round((r.weight + add) * 10) / 10;
-  if (weight <= top) return { ...r, weight, text: `${fullName(f)} made weight at ${weight.toFixed(1)} lb on the commission's backup scale.` };
-  return { ...r, weight, made: false, drain: r.drain * 0.85, text: `${fullName(f)} came in at ${weight.toFixed(1)} lb on the commission's backup scale, ${(weight - top).toFixed(1)} lb over the ${title ? "title " : ""}limit. The scale reads heavy, but the scale is the scale.` };
+  if (weight <= top) return { ...r, weight, text: `${youOr(w, f)} made weight at ${weight.toFixed(1)} lb on the commission's backup scale.` };
+  return { ...r, weight, made: false, drain: r.drain * 0.85, text: `${youOr(w, f)} came in at ${weight.toFixed(1)} lb on the commission's backup scale, ${(weight - top).toFixed(1)} lb over the ${title ? "title " : ""}limit. The scale reads heavy, but the scale is the scale.` };
 }
 
 export function prepText(p: number): string {

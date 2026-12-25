@@ -13,11 +13,11 @@
 // bidding war for a free agent, or pitch two clients together.
 
 import type { Rng } from "../core/rng";
-import { ageAt, dayOf, fmtDate, ymd } from "../core/time";
-import { clamp, plural } from "../core/util";
-import { countryOf } from "../data/countries";
+import { ageAt, ageYears, dayOf, fmtDate, ymd } from "../core/time";
+import { capital, clamp, plural, WithA, lowerStart } from "../core/util";
+import { countryOf, landOf } from "../data/countries";
 import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/divisions";
-import { PROMOTIONS, RTU_DIVS, TIER_RANK, promoFor, type PromoId } from "../data/promotions";
+import { PROMOTIONS, RTU_DIVS, TIER_RANK, promoWith, type PromoId, the, The, brandOn } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Fighter, PitchAskKind, PitchEntry, PromoNeed, World } from "../model/types";
 import { addNews, fullName, isChampion, nextId, rankOf, rosterOf, sceneOf, touch } from "../world/core";
@@ -32,6 +32,8 @@ import { adjustRapport, adjustTies, rapport, RAPPORT_START, ties, TIES_START } f
 import { bestReign } from "./standing";
 import { nextSeason, pitchedInvite } from "./tryout";
 import { moraleShift } from "./trust";
+import { managerQuality } from "../story/standing";
+import { youOr, youAre } from "./clientwords";
 
 // ---------- who can be pitched where ----------
 
@@ -45,18 +47,15 @@ export function pitchTargets(w: World, f: Fighter): PromoId[] {
   if (f.promo && PROMOTIONS[f.promo].tier !== "amateur") out.add(f.promo);
   const tier = f.promo ? PROMOTIONS[f.promo].tier : null;
   if (f.amateur || tier === "amateur") {
-    const local = promoFor(region, "local");
-    if (local) out.add(local.id);
-    const reg = promoFor(region, "regional");
-    if (reg) out.add(reg.id);
+    for (const p of [promoWith(region, "local", f.div), promoWith(region, "regional", f.div)]) if (p) out.add(p.id);
     return [...out];
   }
   out.add("ufc");
   out.add("pfl");
-  const reg = promoFor(region, "regional");
-  if (reg && reg.divisions.includes(f.div)) out.add(reg.id);
+  const reg = promoWith(region, "regional", f.div);
+  if (reg) out.add(reg.id);
   if (tier === "local" || !f.promo) {
-    const local = promoFor(region, "local");
+    const local = promoWith(region, "local", f.div);
     if (local) out.add(local.id);
   }
   return [...out].filter((id) => PROMOTIONS[id].divisions.includes(f.div));
@@ -150,7 +149,7 @@ export function atFightWeek(w: World): boolean {
 function pitcher(w: World, f: Fighter): { name: string; quality: number } | null {
   if (w.career.mode === "manager") return w.career.agency ? { name: w.career.agency.name, quality: w.career.agency.rep } : null;
   const m = w.career.fc[f.id]?.manager;
-  return m ? { name: m.name, quality: m.quality } : null;
+  return m ? { name: m.name, quality: managerQuality(w, f) } : null;
 }
 
 export function readPitch(w: World, f: Fighter, promo: PromoId, ask: PitchAskKind, opts: PitchOpts = {}): PitchRead {
@@ -174,7 +173,7 @@ export function readPitch(w: World, f: Fighter, promo: PromoId, ask: PitchAskKin
   const fw = atFightWeek(w);
   const next = nextPitchDay(w, f, promo);
   if (next && !fw) return res(0, "", `Pitched to ${p.short} on ${fmtDate(lastPitch(w, f, promo)!.day, { year: false })}: the matchmakers take calls about the same fighter again from ${fmtDate(next, { year: false })}.`);
-  if ((f.amateur || (f.promo && PROMOTIONS[f.promo].tier === "amateur")) && (p.tier === "major" || p.tier === "league")) return res(0, "", `${p.short} doesn't sign amateurs: turn pro first.`);
+  if ((f.amateur || (f.promo && PROMOTIONS[f.promo].tier === "amateur")) && (p.tier === "major" || p.tier === "league")) return res(0, "", `${The(p.id)} doesn't sign amateurs: turn pro first.`);
   if (promo === "ufc" && age > 36) return res(0, "", "The UFC doesn't sign fighters over 36.");
   const c = f.contract;
   if (!own && c && f.promo && c.left > 0 && exclusiveDeal(f.promo) && !(c.outClause || c.left <= 1 || c.end - w.day <= 120)) {
@@ -196,8 +195,8 @@ export function readPitch(w: World, f: Fighter, promo: PromoId, ask: PitchAskKin
   const want = WANT[p.tier] ?? 50;
   const gap = o - want;
   s += clamp(gap / 9, -0.45, 0.35);
-  if (gap >= 4) good(`At ${Math.round(o)} overall, above what ${p.short} signs`);
-  else if (gap <= -4) bad(`At ${Math.round(o)} overall, below what ${p.short} signs (about ${want})`);
+  if (gap >= 4) good(`At ${Math.round(o)} overall, above what ${the(p.id)} signs`);
+  else if (gap <= -4) bad(`At ${Math.round(o)} overall, below what ${the(p.id)} signs (about ${want})`);
   // The record and the run.
   if (!f.amateur) {
     const recd = clamp((f.rec.w - f.rec.l * 1.6) * 0.025, -0.25, 0.2);
@@ -215,14 +214,14 @@ export function readPitch(w: World, f: Fighter, promo: PromoId, ask: PitchAskKin
       const r = rankOf(w, f);
       if (r !== null && r <= 5) {
         s += 0.1;
-        good(`#${r} in the ${PROMOTIONS[f.promo].short}`);
+        good(`#${r} in ${the(f.promo)}`);
       }
     }
   }
   const run = bestReign(w, f);
   if (run && !own && run.promo !== f.promo && TIER_RANK[PROMOTIONS[run.promo].tier] >= TIER_RANK.regional) {
     s += 0.08;
-    good(`A ${PROMOTIONS[run.promo].short} title reign on the record`);
+    good(`${WithA(PROMOTIONS[run.promo].short)} title reign on the record`);
   }
   // The amateur career and a background in another sport.
   const pv = prospectValue(f, year);
@@ -253,10 +252,10 @@ export function readPitch(w: World, f: Fighter, promo: PromoId, ask: PitchAskKin
   // Age.
   if (age >= 34 && p.tier !== "local") {
     s -= (age - 33) * 0.05;
-    bad(`${age} years old`);
+    bad(`${ageYears(f.birth, w.day)} years old`);
   } else if (age <= 25 && !f.amateur && f.rec.l <= 1 && f.rec.w >= 4) {
     s += 0.08;
-    good(`${age} and ${f.rec.w}-${f.rec.l}: a prospect`);
+    good(`${ageYears(f.birth, w.day)} and ${f.rec.w}-${f.rec.l}: a prospect`);
   }
   // Fit and form.
   if (f.injury && f.injury.until > w.day + 21) {
@@ -267,18 +266,18 @@ export function readPitch(w: World, f: Fighter, promo: PromoId, ask: PitchAskKin
   const rap = rapport(w, f.id, promo);
   if (rap !== RAPPORT_START) {
     s += (rap - RAPPORT_START) / 220;
-    if (rap >= 62) good(`The matchmakers like working with ${fullName(f)}`);
+    if (rap >= 62) good(`The matchmakers like working with ${youOr(w, f, false)}`);
     else if (rap <= 38) bad(`The matchmakers remember the fights turned down`);
   }
   if (w.career.mode === "manager") {
     const t = ties(w, promo);
     s += (t - TIES_START) / 160 + (who.quality - 40) / 260;
-    if (t >= 62) good(`${who.name} is on good terms with ${p.short}`);
-    else if (t <= 40) bad(`The ${p.short} matchmakers have tired of ${who.name}'s calls`);
+    if (t >= 62) good(`${who.name} is on good terms with ${the(p.id)}`);
+    else if (t <= 40) bad(`${The(p.id)} matchmakers have tired of ${who.name}'s calls`);
     const liaison = w.career.agency?.roles?.liaison ?? 0;
     if (liaison) {
       s += 0.05 * liaison;
-      good(`The ${p.short} matchmakers listen to your matchmaking liaison`);
+      good(`${The(p.id)} matchmakers listen to your matchmaking liaison`);
     }
   } else {
     s += (who.quality - 50) / 200;
@@ -287,13 +286,13 @@ export function readPitch(w: World, f: Fighter, promo: PromoId, ask: PitchAskKin
   // What the promotion needs this month.
   if (needs.length) {
     s += 0.18;
-    good(`Fits what ${p.short} is looking for: ${needs[0].why.replace(/^[^:]*needs /, "").replace(/^[^:]*wants /, "")}`);
+    good(`Fits what ${the(p.id)} is looking for: ${needs[0].why.replace(/^[^:]*needs /, "").replace(/^[^:]*wants /, "")}`);
   }
   // A no lately: pestering.
   const last = lastPitch(w, f, promo);
   if (last && last.answer === "no" && w.day - last.day < 180) {
     s -= 0.15;
-    bad(`${p.short} said no on ${fmtDate(last.day, { year: false })}`);
+    bad(`${The(p.id)} said no on ${fmtDate(last.day, { year: false })}`);
   }
   if (fw) {
     s += 0.12;
@@ -312,11 +311,11 @@ export function readPitch(w: World, f: Fighter, promo: PromoId, ask: PitchAskKin
     const ev = homeEvent(w, f, promo);
     if (ev) {
       s += 0.12;
-      good(`${p.short} has a card in ${countryOf(f.country).name}: ${ev.name}, ${fmtDate(ev.day, { year: false })}`);
+      good(`${The(p.id)} has a card in ${landOf(f.country)}: ${ev.name}, ${fmtDate(ev.day, { year: false })}`);
       yes = own ? `A fight on ${ev.name} in ${ev.city}` : `A contract, with the debut on ${ev.name} in ${ev.city}`;
     } else {
       s -= 0.3;
-      bad(`${p.short} has nothing booked in ${countryOf(f.country).name}`);
+      bad(`${The(p.id)} has nothing booked in ${landOf(f.country)}`);
       yes = own ? "The next card in the country, when there is one" : "A contract";
     }
   } else if (ask === "opponent") {
@@ -435,7 +434,7 @@ export function sendPitch(w: World, rng: Rng, f: Fighter, promo: PromoId, ask: P
   let note = "";
   // A rival pitched while under contract: the current promotion hears of it.
   if (f.promo && f.promo !== promo && f.contract && f.contract.left > 0 && PROMOTIONS[f.promo].tier !== "amateur") {
-    adjustRapport(w, f, f.promo, -2, `Shopped to ${p.short}`);
+    adjustRapport(w, f, f.promo, -2, `Shopped to ${the(p.id)}`);
     if (yes && fc) fc.leverage = w.day;
   }
   if (answer === "notyet") {
@@ -445,15 +444,15 @@ export function sendPitch(w: World, rng: Rng, f: Fighter, promo: PromoId, ask: P
   } else if (answer === "no") {
     // The biggest point against, so a no says why.
     const against = read.why.find((x) => x.tone === "bad");
-    note = `${p.short} isn't interested${against ? `: ${against.text.charAt(0).toLowerCase()}${against.text.slice(1)}` : ""}.`;
-    text = `${p.short} says no.`;
+    note = `${The(p.id)} isn't interested${against ? `: ${lowerStart(against.text)}` : ""}.`;
+    text = `${The(p.id)} says no.`;
     adjustTies(w, promo, -1);
-    if (fc) moraleShift(w, f, -(f.pers.temperament <= 7 || f.pers.ambition >= 15 ? 7 : 4), `${p.short} said no`);
+    if (fc) moraleShift(w, f, -(f.pers.temperament <= 7 || f.pers.ambition >= 15 ? 7 : 4), `${The(p.id)} said no`);
   } else {
     note = deliver(w, rng, f, promo, ask, answer, opts);
-    text = `${p.short} says yes: ${note}`;
+    text = `${The(p.id)} says yes: ${note}`;
     adjustTies(w, promo, 1);
-    if (fc) moraleShift(w, f, 5, `${p.short} said yes`);
+    if (fc) moraleShift(w, f, 5, `${The(p.id)} said yes`);
   }
   log(w, { fighter: f.id, promo, ask, answer, note, with: opts.partner });
   // A package: the second client rides on the first one's yes.
@@ -467,19 +466,19 @@ export function sendPitch(w: World, rng: Rng, f: Fighter, promo: PromoId, ask: P
         makeContractOffer(w, rng, g, promo, { note: `Part of the package with ${fullName(f)}.`, ...(one ? { fights: 1, trial: true } : {}) });
         log(w, { fighter: g.id, promo, ask: "deal", answer: one ? "onefight" : "contract", note: `With ${fullName(f)}, as a package`, with: f.id });
         text += ` And ${fullName(g)} comes with the package.`;
-      } else text += ` ${p.short} passes on ${fullName(g)} for now.`;
+      } else text += ` ${The(p.id)} passes on ${fullName(g)} for now.`;
     }
   }
   // Popular fighters being shopped to the big shows make the news.
   if (f.pop >= 30 && (promo === "ufc" || promo === "pfl" || promo === "one") && f.promo !== promo) {
-    addNews(w, { kind: "other", promo, fighters: [f.id], text: `${fullName(f)}'s management is shopping ${f.sex === "F" ? "her" : "him"} to the ${p.short}${answer === "no" ? ", without luck so far" : answer === "notyet" ? ": the door isn't shut" : ""}.` });
+    addNews(w, { kind: "other", promo, fighters: [f.id], text: `${fullName(f)}'s management is shopping ${f.sex === "F" ? "her" : "him"} to ${the(p.id)}${answer === "no" ? ", without luck so far" : answer === "notyet" ? ": the door isn't shut" : ""}.` });
   }
   notify(w, {
     kind: "contract",
     fighter: f.id,
     from: `${p.short} matchmakers`,
-    subject: `Pitch to ${p.short}: ${answer === "no" ? "no" : answer === "notyet" ? "not yet" : "yes"}`,
-    body: `${pitcher(w, f)?.name ?? "Your manager"} pitched ${fullName(f)} to ${p.name} (${ASK_NAME[ask].toLowerCase()}). ${note}`,
+    subject: `Pitch to ${the(p.id)}: ${answer === "no" ? "no" : answer === "notyet" ? "not yet" : "yes"}`,
+    body: `${pitcher(w, f)?.name ?? "Your manager"} pitched you to ${the(p.id)} (${ASK_NAME[ask].toLowerCase()}). ${capital(note)}`,
     facts: [
       { k: "The ask", v: ASK_NAME[ask] },
       { k: "Chance it had", v: `${Math.round(read.p * 100)}%` },
@@ -509,12 +508,12 @@ function deliver(w: World, rng: Rng, f: Fighter, promo: PromoId, ask: PitchAskKi
   const own = f.promo === promo;
   if (answer === "late") {
     if (fc) fc.lateList = { promo, until: w.day + 120 };
-    return `${fullName(f)} is on the ${p.short} list for late replacements until ${fmtDate(w.day + 120, { year: false })}: when a fight falls through, the phone rings here first.`;
+    return `${youAre(w, f)} on ${the(p.id)}'s list for late replacements until ${fmtDate(w.day + 120, { year: false })}: when a fight falls through, the phone rings here first.`;
   }
   if (answer === "home") {
     if (fc) fc.homeAsk = { promo, until: w.day + 150 };
     const ev = homeEvent(w, f, promo);
-    return ev ? `the matchmakers will put ${fullName(f)} on ${ev.name} in ${ev.city} (${fmtDate(ev.day, { year: false })}) if the fight is there.` : `the next ${p.short} card in ${countryOf(f.country).name} has a place for ${fullName(f)}.`;
+    return ev ? `the matchmakers will put ${youOr(w, f, false)} on ${ev.name} in ${ev.city} (${fmtDate(ev.day, { year: false })}) if the fight is there.` : `the next ${p.short} card in ${landOf(f.country)} has a place for ${youOr(w, f, false)}.`;
   }
   if (answer === "opponent") {
     const t = w.fighters[opts.opp!];
@@ -522,36 +521,36 @@ function deliver(w: World, rng: Rng, f: Fighter, promo: PromoId, ask: PitchAskKi
       fc.callout = { target: t.id, until: w.day + 120, ok: true };
       fc.asked = true;
     }
-    return `the matchmakers like ${fullName(f)} against ${fullName(t)}: the offer comes when the next card is made.`;
+    return `the matchmakers like ${youOr(w, f, false)} against ${fullName(t)}: the offer comes when the next card is made.`;
   }
   if (ask === "weight" && own) {
     const msg = moveDivision(w, f, opts.div!);
     return `booked at ${DIVISIONS[opts.div!].name.toLowerCase()} from here. ${msg}`;
   }
   if (answer === "dwcs") {
-    if (pitchedInvite(w, f)) return "the Contender Series invitation is in the inbox.";
+    if (pitchedInvite(w, f)) return "the Contender Series invitation is in Messages.";
     const season = nextSeason(w);
     if (fc) fc.dwcsList = Math.max(season, ymd(w.day).y - 2016 + 1);
-    return `${fullName(f)} is on next summer's Contender Series list: the invitation comes in the summer if the record holds.`;
+    return `${youAre(w, f)} on next summer's Contender Series list: the invitation comes in the summer if the record holds.`;
   }
   if (answer === "rtu") {
     const y = ymd(w.day).y + (w.day > dayOf(ymd(w.day).y, 1, 1) ? 1 : 0);
     if (fc) fc.rtuNom = y;
-    return `${fullName(f)} is put forward for Road to UFC ${y}: the field is named about three months before the opening round in May.`;
+    return `${youAre(w, f)} put forward for Road to UFC ${y}: the field is named about three months before the opening round in May.`;
   }
   if (ask === "weight") {
     if (fc) fc.divAsk = opts.div;
-    makeContractOffer(w, rng, f, promo, { note: `You pitched ${fullName(f)} at ${DIVISIONS[opts.div!].name.toLowerCase()}, and ${p.short} bit.` });
-    return `a contract offer, to fight at ${DIVISIONS[opts.div!].name.toLowerCase()}. It's in the inbox.`;
+    makeContractOffer(w, rng, f, promo, { note: `${w.career.mode === "manager" ? `You pitched ${fullName(f)} at` : "You asked for"} ${DIVISIONS[opts.div!].name.toLowerCase()}, and ${the(p.id)} bit.` });
+    return `a contract offer, to fight at ${DIVISIONS[opts.div!].name.toLowerCase()}. It's in Messages.`;
   }
   if (answer === "onefight") {
     makeContractOffer(w, rng, f, promo, { fights: 1, trial: true, note: `A one-fight deal: win and the full deal follows.` });
-    return "a one-fight deal on a coming card. Win, and the full deal follows. It's in the inbox.";
+    return "a one-fight deal on a coming card. Win, and the full deal follows. It's in Messages.";
   }
   const home = ask === "home" ? homeEvent(w, f, promo) : null;
   if (home && fc) fc.homeAsk = { promo, until: w.day + 150 };
-  makeContractOffer(w, rng, f, promo, { note: home ? `You pitched ${fullName(f)} for ${home.name} in ${home.city}, and ${p.short} wants the debut there.` : `You pitched ${fullName(f)}, and ${p.short} bit.` });
-  return `a contract offer${home ? `, with the debut on ${home.name}` : ""}. It's in the inbox.`;
+  makeContractOffer(w, rng, f, promo, { note: home ? `${w.career.mode === "manager" ? `You pitched ${fullName(f)} for` : "You asked for"} ${home.name} in ${home.city}, and ${the(p.id)} wants the debut there.` : `${w.career.mode === "manager" ? `You pitched ${fullName(f)}` : "You made your pitch"}, and ${the(p.id)} bit.` });
+  return `a contract offer${home ? `, with the debut on ${home.name}` : ""}. It's in Messages.`;
 }
 
 // ---------- a bidding war ----------
@@ -580,7 +579,7 @@ export function sendAuction(w: World, rng: Rng, f: Fighter, promos: PromoId[]): 
   }
   touch(w);
   if (!real.length) return "Nobody bit. The calls are logged; try again in a few months.";
-  return `${real.length === 1 ? `Only ${PROMOTIONS[real[0]].short} bit` : `${real.length} promotions bit`}: ${real.map((x) => PROMOTIONS[x].short).join(", ")}. The offers are in the inbox, each going further for knowing about the others.`;
+  return `${real.length === 1 ? `Only ${PROMOTIONS[real[0]].short} bit` : `${real.length} promotions bit`}: ${real.map((x) => PROMOTIONS[x].short).join(", ")}. The offers are in Messages, each going further for knowing about the others.`;
 }
 
 // ---------- for the screens ----------
@@ -602,7 +601,7 @@ export function tapeOf(w: World, f: Fighter): string[] {
     })
     .sort((x, y) => y.score - x.score)
     .slice(0, 3);
-  for (const { b, opp } of wins) out.push(`Beat ${opp ? fullName(opp) : "an opponent"} by ${b.res!.method === "DEC" ? "decision" : b.res!.method === "SUB" ? "submission" : "knockout"} (${PROMOTIONS[b.promo].short}, ${fmtDate(b.day, { year: false })} ${ymd(b.day).y})`);
+  for (const { b, opp } of wins) out.push(`Beat ${opp ? fullName(opp) : "an opponent"} by ${b.res!.method === "DEC" ? "decision" : b.res!.method === "SUB" ? "submission" : "knockout"} (${brandOn(b.promo, b.day).short}, ${fmtDate(b.day, { year: false })} ${ymd(b.day).y})`);
   const fin = f.rec.w ? Math.round(((f.rec.koW + f.rec.subW) / f.rec.w) * 100) : 0;
   if (f.rec.w >= 3) out.push(`${fin}% of ${f.rec.w} pro wins by finish`);
   const m = bestMedal(f);

@@ -12,16 +12,16 @@
 
 import { cleanFinish } from "../engine/sim";
 import type { Rng } from "../core/rng";
-import { clamp, money } from "../core/util";
+import { clamp, lowerStart, money } from "../core/util";
 import { ageAt, fmtDate, ymd } from "../core/time";
 import { altitudeOf, metres } from "../data/altitude";
 import { countryOf } from "../data/countries";
 import { DIVISIONS, neighbourDivisions } from "../data/divisions";
 import { makeName } from "../data/names";
 import { INJURY } from "../data/injuries";
-import { PROMOTIONS } from "../data/promotions";
+import { PROMOTIONS, the, The } from "../data/promotions";
 import type { Bout, Fact, Fighter, FighterCareer, Gym, MMAEvent, Message, World } from "../model/types";
-import { addNews, coachOf, fullName, gymMembers, rankOf, recordText, touch, touchRoster, withRng } from "../world/core";
+import { addNews, coachOf, firstName, fullName, gymMembers, rankOf, recordText, touch, touchRoster, withRng } from "../world/core";
 import { cancelBout, orderCard, withdraw } from "../world/matchmaking";
 import { makeInjury, trainingInjury } from "../data/injuries";
 import { roundsFor } from "../data/promotions";
@@ -30,7 +30,7 @@ import { positiveTest, toNoContest } from "../world/testing";
 import { cutPlayer } from "./job";
 import { notify } from "./inbox";
 import { ledger } from "./money";
-import { playerInjured, postponeBout } from "./injury";
+import { playerInjured, postponeBout, aHurt } from "./injury";
 import { adjustRapport } from "./promoter";
 import { askFirst, askMove, canMove, countrymen, isUfcPI, moveDivision, settleDays } from "./moves";
 import { hireStaff } from "./staff";
@@ -63,7 +63,7 @@ interface Made {
   from: string;
   body: string;
   facts?: Fact[];
-  options: { id: string; label: string; primary?: boolean; danger?: boolean; hint?: string; gain?: boolean }[];
+  options: { id: string; label: string; primary?: boolean; danger?: boolean; hint?: string; gain?: boolean; cost?: number }[];
   data?: Record<string, string | number>;
 }
 
@@ -179,10 +179,6 @@ function flagsOf(c: Ctx): Record<string, string | number> {
   return (life.flags = life.flags ?? {});
 }
 
-function pron(f: Fighter): string {
-  return f.sex === "F" ? "she" : "he";
-}
-
 /** The retired great of the fighter's weight (or the next one over) with the biggest legacy, for a guest camp. */
 function legendFor(w: World, f: Fighter): Fighter | null {
   const n = neighbourDivisions(f.div);
@@ -258,7 +254,7 @@ const LIFE: LifeDef[] = [
     make: (w, rng, c) => ({
       subject: "A supplement from a training partner",
       from: "Training partner",
-      body: `A training partner swears by a recovery powder from an online shop: ${c.days !== null && c.days < 60 ? "\"you'll feel it before the fight\"" : "faster recovery, better sessions"}. Nobody has had it tested, and the label is in a language nobody at the gym reads. The ${PROMOTIONS[c.f.promo!].short} tests at random, any month.`,
+      body: `A training partner swears by a recovery powder from an online shop: ${c.days !== null && c.days < 60 ? "\"you'll feel it before the fight\"" : "faster recovery, better sessions"}. Nobody has had it tested, and the label is in a language nobody at the gym reads. ${The(c.f.promo!)} tests at random, any month.`,
       facts: [
         { k: "Tested by a lab", v: "No", tone: "bad" },
         { k: "Random tests", v: "Any month" },
@@ -341,11 +337,11 @@ const LIFE: LifeDef[] = [
       const months = Math.max(1, Math.round((w.day - (c.fc.gymSince ?? w.day)) / 30));
       const from = countrymen(w, c.f, g.id);
       const settled = clamp((w.day - (c.fc.gymSince ?? w.day)) / settleDays(w, c.f, g), 0, 1);
-      const them = w.career.mode === "manager" ? c.f.first : "you";
+      const them = w.career.mode === "manager" ? firstName(c.f) : "you";
       return {
         subject: "Missing home",
         from: coachOf(g),
-        body: `${months} month${months === 1 ? "" : "s"} in ${g.city || countryOf(g.country).name}, a long way from ${homeCity(c.f)}. The food is wrong, the calls home come at odd hours, and it's starting to show: ${w.career.mode === "manager" ? `${c.f.first} is` : "you're"} quieter in the room and slower to the mat in the mornings.${from ? ` The ${from === 1 ? "one fighter" : `${from} fighters`} from home in the room help, but it's not the same.` : ""}${c.inCamp ? " And there's a fight to get ready for." : ""} Something has to give, or it gets worse before it gets better for ${them}.`,
+        body: `${months} month${months === 1 ? "" : "s"} in ${g.city || countryOf(g.country).name}, a long way from ${homeCity(c.f)}. The food is wrong, the calls home come at odd hours, and it's starting to show: ${w.career.mode === "manager" ? `${firstName(c.f)} is` : "you're"} quieter in the room and slower to the mat in the mornings.${from ? ` The ${from === 1 ? "one fighter" : `${from} fighters`} from home in the room help, but it's not the same.` : ""}${c.inCamp ? " And there's a fight to get ready for." : ""} Something has to give, or it gets worse before it gets better for ${them}.`,
         facts: [
           { k: "Settled in", v: `${Math.round(settled * 100)}%`, tone: "warn" },
           { k: "From home in the room", v: String(from) },
@@ -448,7 +444,7 @@ const LIFE: LifeDef[] = [
         if (rng.chance(0.12)) {
           const def = INJURY[pick(rng, ["ribs-bruised", "eye-cut"])];
           playerInjured(w, rng, c.f, def, "training", "settling it in sparring");
-          return `Five rounds, no holding back, and you come out of it with a ${def.name.toLowerCase()}.`;
+          return `Five rounds, no holding back, and you come out of it with ${aHurt(def.name)}.`;
         }
         sharp(c.f, 4);
         morale(c, 6);
@@ -459,7 +455,7 @@ const LIFE: LifeDef[] = [
         return "The coach splits you up for a fortnight. Quietly sorted.";
       }
       morale(c, -4);
-      return "Your manager starts asking around. Other gyms are on the Moves page.";
+      return "Your manager starts asking around. Other gyms are in Training, under The gym.";
     },
   },
   {
@@ -531,7 +527,7 @@ const LIFE: LifeDef[] = [
           { k: "Your cost", v: w.career.mode === "fighter" ? `${money(cost)} travel` : "The promotion pays" },
         ],
         options: [
-          { id: "go", label: "Fly in", primary: true },
+          { id: "go", label: "Fly in", primary: true, cost },
           { id: "no", label: "Watch at home" },
         ],
         data: { event: x.ev.id, title: t?.id ?? "" },
@@ -591,7 +587,7 @@ const LIFE: LifeDef[] = [
       return {
         subject: `Your ${how} is everywhere`,
         from: "Social media",
-        body: `The clip of ${c.f.surname}'s ${how} has ${views} views and counting. Strike while it's hot?`,
+        body: `The clip of your ${how} has ${views} views and counting. Strike while it's hot?`,
         facts: [{ k: "Views", v: views, tone: "good" }, { k: "Followers", v: compact(followers(c.f.pop)) }],
         options: [
           { id: "post", label: "Post a challenge", primary: true },
@@ -780,7 +776,7 @@ const LIFE: LifeDef[] = [
       from: "Family",
       body: "Your family needs you back home for a few days. Nothing that can't be fixed, but they want you there.",
       options: [
-        { id: "home", label: "Fly home", primary: true },
+        { id: "home", label: "Fly home", primary: true, cost: 900 },
         { id: "stay", label: "Stay in the gym" },
       ],
     }),
@@ -958,7 +954,7 @@ const LIFE: LifeDef[] = [
     make: (w, rng, c) => ({
       subject: "Staph infection in camp",
       from: "Team doctor",
-      body: `A hot, red patch on ${c.f.surname}'s forearm after a week of mat work: staph. Antibiotics clear it in about ten days, but it spreads on the mats, and it spreads fast if ${pron(c.f)} keeps rolling.`,
+      body: `A hot, red patch on your forearm after a week of mat work: staph. Antibiotics clear it in about ten days, but it spreads on the mats, and it spreads fast if you keep rolling.`,
       facts: [{ k: "Fight in", v: `${c.days} days` }, { k: "With antibiotics", v: "About ten days of light work" }],
       options: [
         { id: "rest", label: "Antibiotics and light work ($300)", primary: true },
@@ -1005,7 +1001,7 @@ const LIFE: LifeDef[] = [
     make: (w, rng, c) => ({
       subject: "Rushed to hospital on the cut",
       from: "Team doctor",
-      body: `${fullName(c.f)} went down in the sauna ${c.days} days out and spent the night on a drip. The commission won't clear the fight. What happens next is the decision.`,
+      body: `You went down in the sauna ${c.days} days out and spent the night on a drip. The commission won't clear the fight. What happens next is the decision.`,
       facts: [{ k: "The fight", v: "Off: the commission won't clear it", tone: "bad" }, { k: "Walking weight", v: `${Math.round(c.f.walk)} lb` }],
       options: [
         { id: "up", label: "Move up a weight for good", primary: true },
@@ -1040,7 +1036,7 @@ const LIFE: LifeDef[] = [
     make: (w, rng, c) => ({
       subject: "Flu in fight week",
       from: "Team doctor",
-      body: `${fullName(c.f)} woke up with a fever ${c.days} days out: aching, no appetite, and a weight cut still to make. Fighters have fought through worse, and lost because of less.`,
+      body: `You woke up with a fever ${c.days} days out: aching, no appetite, and a weight cut still to make. Fighters have fought through worse, and lost because of less.`,
       facts: [{ k: "Fight in", v: `${c.days} days` }],
       options: [
         { id: "doctor", label: "A doctor and an IV ($1,500)", primary: true },
@@ -1072,7 +1068,7 @@ const LIFE: LifeDef[] = [
     make: (w, rng, c) => ({
       subject: "Rung in sparring",
       from: "Team doctor",
-      body: `A clean shot in hard sparring, and ${c.f.surname} was slow to answer the questions afterwards: a concussion. The protocol says three weeks without contact; the camp says otherwise.`,
+      body: `A clean shot in hard sparring, and you were slow to answer the questions afterwards: a concussion. The protocol says three weeks without contact; the camp says otherwise.`,
       options: [
         { id: "rest", label: "Three weeks without sparring", primary: true },
         { id: "specialist", label: "A specialist checks it ($2,000)" },
@@ -1103,7 +1099,7 @@ const LIFE: LifeDef[] = [
     make: (w, rng, c) => ({
       subject: "The pre-fight scan finds an old tear",
       from: "Team doctor",
-      body: `The commission's scans show a tear in ${c.f.surname}'s shoulder that has been there a while. It hasn't stopped the training. Surgery would mean about two months out.`,
+      body: `The commission's scans show a tear in your shoulder that has been there a while. It hasn't stopped the training. Surgery would mean about two months out.`,
       options: [
         { id: "after", label: "Fight, fix it after", primary: true },
         { id: "now", label: "Pull out and fix it now" },
@@ -1205,7 +1201,7 @@ const LIFE: LifeDef[] = [
       return {
         subject: `${fullName(l)} offers to help`,
         from: fullName(l),
-        body: `${fullName(l)}, retired and in the Hall of Fame conversation, has watched ${c.f.surname}'s last fights and wants to spend a camp in the corner: the details only a champion sees. It comes at a price.`,
+        body: `${fullName(l)}, retired and in the Hall of Fame conversation, has watched your last fights and wants to spend a camp in the corner: the details only a champion sees. It comes at a price.`,
         facts: [{ k: "Legacy", v: `${Math.round(l.legacy ?? 0)}` }, { k: "Record", v: recordText(l) }, { k: "Cost", v: money(cost) }],
         options: [
           { id: "yes", label: `Bring ${l.surname} in (${money(cost)})`, primary: true },
@@ -1223,7 +1219,7 @@ const LIFE: LifeDef[] = [
       morale(c, 6);
       addPop(c.f, 1);
       addMoment(w, c.f, "life", `Spent a camp learning from ${fullName(l)}.`, l.id);
-      return `${l.surname} spends three weeks in the gym. ${c.f.surname} comes out of it seeing the fight differently.`;
+      return `${l.surname} spends three weeks in the gym. You come out of it seeing the fight differently.`;
     },
   },
   {
@@ -1254,7 +1250,7 @@ const LIFE: LifeDef[] = [
       }
       if (opt === "gym") {
         morale(c, -2);
-        return "Your manager starts asking around. Other gyms are on the Moves page.";
+        return "Your manager starts asking around. Other gyms are in Training, under The gym.";
       }
       morale(c, -4);
       return "You wait. Champions don't stay champions for ever.";
@@ -1311,7 +1307,7 @@ const LIFE: LifeDef[] = [
       return {
         subject: `${mate.surname} leaves for ${rg.gym.name}`,
         from: coachOf(w.gyms[c.f.gym]),
-        body: `The sparring feud never really ended. ${fullName(mate)} has packed up and joined ${rg.gym.name}, where ${fullName(rg.rival)} trains: everything ${c.f.surname} showed in those rounds goes with ${mate.sex === "F" ? "her" : "him"}.`,
+        body: `The sparring feud never really ended. ${fullName(mate)} has packed up and joined ${rg.gym.name}, where ${fullName(rg.rival)} trains: everything you showed in those rounds goes with ${mate.sex === "F" ? "her" : "him"}.`,
         options: [
           { id: "well", label: "Wish them well", primary: true },
           { id: "callout", label: `Call ${mate.surname} out` },
@@ -1344,12 +1340,12 @@ const LIFE: LifeDef[] = [
     make: (w, rng, c) => {
       const other = c.f.promo === "ufc" ? "pfl" : "ufc";
       return {
-        subject: `The ${PROMOTIONS[other].short} calls your manager`,
+        subject: `${The(other)} calls your manager`,
         from: "Your manager",
-        body: `The ${PROMOTIONS[other].name} has been in touch, quietly: when the ${PROMOTIONS[c.f.promo!].short} deal is done, they'd pay a lot more. It can be used now, or kept in the drawer.`,
+        body: `${The(other)} has been in touch, quietly: when the ${PROMOTIONS[c.f.promo!].short} deal is done, they'd pay a lot more. It can be used now, or kept in the drawer.`,
         options: [
           { id: "leverage", label: "Use it as leverage", primary: true },
-          { id: "loyal", label: `Stay loyal to the ${PROMOTIONS[c.f.promo!].short}` },
+          { id: "loyal", label: `Stay loyal to ${the(c.f.promo!)}` },
           { id: "press", label: "Tell the press" },
         ],
         data: { other },
@@ -1359,16 +1355,16 @@ const LIFE: LifeDef[] = [
       const other = String(data.other) as keyof typeof PROMOTIONS;
       if (opt === "leverage") {
         c.fc.leverage = w.day;
-        adjustRapport(w, c.f, c.f.promo, -3, `Talked to the ${PROMOTIONS[other].short}`);
-        return `The ${PROMOTIONS[c.f.promo!].short} knows there's interest. The next deal it offers will be better for it.`;
+        adjustRapport(w, c.f, c.f.promo, -3, `Talked to ${the(other)}`);
+        return `${The(c.f.promo!)} knows there's interest. The next deal it offers will be better for it.`;
       }
       if (opt === "loyal") {
         adjustRapport(w, c.f, c.f.promo, 4, "Turned down a quiet approach from a rival");
         return "Word gets back to the matchmaker. Loyalty counts.";
       }
       addPop(c.f, 1.5);
-      adjustRapport(w, c.f, c.f.promo, -6, `Told the press about the ${PROMOTIONS[other].short}'s interest`);
-      addNews(w, { kind: "other", promo: c.f.promo ?? undefined, fighters: [c.f.id], text: `${fullName(c.f)} says the ${PROMOTIONS[other].short} wants to sign ${c.f.sex === "F" ? "her" : "him"}.` });
+      adjustRapport(w, c.f, c.f.promo, -6, `Told the press about ${the(other)}'s interest`);
+      addNews(w, { kind: "other", promo: c.f.promo ?? undefined, fighters: [c.f.id], text: `${fullName(c.f)} says ${the(other)} wants to sign ${c.f.sex === "F" ? "her" : "him"}.` });
       return "The headlines are everywhere. The promotion is not amused.";
     },
   },
@@ -1383,7 +1379,7 @@ const LIFE: LifeDef[] = [
       return {
         subject: "Two sponsors want you",
         from: "Your manager",
-        body: `${a} and ${b} both want ${c.f.surname} for the same slot. ${a} pays more up front; ${b} is the better name to be seen with.`,
+        body: `${a} and ${b} both want you for the same slot. ${a} pays more up front; ${b} is the better name to be seen with.`,
         facts: [{ k: a, v: `${money(cash)} now` }, { k: b, v: "The better look" }],
         options: [
           { id: "money", gain: true, label: `${a}: the money`, primary: true },
@@ -1402,7 +1398,7 @@ const LIFE: LifeDef[] = [
       if (opt === "brand") {
         addPop(c.f, 2);
         morale(c, 2);
-        return `${data.b}'s campaign puts ${c.f.surname} on billboards. The name grows.`;
+        return `${data.b}'s campaign puts you on billboards. The name grows.`;
       }
       if (rng.chance(0.45)) {
         addPop(c.f, -1);
@@ -1424,7 +1420,7 @@ const LIFE: LifeDef[] = [
       return {
         subject: "A documentary crew wants your camp",
         from: "Your manager",
-        body: `A streaming service wants to follow ${c.f.surname} through the next camp: the cuts, the sparring, the kitchen table. ${money(fee)}, and a lot of new eyes. Cameras in the gym change the gym, though.`,
+        body: `A streaming service wants to follow you through the next camp: the cuts, the sparring, the kitchen table. ${money(fee)}, and a lot of new eyes. Cameras in the gym change the gym, though.`,
         options: [
           { id: "camp", gain: true, label: `Let them film the camp (${money(fee)})`, primary: true },
           { id: "away", gain: true, label: "Film away from the gym" },
@@ -1457,7 +1453,7 @@ const LIFE: LifeDef[] = [
     make: (w, rng, c) => ({
       subject: "Hold out for a raise?",
       from: "Your manager",
-      body: `${c.f.surname} is worth more than the deal pays: ${money(c.f.contract!.show)} to show. Your manager wants to sit out until the ${PROMOTIONS[c.f.promo!].short} pays it. Promotions have blinked before; they have also let fighters sit.`,
+      body: `You're worth more than the deal pays: ${money(c.f.contract!.show)} to show. Your manager wants to sit out until ${the(c.f.promo!)} pays it. Promotions have blinked before; they have also let fighters sit.`,
       facts: [{ k: "Show money now", v: money(c.f.contract!.show) }, { k: "Fights left", v: String(c.f.contract!.left) }],
       options: [
         { id: "quiet", label: "Honour the deal", primary: true },
@@ -1473,8 +1469,8 @@ const LIFE: LifeDef[] = [
       if (rng.chance(0.55)) {
         k.show = Math.round((k.show * 1.15) / 1000) * 1000;
         k.win = Math.round((k.win * 1.15) / 1000) * 1000;
-        addNews(w, { kind: "other", promo: c.f.promo ?? undefined, fighters: [c.f.id], text: `${fullName(c.f)} gets a new deal from the ${PROMOTIONS[c.f.promo!].short} after a short holdout.` });
-        return `The ${PROMOTIONS[c.f.promo!].short} blinks: 15% more a fight, starting now.`;
+        addNews(w, { kind: "other", promo: c.f.promo ?? undefined, fighters: [c.f.id], text: `${fullName(c.f)} gets a new deal from ${the(c.f.promo!)} after a short holdout.` });
+        return `${The(c.f.promo!)} blinks: 15% more a fight, starting now.`;
       }
       adjustRapport(w, c.f, c.f.promo, -10, "Held out for more money");
       addPop(c.f, -1);
@@ -1529,7 +1525,7 @@ const LIFE: LifeDef[] = [
     make: (w, rng, c) => ({
       subject: "A clip goes viral, for the wrong reasons",
       from: "Your manager",
-      body: `Twelve seconds of an interview, cut to look worse than it was, and it's everywhere. Sponsors are asking what ${c.f.surname} meant.`,
+      body: `Twelve seconds of an interview, cut to look worse than it was, and it's everywhere. Sponsors are asking what you meant.`,
       options: [
         { id: "sorry", label: "Apologise", primary: true },
         { id: "double", label: "Double down", danger: true },
@@ -1580,7 +1576,7 @@ const LIFE: LifeDef[] = [
         addPop(c.f, 2 * stageMul(c.f));
         morale(c, 3);
         sharp(c.f, c.inCamp ? -3 : -1);
-        return `The session goes everywhere: ${data.who} and ${c.f.surname}, gloves on.`;
+        return `The session goes everywhere: ${data.who} and you, gloves on.`;
       }
       return "The gym stays quiet.";
     },
@@ -1598,10 +1594,10 @@ const LIFE: LifeDef[] = [
       return {
         subject: "A boxing crossover offer",
         from: "Your manager",
-        body: `A boxing promoter wants ${c.f.surname} in a ring for one night, against a name: ${money(purse)}, more than most MMA careers make. The ${PROMOTIONS[c.f.promo!].short} has to agree, and ten weeks would go to it.`,
+        body: `A boxing promoter wants you in a ring for one night, against a name: ${money(purse)}, more than most MMA careers make. ${The(c.f.promo!)} has to agree, and ten weeks would go to it.`,
         facts: [{ k: "Purse", v: money(purse), tone: "good" }, { k: "Time out", v: "About ten weeks" }],
         options: [
-          { id: "ask", label: `Ask the ${PROMOTIONS[c.f.promo!].short}`, primary: true },
+          { id: "ask", label: `Ask ${the(c.f.promo!)}`, primary: true },
           { id: "no", label: "Stay in MMA" },
         ],
         data: { purse },
@@ -1639,7 +1635,7 @@ const LIFE: LifeDef[] = [
     make: (w, rng, c) => ({
       subject: "The video game cover",
       from: "Your manager",
-      body: `The next UFC video game wants its champion on the cover: ${fullName(c.f)}, gloves up, on every shelf in the world.`,
+      body: `The next UFC video game wants its champion on the cover: you, gloves up, on every shelf in the world.`,
       options: [
         { id: "yes", gain: true, label: "Do it ($250,000)", primary: true },
         { id: "no", label: "Pass" },
@@ -1662,7 +1658,7 @@ const LIFE: LifeDef[] = [
     make: (w, rng, c) => ({
       subject: "Invited to the awards night",
       from: "Your manager",
-      body: `The year-end awards want ${c.f.surname} in the room: a suit, a red carpet, and every camera in the sport.`,
+      body: `The year-end awards want you in the room: a suit, a red carpet, and every camera in the sport.`,
       options: [
         { id: "go", label: "Go ($1,000 travel)", primary: true },
         { id: "skip", label: "Skip it" },
@@ -1687,7 +1683,7 @@ const LIFE: LifeDef[] = [
     make: (w, rng, c) => ({
       subject: "A child is born",
       from: "Home",
-      body: `${fullName(c.f)} is a parent: a healthy baby, a tired family, and the gym can wait a little, or not.`,
+      body: `You're a parent: a healthy baby, a tired family, and the gym can wait a little, or not.`,
       options: [
         { id: "home", label: "Two weeks at home", primary: true },
         { id: "gym", label: "Back in the gym" },
@@ -1716,7 +1712,7 @@ const LIFE: LifeDef[] = [
       return {
         subject: "Wedding plans",
         from: "Home",
-        body: `${c.f.surname} is getting married. The only question left is how big.`,
+        body: `You're getting married. The only question left is how big.`,
         options: [
           { id: "big", label: `A big wedding (${money(cost)})`, primary: true },
           { id: "small", label: `A small one (${money(Math.round(cost / 4))})` },
@@ -1754,7 +1750,7 @@ const LIFE: LifeDef[] = [
     make: (w, rng, c) => ({
       subject: "A family emergency",
       from: "Home",
-      body: `A call from home in fight week: a parent is in hospital. ${c.f.surname} can be on a plane tonight, or make weight and fight.`,
+      body: `A call from home in fight week: a parent is in hospital. You can be on a plane tonight, or make weight and fight.`,
       options: [
         { id: "home", label: "Go home", primary: true },
         { id: "fight", label: "Stay and fight" },
@@ -1785,7 +1781,7 @@ const LIFE: LifeDef[] = [
       return {
         subject: `${ev.name} in ${city}?`,
         from: `${PROMOTIONS[c.f.promo!].short} matchmaker`,
-        body: `The ${PROMOTIONS[c.f.promo!].short} wants to take ${ev.name} to a stadium in ${city}, ${countryOf(c.f.country).name}, with ${fullName(c.f)} in the main event: a homecoming nobody in the country will miss.`,
+        body: `${The(c.f.promo!)} wants to take ${ev.name} to a stadium in ${city}, ${countryOf(c.f.country).name}, with you in the main event: a homecoming nobody in the country will miss.`,
         facts: [{ k: "Card", v: `${ev.name}, ${fmtDate(ev.day)}` }, { k: "Where", v: `${city}, ${countryOf(c.f.country).name}` }],
         options: [
           { id: "yes", label: "Headline at home", primary: true },
@@ -1848,7 +1844,7 @@ const LIFE: LifeDef[] = [
       if (main && main.status === "booked" && out) {
         out.injury = makeInjury(rng, trainingInjury(rng, new Set()), w.day, "training");
         if (out.injury.until < main.day + 14) out.injury.until = main.day + 14;
-        cancelBout(w, main, `${fullName(out)} withdrew (${out.injury.name.toLowerCase()})`);
+        cancelBout(w, main, `${fullName(out)} withdrew (${lowerStart(out.injury.name)})`);
       }
       if (opt !== "yes") {
         adjustRapport(w, c.f, ev.promo, -2, "Turned down the main event");
@@ -1934,7 +1930,7 @@ const LIFE: LifeDef[] = [
       const opp = w.fighters[b.a === c.f.id ? b.b : b.a];
       return {
         subject: "The game plan is out",
-        from: w.gyms[c.f.gym]?.headCoach || "Head coach",
+        from: coachOf(w.gyms[c.f.gym]),
         body: `${fullName(mate)} posted a clip from this morning's session. Behind you, on the whiteboard, is the whole game plan for ${opp.surname}. It was up for an hour before anyone noticed; you have to assume ${opp.surname}'s team has seen it.`,
         options: [
           { id: "change", label: "Change the game plan", primary: true },
@@ -2004,17 +2000,16 @@ const LIFE: LifeDef[] = [
       const opp = w.fighters[b.a === c.f.id ? b.b : b.a];
       const tier = PROMOTIONS[b.promo].tier;
       const amount = Math.round(((tier === "major" ? 40000 : tier === "league" ? 25000 : 8000) * (0.8 + rng.next() * 0.5)) / 1000) * 1000;
-      const short = PROMOTIONS[b.promo].short;
       return {
         subject: "A message from a number nobody knows",
         from: "Unknown number",
-        body: `${money(amount)} in cash to lose to ${opp.surname}: "inside the first round, nobody gets hurt, nobody finds out." It came to ${c.f.first}'s own phone. Fixing a fight is a crime almost everywhere the ${short} runs cards, and the betting companies flag strange money on a fight within hours.`,
+        body: `${money(amount)} in cash to lose to ${opp.surname}: "inside the first round, nobody gets hurt, nobody finds out." It came to ${firstName(c.f)}'s own phone. Fixing a fight is a crime almost everywhere ${the(b.promo)} runs cards, and the betting companies flag strange money on a fight within hours.`,
         facts: [
           { k: "Offer", v: money(amount), tone: "bad" },
           { k: "Fight in", v: `${c.days} days` },
         ],
         options: [
-          { id: "report", label: `Report it to the ${short}`, primary: true },
+          { id: "report", label: `Report it to ${the(b.promo)}`, primary: true },
           { id: "block", label: "Block the number and say nothing" },
         ],
         data: { promo: b.promo, opp: opp.id },
@@ -2022,11 +2017,10 @@ const LIFE: LifeDef[] = [
     },
     resolve: (w, rng, c, opt, data) => {
       const promo = String(data.promo) as Fighter["promo"];
-      const short = promo ? PROMOTIONS[promo].short : "promotion";
       if (opt === "report") {
         adjustRapport(w, c.f, promo, 2, "Reported an approach to fix a fight");
         morale(c, -1);
-        addNews(w, { kind: "other", promo: promo ?? undefined, text: `The ${short} has passed an approach to fix one of its fights to the authorities. The fighter who reported it is not named.` });
+        addNews(w, { kind: "other", promo: promo ?? undefined, text: `${promo ? The(promo) : "The promotion"} has passed an approach to fix one of its fights to the authorities. The fighter who reported it is not named.` });
         return "The integrity team keeps the phone for an afternoon and says thank you. The fight goes ahead, and somebody else is about to have a very bad month.";
       }
       return "Blocked. The fight goes ahead, and the message sits in a phone somewhere.";
@@ -2042,7 +2036,7 @@ const LIFE: LifeDef[] = [
     make: (w, rng, c) => ({
       subject: "Trouble outside a restaurant",
       from: "Your phone",
-      body: `A man who has had a few too many follows ${c.f.first} out of a restaurant in ${homeCity(c.f)}, shouting that he could take ${c.f.sex === "F" ? "her" : "him"}, easy. His friends have their phones out, waiting for something to happen.`,
+      body: `A man who has had a few too many follows ${firstName(c.f)} out of a restaurant in ${homeCity(c.f)}, shouting that he could take ${c.f.sex === "F" ? "her" : "him"}, easy. His friends have their phones out, waiting for something to happen.`,
       options: [
         { id: "walk", label: "Walk away", primary: true },
         { id: "photo", label: "Laugh it off and take a picture with him" },
@@ -2137,7 +2131,7 @@ const LIFE: LifeDef[] = [
       return {
         subject: "A seminar tour",
         from: "Your manager",
-        body: `Gyms in ${where} want ${c.f.surname} for a week of seminars: two hours a night on the mats, then photos and signed gloves. ${money(fee)}, with flights and hotels paid. A week of airports, though, and nobody to train with.`,
+        body: `Gyms in ${where} want you for a week of seminars: two hours a night on the mats, then photos and signed gloves. ${money(fee)}, with flights and hotels paid. A week of airports, though, and nobody to train with.`,
         facts: [{ k: "Fee", v: money(fee), tone: "good" }],
         options: [
           { id: "go", gain: true, label: `Do the whole tour (${money(fee)})`, primary: true },
@@ -2181,7 +2175,7 @@ const LIFE: LifeDef[] = [
         return {
           subject: "Somebody got into your accounts",
           from: "Your manager",
-          body: `Somebody got into ${c.f.surname}'s accounts overnight and posted a string of insults at ${fullName(t)}, ${t.sex === "F" ? "her" : "his"} team and ${t.sex === "F" ? "her" : "his"} family. ${t.surname} has seen them. So have ${fans} followers.`,
+          body: `Somebody got into your accounts overnight and posted a string of insults at ${fullName(t)}, ${t.sex === "F" ? "her" : "his"} team and ${t.sex === "F" ? "her" : "his"} family. ${t.surname} has seen them. So have ${fans} followers.`,
           options: [
             { id: "sorry", label: `Get the account back and apologise to ${t.surname}`, primary: true },
             { id: "own", label: "Say you meant every word" },
@@ -2193,7 +2187,7 @@ const LIFE: LifeDef[] = [
       return {
         subject: "Somebody got into your accounts",
         from: "Your manager",
-        body: `Somebody got into ${c.f.surname}'s accounts overnight and posted a "giveaway": send money, get double back. ${fans} followers saw it before the platform took it down, and some of them sent money.`,
+        body: `Somebody got into your accounts overnight and posted a "giveaway": send money, get double back. ${fans} followers saw it before the platform took it down, and some of them sent money.`,
         options: [
           { id: "sorry", label: "Get the account back and warn the fans", primary: true },
           ...(w.career.mode === "fighter" ? [{ id: "refund", label: `Pay back the fans who lost money (${money(refund)})` }] : []),
@@ -2249,7 +2243,7 @@ const LIFE: LifeDef[] = [
       return {
         subject: `"${c.f.surname}: natural or not?"`,
         from: "Your manager",
-        body: `A YouTube channel with millions of subscribers has put photos of ${c.f.surname} from two years ago next to ones from last month, and asks whether the change came from the gym or a needle. It's the most-watched MMA video of the week. The ${PROMOTIONS[c.f.promo!].short}'s testers can be joined by extra, independent tests, at the fighter's own cost, with every result published.`,
+        body: `A YouTube channel with millions of subscribers has put photos of you from two years ago next to ones from last month, and asks whether the change came from the gym or a needle. It's the most-watched MMA video of the week. ${The(c.f.promo!)}'s testers can be joined by extra, independent tests, at the fighter's own cost, with every result published.`,
         facts: [
           { k: "Extra tests", v: `${money(cost)}, six months` },
           ...(tainted ? [{ k: "The supplement", v: "Still in the blood", tone: "bad" as const }] : []),
@@ -2296,7 +2290,7 @@ const LIFE: LifeDef[] = [
     make: (w, rng, c) => ({
       subject: "The nights are long lately",
       from: coachOf(w.gyms[c.f.gym]),
-      body: `${c.f.first} hasn't been sleeping. Training has started to feel like a job: late to sessions, quiet in the changing room, the phone off. Nobody can point to anything wrong, and that's what worries the coaches.`,
+      body: `${firstName(c.f)} hasn't been sleeping. Training has started to feel like a job: late to sessions, quiet in the changing room, the phone off. Nobody can point to anything wrong, and that's what worries the coaches.`,
       facts: [{ k: "Morale", v: String(Math.round(c.f.morale)), tone: c.f.morale < 40 ? "bad" : undefined }],
       options: [
         { id: "psych", label: "See a sports psychologist ($1,500)", primary: true },
@@ -2400,7 +2394,7 @@ const LIFE: LifeDef[] = [
       return {
         subject: `Floods in ${c.f.hometown}`,
         from: "Family",
-        body: `Heavy floods have hit ${c.f.hometown}. Streets under water, families out of their homes, and ${c.f.first}'s phone hasn't stopped: relatives, old friends, the school where it all started.${c.inCamp ? ` ${c.days} days to the fight.` : ""}`,
+        body: `Heavy floods have hit ${c.f.hometown}. Streets under water, families out of their homes, and ${firstName(c.f)}'s phone hasn't stopped: relatives, old friends, the school where it all started.${c.inCamp ? ` ${c.days} days to the fight.` : ""}`,
         options: [
           { id: "send", label: `Send money home (${money(amount)})`, primary: true },
           { id: "go", label: "Go home for a week and help" },
@@ -2451,7 +2445,7 @@ const HINTS: Record<string, (c: Ctx) => Record<string, string>> = {
     talk: "Morale down a touch. The safest way out.",
     spar: "A 12% chance of a cut or bruised ribs; otherwise sharper and happier. Starts a feud.",
     coach: "Morale up a touch. Quietly sorted.",
-    leave: "Morale down; starts a feud. Other gyms are on the Moves page.",
+    leave: "Morale down; starts a feud. Other gyms are in Training, under The gym.",
   }),
   matediv: () => ({ never: "Morale up, a little popularity.", business: "Popularity up, morale down; rivalry heat with the teammate.", later: "A little popularity. The question comes back." }),
   cageside: (c) => ({
@@ -2496,7 +2490,7 @@ const HINTS: Record<string, (c: Ctx) => Record<string, string>> = {
   fixafter: () => ({ fix: "About two months out, then good as new.", wait: "No time off, but takedowns and clinch control drop for good." }),
   coachoffer: () => ({ pay: "Pay to keep the head coach. Morale up.", go: "The gym's head coach gets weaker. Morale down." }),
   legendcamp: () => ({ yes: "Fight IQ and composure up for good, morale and popularity up.", no: "Nothing changes." }),
-  gymchamp: () => ({ up: "Moves up a division, away from the teammate.", gym: "Morale down. Other gyms are on the Moves page.", wait: "Morale down. The belt changes hands sooner or later." }),
+  gymchamp: () => ({ up: "Moves up a division, away from the teammate.", gym: "Morale down. Other gyms are in Training, under The gym.", wait: "Morale down. The belt changes hands sooner or later." }),
   managercut: () => ({ yes: "Your manager takes 2% more of every purse. Morale up a touch.", no: "A 40% chance your manager walks.", fire: "No manager until you sign a new one." }),
   partnerleaves: () => ({ well: "Morale up a touch.", callout: "Big heat: the old partner is a rival now, and it makes the news." }),
   poach: () => ({ leverage: "The next contract offer comes in higher. The promotion likes you a little less.", loyal: "The promotion likes you more.", press: "Popularity up; the promotion likes you a lot less." }),
@@ -2609,7 +2603,7 @@ export function lifeWeekly(w: World, rng: Rng): void {
       body: made.body,
       facts: made.facts,
       needs: true,
-      actions: made.options.map((o) => ({ id: `life:${o.id}`, label: o.label, primary: o.primary, danger: o.danger, hint: o.hint ?? HINTS[chosen.id]?.(c)[o.id], gain: o.gain })),
+      actions: made.options.map((o) => ({ id: `life:${o.id}`, label: o.label, primary: o.primary, danger: o.danger, hint: o.hint ?? HINTS[chosen.id]?.(c)[o.id], gain: o.gain, ...(o.cost ? { cost: o.cost } : {}) })),
       data: { ...(made.data ?? {}), ev: chosen.id },
     });
   }
@@ -2679,7 +2673,7 @@ export function forceLife(w: World, f: Fighter, id: string): Message | null {
     body: made.body,
     facts: made.facts,
     needs: true,
-    actions: made.options.map((o) => ({ id: `life:${o.id}`, label: o.label, primary: o.primary, danger: o.danger, hint: o.hint ?? HINTS[id]?.(c)[o.id], gain: o.gain })),
+    actions: made.options.map((o) => ({ id: `life:${o.id}`, label: o.label, primary: o.primary, danger: o.danger, hint: o.hint ?? HINTS[id]?.(c)[o.id], gain: o.gain, ...(o.cost ? { cost: o.cost } : {}) })),
     data: { ...(made.data ?? {}), ev: id },
   });
 }

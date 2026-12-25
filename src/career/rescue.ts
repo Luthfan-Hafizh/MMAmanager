@@ -8,7 +8,7 @@ import type { Rng } from "../core/rng";
 import { clamp, money, plural } from "../core/util";
 import { fmtDate } from "../core/time";
 import { DIVISIONS, type DivisionId } from "../data/divisions";
-import { PROMOTIONS } from "../data/promotions";
+import { PROMOTIONS, The, the } from "../data/promotions";
 import type { Bout, Fighter, Message, MMAEvent, World } from "../model/types";
 import { addNews, availableFrom, fullName } from "../world/core";
 import { orderCard } from "../world/matchmaking";
@@ -69,12 +69,11 @@ export function askMoveUp(w: World, rng: Rng, ev: MMAEvent, gone: Bout, days: nu
       { k: "To get ready", v: plural(days, "day"), tone: days < 28 ? "warn" : undefined },
       { k: "Opponent", v: `${fullName(o)}, ready to go` },
       ...(pu ? [{ k: "Purse", v: `${money(up(pu.show))} + ${money(up(pu.win))} to win, up from ${money(pu.show)}`, tone: "good" as const }] : []),
-      { k: "If you say no", v: "Nothing changes: the date and the belt are safe", tone: "good" },
     ],
     needs: true,
     actions: [
-      { id: "moveup:yes", label: "Bring it forward", primary: true },
-      { id: "moveup:no", label: `Keep ${fmtDate(from.day, { year: false })}` },
+      { id: "moveup:yes", label: "Bring it forward", primary: true, hint: `${plural(days, "day")} to get ready, for a fifth more money and a favour owed.` },
+      { id: "moveup:no", label: `Keep ${fmtDate(from.day, { year: false })}`, hint: "Nothing changes: the date and the belt are safe." },
     ],
     data: { kind: "moveup", ev: ev.id },
   });
@@ -92,7 +91,7 @@ export function answerMoveUp(w: World, m: Message, action: string): string {
   const from = w.events[b.ev];
   const o = w.fighters[b.a === c.id ? b.b : b.a];
   const p = PROMOTIONS[b.promo];
-  if (action === "moveup:no") return `The title fight stays at ${from.name}, ${fmtDate(from.day)}. ${p.short} finds another way to fill the card, and nobody holds it against ${w.career.mode === "manager" ? c.surname : "you"}.`;
+  if (action === "moveup:no") return `The title fight stays at ${from.name}, ${fmtDate(from.day)}. ${The(p.id)} finds another way to fill the card, and nobody holds it against ${w.career.mode === "manager" ? c.surname : "you"}.`;
   if (!ev || ev.status !== "booked" || ev.day <= w.day) return "Too late: that card is set.";
   from.bouts = from.bouts.filter((x) => x !== b.id);
   ev.bouts.push(b.id);
@@ -117,5 +116,5 @@ export function answerMoveUp(w: World, m: Message, action: string): string {
   adjustRapport(w, c, b.promo, 4, `Brought the title fight forward to save ${ev.name}`);
   const weeks = Math.max(1, Math.round((from.day - ev.day) / 7));
   addNews(w, { kind: "booking", promo: b.promo, ev: ev.id, fighters: [c.id, o.id], big: true, text: `${fullName(c)} saves ${ev.name}: the ${DIVISIONS[b.div].name.toLowerCase()} title fight with ${fullName(o)} moves up ${plural(weeks, "week")} to headline the card.` });
-  return `Done: ${fullName(c)} vs. ${fullName(o)} headlines ${ev.name} on ${fmtDate(ev.day)}, ${plural(ev.day - w.day, "day")} from now. The purse goes up a fifth, and ${p.short} owes ${w.career.mode === "manager" ? c.surname : "you"} one.`;
+  return `Done: ${fullName(c)} vs. ${fullName(o)} headlines ${ev.name} on ${fmtDate(ev.day)}, ${plural(ev.day - w.day, "day")} from now. The purse goes up a fifth, and ${the(p.id)} owes ${w.career.mode === "manager" ? c.surname : "you"} one.`;
 }

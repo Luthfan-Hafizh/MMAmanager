@@ -5,12 +5,13 @@
 // top-ten names (Michael Chandler against Dan Hooker, Eddie Alvarez against
 // Donald Cerrone) rather than at the bottom of the roster.
 
-import { PROMOTIONS, PROMO_IDS, TIER_RANK, type PromoId } from "../data/promotions";
+import { PROMOTIONS, PROMO_IDS, TIER_RANK, type PromoId, the, reignShort } from "../data/promotions";
 import { DIVISIONS, type DivisionId } from "../data/divisions";
 import { ovrOf } from "../model/attributes";
 import type { Fighter, World } from "../model/types";
 import { addNews, fullName, stageFights } from "../world/core";
 import { notify } from "./inbox";
+import { withA } from "../core/util";
 
 /** A fighter's title reigns at one promotion, taken together. */
 export interface TitleRun {
@@ -23,6 +24,8 @@ export interface TitleRun {
   current: boolean;
   /** The last reign ended in a loss (or was stripped), not by leaving. */
   lostIt: boolean;
+  /** The day the last one ended. */
+  lost?: number;
 }
 
 /**
@@ -58,7 +61,7 @@ export function bestReign(w: World, f: Fighter, within = 730): TitleRun | null {
     const score = TIER_RANK[tier] * 100 + defences + reigns * 2;
     if (score > bestScore) {
       bestScore = score;
-      best = { promo: id, div, defences, reigns, current, lostIt: current ? false : lostIt };
+      best = { promo: id, div, defences, reigns, current, lostIt: current ? false : lostIt, ...(current || lastEnd < 0 ? {} : { lost: lastEnd }) };
     }
   }
   return best;
@@ -74,10 +77,10 @@ export function longReign(r: TitleRun): boolean {
   return r.defences >= 4 || (r.reigns >= 2 && r.defences >= 3);
 }
 
-/** "PFL champion, 11 title defences", "two-time PFL champion". */
+/** "PFL champion, 11 title defences", "former PFL champion" once it's over, "two-time PFL champion". */
 export function reignText(r: TitleRun): string {
-  const s = PROMOTIONS[r.promo].short;
-  const who = r.reigns > 1 ? `${r.reigns === 2 ? "two" : r.reigns === 3 ? "three" : r.reigns}-time ${s} champion` : `${s} champion`;
+  const s = reignShort(r);
+  const who = r.reigns > 1 ? `${r.reigns === 2 ? "two" : r.reigns === 3 ? "three" : r.reigns}-time ${s} champion` : `${r.current ? "" : "former "}${s} champion`;
   return r.defences ? `${who}, ${r.defences} title defence${r.defences === 1 ? "" : "s"}` : who;
 }
 
@@ -164,7 +167,7 @@ export function debutBand(w: World, f: Fighter, promo: PromoId): DebutBand | nul
       // A long reign on the regional scene: Salahdine Parnasse's KSW years earned Dan Hooker first time out.
       if (there === "regional" && longReign(run) && o >= 70) return { lo: 9, hi: n, why: reignText(run) };
     }
-    if (f.streak >= 10 && o >= 76) return { lo: 11, hi: n, why: `a ${f.streak}-fight win streak` };
+    if (f.streak >= 10 && o >= 76) return { lo: 11, hi: n, why: withA(`${f.streak}-fight win streak`) };
     return null;
   }
   // The PFL: a champion or a ranked name from the UFC is its best.
@@ -205,8 +208,8 @@ export function promiseTitle(w: World, f: Fighter, promo: PromoId, why: string):
   const champ = ps.champs[f.div] ? w.fighters[ps.champs[f.div]!] : null;
   const weight = DIVISIONS[f.div].name.toLowerCase();
   const text = champ
-    ? `${fullName(f)} (${why}) arrives in the ${p.short} and goes straight to a title fight with ${fullName(champ)}.`
-    : `${fullName(f)} (${why}) arrives in the ${p.short}, and the vacant ${weight} title is next.`;
+    ? `${fullName(f)} (${why}) arrives in ${the(p.id)} and goes straight to a title fight with ${fullName(champ)}.`
+    : `${fullName(f)} (${why}) arrives in ${the(p.id)}, and the vacant ${weight} title is next.`;
   if (p.tier === "major" || p.tier === "league" || f.ctrl) addNews(w, { kind: "title", promo, fighters: [f.id, ...(champ ? [champ.id] : [])], big: true, text });
   if (f.ctrl) {
     notify(w, {
@@ -214,7 +217,7 @@ export function promiseTitle(w: World, f: Fighter, promo: PromoId, why: string):
       fighter: f.id,
       from: `${p.short} matchmaker`,
       subject: "Straight to a title fight",
-      body: `${fullName(f)} doesn't start at the bottom here. ${why.charAt(0).toUpperCase()}${why.slice(1)}: that earns the next ${p.short} ${weight} title fight${champ ? `, against ${fullName(champ)}, as soon as the champion is due to defend` : ", for the vacant belt"}. Until then there are no other fights to take.`,
+      body: `You don't start at the bottom here. ${why.charAt(0).toUpperCase()}${why.slice(1)}: that earns the next ${p.short} ${weight} title fight${champ ? `, against ${fullName(champ)}, as soon as the champion is due to defend` : ", for the vacant belt"}. Until then there are no other fights to take.`,
       facts: [
         { k: "Next fight", v: champ ? `For the title, against ${fullName(champ)}` : "For the vacant title", tone: "good" },
         { k: "Earned by", v: why },

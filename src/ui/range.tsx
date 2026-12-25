@@ -13,7 +13,10 @@ import {
 import type { FightSim } from "../engine/sim";
 import type { Fighter, RoundStat } from "../model/types";
 import { traitsOf } from "../world/fightstyle";
+import { Panel } from "./components";
 import { Icons } from "./icons";
+import { useWorld } from "../state/store";
+import { wordsFor } from "../career/clientwords";
 
 /** A 0..1 rating as five dots, the way the style picker shows fit. */
 export function rangeDots(v: number): number {
@@ -63,45 +66,44 @@ export function FighterRange({ f }: { f: Fighter }) {
   const jam = jamOf(me, usual);
   const home = homeRange(rp);
   const words = craftWords(f, home);
-  const he = f.sex === "F" ? "she" : "he";
   const closeIn = rp.close >= 0.3;
   const keepOut = rp.keep >= 0.3;
+  const settled = rp[home] >= 0.18;
   return (
-    <div className="panel rg-panel">
-      <div className="panel-b">
-        <div className="rg-head">
-          <div>
-            <div className="label">Range</div>
-            <div className="rg-best">{rp[home] >= 0.18 ? `Best ${home === "inside" ? "inside" : home === "clinch" ? "in the clinch" : `at ${RANGE_NAMES[home].toLowerCase()}`}` : "No home range yet"}</div>
+    <Panel title="Range" hint={settled ? `Best ${home === "inside" ? "inside" : home === "clinch" ? "in the clinch" : `at ${RANGE_NAMES[home].toLowerCase()}`}` : "No home range yet: mastery brings it"}>
+      <div className="rg-now">
+        {RANGE_IDS.map((r) => (
+          <div key={r} className={r === home && settled ? "home" : undefined}>
+            <h4>{RANGE_NAMES[r]}<Dots v={rp[r]} label={RANGE_NAMES[r]} /></h4>
+            <p>{RANGE_DESC[r]}</p>
           </div>
-          <RangeStrip rp={rp} />
-        </div>
-        <p className="small" style={{ marginTop: 8 }}>
-          {rp[home] >= 0.18 ? `${words.length ? `${listText(words).replace(/^./, (c) => c.toUpperCase())}: ` : ""}the styles at their current mastery make this ${RANGE_NAMES[home].toLowerCase()} fighter's craft. ` : "The styles don't favour any range yet: mastery brings it. "}
-          {closeIn && keepOut ? `Comfortable keeping it long or bringing it in.` : closeIn ? `Good at getting inside: cutting off the cage, slipping the jab.` : keepOut ? `Good at keeping opponents on the outside: the jab, the teep, the footwork.` : ""}
-        </p>
-        <div className="fx-chips">
-          {Math.abs(gap) >= 1 ? (
-            <>
-              <span className={`fx ${gap > 0 ? "gain" : "cost"}`}>{inchText(gap)} {gap > 0 ? "longer" : "shorter"} than the usual {div.name.toLowerCase()} reach</span>
-              <span className={`fx ${gap > 0 ? "gain" : "cost"}`}>Long range {gap > 0 ? "+" : "−"}{(Math.min(8, Math.abs(gap)) * RANGE_K.reachLong * 100).toFixed(1)}%</span>
-              {gap > 0 && <span className={`fx ${jam > 0.005 ? "cost" : ""}`}>Inside −{(jam * 100).toFixed(1)}%{jamRaw - jam > 0.004 ? `: the style takes back ${((jamRaw - jam) * 100).toFixed(1)}` : ": long arms jammed"}</span>}
-              {gap < 0 && <span className="fx gain">Inside: the longer arms are the other one's problem</span>}
-            </>
-          ) : (
-            <span className="fx">An average reach for the weight: no edge at range, nothing jammed inside</span>
-          )}
-        </div>
-        <p className="tiny dim" style={{ marginTop: 8 }}>
-          Ratings come from the fighting styles at {f.sex === "F" ? "her" : "his"} mastery and the techniques {he} knows. Elbows and knees need no reach: a fighter built for close range folds long arms and loses little of {f.sex === "F" ? "her" : "his"} edge inside.
-        </p>
+        ))}
       </div>
-    </div>
+      <p className="rg-say">
+        {settled ? `${words.length ? `What puts it there: ${listText(words)}. ` : ""}The styles at their mastery count, and so do the techniques known. ` : "The styles don't favour any range yet. "}
+        {closeIn && keepOut ? "Comfortable keeping it long or bringing it in." : closeIn ? "Good at getting inside: cutting off the cage, slipping the jab." : keepOut ? "Good at keeping opponents on the outside: the jab, the teep, the footwork." : ""}
+      </p>
+      <div className="fx-chips">
+        {Math.abs(gap) >= 1 ? (
+          <>
+            <span className={`fx ${gap > 0 ? "gain" : "cost"}`}>{inchText(gap)} {gap > 0 ? "longer" : "shorter"} than the usual {div.name.toLowerCase()} reach</span>
+            <span className={`fx ${gap > 0 ? "gain" : "cost"}`}>Long range {gap > 0 ? "+" : "−"}{(Math.min(8, Math.abs(gap)) * RANGE_K.reachLong * 100).toFixed(1)}%</span>
+            {gap > 0 && <span className={`fx ${jam > 0.005 ? "cost" : ""}`}>Inside −{(jam * 100).toFixed(1)}%{jamRaw - jam > 0.004 ? `: the style takes back ${((jamRaw - jam) * 100).toFixed(1)}` : ": long arms jammed"}</span>}
+            {gap < 0 && <span className="fx gain">Inside: the longer arms are the other one's problem</span>}
+          </>
+        ) : (
+          <span className="fx">An average reach for the weight: no edge at range, nothing jammed inside</span>
+        )}
+      </div>
+    </Panel>
   );
 }
 
 /** Two fighters at each range, the edge in accuracy, and who's likelier to get the fight where they want it. */
 export function RangeBattle({ me, opp, plan, onPlan, am }: { me: Fighter; opp: Fighter; plan?: FightPlan; onPlan?: (p: FightPlan) => void; am?: boolean }) {
+  const w = useWorld();
+  const say = wordsFor(w, me);
+  const client = w.career.mode === "manager";
   const rpM = rangeProfile(me, traitsOf(me), am);
   const rpO = rangeProfile(opp, traitsOf(opp), am);
   const M = rangeSide(me, rpM);
@@ -163,14 +165,14 @@ export function RangeBattle({ me, opp, plan, onPlan, am }: { me: Fighter; opp: F
               {RANGE_NAMES[r]}
               {(r === bestM || r === bestO) && (
                 <small className="rg-want">
-                  {r === bestM && <i className="a">You</i>}
+                  {r === bestM && <i className="a">{client ? me.surname : "You"}</i>}
                   {r === bestO && <i className="b">{opp.surname}</i>}
                   <span>{r === bestM && r === bestO ? "both want it here" : r === bestM ? "want it here" : "wants it here"}</span>
                 </small>
               )}
             </span>
             <span className="a"><Dots v={rpM[r]} label={`${me.surname}, ${RANGE_NAMES[r]}`} /></span>
-            <span className={`m rg-edge${even ? "" : mine ? " me" : " them"}`}>{even ? "Even" : `+${pctText(v)} ${mine ? "you" : opp.surname}`}</span>
+            <span className={`m rg-edge${even ? "" : mine ? " me" : " them"}`}>{even ? "Even" : `+${pctText(v)} ${!mine ? opp.surname : client ? me.surname : "you"}`}</span>
             <span className="b"><Dots v={rpO[r]} label={`${opp.surname}, ${RANGE_NAMES[r]}`} /></span>
             {!even && <span className="rg-why">{why(r, mine)}</span>}
           </div>
@@ -178,13 +180,13 @@ export function RangeBattle({ me, opp, plan, onPlan, am }: { me: Fighter; opp: F
       })}
       <div className="rg-verdict">
         <p className="small">
-          <b>{bestM === bestO ? `You both want it ${where(bestM)}.` : `You want it ${where(bestM)}; ${opp.surname} wants it ${where(bestO)}.`}</b>{" "}
+          <b>{say(bestM === bestO ? `You both want it ${where(bestM)}.` : `You want it ${where(bestM)}; ${opp.surname} wants it ${where(bestO)}.`)}</b>{" "}
           {split
             ? closerIsMe
-              ? `Getting in past ${him}: you win about ${pctText(pc)} of those moments, and ${pctText(stop)} of the entries meet ${tool}.`
-              : `${opp.surname} has to get past you: ${opp.sex === "F" ? "she" : "he"} wins about ${pctText(pc)} of those moments, and ${pctText(stop)} of ${his} entries meet ${tool}.`
+              ? say(`Getting in past ${him}: you win about ${pctText(pc)} of those moments, and ${pctText(stop)} of the entries meet ${tool}.`)
+              : say(`${opp.surname} has to get past you: ${opp.sex === "F" ? "she" : "he"} wins about ${pctText(pc)} of those moments, and ${pctText(stop)} of ${his} entries meet ${tool}.`)
             : eM[bestM] >= 0.02
-              ? `The edge there is yours: ${pctText(eM[bestM])} more accurate.`
+              ? say(`The edge there is yours: ${pctText(eM[bestM])} more accurate.`)
               : eO[bestO] >= 0.02
                 ? `The edge there is ${his}: stay off ${his} strengths and make it ugly.`
                 : "Little to choose between them anywhere: it comes down to the attributes."}
@@ -193,7 +195,7 @@ export function RangeBattle({ me, opp, plan, onPlan, am }: { me: Fighter; opp: F
           <p className={`small rg-check ${fix ? "warn" : "good"}`}>
             <span className="note-i">{fix ? <Icons.alert /> : <Icons.check />}</span>
             <span>
-              {fix ? `The game plan fights ${where(planAt)}, where you're ${signed(eM[planAt])}; ${where(bestM)} you're ${signed(eM[bestM])}.` : `The game plan fights ${where(planAt)}.`}
+              {fix ? say(`The game plan fights ${where(planAt)}, where you're ${signed(eM[planAt])}; ${where(bestM)} you're ${signed(eM[bestM])}.`) : `The game plan fights ${where(planAt)}.`}
               {fix && (
                 <button
                   className="btn sm"
@@ -254,11 +256,5 @@ export function RangeLive({ sim, round, a, b }: { sim: FightSim; round?: number;
 /** Whether a style has a range it is built for: the plain striker and most of the floor styles have none. */
 export function clearRange(rp: RangeProfile): boolean {
   return rp[homeRange(rp)] >= 0.18;
-}
-
-/** A style's range ratings in words, for a tile's title. */
-export function styleRangeLine(rp: RangeProfile): string {
-  const home = homeRange(rp);
-  return clearRange(rp) ? `Best ${home === "inside" ? "inside" : home === "clinch" ? "in the clinch" : `at ${RANGE_NAMES[home].toLowerCase()}`}` : "No range of its own";
 }
 

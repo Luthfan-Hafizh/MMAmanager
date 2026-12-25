@@ -4,10 +4,12 @@ import type { Message, World } from "../model/types";
 import { nextId } from "../world/core";
 import { tidyText } from "../core/util";
 import { moreScene, whyNow } from "./eventtext";
+import { forReader } from "./clientwords";
 
 export function notify(w: World, m: Omit<Message, "id" | "day" | "read"> & { day?: number; read?: boolean }): Message {
-  const msg: Message = { id: nextId(w, "m"), day: m.day ?? w.day, read: m.read ?? false, ...m, subject: tidyText(m.subject), body: tidyText(m.body) };
+  const msg: Message = { id: nextId(w, "m"), day: m.day ?? w.day, read: m.read ?? false, ...m, subject: tidyText(m.subject), body: tidyText(m.body), ...(m.actions ? { actions: m.actions.map((a) => (a.hint ? { ...a, hint: tidyText(a.hint) } : a)) } : {}) };
   dress(w, msg);
+  forReader(w, msg);
   w.inbox.unshift(msg);
   pruneInbox(w);
   if (w.inbox.length > 400) {
@@ -57,8 +59,57 @@ export function unread(w: World): number {
   return w.inbox.reduce((n, m) => n + (m.read ? 0 : 1), 0);
 }
 
+/**
+ * An invitation doesn't hold the calendar, and it doesn't wait for ever either: the cage empties,
+ * the press goes home, the gap before the next fight closes. The "no" of each kind, and the days it
+ * waits for another answer. (Two gym mates on one ladder have no last day: that question stands
+ * while they share the gym and the weight.)
+ */
+const NO_AFTER: Record<string, number> = {
+  "callout:none": 7,
+  "press:skip": 7,
+  "verdict:move": 14,
+  "charity:keep": 14,
+  "trip:no": 21,
+  "brain:on": 30,
+  "coach:stay": 30,
+  "exh:no": 30,
+  "home:no": 30,
+  "gym:stay": 45,
+  "reinvent:no": 60,
+};
+
+/** An open invitation's own "no", if it is one. */
+export function noOf(m: Message): string | undefined {
+  return m.done || m.needs || m.past ? undefined : m.actions?.find((a) => a.id in NO_AFTER)?.id;
+}
+
+/** The last day an open invitation can be answered. */
+export function lastDay(m: Message): number | undefined {
+  const no = noOf(m);
+  return no === undefined ? undefined : m.day + NO_AFTER[no];
+}
+
 export function closeMessages(w: World, ref: string, done: string): void {
   for (const m of w.inbox) if (m.ref === ref && !m.done) {
+    m.done = done;
+    m.needs = false;
+    m.read = true;
+  }
+}
+
+/** What was still being asked of a fighter about a fight that's off, or somebody else's by now: it no longer holds the calendar. */
+export function dropFight(w: World, bout: string, fighter: string, done: string): void {
+  for (const m of w.inbox) if (m.ref === bout && m.fighter === fighter && !m.done && (m.needs || m.actions?.length)) {
+    m.done = done;
+    m.needs = false;
+    m.read = true;
+  }
+}
+
+/** A fighter's open questions, with nobody left to answer them for (retired, or no longer a client). */
+export function dropQuestions(w: World, fighter: string, done: string): void {
+  for (const m of w.inbox) if (m.fighter === fighter && !m.done && (m.needs || m.actions?.length)) {
     m.done = done;
     m.needs = false;
     m.read = true;

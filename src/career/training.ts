@@ -19,6 +19,8 @@ import { earlyBy, earlyDeveloper, growthMonths, growthRate } from "../world/deve
 import { defOf, trainingInjury } from "../data/injuries";
 import { FIGHT_STYLES, STYLE_KINDS, setSlot, slotOf, styleFit, thinkingStyle, type StyleId, type StyleKind } from "../data/fightstyles";
 import { fightStyle } from "../world/fightstyle";
+import { knownLevels } from "../world/knowhow";
+import { isInnate } from "../world/shape";
 import { chinKOs } from "../world/traits";
 import { levers } from "./difficulty";
 
@@ -36,17 +38,23 @@ export interface SessionDef {
   how?: Partial<Record<AttrKey, string>>;
 }
 
+/**
+ * What each session trains, the first the most. Every part of the game has a place in the week: until
+ * version 5 nothing trained discipline or aggression and hardly anything the composure, the work rate
+ * or the recovery, so six years of a good normal week made a fighter with a champion's hands and a
+ * novice's head, whose fights ended early one way or the other. What a session gives in all is the same.
+ */
 export const SESSIONS: Record<SessionId, SessionDef> = {
-  boxing: { id: "boxing", name: "Boxing", short: "BOX", area: "striking", attrs: { boxing: 1, strikeDef: 0.7, counters: 0.5, footwork: 0.4, power: 0.2, speed: 0.15 }, load: 6, risk: 1, sharp: 1, color: "#e5484d" },
-  kickboxing: { id: "kickboxing", name: "Kickboxing", short: "KBX", area: "striking", attrs: { kicks: 1, footwork: 0.5, boxing: 0.4, strikeDef: 0.3, power: 0.2 }, load: 7, risk: 1.2, sharp: 1, color: "#f76b15" },
-  muaythai: { id: "muaythai", name: "Muay Thai & clinch", short: "MT", area: "striking", attrs: { clinchStrikes: 1, kicks: 0.6, clinchControl: 0.5, toughness: 0.2 }, load: 7, risk: 1.3, sharp: 1, color: "#ffb224" },
-  wrestling: { id: "wrestling", name: "Wrestling", short: "WRS", area: "wrestling", attrs: { takedowns: 1, tdd: 0.9, clinchControl: 0.6, topControl: 0.6, scrambles: 0.3, strength: 0.2, cardio: 0.15 }, load: 8, risk: 1.4, sharp: 0.8, color: "#3e63dd" },
-  bjj: { id: "bjj", name: "Jiu-jitsu", short: "BJJ", area: "grappling", attrs: { subs: 1, subDef: 0.9, bottomGame: 0.8, passing: 0.7, scrambles: 0.3 }, load: 6, risk: 1.1, sharp: 0.6, color: "#8e4ec6" },
-  sparring: { id: "sparring", name: "MMA sparring", short: "SPR", area: "head", attrs: { fightIQ: 0.7, composure: 0.6, groundStrikes: 0.4, scrambles: 0.3, boxing: 0.2, takedowns: 0.2, tdd: 0.3, heart: 0.2 }, load: 9, risk: 2.4, sharp: 3, color: "#d6409f" },
+  boxing: { id: "boxing", name: "Boxing", short: "BOX", area: "striking", attrs: { boxing: 0.85, strikeDef: 0.6, counters: 0.45, footwork: 0.35, power: 0.2, workRate: 0.2, speed: 0.15, discipline: 0.15 }, load: 6, risk: 1, sharp: 1, color: "#e5484d" },
+  kickboxing: { id: "kickboxing", name: "Kickboxing", short: "KBX", area: "striking", attrs: { kicks: 0.85, footwork: 0.4, boxing: 0.3, strikeDef: 0.25, power: 0.2, toughness: 0.15, workRate: 0.15, clinchStrikes: 0.1 }, load: 7, risk: 1.2, sharp: 1, color: "#f76b15" },
+  muaythai: { id: "muaythai", name: "Muay Thai & clinch", short: "MT", area: "striking", attrs: { clinchStrikes: 0.85, kicks: 0.5, clinchControl: 0.45, toughness: 0.2, aggression: 0.15, composure: 0.15 }, load: 7, risk: 1.3, sharp: 1, color: "#ffb224" },
+  wrestling: { id: "wrestling", name: "Wrestling", short: "WRS", area: "wrestling", attrs: { takedowns: 0.85, tdd: 0.8, topControl: 0.6, clinchControl: 0.5, scrambles: 0.3, strength: 0.2, groundStrikes: 0.2, cardio: 0.15, heart: 0.15 }, load: 8, risk: 1.4, sharp: 0.8, color: "#3e63dd" },
+  bjj: { id: "bjj", name: "Jiu-jitsu", short: "BJJ", area: "grappling", attrs: { subs: 0.85, subDef: 0.8, bottomGame: 0.7, passing: 0.65, scrambles: 0.3, topControl: 0.25, composure: 0.15 }, load: 6, risk: 1.1, sharp: 0.6, color: "#8e4ec6" },
+  sparring: { id: "sparring", name: "MMA sparring", short: "SPR", area: "head", attrs: { fightIQ: 0.55, composure: 0.55, groundStrikes: 0.35, discipline: 0.3, aggression: 0.25, workRate: 0.25, clinchStrikes: 0.2, scrambles: 0.15, tdd: 0.15, heart: 0.15 }, load: 9, risk: 2.4, sharp: 3, color: "#d6409f" },
   drilling: { id: "drilling", name: "Technique drilling", short: "DRL", area: "head", attrs: { fightIQ: 0.15 }, load: 4, risk: 0.5, sharp: 0.5, color: "#12a594" },
-  strength: { id: "strength", name: "Strength", short: "STR", area: "sc", attrs: { strength: 1, power: 0.5, toughness: 0.35, chin: 0.5 }, load: 7, risk: 0.9, sharp: 0, color: "#978365", how: { chin: "neck work" } },
-  conditioning: { id: "conditioning", name: "Conditioning", short: "CON", area: "sc", attrs: { cardio: 1, recovery: 0.5, workRate: 0.4, speed: 0.2 }, load: 8, risk: 0.8, sharp: 0.5, color: "#30a46c" },
-  film: { id: "film", name: "Film study", short: "FLM", area: "head", attrs: { fightIQ: 1, counters: 0.3, discipline: 0.3, composure: 0.2 }, load: 1, risk: 0, sharp: 0, color: "#0090ff" },
+  strength: { id: "strength", name: "Strength", short: "STR", area: "sc", attrs: { strength: 0.85, chin: 0.65, power: 0.45, toughness: 0.4 }, load: 7, risk: 0.9, sharp: 0, color: "#978365", how: { chin: "neck work" } },
+  conditioning: { id: "conditioning", name: "Conditioning", short: "CON", area: "sc", attrs: { cardio: 0.85, recovery: 0.6, workRate: 0.4, speed: 0.15, heart: 0.1 }, load: 8, risk: 0.8, sharp: 0.5, color: "#30a46c" },
+  film: { id: "film", name: "Film study", short: "FLM", area: "head", attrs: { fightIQ: 0.9, discipline: 0.4, counters: 0.25, composure: 0.25 }, load: 1, risk: 0, sharp: 0, color: "#0090ff" },
   recovery: { id: "recovery", name: "Recovery", short: "REC", area: "sc", attrs: {}, load: -8, risk: -0.4, sharp: 0, color: "#6b7280" },
   rest: { id: "rest", name: "Rest", short: "OFF", area: "head", attrs: {}, load: -12, risk: -0.8, sharp: -0.4, color: "#3f4651" },
 };
@@ -89,7 +97,7 @@ export function planName(p: TrainingPlan): string {
 
 export const INTENSITY_NAMES = ["Light", "Normal", "Hard"];
 const INT_GROWTH = [0.6, 1, 1.3];
-const INT_LOAD = [0.65, 1, 1.4];
+export const INT_LOAD = [0.65, 1, 1.4];
 const INT_RISK = [0.5, 1, 1.75];
 
 export function coachQuality(g: Gym | undefined, area: SessionDef["area"]): number {
@@ -152,8 +160,15 @@ const DEFENCE_IN: Partial<Record<TechId, SessionId[]>> = {
   wallWalk: ["wrestling", "bjj", "drilling"],
 };
 const TECH_COACH: Record<TechGroup, SessionDef["area"]> = { Boxing: "striking", Kicks: "striking", Clinch: "striking", Wrestling: "wrestling", "Top game": "grappling", Submissions: "grappling", Defence: "head" };
-/** The pace: on a balanced week a fighter moves up some eight or ten techniques a year, the style's own moves first (measured over a real year, with camps, tapers and fatigue). */
-const TECH_RATE = 0.11;
+/**
+ * The pace: a fighter on a balanced week moves up some five or six technique levels a year, the
+ * style's own moves first, and more slowly the more there is to keep sharp (measured over real
+ * careers, with camps, tapers and fatigue: about 27 levels after three years and 40 after seven, where
+ * the best in the world know 30 to 45). It was once four times this, and three years in a fighter
+ * knew more than any champion. The extra focus on one move is on top.
+ */
+const TECH_RATE = 0.058;
+const KEEP_SHARP = 24;
 
 export interface TechWeek {
   tech: TechId;
@@ -169,6 +184,8 @@ export interface TechWeek {
 export function techWeek(w: World, f: Fighter, plan: TrainingPlan, mul: number): TechWeek[] {
   const st = fightStyle(f);
   const sig = new Set<TechId>(STYLE_KINDS.flatMap((k) => FIGHT_STYLES[slotOf(st, k).id]?.tech ?? []));
+  // Everything already known has to be kept sharp too.
+  const rate = TECH_RATE / (1 + knownLevels(f) / KEEP_SHARP);
   const out: TechWeek[] = [];
   for (const t of TECH_IDS) {
     const lvl = f.tech[t] ?? 0;
@@ -187,13 +204,13 @@ export function techWeek(w: World, f: Fighter, plan: TrainingPlan, mul: number):
     const talent = 0.6 + uses / 25;
     const coach = 0.6 + coachFor(w, f, TECH_COACH[def.group], coachQuality) / 120;
     const interest = sig.has(t) ? 1.6 : lvl >= 1 ? 1 : 0.6;
-    let step = (exposure * interest * talent * coach * TECH_RATE * mul) / (def.weeks * (1 + lvl * 0.6));
+    let step = (exposure * interest * talent * coach * rate * mul) / (def.weeks * (1 + lvl * 0.6));
     if (focus) {
       // The extra focus: the drilling sessions spent on this one, and a little from every fighting session.
       const n = plan.week.filter((s) => s === "drilling").length + plan.week.filter((s) => SESSIONS[s].area !== "sc" && s !== "film" && s !== "rest" && s !== "recovery").length * 0.15;
       step += ((n / 2) * talent * (0.6 + coachFor(w, f, "head", coachQuality) / 120)) / (def.weeks * (1 + lvl * 0.6));
     }
-    if (step > 0.002) out.push({ tech: t, level: lvl, progress: step, signature: sig.has(t) || undefined, focus: focus || undefined });
+    if (step > 0.0005) out.push({ tech: t, level: lvl, progress: step, signature: sig.has(t) || undefined, focus: focus || undefined });
   }
   return out.sort((a, b) => b.progress - a.progress);
 }
@@ -225,10 +242,11 @@ export interface StyleWeek {
 
 /**
  * Mastery a style gains per weighted session, before the coach, the fit, the fight IQ, the
- * intensity and the room left. A balanced week builds each style by about a fifth of a
- * point at mastery 50, a tenth at 75: some eight points a year at 50.
+ * intensity and the room left. A balanced week builds each style by about an eighth of a
+ * point at mastery 50, half that at 75: some six points a year at 50. The world's fighters
+ * gain about three; at the old pace (0.1) one of yours was a master of all three at 26.
  */
-const STYLE_RATE = 0.1;
+const STYLE_RATE = 0.075;
 
 /** The coach who teaches each kind of style. */
 export const STYLE_COACH: Record<StyleKind, "striking" | "wrestling" | "grappling"> = { strike: "striking", wrestle: "wrestling", grapple: "grappling" };
@@ -274,6 +292,8 @@ export function styleSessions(id: StyleId): Partial<Record<SessionId, number>> {
     case "kneeShot": return { muaythai: 0.8, wrestling: 0.7, sparring: 0.6, drilling: 0.4 };
     case "slam": return { wrestling: 1, conditioning: 0.4, sparring: 0.5, drilling: 0.4 };
     case "bodyLock": return { wrestling: 1, muaythai: 0.3, sparring: 0.5, drilling: 0.5 };
+    case "escape": return { wrestling: 1, conditioning: 0.3, sparring: 0.5, drilling: 0.4 };
+    case "standup": return { bjj: 1, sparring: 0.5, drilling: 0.6 };
     case "smother": return { bjj: 0.9, wrestling: 0.7, strength: 0.3, sparring: 0.4, drilling: 0.4 };
     case "judoFinisher": return { wrestling: 0.7, bjj: 0.9, sparring: 0.4, drilling: 0.5 };
     case "guardPuller": return { bjj: 1, sparring: 0.5, drilling: 0.5 };
@@ -391,6 +411,7 @@ export function trainingWeek(w: World, f: Fighter, plan: TrainingPlan, rng: Rng,
       growth[k] = (growth[k] ?? 0) + g * mot * mood * reinventFactor(w, f, k) * tripFactor(w, f, k);
     }
   }
+  spreadWork(f, growth);
   const load = weekLoad(plan);
   // The S&C coach's Recovery: the week's work settles as less fatigue.
   const recover = 1 - (staffNum(w, f, "sc", 1) - 10) * 0.012;
@@ -431,6 +452,32 @@ export function trainingWeek(w: World, f: Fighter, plan: TrainingPlan, rng: Rng,
     f.sharp = Math.round(sharp);
   }
   return { growth, fatigue, sharp, injury, styled, load, techs };
+}
+
+/**
+ * Part of a week's work makes the whole fighter: a fifth of it goes where no session points, the
+ * weakest parts first, as everyone else in the world grows (world/development.ts). And the body a
+ * fighter was born with moves slowly: half of what the week gives the power, the strength, the speed,
+ * the toughness and the heart goes to the skills instead. The chin is left out: only the neck work
+ * builds one.
+ */
+const WHOLE = 0.2;
+const BODY_PACE = 0.5;
+function spreadWork(f: Fighter, growth: Partial<Record<AttrKey, number>>): void {
+  let pot = 0;
+  let room = 0;
+  const w = {} as Record<AttrKey, number>;
+  for (const k of ATTRS) {
+    if (k === "chin") continue;
+    const keep = (1 - WHOLE) * (isInnate(k) ? BODY_PACE : 1);
+    const g = growth[k] ?? 0;
+    growth[k] = g * keep;
+    pot += g * (1 - keep);
+    w[k] = Math.pow(Math.max(0.2, 20.4 - f.attrs[k]), 1.1) * (isInnate(k) ? 0.35 : 1);
+    room += w[k];
+  }
+  if (pot <= 0) return;
+  for (const k of ATTRS) if (k !== "chin") growth[k] = growth[k]! + (pot * w[k]) / room;
 }
 
 /** Rough weekly overall change this plan would give. */

@@ -13,6 +13,7 @@ import { TECH_IDS, TECHNIQUES, type TechId } from "../data/techniques";
 import { ATTRS, ovrOf, type AttrKey } from "../model/attributes";
 import { bodyEffects, type Build } from "../data/body";
 import { grantStyleTech, pickStyles } from "./fightstyle";
+import { learnMoves } from "./knowhow";
 import { rollClock } from "./bodyclock";
 import type { AgingType, Attrs, CareerTotals, Fighter, FightRecord, Hidden, Personality, Stance } from "../model/types";
 
@@ -200,6 +201,7 @@ export function generateFighter(rng: Rng, o: GenOptions): Fighter {
   };
   f.style = pickStyles(f, rng, null, cur);
   grantStyleTech(f);
+  learnMoves(f);
   // The body clock leans on the way they fight (a fixed draw: the world's random numbers are untouched).
   f.hid.aging = rollClock(f);
   return f;
@@ -231,7 +233,17 @@ export function makePersonality(rng: Rng): Personality {
   return { professionalism: v(12), ambition: v(13), loyalty: v(11), temperament: v(11), controversy: v(8, 4.5), greed: v(10) };
 }
 
-export function makeTechniques(rng: Rng, art: BaseArt, a: Attrs, ovr: number): Partial<Record<TechId, number>> {
+/**
+ * How often a made-up fighter picks up a submission, against any other technique: as the sport uses
+ * them (the UFC's wins since 2014: 41% rear-naked chokes, 18% guillotines, 10% arm-triangles, 7%
+ * d'Arces and anacondas, 7% armbars, 4% triangles). With each as likely as the next, one in seven
+ * knew a guillotine where two in five real fighters do, and as made-up fighters took over the
+ * rosters the choke left the sport.
+ */
+const COMMON: Partial<Record<TechId, number>> = { rnc: 1.6, guillotine: 3, armTriangle: 1.8, darce: 1.6, armbar: 0.7, triangle: 0.7, kimura: 0.8 };
+
+/** The base art's techniques and a few more. A real fighter's (`real`) are drawn evenly: the record decides after that (real.ts). */
+export function makeTechniques(rng: Rng, art: BaseArt, a: Attrs, ovr: number, real = false): Partial<Record<TechId, number>> {
   const tech: Partial<Record<TechId, number>> = {};
   for (const [id, lvl] of Object.entries(ARTS[art].tech) as [TechId, number][]) {
     tech[id] = clamp(lvl + (ovr > 72 && rng.chance(0.4) ? 1 : 0) - (ovr < 50 && rng.chance(0.5) ? 1 : 0), 1, 3);
@@ -242,7 +254,7 @@ export function makeTechniques(rng: Rng, art: BaseArt, a: Attrs, ovr: number): P
     const id = rng.weighted(TECH_IDS, (t) => {
       const d = TECHNIQUES[t];
       const fit = d.uses.reduce((s, u) => s + a[u], 0) / d.uses.length;
-      return Math.pow(Math.max(0, fit - 8), 2) * (d.exclusive ? 0.3 : 1);
+      return Math.pow(Math.max(0, fit - 8), 2) * (d.exclusive ? 0.3 : 1) * (real ? 1 : COMMON[t] ?? 1);
     });
     if (!tech[id]) tech[id] = 1;
     else if (tech[id]! < 3 && rng.chance(0.35)) tech[id] = tech[id]! + 1;
@@ -250,31 +262,77 @@ export function makeTechniques(rng: Rng, art: BaseArt, a: Attrs, ovr: number): P
   return tech;
 }
 
-/** A pre-world record that fits a fighter's level and age. */
+/**
+ * The fights behind a made-up professional on a local show (1), a regional one (2) and in a league (3),
+ * as on the real rosters of December 2026: the UFC's and the PFL's fighters have won 78% of theirs and
+ * KSW's 74%, almost nobody less than half, with about 8 fights at 22, 18 at 31 and 26 at 37. A local
+ * show still has its 3-5s; a league has none.
+ */
+const PRO_RECORD: Record<number, { busy: number; from: number; won: number; least: number; level: number }> = {
+  1: { busy: 0.6, from: 0, won: 0.65, least: 0.35, level: 54 },
+  2: { busy: 0.85, from: 4, won: 0.73, least: 0.5, level: 61 },
+  3: { busy: 1, from: 7, won: 0.77, least: 0.56, level: 66 },
+};
+
+/** A win or a loss added to a record, ended as fights end: knockouts 41%, submissions 25% of wins; 33% and 21% of losses. */
+function addResult(rng: Rng, r: FightRecord, won: boolean): void {
+  const m = rng.next();
+  if (won) {
+    r.w++;
+    if (m < 0.41) r.koW++;
+    else if (m < 0.66) r.subW++;
+    else r.decW++;
+  } else {
+    r.l++;
+    if (m < 0.33) r.koL++;
+    else if (m < 0.54) r.subL++;
+    else r.decL++;
+  }
+}
+
+/** Losses past `most` taken off a record, the decisions first. */
+function cutLosses(r: FightRecord, most: number): void {
+  for (const k of ["decL", "koL", "subL"] as const) {
+    const off = Math.min(r[k], r.l - most);
+    if (off <= 0) continue;
+    r[k] -= off;
+    r.l -= off;
+  }
+}
+
+/** A pre-world record that fits a fighter's level, age and stage. */
 export function makeRecord(rng: Rng, ovr: number, age: number, tierLevel: number, amateur: boolean): FightRecord {
   const r = blankRecord();
-  const years = Math.max(0, age - (amateur ? 17 : 21));
-  const fights = Math.round(clamp(rng.normal(amateur ? 3 + years * 1.2 : 2 + years * 2.1 + tierLevel * 1.5, 3), 0, amateur ? 14 : 40));
-  const winRate = clamp(0.45 + (ovr - (40 + tierLevel * 9)) * 0.022 + rng.normal(0, 0.08), 0.2, 0.95);
+  const pro = amateur ? null : PRO_RECORD[tierLevel] ?? PRO_RECORD[1];
+  const fights = pro
+    ? Math.round(clamp(rng.normal((8 + (age - 22) + Math.max(0, age - 29) * 0.4) * pro.busy, 3), pro.from, 40))
+    : Math.round(clamp(rng.normal(3 + Math.max(0, age - 17) * 1.2, 3), 0, 14));
+  const winRate = pro
+    ? clamp(pro.won + (ovr - pro.level) * 0.007 + rng.normal(0, 0.05), pro.least, 0.96)
+    : clamp(0.45 + (ovr - 40) * 0.022 + rng.normal(0, 0.08), 0.2, 0.95);
   for (let k = 0; k < fights; k++) {
     const u = rng.next();
-    if (u < winRate) {
-      r.w++;
-      const m = rng.next();
-      if (m < 0.38) r.koW++;
-      else if (m < 0.62) r.subW++;
-      else r.decW++;
-    } else if (u < winRate + 0.015) r.d++;
-    else {
-      r.l++;
-      const m = rng.next();
-      if (m < 0.33) r.koL++;
-      else if (m < 0.58) r.subL++;
-      else r.decL++;
-    }
+    if (u < winRate) addResult(rng, r, true);
+    else if (u < winRate + 0.012) r.d++;
+    else addResult(rng, r, false);
+  }
+  // Below the least a stage signs: the losses that would have kept the fighter off it never happened.
+  if (pro && r.w < (r.w + r.l + r.d) * pro.least) {
+    while (r.w < pro.from * pro.least) addResult(rng, r, true);
+    cutLosses(r, Math.floor((r.w * (1 - pro.least)) / pro.least));
   }
   return r;
 }
+
+/** A made-up champion's record: a belt isn't held on three fights, nor with more than one loss for every three wins. */
+export function championRecord(rng: Rng, r: FightRecord, tierLevel: number): void {
+  const want = [0, 6, 8, 11][tierLevel] + rng.int(0, 3);
+  while (r.w < want) addResult(rng, r, true);
+  cutLosses(r, Math.max(1, Math.floor(r.w / 3)));
+}
+
+/** What a record adds to a rating: nothing for a regional show's usual one, more for a long winning one. */
+export const recordEdge = (r: FightRecord): number => clamp((r.w - r.l * 2.7) * 5, -70, 70);
 
 export function nameOf(f: { first: string; surname: string }): string {
   return `${f.first} ${f.surname}`;

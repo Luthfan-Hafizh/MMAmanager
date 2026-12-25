@@ -92,6 +92,17 @@ export function levers(w: World): Levers {
   return LEVERS[difficultyOf(w)];
 }
 
+/** What the camp does for you, and what the other side knows: the first half of the same table. */
+export const HELP_ROWS: { k: string; v: Record<Difficulty, string> }[] = [
+  { k: "The fight plan", v: { easy: "Built for you", normal: "Suggested", hard: "Yours to build", veryhard: "Yours to build" } },
+  { k: "What a plan would do", v: { easy: "The odds are shown", normal: "The odds are shown", hard: "Hidden", veryhard: "Hidden" } },
+  { k: "Between rounds", v: { easy: "The corner fixes the plan", normal: "Tips, one press each", hard: "Tips in words", veryhard: "Tips in words" } },
+  { k: "The opponent", v: { easy: "Known, and the likely plan", normal: "Known, and the likely plan", hard: "Known, but not the plan", veryhard: "Ranges, until you study the tape" } },
+  { k: "Their homework on you", v: { easy: "None", normal: "None", hard: "None", veryhard: "They learn your habits" } },
+  { k: "Tapes a week", v: { easy: "5", normal: "4", hard: "3", veryhard: "3" } },
+  { k: "How much a plan decides", v: { easy: "x0.8", normal: "x1", hard: "x1.3", veryhard: "x1.55" } },
+];
+
 /** The table New Career shows under the choice: one row a lever, a cell a difficulty. */
 export const LEVER_ROWS: { k: string; v: Record<Difficulty, string> }[] = [
   { k: "Purses", v: { easy: "+15%", normal: "-", hard: "-10%", veryhard: "-15%" } },

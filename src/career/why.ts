@@ -4,12 +4,14 @@
 // condition at every bell, the night's condition, the knockdown odds, the plan's changes); this
 // reads them against each other and keeps the lines that moved the result most.
 
-import type { FightPlan } from "../engine/plan";
+import { forOpponent, type FightPlan } from "../engine/plan";
 import { endKind, type FightOutcome } from "../engine/sim";
 import type { Bout, Camp, Fighter, RoundStat, World } from "../model/types";
+import { WEAK_NAMES } from "./intel";
 import { SURE_NAMES, type CampReport } from "./scout";
+import { plural, withA, noticeText } from "../core/util";
 
-export type WhyKind = "plan" | "gas" | "cut" | "night" | "scout" | "corner" | "luck" | "damage" | "striking" | "grappling" | "kd" | "judges" | "coach" | "end";
+export type WhyKind = "plan" | "gas" | "cut" | "night" | "scout" | "corner" | "luck" | "damage" | "striking" | "grappling" | "kd" | "judges" | "coach" | "end" | "brawl";
 
 /** One cause, as kept with the career (career.whys, the last 20 fights). */
 export interface WhyLine {
@@ -31,9 +33,11 @@ export interface WhyContext {
   plan?: FightPlan;
   report?: CampReport;
   fatigueIn?: number;
+  /** The length of a round; five minutes unless told. */
+  roundSec?: number;
 }
 
-type Outcome = Pick<FightOutcome, "winner" | "method" | "detail" | "round" | "rounds" | "rcards" | "sides">;
+type Outcome = Pick<FightOutcome, "winner" | "method" | "detail" | "round" | "rounds" | "rcards" | "sides"> & { time?: number };
 
 const KEEP = 20;
 
@@ -142,14 +146,15 @@ export function readWhy(o: Outcome, x: WhyContext): WhyLine[] {
       const tdL = total(mine, "tdL");
       const tdA = total(mine, "tdA");
       const ctrl = total(mine, "ctrl");
-      if (tdA >= 3 && tdL / tdA < 0.35) out.push({ k: "plan", tone: "bad", w: 0.8 + 0.3 * (tdA - tdL), text: `${P.He} stuffed ${tdA - tdL} of the ${tdA} takedowns the plan called for${ctrl >= 60 ? `, though you still had ${clock(ctrl)} of control` : ""}.` });
+      if (tdA >= 3 && tdL / tdA < 0.35) out.push({ k: "plan", tone: "bad", w: 0.8 + 0.3 * (tdA - tdL), text: `${P.He} stuffed ${tdA - tdL} of the ${plural(tdA, "takedown")} the plan called for${ctrl >= 60 ? `, though you still had ${clock(ctrl)} of control` : ""}.` });
+      else if (tdA && !tdL && ctrl >= 60) out.push({ k: "plan", tone: ctrl >= 150 ? "good" : "bad", w: 0.7 + ctrl / 150, text: `${tdA === 1 ? "The one takedown you tried didn't land" : `None of the ${tdA} takedowns you tried landed`}, and you had ${clock(ctrl)} of control all the same.` });
       else if (tdA) out.push({ k: "plan", tone: tdL >= 2 || ctrl >= 150 ? "good" : "bad", w: 0.7 + 0.4 * tdL + ctrl / 150, text: `The takedowns you planned: ${tdL} of ${tdA}, and ${clock(ctrl)} of control.` });
       else out.push({ k: "plan", tone: "bad", w: 0.9, text: "The plan called for takedowns, and none were tried." });
     } else if (p.target === "body") {
       planCovers = "body";
       const bodyL = total(mine, "body");
       const fade = firstUnder(theirs, "st", 45);
-      out.push({ k: "plan", tone: bodyL >= 12 || fade ? "good" : "bad", w: 0.6 + bodyL / 12 + (fade ? 1 : 0), text: bodyL ? `The body work you planned landed ${bodyL} times.${fade ? ` ${P.His} gas tank went in round ${fade}.` : ""}` : "The body work you planned never landed." });
+      out.push({ k: "plan", tone: bodyL >= 12 || fade ? "good" : "bad", w: 0.6 + bodyL / 12 + (fade ? 1 : 0), text: bodyL ? `The body work you planned landed ${plural(bodyL, "time")}.${fade ? ` ${P.His} gas tank went in round ${fade}.` : ""}` : "The body work you planned never landed." });
     } else if (p.target === "legs") {
       planCovers = "legs";
       const legL = total(mine, "leg");
@@ -180,15 +185,15 @@ export function readWhy(o: Outcome, x: WhyContext): WhyLine[] {
   // The cut: what it took on the night, as the engine takes it (cardio, the chin).
   const cm = S[me].cond.cut;
   const ch = S[them].cond.cut;
-  if (cm >= 0.3) out.push({ k: "cut", tone: "bad", w: cm * 4, text: `A hard cut: about ${pct(0.25 * cm)} off your cardio and a ${pct(0.18 * cm)} weaker chin on the night.` });
-  else if (ch >= 0.35) out.push({ k: "cut", tone: "good", w: ch * 3, text: `${P.His} cut was hard: about ${pct(0.25 * ch)} off ${P.his} cardio and a ${pct(0.18 * ch)} weaker chin.` });
+  if (cm >= 0.3) out.push({ k: "cut", tone: "bad", w: cm * 4, text: `A hard cut: about ${pct(0.25 * cm)} off your cardio and ${withA(pct(0.18 * cm))} weaker chin on the night.` });
+  else if (ch >= 0.35) out.push({ k: "cut", tone: "good", w: ch * 3, text: `${P.His} cut was hard: about ${pct(0.25 * ch)} off ${P.his} cardio and ${withA(pct(0.18 * ch))} weaker chin.` });
 
   // The night: rust, an injury carried in, a short camp.
   const c = S[me].cond;
   const co = S[them].cond;
   if (c.injury >= 0.2) out.push({ k: "night", tone: "bad", w: c.injury * 3, text: `Fighting hurt: the ${c.injuryArea ?? "injury"} took about ${pct(0.22 * c.injury)} off what it does, and ${pct(0.05 * c.injury)} off everything else.` });
   else if (c.rust >= 0.3) out.push({ k: "night", tone: "bad", w: c.rust * 2.5, text: `Ring rust: about ${pct(0.11 * c.rust)} off everything in round 1, less after.` });
-  else if (c.shortNotice) out.push({ k: "night", tone: "bad", w: 0.9, text: `${c.notice !== undefined ? `${c.notice} days' notice` : "Short notice"}: the gas tank was never built for this one.` });
+  else if (c.shortNotice) out.push({ k: "night", tone: "bad", w: 0.9, text: `${c.notice !== undefined ? c.notice === 1 ? "A day's notice" : noticeText(c.notice) : "Short notice"}: the gas tank was never built for this one.` });
   else if (co.injury >= 0.25) out.push({ k: "night", tone: "good", w: co.injury * 2.5, text: `${P.He} came in hurt: the ${co.injuryArea ?? "injury"} took about ${pct(0.22 * co.injury)} off what it does.` });
   else if (co.rust >= 0.4) out.push({ k: "night", tone: "good", w: co.rust * 2, text: `${P.His} ring rust showed: about ${pct(0.11 * co.rust)} off everything in round 1.` });
 
@@ -200,12 +205,22 @@ export function readWhy(o: Outcome, x: WhyContext): WhyLine[] {
     const weak = rep.lines.find((l) => l.k === "weak");
     const cands: Cand[] = [];
     if (fade && n >= 2) {
-      const first = theirs[0]?.sigA ?? 0;
-      const last = theirs[n - 1]?.sigA ?? 0;
-      const said = fade.says === "Fades" ? "fades" : `keeps ${P.his} pace`;
-      cands.push({ k: "scout", tone: fade.right ? "good" : "bad", w: sureW(fade.sure) + (fade.right ? 0 : 0.4), text: `The scout said ${P.he} ${said} (${SURE_NAMES[fade.sure]}): ${fade.right ? "right" : "wrong"}. ${P.He} threw ${last} in round ${n} against ${first} in round 1.` });
+      // The pace, a minute: a round cut short and the time spent held down don't count as slowing.
+      const early = o.method !== "DEC" && o.method !== "DRAW";
+      const free = (i: number) => ((early && i === n - 1 && o.time ? o.time : x.roundSec ?? 300) - (mine[i].ctrl ?? 0)) / 60;
+      const pace = (i: number) => (theirs[i].sigA ?? 0) / Math.max(0.5, free(i));
+      const kept = pace(n - 1) >= 0.8 * pace(0);
+      const saidFades = fade.says === "Fades";
+      // Only when the night showed it: enough time and enough thrown in both, and the numbers on the same side as the verdict.
+      if (free(0) >= 1.5 && free(n - 1) >= 1.5 && pace(0) >= 4 && (saidFades !== kept) === fade.right) {
+        const rate = (i: number) => String(Math.round(pace(i)));
+        cands.push({ k: "scout", tone: fade.right ? "good" : "bad", w: sureW(fade.sure) + (fade.right ? 0 : 0.4), text: `The scout said ${P.he} ${saidFades ? "fades" : `keeps ${P.his} pace`} (${SURE_NAMES[fade.sure]}): ${fade.right ? "right" : "wrong"}. ${P.He} threw ${rate(n - 1)} strikes a minute in round\u00a0${n}, ${rate(0)} in round\u00a01.` });
+      }
     }
-    if (weak) cands.push({ k: "scout", tone: weak.right ? "good" : "bad", w: 0.8 * sureW(weak.sure) + (weak.right ? 0 : 0.4), text: `The scout's weak spot, ${weak.says.charAt(0).toLowerCase()}${weak.says.slice(1)} (${SURE_NAMES[weak.sure]}): ${weak.right ? "right" : "wrong"}.` });
+    const none = weak?.says === WEAK_NAMES.none;
+    // "No clear weakness" and there was none: true, and no reason for anything.
+    if (weak && none && !weak.right) cands.push({ k: "scout", tone: "bad", w: 0.8 * sureW(weak.sure) + 0.4, text: `The scout found no clear weakness (${SURE_NAMES[weak.sure]}), and there was one.` });
+    if (weak && !none) cands.push({ k: "scout", tone: weak.right ? "good" : "bad", w: 0.8 * sureW(weak.sure) + (weak.right ? 0 : 0.4), text: `The scout's weak spot, ${forOpponent(weak.says.charAt(0).toLowerCase() + weak.says.slice(1), x.oppSex)} (${SURE_NAMES[weak.sure]}): ${weak.right ? "right" : "wrong"}.` });
     cands.sort((a, b) => b.w - a.w);
     if (cands[0]) out.push(cands[0]);
   }
@@ -225,6 +240,12 @@ export function readWhy(o: Outcome, x: WhyContext): WhyLine[] {
   };
   const cm1 = corner(me) ?? corner(them);
   if (cm1) out.push(cm1);
+
+  // Drawn into a brawl: a hard shot and little discipline pulled one of them off the plan.
+  const brawls = S[me].lures ?? 0;
+  const brawlsHis = S[them].lures ?? 0;
+  if (brawls >= 2 && !won) out.push({ k: "brawl", tone: "bad", w: 0.6 + 0.35 * brawls, text: `A hard shot drew you into a brawl ${times(brawls)}, off the plan and open to more: discipline keeps a fighter out of that.` });
+  else if (brawlsHis >= 2 && won) out.push({ k: "brawl", tone: "good", w: 0.5 + 0.35 * brawlsHis, text: `You drew ${P.him} into a brawl ${times(brawlsHis)}: ${P.he} left ${P.his} plan, and the openings came.` });
 
   // Luck: a knockdown the night's odds didn't expect (the sum of every landed head shot's chance).
   const kdMine = total(mine, "kd");
@@ -306,7 +327,7 @@ export function whyFor(w: World, b: Bout, o: FightOutcome, f: Fighter, camp: Cam
   const me = b.a === f.id ? 0 : 1;
   const opp = w.fighters[me === 0 ? b.b : b.a];
   const log = camp?.log;
-  return readWhy(o, { me, oppSex: opp?.sex, plan: camp?.plan, report: rep ?? undefined, fatigueIn: log?.length ? log[log.length - 1].f : undefined });
+  return readWhy(o, { me, oppSex: opp?.sex, plan: camp?.plan, report: rep ?? undefined, fatigueIn: log?.length ? log[log.length - 1].f : undefined, roundSec: b.roundSec });
 }
 
 /** Kept with the career for your last 20 fights. */

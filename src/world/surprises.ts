@@ -7,8 +7,8 @@
  * the module's own named stream, so the rest of the world's draws stay as they were.
  */
 import type { Rng } from "../core/rng";
-import { clamp } from "../core/util";
-import { PROMOTIONS } from "../data/promotions";
+import { clamp, plural } from "../core/util";
+import { PROMOTIONS, the } from "../data/promotions";
 import type { Fighter, World } from "../model/types";
 import { addNews, fullName, touch, touchRoster } from "./core";
 import { withdraw } from "./matchmaking";
@@ -70,14 +70,14 @@ function happen(w: World, rng: Rng, f: Fighter, k: Kind): void {
     addNews(w, { kind: "other", promo: p, fighters: [f.id], text: `${name} leaves ${was ?? "the old gym"} for ${to.name}${to.city ? ` in ${to.city}` : ""}.` });
   } else if (k === "noshow") {
     f.pop = clamp(f.pop - rng.range(1, 2.5), 0, 100);
-    addNews(w, { kind: "other", promo: p, fighters: [f.id], text: `${name} misses a promotional appearance without a word, and ${PROMOTIONS[p].short} is not pleased.` });
+    addNews(w, { kind: "other", promo: p, fighters: [f.id], text: `${name} misses a promotional appearance without a word, and ${the(p)} is not pleased.` });
   } else {
     // A car crash: shaken up, out for a few weeks, and out of a fight that's coming.
     const weeks = rng.int(4, 10);
     f.injury = { name: "Injuries from a car crash", area: rng.pick(["back", "shoulder", "knee"] as const), until: w.day + weeks * 7, severity: 2, from: "training", start: w.day };
     const b = f.booked ? w.bouts[f.booked] : undefined;
     if (b && b.status === "booked" && b.day < w.day + weeks * 7) withdraw(w, rng, b, f.id, "injured in a car crash", { quiet: true });
-    addNews(w, { kind: "injury", promo: p, fighters: [f.id], big, text: `${name} is hurt in a car crash: nothing life-threatening, but out for about ${weeks} weeks.` });
+    addNews(w, { kind: "injury", promo: p, fighters: [f.id], big, text: `${name} is hurt in a car crash: nothing life-threatening, but out for about ${plural(weeks, "week")}.` });
   }
   touch(w);
 }

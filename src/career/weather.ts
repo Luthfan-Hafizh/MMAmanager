@@ -11,7 +11,7 @@ import { ymd } from "../core/time";
 import { clamp, money } from "../core/util";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fighter, Message, MMAEvent, World } from "../model/types";
-import { fullName } from "../world/core";
+import { firstName, fullName } from "../world/core";
 import { notify } from "./inbox";
 import { ledger } from "./money";
 
@@ -137,14 +137,14 @@ export function weatherDaily(w: World): void {
 
 function forecast(w: World, f: Fighter, b: Bout, ev: MMAEvent, x: Weather, days: number): Message {
   const mgr = w.career.mode === "manager";
-  const who = mgr ? `${f.first}'s` : "your";
+  const who = mgr ? `${firstName(f)}'s` : "your";
   const cost = iceCost(b);
   const heat = x.sky === "heat";
   return notify(w, {
     kind: "camp",
     fighter: f.id,
     ref: b.id,
-    from: mgr ? `${f.first}'s coach` : "Your coach",
+    from: mgr ? `${firstName(f)}'s coach` : "Your coach",
     subject: heat ? `A hot night at ${ev.venue}` : `Rain forecast for ${ev.venue}`,
     body: heat
       ? `The forecast for ${ev.name}: ${weatherWords(x)}, and no roof. Five minutes in that heat feels like ten. The gas tank goes faster and comes back slower between rounds, for both of them. How does ${who} camp handle it?`

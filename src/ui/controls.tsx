@@ -11,18 +11,20 @@ import { Modal } from "./components";
 
 /** G, then a letter: the page. */
 const GOTO: Record<string, [string, string]> = {
-  h: ["/home", "Home"],
-  i: ["/inbox", "Inbox"],
+  h: ["/home", "Today"],
+  i: ["/inbox", "Messages"],
   f: ["/fight", "Fight"],
   t: ["/training", "Training"],
-  p: ["/fighter", "Profile"],
-  m: ["/media", "Media"],
+  p: ["/fighter", "Your fighter"],
+  k: ["/talk", "People"],
+  m: ["/media", "Press and rivals"],
   c: ["/contracts", "Contracts"],
   o: ["/finances", "Money"],
   e: ["/events", "Events"],
   r: ["/rankings", "Rankings"],
   n: ["/news", "News"],
   l: ["/legacy", "Legacy"],
+  g: ["/help", "Guide"],
   s: ["/settings", "Settings"],
 };
 
@@ -135,7 +137,7 @@ const press = (key: string, mods: KeyboardEventInit = {}) =>
 
 /** B: close what's open, or go back a page. */
 function back(): void {
-  const open = document.querySelector('[aria-modal="true"], .ts-menu-pop');
+  const open = document.querySelector('[aria-modal="true"]');
   if (open) {
     press("Escape");
     return;
@@ -294,7 +296,8 @@ export function Controls() {
       if (document.querySelector('[aria-modal="true"]')) return;
       // Arrow keys move like the d-pad once Tab has been used (a focus is shown), never in a list that takes them.
       if (!inGame) return;
-      if (k === "g") {
+      // G, then a letter. G twice is the guide.
+      if (k === "g" && !(g && performance.now() - g < 1200)) {
         g = performance.now();
         return;
       }
@@ -326,7 +329,7 @@ export function Controls() {
             <dd className="ctl-go">{Object.entries(GOTO).map(([k, [, n]]) => <span key={k}><kbd>{k.toUpperCase()}</kbd> {n}</span>)}</dd>
             <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>The page's tabs, back and on</dd>
             <dt><kbd>Tab</kbd></dt><dd>Move from button to button; <kbd>Enter</kbd> presses it</dd>
-            <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Fight night: answer the corner's call; <kbd>Esc</kbd> lets instinct take it</dd>
+            <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Pick an answer in a conversation, or the corner's call on fight night; <kbd>Esc</kbd> lets instinct take that one</dd>
             <dt><kbd>Esc</kbd></dt><dd>Close a window</dd>
             <dt><kbd>?</kbd></dt><dd>This list</dd>
           </dl>

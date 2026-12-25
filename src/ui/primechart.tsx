@@ -4,15 +4,17 @@
 import type { Fighter } from "../model/types";
 import { DIVISIONS } from "../data/divisions";
 import { careerCurve, divisionCurve, earlyDeveloper, primeWindow } from "../world/development";
+import { useWidth } from "./screen";
 
-const W = 320;
-const H = 128;
+const H = 150;
 // Room above the curve for the "now" label: the prime is a flat top now, and the label sat on it.
 const PAD = { l: 26, r: 8, t: 18, b: 22 };
 const FROM = 18;
 const TO = 42;
 
 export function PrimeChart({ f, age }: { f: Fighter; age: number }) {
+  const [box, width] = useWidth<HTMLElement>();
+  const W = Math.max(240, width || 420);
   const mine = careerCurve(f, FROM, TO);
   const div = divisionCurve(f.div, FROM, TO);
   const lo = Math.min(...mine.map((p) => p.v), ...div.map((p) => p.v), 60);
@@ -22,11 +24,11 @@ export function PrimeChart({ f, age }: { f: Fighter; age: number }) {
   const [p0, p1] = primeWindow(f);
   const now = Math.min(TO, Math.max(FROM, age));
   // Past about 41 there's no room right of the line: the label goes on its left.
-  const left = x(now) + 20 > W;
+  const left = x(now) + 30 > W;
   const early = earlyDeveloper(f);
   return (
-    <figure className="prime-chart" aria-label={`Career shape: prime about ${p0} to ${p1}`}>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img">
+    <figure ref={box} className="prime-chart" aria-label={`Career shape: prime about ${p0} to ${p1}`}>
+      <svg width={W} height={H} role="img">
         <rect x={x(p0)} y={PAD.t} width={x(p1) - x(p0)} height={H - PAD.t - PAD.b} className="pc-prime" />
         {[20, 25, 30, 35, 40].map((a) => (
           <g key={a}>

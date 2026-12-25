@@ -4,6 +4,7 @@
 import { decisions } from "../career/waiting";
 import { fightNight } from "../sim/advance";
 import { continueGame, getState } from "../state/store";
+import { pointAt } from "./findable";
 import { go } from "./router";
 
 export async function continueOn(): Promise<void> {
@@ -11,7 +12,14 @@ export async function continueOn(): Promise<void> {
   if (!w) return;
   if (fightNight(w)) return go("/fightnight");
   const d = decisions(w)[0];
-  if (d) return go(`/inbox/${d.id}`);
+  if (d) {
+    // Already on it: its answers are what the button is asking for.
+    const answers = window.location.hash === `#/inbox/${d.id}` ? document.querySelector<HTMLElement>("main .rps") : null;
+    if (!answers) return go(`/inbox/${d.id}`);
+    pointAt(answers, "center");
+    answers.querySelector<HTMLElement>("button:not([disabled])")?.focus({ preventScroll: true });
+    return;
+  }
   const stop = (await continueGame(7))?.stop;
   if (!stop) return;
   if (stop.kind === "fight") go("/fightnight");

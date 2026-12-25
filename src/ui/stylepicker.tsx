@@ -5,6 +5,7 @@
 // it is built on with the fighter's own numbers, and where it is fought. New Career shows
 // one slot at a time at full size, the families and tiles on the left and the card beside them.
 
+import { lowerStart } from "../core/util";
 import { STYLE_LIFT } from "../world/shape";
 import { styleExamples } from "../data/realstyles";
 import { useEffect, useState } from "react";
@@ -50,7 +51,7 @@ export function styleFitFor(kind: StyleKind, attrs: Record<AttrKey, number>, id:
 
 /** The five fit dots. */
 export function FitDots({ n }: { n: number }) {
-  return <i className="sp-dots" aria-hidden="true">{[1, 2, 3, 4, 5].map((k) => <em key={k} className={k <= n ? "on" : ""} />)}</i>;
+  return <span className="sp-dots" aria-hidden="true">{[1, 2, 3, 4, 5].map((k) => <s key={k} className={k <= n ? "on" : ""} />)}</span>;
 }
 
 /** A style with a real game of its own: not one of the plain all-purpose ones, whose traits add up to little. */
@@ -63,7 +64,7 @@ function traitWord(v: number): string {
   return v >= 0.7 ? "Strong" : v >= 0.4 ? "Solid" : "Light";
 }
 
-export function StylePicker({ kind, art, value, attrs, onChange, label, start, expect }: {
+export function StylePicker({ kind, art, value, attrs, onChange, label, start, expect, known, now: fought }: {
   kind: StyleKind;
   art: BaseArt;
   value: StyleId;
@@ -75,6 +76,10 @@ export function StylePicker({ kind, art, value, attrs, onChange, label, start, e
   start?: StartLevel;
   /** The attributes the fighter will start with: "Built on" then shows their own numbers. */
   expect?: Record<AttrKey, number>;
+  /** Styles trained before, each with the mastery it was left at. */
+  known?: Partial<Record<StyleId, number>>;
+  /** The style fought in now, when picking another in a career. */
+  now?: StyleId;
 }) {
   const own = stylesForArt(art, kind);
   const groups = KIND_GROUPS[kind].filter((g) => Object.values(FIGHT_STYLES).some((s) => s.kind === kind && s.group === g));
@@ -107,7 +112,7 @@ export function StylePicker({ kind, art, value, attrs, onChange, label, start, e
   const pickChip = (here: boolean) => (here ? <span className="sr-only">, your pick</span> : null);
   return (
     <div className="sp">
-      <div className="sp-list">
+      <div className="spk-l">
         {label && <div className="sp-title">{label}</div>}
         <div className="sp-fams" role="tablist" aria-label={`${KIND_NAMES[kind]} families`}>
           <button type="button" role="tab" aria-selected={tab === "own"} className={`sp-fam sp-fam-own${tab === "own" ? " on" : ""}${mine ? " sp-has" : ""}`} onClick={() => setTab("own")} title={`${mine ? "Your pick is in here. " : ""}The styles your background comes with: they start ${OWN_DEPTH} mastery deeper. Any style can be built later.`}>
@@ -126,7 +131,7 @@ export function StylePicker({ kind, art, value, attrs, onChange, label, start, e
             );
           })}
         </div>
-        <div className="tiles sp-tiles" role="radiogroup" aria-label={label ?? `${KIND_NAMES[kind]} styles`} onKeyDown={(e) => radioKeys(e, list, onChange)}>
+        <div className="sp-tiles" role="radiogroup" aria-label={label ?? `${KIND_NAMES[kind]} styles`} onKeyDown={(e) => radioKeys(e, list, onChange)}>
           {list.map((id) => {
             const s = FIGHT_STYLES[id];
             const f = fitLabel(fits[id], best);
@@ -139,14 +144,16 @@ export function StylePicker({ kind, art, value, attrs, onChange, label, start, e
                 tabIndex={rovingTab(list, value, id)}
                 aria-label={`${s.name}, ${own.includes(id) ? "your background" : s.from}, ${f.label}${id === bestId ? ", the best fit" : ""}`}
                 title={`${f.label}. ${s.desc}`}
-                className={`tile sp-tile${id === value ? " on" : ""}`}
+                className={`sp-tile${id === value ? " on" : ""}`}
                 onClick={() => onChange(id)}
               >
                 <b>{s.name}</b>
                 {/* In the background's own tab every tile is "your background": the line would only repeat the tab. */}
                 {tab !== "own" && <span>{own.includes(id) ? "Your background" : s.from}</span>}
-                <FitDots n={f.dots} />
-                {id === bestId ? <em className="sp-best">Best fit</em> : null}
+                <i>
+                  <FitDots n={f.dots} />
+                  {id === fought ? <em className="is-now">Now</em> : known?.[id] !== undefined ? <em className="is-known">Known, {known[id]}</em> : id === bestId ? <em>Best fit</em> : null}
+                </i>
               </button>
             );
           })}
@@ -154,7 +161,7 @@ export function StylePicker({ kind, art, value, attrs, onChange, label, start, e
         </div>
       </div>
       <div className="sp-card">
-        <div className="sp-head">
+        <div className="spk-h">
           <b>{cur.name}</b>
           <span className={`sp-fit d${fit.dots}`}>
             <FitDots n={fit.dots} />
@@ -162,38 +169,32 @@ export function StylePicker({ kind, art, value, attrs, onChange, label, start, e
           </span>
         </div>
         <div className="sp-from">
-          <span className="sp-tag">{cur.from}</span>
-          {mine && <span className="sp-tag sp-own">Your background: +{OWN_DEPTH} mastery</span>}
-          {m0 != null && <span className="sp-tag sp-start">Starts at mastery <b>{m0}</b> · {masteryName(m0)}</span>}
+          <span>{cur.from}</span>
+          {mine && <span className="sp-own">{start ? `Your background: +${OWN_DEPTH} mastery` : "Your background"}</span>}
+          {m0 != null && <span>Starts at mastery <b>{m0}</b>, {masteryName(m0).toLowerCase()}</span>}
         </div>
         <p className="sp-desc">{cur.desc}</p>
-        {styleExamples(cur.id).length > 0 && <p className="tiny dim" style={{ margin: "-4px 0 10px" }}>Fights this way: {styleExamples(cur.id).join(", ")}</p>}
+        {styleExamples(cur.id).length > 0 && <p className="sp-like">Fights this way: {styleExamples(cur.id).join(", ")}</p>}
         <div className="sp-cols">
           <div>
             <div className="label">In the fight</div>
             <ul className="sp-how">{cur.how.map((h) => <li key={h}>{h}</li>)}</ul>
           </div>
           <div>
-            <div className="label sp-wd">
-              What it does
-              {m0 != null && (
-                <span className="sp-key" aria-hidden="true">
-                  <i className="k-now" />Day one<i className="k-max" />Mastered
-                </span>
-              )}
-            </div>
+            <div className="label">What it does</div>
             <div className="sp-traits">
               {traits.map(([k, v]) => (
                 <div key={k} className="sp-trait" title={m0 != null ? `${TRAIT_NAMES[k]}: ${Math.round(v * now * 100)} on day one, ${Math.round(v * 100)} mastered` : undefined}>
                   <span>{TRAIT_NAMES[k]}</span>
+                  <b>{traitWord(v)}</b>
                   <i>
                     {m0 != null && <em className="sp-max" style={{ width: `${Math.min(100, Math.round(v * 100))}%` }} />}
-                    <em className="sp-now" style={{ width: `${Math.min(100, Math.round(v * now * 100))}%` }} />
+                    <em style={{ width: `${Math.min(100, Math.round(v * now * 100))}%` }} />
                   </i>
-                  <b>{traitWord(v)}</b>
                 </div>
               ))}
             </div>
+            {m0 != null && <div className="sp-key" aria-hidden="true"><i />Day one<i className="k-max" />Mastered</div>}
           </div>
         </div>
         <dl className="sp-foot">
@@ -206,13 +207,13 @@ export function StylePicker({ kind, art, value, attrs, onChange, label, start, e
                 {cur.keys.map((k, i) => (
                   <span key={k}>
                     {i ? ", " : ""}
-                    {ATTR_INFO[k].name.toLowerCase()} <b className={`a-${attrBand(Math.round(expect[k]))}`}>{Math.round(expect[k])}</b>
+                    {lowerStart(ATTR_INFO[k].name)} <b className={`a-${attrBand(Math.round(expect[k]))}`}>{Math.round(expect[k])}</b>
                   </span>
                 ))}
-                <span className="dim"> · your average {Math.round(avg)}. Picking it lifts these by about {STYLE_LIFT} each at the start.</span>
+                <span className="dim">. Your average is {Math.round(avg)}.{start ? ` Picking it lifts these by about ${STYLE_LIFT} each at the start.` : ""}</span>
               </>
             ) : (
-              cur.keys.map((k) => ATTR_INFO[k].name.toLowerCase()).join(", ")
+              cur.keys.map((k) => lowerStart(ATTR_INFO[k].name)).join(", ")
             )}
           </dd>
           {(kind === "strike" || clear) && (

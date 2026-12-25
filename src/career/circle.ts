@@ -5,14 +5,14 @@
 
 import type { Rng } from "../core/rng";
 
-import { clamp, money } from "../core/util";
+import { clamp, money, plural } from "../core/util";
 import { countryOf } from "../data/countries";
 import { DIVISIONS } from "../data/divisions";
 import { makeName } from "../data/names";
 import { PROMOTIONS } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Bout, Fighter, Gym, Message, World } from "../model/types";
-import { addLegacy, addNews, coachOf, fullName, gymMembers, nextId, rankOf, touch, touchRoster } from "../world/core";
+import { addLegacy, addNews, coachOf, fullName, gymMembers, nextId, rankOf, touch, touchRoster, gymPlace } from "../world/core";
 import { isUfcPI } from "./moves";
 import { notify } from "./inbox";
 import { ledger } from "./money";
@@ -76,16 +76,16 @@ function mateMonthly(w: World, f: Fighter): void {
     needs: false,
     data: { mate: x.id },
     actions: [
-      { id: "mate:fight", label: "We'd fight if it's for the belt", primary: true },
-      { id: "mate:refuse", label: "Never: teammates don't fight" },
-      { id: "mate:leave", label: "Find another gym", danger: true },
+      { id: "mate:fight", label: "We'd fight if it's for the belt", primary: true, hint: "The matchmaker may make it when it matters. The room gets a little colder." },
+      { id: "mate:refuse", label: "Never: teammates don't fight", hint: "Morale up. The matchmaker looks elsewhere." },
+      { id: "mate:leave", label: "Find another gym", danger: true, hint: "Morale down, a new room and new coaches." },
     ],
   });
 }
 
-/** A message from the head coach: signed by name where one is on record. */
+/** A message from the head coach: signed by name at a gym the game made up. */
 function coachLine(g: Gym): string {
-  return g.headCoach ? `${g.headCoach}, head coach` : "Head coach";
+  return !g.real && g.headCoach ? `${g.headCoach}, head coach` : "Head coach";
 }
 
 function otherRoom(w: World, f: Fighter): Gym | null {
@@ -131,7 +131,7 @@ function coachMonthly(w: World, rng: Rng, f: Fighter): void {
     g.headCoach = `${n.first} ${n.last}`;
     const drop = rng.int(4, 9);
     g.coaches.head = Math.max(35, g.coaches.head - drop);
-    addNews(w, { kind: "other", fighters: [f.id], text: `${coach} leaves ${g.name} to open ${ng.name} in ${g.city}. ${g.headCoach} takes over the room.` });
+    addNews(w, { kind: "other", fighters: [f.id], text: `${coach} leaves ${g.name} to open ${ng.name} in ${gymPlace(ng)}. ${g.headCoach} takes over the room.` });
     notify(w, {
       kind: "training",
       fighter: f.id,
@@ -145,8 +145,8 @@ function coachMonthly(w: World, rng: Rng, f: Fighter): void {
         { k: "Stay", v: `${g.name}: head coach ${g.coaches.head}, facilities ${g.facilities}` },
       ],
       actions: [
-        { id: "coach:follow", label: `Follow ${surname}`, primary: true },
-        { id: "coach:stay", label: `Stay at ${g.name}` },
+        { id: "coach:follow", label: `Follow ${surname}`, primary: true, hint: "Morale up. The same coach in a new gym, with its own rooms and sparring." },
+        { id: "coach:stay", label: `Stay at ${g.name}`, hint: "The same room, and a new head coach." },
       ],
     });
   }
@@ -183,9 +183,10 @@ function coachMonthly(w: World, rng: Rng, f: Fighter): void {
       subject: `${rival?.name ?? "A big camp"} wants your ${r.name.toLowerCase()}`,
       body: `${rival?.name ?? "A bigger camp"} has offered ${who(w, f) === "you" ? "your" : `${f.surname}'s`} ${r.name.toLowerCase()}${person ? `, ${staffName(person)},` : ""} (${q}) a full-time job. A retention bonus of ${money(keep)} keeps them; otherwise they go at the end of the week.`,
       data: { role: best, keep },
+      needs: true,
       actions: [
-        { id: "poach:keep", label: `Pay ${money(keep)} to keep them`, primary: true },
-        { id: "poach:let", label: "Let them go" },
+        { id: "poach:keep", label: `Pay ${money(keep)} to keep them`, primary: true, hint: "They stay, and think more of you for it." },
+        { id: "poach:let", label: "Let them go", hint: "The role stands empty until somebody new is hired." },
       ],
     });
   }
@@ -214,7 +215,7 @@ function partnersMonthly(w: World, rng: Rng, f: Fighter): void {
     x.gym = dest.id;
     touchRoster(w, x);
     note(x.id);
-    notify(w, { kind: "training", fighter: f.id, from: coachLine(g), subject: `${x.surname} leaves the room`, body: `${fullName(x)} (${ovrOf(x.attrs)}), one of the best rounds in the room for ${who(w, f)}, has moved to ${dest.name}. The hard spars just got a bit easier, and that isn't good news.` });
+    notify(w, { kind: "training", fighter: f.id, from: coachLine(g), subject: `${fullName(x)} leaves the room`, body: `${fullName(x)} (${ovrOf(x.attrs)}), one of the best rounds in the room for ${who(w, f)}, has moved to ${dest.name}. The hard spars just got a bit easier, and that isn't good news.` });
   } else {
     // A strong fighter at about the weight walks in.
     const pool = Object.values(w.fighters).filter((x) => !seen.has(x.id) && x.status === "active" && !x.ctrl && !x.real && x.gym !== g.id && x.sex === f.sex && x.country === g.country && Math.abs(DIVISIONS[x.div].limit - DIVISIONS[f.div].limit) <= 15 && ovrOf(x.attrs) >= me - 2 && (w.gyms[x.gym]?.rep ?? 0) <= g.rep && (!isUfcPI(g) || x.promo === "ufc"));
@@ -250,8 +251,8 @@ function fansMonthly(w: World, f: Fighter): void {
     from: "Social media",
     subject: `${compact(mark)} followers`,
     body: big
-      ? `${fullName(f)} passes ${compact(mark)} followers. Brands reach out by themselves now, strangers stop ${mode(w) === "manager" ? "the fighter" : "you"} in airports, and a fight announcement is news on its own.`
-      : `${fullName(f)} passes ${compact(mark)} followers. ${mark >= 500_000 ? "The fan pages have fan pages." : mark >= 100_000 ? "A fan club in the home town has started meeting on fight nights." : "The comments are mostly from people who aren't family now."}`,
+      ? `You've passed ${compact(mark)} followers. Brands reach out by themselves now, strangers stop ${mode(w) === "manager" ? "the fighter" : "you"} in airports, and a fight announcement is news on its own.`
+      : `You've passed ${compact(mark)} followers. ${mark >= 500_000 ? "The fan pages have fan pages." : mark >= 100_000 ? "A fan club in the home town has started meeting on fight nights." : "The comments are mostly from people who aren't family now."}`,
     facts: [{ k: "Followers", v: compact(n), tone: "good" }],
   });
   if (big) addNews(w, { kind: "other", fighters: [f.id], text: `${fullName(f)} passes ${compact(mark)} followers on social media.` });
@@ -281,7 +282,7 @@ export function nemesisAfterFight(w: World, b: Bout): void {
       addLegacy(f, { nemesis: 3 });
       moraleBy(w, f, 12, "Beat the nemesis at last");
       addNews(w, { kind: "result", fighters: [f.id, o.id], big: true, text: `${fullName(f)} finally beats ${fullName(o)}: the one name that always had the answer.` });
-      notify(w, { kind: "result", fighter: f.id, from: "The team", subject: `${o.surname}, beaten at last`, body: `${fullName(o)} had beaten ${who(w, f)} ${lostTo(w, f, opp)} times. Not tonight. Whatever comes next, this one is put to rest.`, facts: [{ k: "Morale", v: "+12", tone: "good" }, { k: "Legacy", v: "+3", tone: "good" }] });
+      notify(w, { kind: "result", fighter: f.id, from: "The team", subject: `${o.surname}, beaten at last`, body: `${fullName(o)} had beaten ${who(w, f)} ${plural(lostTo(w, f, opp), "time")}. Not tonight. Whatever comes next, this one is put to rest.`, facts: [{ k: "Morale", v: "+12", tone: "good" }, { k: "Legacy", v: "+3", tone: "good" }] });
       continue;
     }
     if (!lost || fc.nemesis?.id === opp) continue;
@@ -325,7 +326,7 @@ export function answerCircle(w: World, m: Message, action: string): string {
     }
     if (action === "mate:refuse") {
       moraleBy(w, f, 3);
-      return `${x.surname} and ${f.surname} won't fight. The matchmaker will look elsewhere.`;
+      return `You and ${x.surname} won't fight. The matchmaker will look elsewhere.`;
     }
     const g = otherRoom(w, f);
     if (!g) return "No other gym in the country is a fit.";

@@ -3,7 +3,7 @@
 // offer shows it so the decision can be made without leaving the message; the Next Fight page
 // opens with it. On Very hard, the other fighter's numbers are ranges until they're studied.
 
-import { ageAt } from "../core/time";
+import { ageYears } from "../core/time";
 import { heightText, pct, reachText } from "../core/util";
 import { ATTR_INFO, GROUP_NAMES, PILLARS, ovr, pillarRating, type AttrKey } from "../model/attributes";
 import type { Fighter, World } from "../model/types";
@@ -48,7 +48,7 @@ export function QuickTape({ w, me, opp, promo, day, title = true }: { w: World; 
   const num = (n: number) => String(Math.round(n));
   const inch = (n: number) => `${Math.round(n)}"`;
   const rows: Row[] = [
-    { g: "Body", k: "Age", a: ageAt(me.birth, at), b: ageAt(opp.birth, at), better: "none" },
+    { g: "Body", k: "Age", a: ageYears(me.birth, at), b: ageYears(opp.birth, at), better: "none" },
     { g: "Body", k: "Height", a: me.height, b: opp.height, fa: heightText(me.height), fb: heightText(opp.height), better: "none" },
     { g: "Body", k: "Reach", a: me.reach, b: opp.reach, fa: reachText(me), fb: reachText(opp), min: 2, gap: inch },
     { g: "Game", k: "Overall", a: ovr(me.attrs), b: ovr(opp.attrs), fb: fog ? `~${ovr(opp.attrs)}` : undefined, min: 2, gap: num },

@@ -8,7 +8,7 @@
 // in career/job.ts.
 
 import { ageAt } from "../core/time";
-import { clamp } from "../core/util";
+import { clamp, plural } from "../core/util";
 import { PROMOTIONS } from "../data/promotions";
 import type { Fighter, World } from "../model/types";
 import { rankOf, rosterOf, stageFights } from "./core";
@@ -97,7 +97,7 @@ export function jobSecurity(w: World, f: Fighter): JobSecurity | null {
   add((f.pop - 30) * 0.4, f.pop >= 30 ? "A name that sells" : "Not much of a draw yet");
   if (f.reigns > 0 || ps.reigns.some((r) => r.fighter === f.id)) add(15, "A former champion");
   const here = stageFights(w, f, promo);
-  if (here >= 10) add(6, `${here} fights with the promotion`);
+  if (here >= 10) add(6, `${plural(here, "fight")} with the promotion`);
 
   // What it costs: an expensive deal on a losing run is money the promotion would rather save.
   const show = f.contract?.promo === promo ? f.contract.show : 0;

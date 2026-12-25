@@ -7,7 +7,7 @@
 // two weights at once: beat a ranked fighter a division up or down and that
 // division ranks you too, in the place of the fighter beaten.
 
-import { clamp } from "../core/util";
+import { clamp, plural } from "../core/util";
 import { endKind, isFinish } from "../engine/sim";
 import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, PROMO_IDS, rankSizeOf, type PromoId } from "../data/promotions";
@@ -44,11 +44,10 @@ export function eloUpdate(w: World, b: Bout, winner: Fighter | null, a: Fighter,
   const fin = b.res && isFinish(b.res.method) && endKind(b.res.method, b.res.detail) !== "injury" ? 4 : 0;
   let da = ka * (sa - ea) + (sa === 1 ? fin : 0);
   let db = kb * (1 - sa - (1 - ea)) + (sa === 0 ? fin : 0);
-  // Stepping in on short notice: a loss is forgiven more easily.
-  if (b.shortNotice && b.sub) {
-    if (b.sub === a.id && da < 0) da *= 0.5;
-    if (b.sub === bb.id && db < 0) db *= 0.5;
-  }
+  // Stepping in on short notice, or going up a weight for the fight: a loss is forgiven more easily.
+  const forgiven = (f: Fighter) => (!!b.shortNotice && b.sub === f.id) || DIVISIONS[b.div].limit > DIVISIONS[f.div].limit;
+  if (da < 0 && forgiven(a)) da *= 0.5;
+  if (db < 0 && forgiven(bb)) db *= 0.5;
   a.elo = Math.round(a.elo + da);
   bb.elo = Math.round(bb.elo + db);
   // A winner always moves above the fighter beaten, within the promotion's list.
@@ -58,6 +57,25 @@ export function eloUpdate(w: World, b: Bout, winner: Fighter | null, a: Fighter,
     const sl = rankScore(w, loser);
     if (sw <= sl) winner.elo += Math.round(sl - sw + 4);
   }
+}
+
+/**
+ * A win at another weight counts at home too. Over a ranked fighter there it is worth at least the place
+ * two below theirs (four below, against someone smaller): beating the number five a weight up makes a
+ * top-seven fighter. A streak built on short-notice calls a weight up used to leave the home list as it was.
+ */
+export function creditAtHome(w: World, f: Fighter, b: Bout, opp: Fighter): void {
+  if (f.promo !== b.promo || f.div === b.div) return;
+  const r = rankNumberOf(w, b.promo, b.div, opp.id);
+  if (r === null) return;
+  const ps = w.promos[b.promo];
+  const list = (ps.ranks[f.div] ?? []).filter((id) => id !== ps.interim[f.div]);
+  if (!list.length || ps.champs[f.div] === f.id || ps.interim[f.div] === f.id) return;
+  const up = DIVISIONS[b.div].limit > DIVISIONS[f.div].limit;
+  const holder = w.fighters[list[Math.min(list.length, Math.max(1, r) + (up ? 2 : 4)) - 1]];
+  if (!holder || holder.id === f.id) return;
+  const short = rankScore(w, holder) + 1 - rankScore(w, f);
+  if (short > 0) f.elo += Math.round(short);
 }
 
 /** A rating moves faster while it is still settling: a newcomer's first fights at a level count more. */
@@ -79,7 +97,6 @@ export function unrank(w: World, f: Fighter, promo: PromoId): void {
   }
 }
 
-/** Proven here: has fought on this stage (or was on the roster when the world began). */
 /**
  * Moved weight and yet to win at the new one (career/moves.ts): no ranking there until
  * then, as in the UFC. A champion's or former champion's name, or a place already earned
@@ -90,6 +107,7 @@ export function outUntilFight(f: Fighter, promo: PromoId, d: DivisionId): boolea
   return !!m && m.promo === promo && f.div === d && !m.star && !m.earned;
 }
 
+/** Proven here: has fought on this stage (or was on the roster when the world began). */
 function provenHere(w: World, f: Fighter, promo: PromoId): boolean {
   if (f.promo === promo && f.joined <= w.start) return true;
   return fightsInPromo(w, f, promo) >= 1;
@@ -187,7 +205,7 @@ export function updateRankings(w: World, promo: PromoId, divs?: DivisionId[]): v
           fighter: id,
           from: `${PROMOTIONS[promo].short} rankings`,
           subject: `Ranked at ${DIVISIONS[d].name.toLowerCase()}: #${n}`,
-          body: `${fullName(f)} is on the ${PROMOTIONS[promo].short} ${DIVISIONS[d].name.toLowerCase()} rankings at #${n}${beat && w.fighters[beat] ? `, in the place of ${fullName(w.fighters[beat])}` : ""}, as well as at ${DIVISIONS[f.div].name.toLowerCase()}. The matchmaker can now offer fights at either weight; a loss up there costs the place, and it lapses after eighteen months without a fight at that weight.`,
+          body: `You're in the ${PROMOTIONS[promo].short} ${DIVISIONS[d].name.toLowerCase()} rankings at #${n}${beat && w.fighters[beat] ? `, in the place of ${fullName(w.fighters[beat])}` : ""}, as well as at ${DIVISIONS[f.div].name.toLowerCase()}. The matchmaker can now offer fights at either weight; a loss up there costs the place, and it lapses after eighteen months without a fight at that weight.`,
           facts: [
             { k: DIVISIONS[d].name, v: `#${n}`, tone: "good" },
             { k: DIVISIONS[f.div].name, v: ((): string => { const r = rankNumberOf(w, promo, f.div, id); return r === 0 ? "Champion" : r ? `#${r}` : "Unranked"; })() },
@@ -224,6 +242,24 @@ export function refitRankings(w: World): void {
       updateRankings(w, id, [d]);
       ps.prevRanks[d] = prev;
     }
+  }
+}
+
+/**
+ * The lists of a save from before a name left them the day it should have: nobody retired, gone to
+ * another promotion or now the champion keeps a number, and a title fight isn't promised to somebody
+ * who has left.
+ */
+export function tidyRankings(w: World): void {
+  for (const id of PROMO_IDS) {
+    const ps = w.promos[id];
+    if (!ps || !PROMOTIONS[id].rankSize) continue;
+    const here = (x: string | null | undefined) => !!x && w.fighters[x]?.status === "active" && w.fighters[x].promo === id;
+    for (const d of Object.keys(ps.ranks) as DivisionId[]) {
+      const list = ps.ranks[d];
+      if (list?.some((x) => !here(x) || x === ps.champs[d])) ps.ranks[d] = list.filter((x) => here(x) && x !== ps.champs[d]);
+    }
+    for (const d of Object.keys(ps.contender) as DivisionId[]) if (ps.contender[d] && !here(ps.contender[d])) ps.contender[d] = null;
   }
 }
 
@@ -362,10 +398,10 @@ function nameLocalContenders(w: World, promo: PromoId): void {
       fighter: f.id,
       from: `${p.short} matchmaker`,
       subject: holder ? "Next in line for the belt" : "A shot at the vacant belt",
-      body: `${run.wins} straight wins on ${p.short} cards${run.finishes ? `, ${run.finishes === run.wins ? "all of them" : run.finishes} inside the distance` : ""}: ${f.surname} is next for the ${title}.${holder ? ` The champion, ${fullName(holder)}, defends against ${f.surname} next, once both are fit.` : " The belt is vacant: the next fight is for it."}`,
+      body: `${run.wins} straight wins on ${p.short} cards${run.finishes ? `, ${run.finishes === run.wins ? "all of them" : run.finishes} inside the distance` : ""}: you're next for the ${title}.${holder ? ` The champion, ${fullName(holder)}, defends against you next, once both are fit.` : " The belt is vacant: the next fight is for it."}`,
       facts: [
         { k: "Belt", v: title, tone: "good" },
-        { k: "Run here", v: `${run.wins} wins, ${run.finishes} finishes` },
+        { k: "Run here", v: `${plural(run.wins, "win")}, ${plural(run.finishes, "finish", "finishes")}` },
         ...(holder ? [{ k: "Champion", v: fullName(holder) }] : []),
       ],
     });
@@ -450,17 +486,17 @@ function toldNext(w: World, promo: PromoId, d: DivisionId, f: Fighter, holder: F
   const belt = `${p.short} ${DIVISIONS[d].name.toLowerCase()} title`;
   const saved = savedCards(w, f);
   const last = w.bouts[f.bouts[f.bouts.length - 1]];
-  const why = elim && last?.kind === "eliminator" && resultFor(last, f.id) === "W" ? "The eliminator won" : `${f.streak} wins in a row${saved ? `, ${saved === f.streak ? "every one" : saved} on short notice` : ""}`;
+  const why = elim && last?.kind === "eliminator" && resultFor(last, f.id) === "W" ? "The eliminator won" : `${f.streak === 1 ? "The last one won" : `${f.streak} wins in a row`}${saved ? `, ${saved === f.streak ? "every one" : saved} on short notice` : ""}`;
   notify(w, {
     kind: "title",
     fighter: f.id,
     from: `${p.short} matchmaker`,
     subject: "Next in line for the belt",
-    body: `${why}: ${f.surname} is next for the ${belt}, against ${fullName(holder)}. The offer comes once both are free; until then, no short-notice calls that could cost the shot.`,
+    body: `${why}: you're next for the ${belt}, against ${fullName(holder)}. The offer comes once both are free; until then, no short-notice calls that could cost the shot.`,
     facts: [
       { k: "Belt", v: belt, tone: "good" },
       { k: "Champion", v: fullName(holder) },
-      { k: "Run", v: `${f.streak} wins` },
+      { k: "Run", v: plural(f.streak, "win") },
     ],
   });
 }
@@ -476,13 +512,13 @@ function mateHoldsBelt(w: World, promo: PromoId, d: DivisionId, f: Fighter, hold
     ref,
     from: "The team",
     subject: `${holder.surname} has the belt, and your gym`,
-    body: `${fullName(holder)} holds the ${p.short} ${DIVISIONS[d].name.toLowerCase()} title and trains in your room. Teammates don't fight here unless both say yes, so the matchmaker is looking past ${f.surname} for the next shot. Say the word and it's there to be earned; or find another gym.`,
+    body: `${fullName(holder)} holds the ${p.short} ${DIVISIONS[d].name.toLowerCase()} title and trains in your room. Teammates don't fight here unless both say yes, so the matchmaker is looking past you for the next shot. Say the word and it's there to be earned; or find another gym.`,
     needs: false,
     data: { mate: holder.id },
     actions: [
-      { id: "mate:fight", label: "We'd fight for the belt", primary: true },
-      { id: "mate:refuse", label: "Never: teammates don't fight" },
-      { id: "mate:leave", label: "Find another gym", danger: true },
+      { id: "mate:fight", label: "We'd fight for the belt", primary: true, hint: "The shot can be earned like anybody's. The room gets a little colder." },
+      { id: "mate:refuse", label: "Never: teammates don't fight", hint: `Morale up. No title shot here while ${holder.surname} has the belt.` },
+      { id: "mate:leave", label: "Find another gym", danger: true, hint: "Morale down, a new room and new coaches. The shot is open again." },
     ],
   });
 }

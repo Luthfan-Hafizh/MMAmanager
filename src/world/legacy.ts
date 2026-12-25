@@ -6,9 +6,9 @@
 import { isFinish } from "../engine/sim";
 import { ymd, dayOf, nextDow, yearOf } from "../core/time";
 import { clamp } from "../core/util";
-import { PROMOTIONS, type PromoId } from "../data/promotions";
+import { PROMOTIONS, type PromoId, reignShort } from "../data/promotions";
 import type { Bout, Fighter, LegacyWhy, Reign, World } from "../model/types";
-import { addLegacy, addNews, fullName, rankOf } from "./core";
+import { addLegacy, addNews, fullName } from "./core";
 import { notify } from "../career/inbox";
 import { xtitles } from "../career/xsport";
 import { DIVISIONS } from "../data/divisions";
@@ -52,7 +52,7 @@ export function startingLegacy(f: Fighter, titleDefences: number, regional?: num
 /** What each reason is called on the page, and what it counts. */
 const WHY: Record<LegacyWhy, [string, string]> = {
   past: ["", "The real career before the world began: belts, defences and wins."],
-  belts: ["Belts won", "Every belt won in a fight: a UFC belt counts most, then the PFL's and ONE's, then the regional ones."],
+  belts: ["Belts won", "Every belt won in a fight: a UFC belt counts most, then the other world leagues', then the regional ones."],
   defences: ["Title defences", "Every title defence won."],
   best: ["Wins over the best", "Wins over ranked fighters (most over a champion) and over former champions."],
   wins: ["Wins", "Every win, by the stage it came on."],
@@ -241,8 +241,8 @@ export function goatWatch(w: World): void {
     kind: "title",
     fighter: top.id,
     from: "The MMA world",
-    subject: `${fullName(top)}: the greatest of all time`,
-    body: `${was && !first ? `${fullName(top)} has passed ${fullName(was)}. ` : ""}No fighter in this world has a career like it: first on the all-time list, ${lead} legacy points ahead of ${next ? fullName(next) : "anyone"}. ${c.citation} Every great who comes after is measured against this.`,
+    subject: "You're the greatest of all time",
+    body: `${was && !first ? `You've passed ${fullName(was)}. ` : ""}No fighter in this world has a career like it: first on the all-time list, ${lead} legacy points ahead of ${next ? fullName(next) : "anyone"}. ${c.citation} Every great who comes after is measured against this.`,
     facts: [
       { k: "All-time", v: "#1", tone: "good" },
       { k: "Legacy", v: `${Math.round(top.legacy ?? 0)}, ${lead} ahead of #2`, tone: "good" },
@@ -294,8 +294,8 @@ function induct(w: World): void {
         kind: "title",
         fighter: f.id,
         from: "Hall of Fame",
-        subject: `${fullName(f)} is a Hall of Famer`,
-        body: `International Fight Week ${year}: ${fullName(f)} goes into the Hall of Fame, in the class of ${year}. ${c.citation}`,
+        subject: "You're a Hall of Famer",
+        body: `International Fight Week ${year}: you go into the Hall of Fame, in the class of ${year}. ${c.citation}`,
         facts: [
           { k: "Record", v: `${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""}` },
           { k: "Legacy", v: String(Math.round(f.legacy ?? 0)), tone: "good" },
@@ -326,7 +326,7 @@ export function hofCase(w: World, f: Fighter): HofCase {
   const reigns = Object.values(w.promos).flatMap((p) => p.reigns.filter((r) => r.fighter === f.id && !r.interim));
   const byTitle = new Map<string, number>();
   for (const r of reigns) {
-    const k = `${PROMOTIONS[r.promo].short} ${DIVISIONS[r.div]?.name.toLowerCase() ?? r.div}`;
+    const k = `${reignShort(r)} ${DIVISIONS[r.div]?.name.toLowerCase() ?? r.div}`;
     byTitle.set(k, (byTitle.get(k) ?? 0) + 1);
   }
   // Belts from before this world began (the real careers): the count the fighter came in with.
@@ -520,8 +520,6 @@ export function recordLists(w: World, promo: PromoId, scope: RecordScope = "all"
     }
     return list.sort((a, b) => b.v - a.v);
   };
-  // Title history the roster knows: a belt won and each defence, a title fight won.
-  const knownTitles = (id: string) => (promo === "ufc" && w.fighters[id]?.joined <= w.start && KNOWN_TITLES[id] ? KNOWN_TITLES[id][0] + KNOWN_TITLES[id][1] : 0);
   const out: RecordRow[] = [];
   for (const [key, label, unit] of RECORD_LABELS) {
     if (key === "reign") {
@@ -572,7 +570,7 @@ export function recordLists(w: World, promo: PromoId, scope: RecordScope = "all"
       out.push({ key, label, low: true, rows: list.sort((a, b) => a.v - b.v) });
       continue;
     }
-    out.push({ key, label, rows: rows(key, unit, c[key], key === "titleWins" && scope === "all" ? knownTitles : undefined) });
+    out.push({ key, label, rows: rows(key, unit, c[key], key === "titleWins" && scope === "all" ? (id) => knownTitles(w, promo, id) : undefined) });
   }
   for (const r of out) for (const e of r.rows) if (e.before && e.before !== e.v && !r.low) e.text += ` · ${e.before}${before}`;
   return out;
@@ -593,7 +591,7 @@ export function records(w: World, promo: PromoId | "all" = "ufc", scope: RecordS
     top("kos", (f) => f.rec.koW, "Most knockouts", "KO/TKO"),
     top("subs", (f) => f.rec.subW, "Most submissions", "submissions"),
     top("streak", (f) => f.bestStreak ?? 0, "Longest win streaks", "in a row"),
-    top("reigns", (f) => f.reigns, "Most title reigns (UFC and PFL)", "reigns"),
+    top("reigns", (f) => f.reigns, `Most title reigns (UFC and ${PROMOTIONS.pfl.short})`, "reigns"),
   ];
 }
 
@@ -641,14 +639,88 @@ export function seedRecords(w: World): void {
 const WATCHED: PromoId[] = ["ufc", "pfl"];
 const NEWS_KEYS: RecordKey[] = ["wins", "finishes", "kos", "subs", "titleWins", "reign", "streak", "bonuses", "fights", "fastest"];
 
+type Broken = (f: Fighter, label: string, v: number, was: RecordEntry) => void;
+
+/** One fighter's numbers for the book at one promotion, from their own fights and the real book: what recordLists has for them. */
+function ownNumbers(w: World, promo: PromoId, f: Fighter): Record<RecordKey, number> {
+  const book = realBook(promo);
+  const mine: Bout[] = [];
+  const n: Record<RecordKey, number> = { wins: 0, finishes: 0, kos: 0, subs: 0, titleWins: 0, reign: 0, streak: 0, bonuses: 0, fastest: Infinity, fights: 0 };
+  for (const id of f.bouts) {
+    const b = w.bouts[id];
+    if (!b || b.promo !== promo || b.status !== "done" || !b.res) continue;
+    mine.push(b);
+    n.fights++;
+    const side = b.a === f.id ? "a" : "b";
+    for (const x of b.res.bonus ?? []) if (x === "fotn" || x === `potn-${side}`) n.bonuses++;
+    if (b.res.winner !== side || b.res.method === "NC") continue;
+    n.wins++;
+    if (isFinish(b.res.method)) {
+      n.finishes++;
+      n.fastest = Math.min(n.fastest, (b.res.round - 1) * b.roundSec + b.res.time);
+    }
+    if (b.res.method === "KO" || b.res.method === "TKO") n.kos++;
+    if (b.res.method === "SUB") n.subs++;
+    if (b.kind === "title" || b.kind === "vacant" || b.kind === "interim") n.titleWins++;
+  }
+  const real = (key: RecordKey) => book[key]?.find((r) => w.fighters[`${promo}-${slug(r.name)}`] === f);
+  for (const key of ["wins", "finishes", "kos", "subs", "titleWins", "bonuses", "fights"] as const) {
+    const r = real(key);
+    if (r) n[key] += r.v;
+    else if (key === "titleWins" && book[key]?.length) n[key] += Math.min(knownTitles(w, promo, f.id), ...book[key]!.map((x) => x.v));
+  }
+  for (const r of w.promos[promo]?.reigns ?? []) if (r.fighter === f.id && !r.interim) n.reign = Math.max(n.reign, r.defenses);
+  n.reign = Math.max(n.reign, real("reign")?.v ?? 0);
+  const run = real("streak");
+  n.streak = Math.max(run?.v ?? 0, bestRun(f.id, mine, run?.live ? run.v : 0));
+  return n;
+}
+
+/** Title fights won before the world began, as the roster's title history has them: a belt won and each defence. */
+const knownTitles = (w: World, promo: PromoId, id: string): number =>
+  promo === "ufc" && w.fighters[id]?.joined <= w.start && KNOWN_TITLES[id] ? KNOWN_TITLES[id][0] + KNOWN_TITLES[id][1] : 0;
+
+/** A record in somebody else's hands: the news, the legacy, and a word to the player when it's theirs. */
+function recordFalls(w: World, promo: PromoId, key: RecordKey, f: Fighter, v: number, held: { who: string; v: number }, onBreak?: Broken): void {
+  const low = key === "fastest";
+  const before = w.fighters[held.who];
+  const was: RecordEntry = { f: before, name: before ? fullName(before) : held.who, country: before?.country ?? "", v: held.v, text: "" };
+  addLegacy(f, { records: 5 });
+  const short = PROMOTIONS[promo].short;
+  const what = low ? `the fastest finish in ${short} history (${clockOf(v)})` : `the ${short} record for ${STANDING_WORD[key] ?? key}: ${v}`;
+  addNews(w, { kind: "other", promo, fighters: [f.id], big: true, text: `${fullName(f)} sets ${what}, passing ${was.name}${low ? ` (${clockOf(held.v)})` : ` (${held.v})`}.` });
+  onBreak?.(f, what, v, was);
+}
+
 /**
  * After an event: a record broken makes the news once, earns its holder legacy and, for the
- * player's fighter, a note in the inbox. The first look only writes the book down.
+ * player's fighter, a note in the inbox. With the card's fights given, only the fighters who were
+ * on it are looked at: nobody else's numbers moved. (Every fight of the promotion's history used to
+ * be counted again after every card: a sixth of a late year's time.) The first look, and the one
+ * after a result is overturned, count everything and write the book down quietly.
  */
-export function checkRecords(w: World, promo: PromoId, onBreak?: (f: Fighter, label: string, v: number, was: RecordEntry) => void, quiet = false): void {
+export function checkRecords(w: World, promo: PromoId, onBreak?: Broken, quiet = false, card?: Bout[]): void {
   if (!WATCHED.includes(promo)) return;
   const book = (w.recordBook ??= {});
   const real = realBook(promo);
+  const keys = NEWS_KEYS.filter((k) => real[k]);
+  if (card && !quiet && keys.every((k) => book[`${promo}:${k}`])) {
+    const on = [...new Set(card.flatMap((b) => [b.a, b.b]))].map((id) => w.fighters[id]).filter(Boolean).map((f) => ({ f, n: ownNumbers(w, promo, f) }));
+    for (const key of keys) {
+      const k = `${promo}:${key}`;
+      const held = book[k];
+      const better = (a: number, b: number) => (key === "fastest" ? a < b : a > b);
+      // The holder's own number first (a tie leaves the record where it is), then anyone past it.
+      let who = held.who;
+      let v = on.find((x) => x.f.id === held.who)?.n[key] ?? held.v;
+      if (!better(v, held.v)) v = held.v;
+      let top: Fighter | null = null;
+      for (const x of on) if (better(x.n[key], v)) [who, v, top] = [x.f.id, x.n[key], x.f];
+      if (top && who !== held.who) recordFalls(w, promo, key, top, v, held, onBreak);
+      if (who !== held.who || v !== held.v) book[k] = { who, v };
+    }
+    return;
+  }
   for (const r of recordLists(w, promo)) {
     // Only a record with real history behind it is news: a book of a few seasons is not.
     if (!NEWS_KEYS.includes(r.key as RecordKey) || !real[r.key as RecordKey] || !r.rows.length) continue;
@@ -658,14 +730,7 @@ export function checkRecords(w: World, promo: PromoId, onBreak?: (f: Fighter, la
     const held = book[k];
     // A tie does not break a record, and the holder adding to it is no news.
     const beaten = held && held.who !== who && (r.low ? top.v < held.v : top.v > held.v);
-    if (!quiet && held && beaten && top.f) {
-      const was = r.rows.find((x) => (x.f?.id ?? x.name) === held.who) ?? { name: held.who, country: "", v: held.v, text: "" };
-      addLegacy(top.f, { records: 5 });
-      const short = PROMOTIONS[promo].short;
-      const what = r.low ? `the fastest finish in ${short} history (${clockOf(top.v)})` : `the ${short} record for ${STANDING_WORD[r.key as RecordKey] ?? r.label.toLowerCase()}: ${top.v}`;
-      addNews(w, { kind: "other", promo, fighters: [top.f.id], big: true, text: `${fullName(top.f)} sets ${what}, passing ${was.name}${r.low ? ` (${clockOf(held.v)})` : ` (${held.v})`}.` });
-      onBreak?.(top.f, what, top.v, was);
-    }
+    if (!quiet && held && beaten && top.f) recordFalls(w, promo, r.key as RecordKey, top.f, top.v, held, onBreak);
     if (!held || held.who !== who || held.v !== top.v) book[k] = { who, v: top.v };
   }
 }
@@ -684,11 +749,6 @@ export function legacyText(v: number): string {
   if (v >= 20) return "Notable career";
   if (v >= 5) return "Building a name";
   return "Starting out";
-}
-
-export function rankNowText(w: World, f: Fighter): string {
-  const r = rankOf(w, f);
-  return r === 0 ? "Champion" : r ? `#${r}` : "Unranked";
 }
 
 export { clamp };

@@ -6,11 +6,14 @@ import type { World } from "../model/types";
 // The world and the calendar load when a career is opened, so the title screen comes up fast.
 import type { NewGameOptions } from "../world/create";
 import type { AdvanceResult } from "../sim/advance";
+import { noteFault } from "../core/faults";
 import { runSliced } from "../core/steps";
+import { tidyText } from "../core/util";
 import { saveWorld } from "./persist";
 import { loadRoster } from "./roster";
-import type { DataPack } from "../world/editor";
+import type { DataPack } from "../world/datapack";
 import { writeDatabase } from "./database";
+import { namesOn } from "../data/promotions";
 
 type Listener = () => void;
 
@@ -90,6 +93,7 @@ export function setWorld(w: World | null): void {
     }
   }
   state.world = w;
+  namesOn(w?.day ?? null);
   state.lastStop = null;
   state.editing = null;
   emit();
@@ -98,21 +102,32 @@ export function setWorld(w: World | null): void {
 /** The editor outside a career: on your database's world, or on a career's world without playing it. */
 export function openEditor(w: World, kind: "database" | "career"): void {
   state.world = w;
+  namesOn(w.day);
   state.lastStop = null;
   state.editing = kind;
   emit();
 }
 
-/** Back to the title screen from the editor; a career's changes are saved first. */
-export async function closeEditor(): Promise<void> {
-  if (state.editing === "career") await save();
-  state.world = null;
+/**
+ * Out of the editor, to the title screen or (`play`) on into the career whose world it was. What was
+ * changed is saved first, your database's as a career's; `keep` false leaves it (the official data again).
+ */
+export async function closeEditor(o: { play?: boolean; keep?: boolean } = {}): Promise<void> {
+  const was = state.editing;
+  if (!was) return;
+  if (o.keep !== false) await save();
+  // Closed meanwhile.
+  if (state.editing !== was) return;
+  if (!(o.play && was === "career")) {
+    state.world = null;
+    namesOn(null);
+  }
   state.editing = null;
   emit();
 }
 
 export function toast(text: string, kind: "info" | "good" | "bad" = "info"): void {
-  state.toast = { text, kind, id: Date.now() };
+  state.toast = { text: tidyText(text), kind, id: Date.now() };
   emit();
   const id = state.toast.id;
   setTimeout(() => {
@@ -132,10 +147,9 @@ export async function newGame(o: NewGameOptions, pack?: DataPack): Promise<World
   const [ros, { createWorld }] = await Promise.all([loadRoster(), import("../world/create")]);
   const w = createWorld(ros, o);
   if (pack?.edits.length) (await import("../world/editor")).loadPack(w, pack);
-  state.world = w;
-  state.editing = null;
+  // Opened like any other: a reload picks this career up again, not the one played before it.
   state.busy = null;
-  emit();
+  setWorld(w);
   void saveWorld(w);
   return w;
 }
@@ -262,6 +276,8 @@ export async function continueGame(max = 7): Promise<AdvanceResult | null> {
     total = r.days;
     if (r.stop && r.stop.kind !== "week") stop = r.stop;
     else stop = { kind: "week", text: total >= 7 ? "A week has passed." : "" };
+  } catch (e) {
+    noteFault(w, "playing the days", e);
   } finally {
     state.busy = null;
     state.lastStop = stop;
@@ -324,6 +340,9 @@ export async function skipAhead(days: number, untilFight = false): Promise<{ sto
         break;
       }
     }
+  } catch (e) {
+    noteFault(w, "skipping ahead", e);
+    why = "something that went wrong";
   } finally {
     state.busy = null;
     state.lastStop = stop;

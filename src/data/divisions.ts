@@ -37,9 +37,6 @@ export const DIVISIONS: Record<DivisionId, DivisionDef> = {
 };
 
 export const DIVISION_IDS = Object.keys(DIVISIONS) as DivisionId[];
-export const MEN_DIVISIONS = DIVISION_IDS.filter((d) => DIVISIONS[d].sex === "M");
-export const WOMEN_DIVISIONS = DIVISION_IDS.filter((d) => DIVISIONS[d].sex === "F");
-
 /** Divisions of the same sex, lightest first. */
 export function ladderOf(d: DivisionId): DivisionId[] {
   const sex = DIVISIONS[d].sex;
@@ -59,19 +56,3 @@ export function typicalWalk(d: DivisionId): number {
   const pct = def.sex === "F" ? 0.11 : 0.125;
   return Math.round(def.limit * (1 + pct));
 }
-
-/** Names used by the source data files. */
-export const SOURCE_DIVISIONS: Record<string, DivisionId> = {
-  flyweight: "FLY",
-  bantamweight: "BW",
-  featherweight: "FW",
-  lightweight: "LW",
-  welterweight: "WW",
-  middleweight: "MW",
-  "light-heavyweight": "LHW",
-  heavyweight: "HW",
-  "womens-strawweight": "WSW",
-  "womens-flyweight": "WFLY",
-  "womens-bantamweight": "WBW",
-  "womens-featherweight": "WBW",
-};

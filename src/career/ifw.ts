@@ -37,8 +37,8 @@ export function ifwMonthly(w: World): void {
       body: `The UFC's week in Las Vegas: every matchmaker, manager and reporter in the sport in one place. Go, and the agency gets ${IFW_MEETINGS} meetings: pitches that week skip the usual wait between calls and land more often.`,
       needs: true,
       actions: [
-        { id: "ifw:go", label: `Go to Las Vegas (${money(IFW_COST)})`, primary: true },
-        { id: "ifw:skip", label: "Not this year" },
+        { id: "ifw:go", label: `Go to Las Vegas (${money(IFW_COST)})`, primary: true, hint: `${IFW_MEETINGS} pitches with no waiting between calls, and a better chance with each.` },
+        { id: "ifw:skip", label: "Not this year", hint: "Nothing changes." },
       ],
       facts: [
         { k: "When", v: `${fmtDate(from)} to ${fmtDate(to)}` },

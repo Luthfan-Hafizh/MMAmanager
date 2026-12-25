@@ -8,10 +8,12 @@ import { fmtDate } from "../core/time";
 import { clamp, money } from "../core/util";
 import { countryOf } from "../data/countries";
 import { DIVISIONS } from "../data/divisions";
-import { PROMOTIONS, PROMO_IDS, type PromoId } from "../data/promotions";
+import { PROMOTIONS, PROMO_IDS, type PromoId, the, The } from "../data/promotions";
 import { ovrOf } from "../model/attributes";
 import type { Fighter, Gym, MMAEvent, World } from "../model/types";
-import { addNews, fullName, nextId, promoRoster, touch, touchRoster } from "../world/core";
+import { addNews, availableFrom, fullName, lastBout, nextId, promoRoster, touch, touchRoster } from "../world/core";
+import { isTitleKind } from "../world/belts";
+import { winProb } from "../world/odds";
 import { makeBout, orderCard } from "../world/matchmaking";
 import { notify } from "./inbox";
 import { ledger } from "./money";
@@ -30,37 +32,32 @@ export function coachMonthly(w: World): void {
     notify(w, { kind: "client", fighter: p.id, from: "Team " + (w.fighters[w.career.retiredFighter ?? ""]?.surname ?? ""), subject: "The protégé", body: text });
   };
   if (p.promo && PROMOTIONS[p.promo].tier !== "amateur" && p.rec.w + p.rec.l > 0) say("pro", `${fullName(p)} is a professional now, ${p.rec.w}-${p.rec.l}. The first step of the road you walked.`);
-  if (p.promo === "ufc" || p.promo === "pfl" || p.promo === "one") say("big", `${fullName(p)} has made it to the ${PROMOTIONS[p.promo].short}. Whatever happens now, the coaching got there.`);
+  if (p.promo === "ufc" || p.promo === "pfl" || p.promo === "one") say("big", `${fullName(p)} has made it to ${the(p.promo)}. Whatever happens now, the coaching got there.`);
   if (p.reigns > 0) say("belt", `${fullName(p)} is a champion. The coach's corner, the coach's belt.`);
   c.marks = m;
 }
 
 // ---------- promoter mode ----------
 
-/** What a regional promotion costs to buy: a show of 46 prestige about $2 million. */
+/** What a regional promotion costs to buy: its name, and how many cards a year carry it. A show of 40 prestige and ten cards about $2.2 million. */
 export function promoPrice(id: PromoId): number {
   const p = PROMOTIONS[id];
-  return Math.round((p.prestige ** 2 * 1000) / 50_000) * 50_000;
+  return Math.round((p.prestige ** 2 * 1350 * (Math.max(6, p.eventsPerYear) / 10) ** 0.5) / 50_000) * 50_000;
 }
 
 export function buyable(w: World): PromoId[] {
   return PROMO_IDS.filter((id) => PROMOTIONS[id].tier === "regional" && id !== w.career.promoter?.id);
 }
 
-/** Owning a promotion is something to think about: you own one, or the bank holds half the price of the cheapest. */
-export function promoterInReach(w: World): boolean {
-  return !!w.career.promoter || w.career.money >= 0.5 * Math.min(...buyable(w).map(promoPrice));
-}
-
 export function buyPromotion(w: World, id: PromoId): string {
   const price = promoPrice(id);
   if (w.career.promoter) return "You already own a promotion. Sell it first.";
-  if (w.career.money < price) return `${PROMOTIONS[id].short} costs ${money(price)}.`;
+  if (w.career.money < price) return `${The(id)} costs ${money(price)}.`;
   ledger(w, { amount: -price, what: `Bought ${PROMOTIONS[id].name}`, cat: "other" });
   w.career.promoter = { id, since: w.day, price: 1, profit: 0, events: 0, paid: price };
   addNews(w, { kind: "other", promo: id, big: true, text: `${PROMOTIONS[id].name} has a new owner: ${w.career.name} buys the promotion for ${money(price)}.` });
   touch(w);
-  return `${PROMOTIONS[id].short} is yours.`;
+  return `${The(id)} is yours.`;
 }
 
 export function sellPromotion(w: World): string {
@@ -78,19 +75,109 @@ export function setTicketPrice(w: World, x: number): void {
   touch(w);
 }
 
-/** An owned card's books: the gate against the purses. */
-export function eventBooks(w: World, ev: MMAEvent, price: number): { crowd: number; gate: number; purses: number; tv: number; profit: number } {
+/** The four ticket prices, as a share of the promotion's ordinary one. */
+export const TICKETS = [0.7, 1, 1.3, 1.6];
+/** What a ticket costs: a bigger name asks for more at the door. */
+export const ticketMoney = (id: PromoId, x: number): number => Math.round(PROMOTIONS[id].prestige * x);
+
+/** A show every other week hires smaller rooms, and gets less for each from the broadcaster, than one a month. */
+const often = (id: PromoId, by: number): number => (10 / Math.max(6, PROMOTIONS[id].eventsPerYear)) ** by;
+
+/** The seats in the rooms a promotion hires: its name, and the names it has under contract. */
+export function seatsOf(w: World, id: PromoId): number {
+  const top = promoRoster(w, id).filter((f) => f.status === "active").map((f) => f.pop).sort((x, y) => y - x).slice(0, 10);
+  const known = top.length ? top.reduce((x, y) => x + y, 0) / top.length : 0;
+  return Math.round(((600 + PROMOTIONS[id].prestige * 30 + known * 45) * often(id, 0.35)) / 50) * 50;
+}
+
+export interface CardBooks {
+  seats: number;
+  crowd: number;
+  gate: number;
+  tv: number;
+  purses: number;
+  /** The venue, the lights and the crew. */
+  venue: number;
+  profit: number;
+}
+
+/**
+ * An owned card's books. The room fills for the fight on top (its two names, a belt) and a little for
+ * the rest of the card; a dearer ticket empties it, and empties it less when people want to see that
+ * fight. `more`: two fighters who aren't on the card yet, as if they were its main event.
+ */
+export function eventBooks(w: World, ev: MMAEvent, price: number, more?: [Fighter, Fighter], seats = seatsOf(w, ev.promo)): CardBooks {
   const p = PROMOTIONS[ev.promo];
-  const bouts = ev.bouts.map((id) => w.bouts[id]).filter((b) => b && b.status !== "cancelled");
-  const pops = bouts.flatMap((b) => [w.fighters[b.a]?.pop ?? 0, w.fighters[b.b]?.pop ?? 0]);
-  const star = Math.max(0, ...pops);
-  const mean = pops.length ? pops.reduce((a, b) => a + b, 0) / pops.length : 0;
-  const base = 900 + p.prestige * 40 + star * 45 + mean * 30;
-  const crowd = Math.round(clamp(base * clamp(1.45 - 0.45 * price, 0.3, 1.2), 200, 15_000));
-  const gate = Math.round(crowd * 45 * price);
-  const tv = Math.round(p.prestige * 900 + star * 300);
-  const purses = bouts.reduce((a, b) => a + (w.fighters[b.a]?.contract?.show ?? 2000) + (w.fighters[b.b]?.contract?.show ?? 2000) * 1.2, 0);
-  return { crowd, gate, purses: Math.round(purses), tv, profit: Math.round(gate + tv - purses - 15_000) };
+  const pop = (id: string) => w.fighters[id]?.pop ?? 0;
+  const bouts = ev.bouts.map((id) => w.bouts[id]).filter((b) => b && b.status !== "cancelled").sort((x, y) => x.order - y.order);
+  const top = more ? [more[0].id, more[1].id] : bouts[0] ? [bouts[0].a, bouts[0].b] : [];
+  const belt = more ? more.some((f) => w.promos[ev.promo].champs[f.div] === f.id) : !!bouts[0] && isTitleKind(bouts[0].kind);
+  const names = top.map(pop).sort((x, y) => y - x);
+  const draw = names.length ? names[0] * 0.65 + names[1] * 0.35 + (belt ? 6 : 0) : 0;
+  const rest = bouts.flatMap((b) => [pop(b.a), pop(b.b)]);
+  const under = rest.length ? rest.reduce((x, y) => x + y, 0) / rest.length : 0;
+  const want = 0.33 + (draw + under * 0.3) / 50;
+  const crowd = Math.round(clamp(seats * want * Math.exp(-clamp(1.3 - draw / 60, 0.5, 1.2) * (price - 1)), 150, seats));
+  const gate = crowd * ticketMoney(ev.promo, price);
+  const tv = Math.round(p.prestige ** 2 * 32 * often(ev.promo, 0.5) + draw * 250);
+  const purse = (id: string, k: number) => (w.fighters[id]?.contract?.show ?? 2000) * k;
+  const purses = Math.round(bouts.reduce((x, b) => x + purse(b.a, 1) + purse(b.b, 1.2), 0) + (more ? purse(more[0].id, 1) + purse(more[1].id, 1.2) : 0));
+  const venue = Math.round(16_000 + seats * 8);
+  return { seats, crowd, gate, tv, purses, venue, profit: Math.round(gate + tv - purses - venue) };
+}
+
+/** What a card does to the promotion's name: a full house builds it, half a house costs it. A year of full houses is worth about five points of prestige, however many cards make it up. */
+export function nameStep(id: PromoId, b: Pick<CardBooks, "crowd" | "seats">): number {
+  const full = b.crowd / Math.max(1, b.seats);
+  return (full >= 0.97 ? 0.5 : full >= 0.8 ? 0.1 : full < 0.6 ? -0.4 : 0) * (10 / Math.max(6, PROMOTIONS[id].eventsPerYear));
+}
+
+/** What a promotion's cards bring in at the ordinary ticket price, on average over the ones on the calendar; null with none made yet. */
+export function usualProfit(w: World, id: PromoId): number | null {
+  const made = Object.values(w.events).filter((e) => e.promo === id && e.status !== "done" && e.day >= w.day && e.bouts.length >= 3);
+  const seats = seatsOf(w, id);
+  return made.length ? Math.round(made.reduce((s, e) => s + eventBooks(w, e, 1, undefined, seats).profit, 0) / made.length) : null;
+}
+
+/** Whether somebody can fight on that day: healthy, not suspended, nothing else booked. */
+export const freeFor = (w: World, f: Fighter, day: number): boolean => f.status === "active" && !f.booked && availableFrom(f) <= day && day - (lastBout(w, f)?.day ?? -999) >= 42;
+
+export interface MainIdea {
+  a: Fighter;
+  b: Fighter;
+  title: boolean;
+  /** The favourite's chance to win. */
+  odds: number;
+  crowd: number;
+  profit: number;
+}
+
+/** The main events the owner's matchmaker would make for a card: names that fill the room, a belt, a fight nobody can call. */
+export function mainEventIdeas(w: World, ev: MMAEvent, n = 4): MainIdea[] {
+  const pr = w.career.promoter;
+  if (!pr) return [];
+  const pool = ownedRoster(w).filter((f) => freeFor(w, f, ev.day));
+  const seats = seatsOf(w, pr.id);
+  const out: (MainIdea & { v: number })[] = [];
+  for (const d of PROMOTIONS[pr.id].divisions) {
+    const names = pool.filter((f) => f.div === d).slice(0, 6);
+    for (let i = 0; i < names.length; i++)
+      for (let j = i + 1; j < names.length; j++) {
+        const [a, b] = [names[i], names[j]];
+        if (a.gym === b.gym || a.bouts.slice(-2).some((id) => { const x = w.bouts[id]; return !!x?.res && (x.a === b.id || x.b === b.id); })) continue;
+        const p = winProb(w, a, b, ev.day);
+        const odds = Math.max(p, 1 - p);
+        const champ = w.promos[pr.id].champs[d];
+        const title = champ === a.id || champ === b.id;
+        const bk = eventBooks(w, ev, pr.price, [a, b], seats);
+        out.push({ a: p >= 0.5 || champ === a.id ? a : b, b: p >= 0.5 || champ === a.id ? b : a, title, odds, crowd: bk.crowd, profit: bk.profit, v: bk.profit / 1000 + (title ? 5 : 0) - Math.max(0, odds - 0.58) * 90 });
+      }
+  }
+  // One of each weight, so the choice is a choice.
+  const best = out.sort((x, y) => y.v - x.v);
+  const kept: typeof best = [];
+  for (const x of best) if (kept.length < n && !kept.some((k) => k.a.div === x.a.div)) kept.push(x);
+  return kept;
 }
 
 /** After an owned promotion's card: the profit (or the loss) is the player's. */
@@ -98,14 +185,15 @@ export function promoterAfterEvent(w: World, ev: MMAEvent): void {
   const pr = w.career.promoter;
   if (!pr || ev.promo !== pr.id) return;
   const bk = eventBooks(w, ev, pr.price);
-  ledger(w, { amount: bk.profit, what: `${ev.name}: gate ${money(bk.gate)}, TV ${money(bk.tv)}, purses ${money(bk.purses)}`, cat: "other" });
+  ledger(w, { amount: bk.profit, what: `${ev.name}: gate ${money(bk.gate)}, TV ${money(bk.tv)}, purses ${money(bk.purses)}, venue ${money(bk.venue)}`, cat: "other" });
   pr.profit += bk.profit;
   pr.events++;
+  pr.log = [...(pr.log ?? []), { ev: ev.id, price: pr.price, ...bk }].slice(-40);
   // A full house builds the promotion's name; an empty one costs it.
   const rise = (w.hist ??= {}).rise ??= {};
-  const step = bk.crowd >= 4000 ? 0.5 : bk.crowd < 1200 ? -0.4 : 0.1;
+  const step = nameStep(pr.id, bk);
   rise[pr.id] = clamp((rise[pr.id] ?? 0) + step, -12, 20);
-  notify(w, { kind: "money", from: `${PROMOTIONS[pr.id].short} office`, subject: `${ev.name}: ${bk.profit >= 0 ? "a profit" : "a loss"} of ${money(Math.abs(bk.profit))}`, body: `${bk.crowd.toLocaleString("en-US")} in ${ev.venue}. Gate ${money(bk.gate)}, the TV money ${money(bk.tv)}, purses ${money(bk.purses)}, the venue and production about $15,000.`, facts: [{ k: "Crowd", v: bk.crowd.toLocaleString("en-US") }, { k: "Profit", v: money(bk.profit), tone: bk.profit >= 0 ? "good" : "bad" }] });
+  notify(w, { kind: "money", from: `${PROMOTIONS[pr.id].short} office`, subject: `${ev.name}: ${bk.profit >= 0 ? "a profit" : "a loss"} of ${money(Math.abs(bk.profit))}`, body: `${bk.crowd.toLocaleString("en-US")} in ${ev.venue}, ${bk.crowd >= bk.seats * 0.97 ? "every seat sold" : `of ${bk.seats.toLocaleString("en-US")} seats`}. Gate ${money(bk.gate)}, the TV money ${money(bk.tv)}, purses ${money(bk.purses)}, the venue and the production ${money(bk.venue)}.${bk.crowd >= bk.seats * 0.97 ? " A full house: the promotion's name grows." : step < 0 ? " Empty rows on camera: the promotion's name takes a knock." : ""}`, facts: [{ k: "Crowd", v: bk.crowd.toLocaleString("en-US") }, { k: "Profit", v: money(bk.profit), tone: bk.profit >= 0 ? "good" : "bad" }] });
 }
 
 /** The owner books the main event of the next card: two fighters of the promotion, free on the night. */
@@ -116,6 +204,8 @@ export function bookMainEvent(w: World, evId: string, aId: string, bId: string):
   const b = w.fighters[bId];
   if (!pr || !ev || ev.promo !== pr.id || ev.status === "done" || !a || !b || a.id === b.id) return "";
   if (a.booked || b.booked) return "One of them is already booked.";
+  const out = [a, b].find((x) => availableFrom(x) > ev.day);
+  if (out) return `${out.surname} is out until ${fmtDate(availableFrom(out), { year: false })}.`;
   if (a.div !== b.div) return "Same division only.";
   const champ = w.promos[pr.id].champs[a.div];
   const kind = champ === a.id || champ === b.id ? "title" : "regular";
@@ -153,7 +243,7 @@ export const CHALLENGES = [
       "The third professional loss ends the career on the spot: your fighter retires.",
       "Amateur losses, draws and no contests don't count.",
       "A disputed decision that's overturned on appeal gives the loss back.",
-      "Your fighter's Story panel counts the losses left.",
+      "The Story tab on your fighter's page counts the losses left.",
     ],
     start: "The start you pick: the same fighter, the same world.",
     tip: "Choosing fights is the game now. Turn down bad style matchups and short-notice gambles, and use the towel before a beating becomes a loss you can't afford.",
@@ -165,9 +255,9 @@ export const CHALLENGES = [
     goal: "Hold the title of three different regional promotions (Cage Warriors, LFA and the like).",
     rules: [
       "Any reign counts, interim ones too, even if it's lost in the first defence.",
-      "UFC, PFL and ONE belts don't count: it's about the regional scene.",
+      "The UFC's belts and the other world leagues' don't count: it's about the regional scene.",
       "When the third belt is won, the challenge is complete and the career goes on.",
-      "Your fighter's Story panel counts the belts.",
+      "The Story tab on your fighter's page counts the belts.",
     ],
     start: "The start you pick. A pro debut at a regional show is the quickest road.",
     tip: "Don't rush to the big leagues. Win a belt, then let the contract run out and sign with a promotion in another region.",
@@ -211,7 +301,7 @@ export function challengeDaily(w: World): void {
   if (!f) return;
   if (ch.id === "hardcore" && f.rec.l >= 3 && !(f.booked && w.bouts[f.booked]?.status === "booked")) {
     ch.done = { day: w.day, ok: false };
-    notify(w, { kind: "info", fighter: f.id, from: "Hardcore", subject: "Three losses: the career is over", body: `The third professional loss. Hardcore rules: ${fullName(f)}'s career ends here, ${f.rec.w}-${f.rec.l}.` });
+    notify(w, { kind: "info", fighter: f.id, from: "Hardcore", subject: "Three losses: the career is over", body: `The third professional loss. Hardcore rules: your career ends here, ${f.rec.w}-${f.rec.l}.` });
     retirePlayer(w, f);
     return;
   }

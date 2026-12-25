@@ -12,10 +12,10 @@
 
 import type { AttrKey } from "../model/attributes";
 import { groupScore } from "../model/attributes";
-import type { Bout, Camp, Fighter, World } from "../model/types";
+import type { Bout, Camp, Fact, Fighter, World } from "../model/types";
 import { hashString } from "../core/rng";
-import { clamp } from "../core/util";
-import { STYLE_NAMES, type FightPlan, type PlanStyle, type Target } from "../engine/plan";
+import { capital, clamp, lowerStart } from "../core/util";
+import { forOpponent, STYLE_NAMES, type FightPlan, type PlanStyle, type Target } from "../engine/plan";
 import { fitOf, fitScore, fitWord, tellsOf, TELLS, type PlanFactor, type TellId } from "../engine/planfit";
 import { assists, studyGame } from "./difficulty";
 
@@ -315,12 +315,13 @@ export function gradePlan(w: World, f: Fighter, opp: Fighter, b: Bout, plan: Fig
   };
 }
 
-export function gradeLine(g: PlanGrade, oppSex?: "M" | "F"): string {
-  const he = oppSex === "F" ? "she" : "he";
-  const parts = [`The game plan: ${g.grade} (${fitWord(g.fit).toLowerCase()}).`];
-  if (g.worked[0]) parts.push(`What worked: ${g.worked[0].charAt(0).toLowerCase()}${g.worked[0].slice(1)}.`);
-  if (g.hurt[0]) parts.push(`What hurt: ${g.hurt[0].charAt(0).toLowerCase()}${g.hurt[0].slice(1)}.`);
-  if (g.missed.length) parts.push(`Missed on the tape: ${he} ${TELLS[g.missed[0]].text}${g.missed.length > 1 ? `, and ${g.missed.length - 1} more` : ""}.`);
-  if (g.sheet) parts.push(`The scout's report: ${g.sheet.right} of ${g.sheet.of} right.`);
-  return parts.join(" ");
+/** The graded plan as a message's facts: how it fitted, what it did for you and against you, and what the tape had shown. */
+export function gradeFacts(g: PlanGrade, oppSex?: "M" | "F"): Fact[] {
+  const said = (t: string) => capital(forOpponent(t, oppSex));
+  const out: Fact[] = [{ k: "Game plan", v: `${g.grade}: ${lowerStart(said(fitWord(g.fit)))}`, tone: g.grade <= "B" ? "good" : g.grade >= "D" ? "bad" : undefined }];
+  if (g.sheet) out.push({ k: "Scout's report", v: `${g.sheet.right} of ${g.sheet.of} right`, tone: g.sheet.right === g.sheet.of ? "good" : g.sheet.right * 2 < g.sheet.of ? "bad" : undefined });
+  if (g.worked[0]) out.push({ k: "What worked", v: said(g.worked[0]) });
+  if (g.hurt[0]) out.push({ k: "What hurt", v: said(g.hurt[0]) });
+  if (g.missed.length) out.push({ k: "Missed on the tape", v: said(`he ${TELLS[g.missed[0]].text}${g.missed.length > 1 ? `, and ${g.missed.length - 1} more` : ""}`) });
+  return out;
 }

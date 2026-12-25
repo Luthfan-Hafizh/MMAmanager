@@ -2,10 +2,12 @@
 // lines, and the matchup panel on Next Fight. The numbers are measured (data/stylematrix.ts):
 // fighters with the same attributes and mastery, only the one style different.
 
+import { lowerStart } from "../core/util";
 import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, slotOf, type FighterStyle, type StyleId, type StyleKind } from "../data/fightstyles";
 import { COUNTERS, HUNTS, WEAK_WORD, ZONE_NAMES, countersOf, huntersOf, withAnswer } from "../data/matchups";
 import { STYLE_STRENGTH, STYLE_VS } from "../data/stylematrix";
 import { ATTR_INFO, type AttrKey } from "../model/attributes";
+import { wordsFor } from "../career/clientwords";
 import type { Fighter, World } from "../model/types";
 import { huntsOn, type FightPlan, type HuntOn } from "../engine/plan";
 import { fightStyle, matchupOf, withPick, type MatchEdge } from "../world/fightstyle";
@@ -153,7 +155,7 @@ export function StyleEdges({ id, compact }: { id: StyleId; compact?: boolean }) 
 
 /** The attribute behind a weak spot, its name only when the words don't already say it. */
 function attrNote(attr: AttrKey, of: Fighter): string {
-  const name = ATTR_INFO[attr].name.toLowerCase();
+  const name = lowerStart(ATTR_INFO[attr].name);
   const v = Math.round(of.attrs[attr]);
   return (WEAK_WORD[attr] ?? "").toLowerCase().includes(name) ? `${v}` : `${name} ${v}`;
 }
@@ -180,7 +182,8 @@ function HuntList({ list, of, empty }: { list: HuntOn[]; of: Fighter; empty: str
 }
 
 /** The matchup panel on Next Fight: the styles head to head, and the weak spots each side's styles hunt. */
-export function MatchupPanel({ me, opp }: { me: Fighter; opp: Fighter }) {
+export function MatchupPanel({ w, me, opp }: { w: World; me: Fighter; opp: Fighter }) {
+  const say = wordsFor(w, me);
   const a: FighterStyle = fightStyle(me);
   const b: FighterStyle = fightStyle(opp);
   const rows = STYLE_KINDS.map((k: StyleKind) => {
@@ -217,15 +220,15 @@ export function MatchupPanel({ me, opp }: { me: Fighter; opp: Fighter }) {
       </div>
       <div className="mu-cols">
         <div>
-          <div className="label">You hunt</div>
-          <HuntList list={mine} of={opp} empty={`No weak spot your styles go after: ${opp.surname} has nothing low there.`} />
+          <div className="label">{say("You hunt")}</div>
+          <HuntList list={mine} of={opp} empty={say(`No weak spot your styles go after: ${opp.surname} has nothing low there.`)} />
         </div>
         <div>
           <div className="label">{opp.surname} hunts</div>
           <HuntList list={theirs} of={me} empty={`Nothing: ${opp.surname}'s styles find no weak spot in ${me.surname}.`} />
         </div>
       </div>
-      {(mine.length > 0 || theirs.length > 0) && <p className="tiny dim" style={{ margin: "10px 0 0" }}>Suggest in the game plan goes after the top of your list and covers the top of {opp.surname}'s.</p>}
+      {(mine.length > 0 || theirs.length > 0) && <p className="tiny dim" style={{ margin: "10px 0 0" }}>{say(`Suggest in the game plan goes after the top of your list and covers the top of ${opp.surname}'s.`)}</p>}
     </Panel>
   );
 }
@@ -295,7 +298,7 @@ export function StylePlan({ me, opp, plan, onPlan, pick, onPick }: { me: Fighter
       {!edges.length && <p className="small dim">No style here has the better of the other: it comes down to the attributes and the plan.</p>}
       <ul className="sp-list">
         {edges.map((e) => (
-          <li key={`${e.c.a}>${e.c.b}`} className={e.mine ? "g" : "b"}>
+          <li key={`${e.mine ? "me" : "them"}:${e.c.a}>${e.c.b}`} className={e.mine ? "g" : "b"}>
             <div className="sp-head">
               <b className={`mu-tag ${e.mine ? "g" : "b"}`}>{e.mine ? "Your edge" : "Their edge"}</b>
               <b>{shortStyle(e.c.a)}</b> over <b>{shortStyle(e.c.b)}</b>
@@ -351,7 +354,7 @@ export function MatchupEdges({ a, b }: { a: Fighter; b: Fighter }) {
     for (const h of huntsOn(fightStyle(me), opp.attrs)) {
       if (seen.has(h.attr) || out.length >= 3) continue;
       seen.add(h.attr);
-      out.push(`Go after the ${(WEAK_WORD[h.attr] ?? ATTR_INFO[h.attr].name).toLowerCase()} (${shortStyle(h.style)})`);
+      out.push(`Go after the ${lowerStart(WEAK_WORD[h.attr] ?? ATTR_INFO[h.attr].name)} (${shortStyle(h.style)})`);
     }
     return out;
   };
@@ -362,7 +365,7 @@ export function MatchupEdges({ a, b }: { a: Fighter; b: Fighter }) {
       {!edges.length && <p className="small dim" style={{ margin: 0 }}>No style here has the better of the other: it comes down to the attributes and the plan.</p>}
       <ul className="sp-list">
         {edges.map((e) => (
-          <li key={`${e.c.a}>${e.c.b}`} className={e.mine ? "ca" : "cb"}>
+          <li key={`${e.mine ? "a" : "b"}:${e.c.a}>${e.c.b}`} className={e.mine ? "ca" : "cb"}>
             <div className="sp-head">
               <b className={`mu-tag ${e.mine ? "ca" : "cb"}`}>{(e.mine ? a : b).surname}'s edge</b>
               <b>{shortStyle(e.c.a)}</b> over <b>{shortStyle(e.c.b)}</b>

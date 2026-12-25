@@ -1,23 +1,22 @@
 // After the fight: the report, the money, the doctors, and the next step.
 
-import { gradeLine, gradePlan, habitOf } from "./intel";
+import { gradeFacts, gradePlan, habitOf } from "./intel";
 import { campReport, reportScore } from "./scout";
 import { techAfterFight } from "./techniques";
-import { fitWord } from "../engine/planfit";
 import { nemesisAfterFight } from "./circle";
 import { signatureAfterFight } from "./arc";
 import type { Rng } from "../core/rng";
-import { fmtDate } from "../core/time";
-import { money, nth, ordinal } from "../core/util";
+import { clock, fmtDate } from "../core/time";
+import { money, nth, ordinal, plural, WithA } from "../core/util";
 import { DIVISIONS } from "../data/divisions";
-import { PROMOTIONS } from "../data/promotions";
+import { PROMOTIONS, The } from "../data/promotions";
 import { ovr } from "../model/attributes";
 import type { Bout, Fact, Fighter, Reign, World } from "../model/types";
 import { hitsTheChin, methodPhrase, roundWords, type FightOutcome } from "../engine/sim";
 import { beltsOf, beltsText, fullName, rankOf, titleWeights, weightsText } from "../world/core";
 import { notify } from "./inbox";
 import { headlinerBonus, payPurse } from "./money";
-import { ACHIEVEMENTS, achievementText, checkAchievements, grantQuiet } from "./achievements";
+import { achievementText, checkAchievements, grantQuiet } from "./achievements";
 import { clearCallout, offerMicrophone } from "./fightweek";
 import { offerFarewellPress, offerPostFight } from "./media";
 import { addHeat, addMoment, addPop, heatOf, REAL_RIVALRY, rivalry, seriesOf, stageMul } from "./rivals";
@@ -36,6 +35,9 @@ import { moraleShift, teamTrust } from "./trust";
 import { askRaises } from "./raises";
 import { keepWhy, whyFor } from "./why";
 import { settleRead } from "./coachread";
+import { pressAfterWin } from "../story/standing";
+import { cutOf } from "./share";
+import { youOr } from "./clientwords";
 
 /** What a fight did to the player's belt, told in the result message, and the promotion's own word for a belt newly won. */
 interface BeltOutcome {
@@ -66,12 +68,12 @@ function newChampion(w: World, b: Bout, f: Fighter, opp: Fighter): NonNullable<B
   const months = Math.round((DEFENCE_GAP[p.tier] ?? 120) / 30.4);
   return {
     subject: `${p.short} ${div} champion`,
-    body: `${fullName(f)} is the new ${p.short} ${div} champion${ev ? `, crowned at ${ev.name}` : ""}. From here every fight at ${div} is for the belt: the matchmaker books a defence against the top contender about every ${months} months, unless the champion's plan asks for more or fewer, and turning down two in a row costs the title.`,
+    body: `You're the new ${p.short} ${div} champion${ev ? `, crowned at ${ev.name}` : ""}. From here every fight at ${div} is for the belt: the matchmaker books a defence against the top contender about every ${plural(months, "month")}, unless the champion's plan asks for more or fewer, and turning down two in a row costs the title.`,
     facts: [
       { k: "Belt", v: `${p.short} ${DIVISIONS[b.div].name}`, tone: "good" },
       { k: "Won", v: `${fmtDate(b.day)}${ev ? `, ${ev.name}` : ""}` },
       { k: "Beat", v: fullName(opp) },
-      { k: "First defence", v: `In about ${months} months` },
+      { k: "First defence", v: `In about ${plural(months, "month")}` },
     ],
   };
 }
@@ -90,11 +92,13 @@ function beltOutcome(w: World, b: Bout, f: Fighter, opp: Fighter, how: string, w
   const reign = currentReign(w, b.promo, b.div, f.id);
   const since: Fact[] = reign ? [{ k: "Champion since", v: fmtDate(reign.won) }] : [];
   const count = (r?: Reign) => Math.max(1, r?.defenses ?? 1);
+  const own = w.career.mode === "fighter";
+  const who = youOr(w, f);
   if (note.startsWith("Defended the title")) {
     const d = count(reign);
     return {
       subject: `${cap(nth(d))} title defence: beat ${them}`,
-      lead: `${fullName(f)} kept the ${title}, beating ${ranked} ${by}.${reign ? ` That's the ${nth(d)} defence of a reign that began on ${fmtDate(reign.won)}.` : ""}`,
+      lead: `${who} kept the ${title}, beating ${ranked} ${by}.${reign ? ` That's the ${nth(d)} defence of a reign that began on ${fmtDate(reign.won)}.` : ""}`,
       facts: [{ k: "Belt", v: `Retained · ${ordinal(d)} defence`, tone: "good" }, ...since],
     };
   }
@@ -104,13 +108,13 @@ function beltOutcome(w: World, b: Bout, f: Fighter, opp: Fighter, how: string, w
       const d = count(reign);
       return {
         subject: `Unified the titles: beat ${them}`,
-        lead: `${fullName(f)} beat the interim champion, ${them}, ${by}: one ${div} champion again, and it's ${f.surname}. It counts as the ${nth(d)} defence.`,
+        lead: `${who} beat the interim champion, ${them}, ${by}: one ${div} champion again, and it's ${own ? "you" : f.surname}. It counts as the ${nth(d)} defence.`,
         facts: [{ k: "Belt", v: `Unified · ${ordinal(d)} defence`, tone: "good" }, ...since],
       };
     }
     return {
       subject: `Undisputed champion: beat ${them}`,
-      lead: `${fullName(f)}, the interim champion, beat the champion ${them} ${by} and is the undisputed ${p.short} ${div} champion.`,
+      lead: `${who} beat the champion, ${them}, ${by}: from interim champion to the undisputed ${p.short} ${div} champion.`,
       facts: [{ k: "Belt", v: "Unified: the undisputed champion", tone: "good" }],
       promo: newChampion(w, b, f, opp),
     };
@@ -124,11 +128,11 @@ function beltOutcome(w: World, b: Bout, f: Fighter, opp: Fighter, how: string, w
     const double = divs.length >= 2 && firstHere;
     const both = beltsOf(w, f).length >= 2;
     const dbl = !double ? "" : both
-      ? ` ${f.surname} now holds the ${p.short} ${beltsText(w, f)} at the same time: a double champion, which only the very best have ever been.`
-      : ` A ${p.short} champion at ${weightsText(divs)}: ${f.surname} is a double champion, a two-weight world champion, which only the very best have ever been.`;
+      ? ` ${own ? "You now hold" : `${f.surname} now holds`} the ${p.short} ${beltsText(w, f)} at the same time: a double champion, which only the very best have ever been.`
+      : ` ${WithA(p.short)} champion at ${weightsText(divs)}: ${own ? "you're" : `${f.surname} is`} a double champion, a two-weight world champion, which only the very best have ever been.`;
     return {
       subject: double ? `Double champion: beat ${them}` : `${vacant ? "Won the vacant title" : "Won the title"}: beat ${them}`,
-      lead: (vacant ? `${fullName(f)} beat ${ranked} ${by} for the vacant ${title}: ${f.surname} is the champion.` : `${fullName(f)} beat the champion, ${them}, ${by} and is the new ${p.short} ${div} champion.`) + dbl,
+      lead: (vacant ? `${who} beat ${ranked} ${by} for the vacant ${title}: ${own ? "you're" : `${f.surname} is`} the champion.` : `${who} beat the champion, ${them}, ${by}, and ${own ? "you're" : "is"} the new ${p.short} ${div} champion.`) + dbl,
       facts: [{ k: "Belt", v: vacant ? "Won the vacant title" : "Won the title", tone: "good" }, ...(double ? [{ k: both ? "Belts held" : "Champion at", v: `Double champion: ${both ? beltsText(w, f) : weightsText(divs)}`, tone: "good" as const }] : [])],
       promo: newChampion(w, b, f, opp),
     };
@@ -136,7 +140,7 @@ function beltOutcome(w: World, b: Bout, f: Fighter, opp: Fighter, how: string, w
   if (note === "Won the interim title") {
     return {
       subject: `Interim champion: beat ${them}`,
-      lead: `${fullName(f)} beat ${ranked} ${by} for the interim ${title}.`,
+      lead: `${who} beat ${ranked} ${by} for the interim ${title}.`,
       facts: [{ k: "Belt", v: "Won the interim title", tone: "good" }],
     };
   }
@@ -144,14 +148,14 @@ function beltOutcome(w: World, b: Bout, f: Fighter, opp: Fighter, how: string, w
     const d = count(currentReign(w, b.promo, b.div, f.id, true));
     return {
       subject: `Interim title defence: beat ${them}`,
-      lead: `${fullName(f)} kept the interim ${title}, beating ${ranked} ${by}${d > 1 ? `: the ${nth(d)} interim defence` : ""}. The unification with the champion is still to come.`,
+      lead: `${who} kept the interim ${title}, beating ${ranked} ${by}${d > 1 ? `: the ${nth(d)} interim defence` : ""}. The unification with the champion is still to come.`,
       facts: [{ k: "Belt", v: `Interim title retained${d > 1 ? ` · ${ordinal(d)} defence` : ""}`, tone: "good" }],
     };
   }
   if (note === "Lost the title shot") {
     return {
       subject: `Defeat to ${them} in the title fight`,
-      lead: `${fullName(f)} came up short against the champion: ${them} won ${by} and keeps the ${title}.`,
+      lead: `${who} came up short against the champion: ${them} won ${by} and keeps the ${title}.`,
       facts: [{ k: "Belt", v: "Title shot lost", tone: "bad" }],
     };
   }
@@ -160,41 +164,46 @@ function beltOutcome(w: World, b: Bout, f: Fighter, opp: Fighter, how: string, w
     const months = old ? Math.max(1, Math.round((b.day - old.won) / 30.4)) : 0;
     const clause = note.includes("rematch clause");
     const rematch = clause || ps.contender[b.div] === f.id;
+    // A champion of two weights has the other belt still.
+    const still = beltsOf(w, f);
+    const next = still.length
+      ? ` ${own ? "You're" : `${f.surname} is`} still the ${weightsText(still)} champion.`
+      : clause ? " The rematch clause holds: the next fight is for the belt." : rematch ? " The promotion wants the immediate rematch." : old && old.defenses === 0 ? " Without a defence on the record there's no immediate rematch: back to the contenders." : " No immediate rematch: back to the contenders.";
     return {
       subject: `Lost the title to ${them}`,
-      lead: `${fullName(f)} lost the ${title} to ${them} ${by}.${old ? ` The reign lasted ${months} month${months === 1 ? "" : "s"}, with ${defences(old.defenses)}.` : ""}${clause ? " The rematch clause holds: the next fight is for the belt." : rematch ? " The promotion wants the immediate rematch." : old && old.defenses === 0 ? " Without a defence on the record there's no immediate rematch: back to the contenders." : " No immediate rematch: back to the contenders."}`,
+      lead: `${who} lost the ${title} to ${them} ${by}.${old ? ` The reign lasted ${months} month${months === 1 ? "" : "s"}, with ${defences(old.defenses)}.` : ""}${next}`,
       facts: [
         { k: "Belt", v: "Lost the title", tone: "bad" },
         ...(old ? [{ k: "The reign", v: `${fmtDate(old.won)} to ${fmtDate(b.day)}, ${defences(old.defenses)}` }] : []),
-        ...(rematch ? [{ k: "Next", v: "The rematch", tone: "good" as const }] : []),
+        ...(still.length ? [{ k: "Still holds", v: `The ${beltsText(w, f)}`, tone: "good" as const }] : rematch ? [{ k: "Next", v: "The rematch", tone: "good" as const }] : []),
       ],
     };
   }
   if (note === "Lost the interim title") {
     return {
       subject: `Lost the interim title to ${them}`,
-      lead: `${fullName(f)} lost ${b.stake === "unify" ? "the unification" : "the interim title"} to ${them} ${by}, and the interim belt goes with it.`,
+      lead: `${who} lost ${b.stake === "unify" ? "the unification" : "the interim title"} to ${them} ${by}, and the interim belt goes with it.`,
       facts: [{ k: "Belt", v: "Lost the interim title", tone: "bad" }],
     };
   }
   if (note.startsWith("Kept the title")) {
     return {
       subject: `${note.includes("draw") ? "Draw" : "No contest"} with ${them}: the belt stays`,
-      lead: `${cap(how)} with ${them}${ev ? ` at ${ev.name}` : ""}: ${f.surname} keeps the ${title}${ps.contender[b.div] === opp.id ? ", and the promotion wants the rematch" : ""}.`,
+      lead: `${cap(how)} with ${them}${ev ? ` at ${ev.name}` : ""}: ${own ? "you keep" : `${f.surname} keeps`} the ${title}${ps.contender[b.div] === opp.id ? ", and the promotion wants the rematch" : ""}.`,
       facts: [{ k: "Belt", v: note.includes("draw") ? "Kept (draw)" : "Kept (no contest)", tone: "warn" }, ...since],
     };
   }
   if (note.startsWith("Missed weight")) {
     return {
       subject: `Victory over ${them}, but no belt`,
-      lead: `${fullName(f)} beat ${them} ${by}, but missed weight and could not win the ${title}.`,
+      lead: `${who} beat ${them} ${by}, but missed weight and could not win the ${title}.`,
       facts: [{ k: "Belt", v: "Not eligible: missed weight", tone: "warn" }],
     };
   }
-  if (note === "Won the BMF title") return { subject: `The BMF title: beat ${them}`, lead: `${fullName(f)} beat ${them} ${by} and takes the BMF title.`, facts: [{ k: "Belt", v: "Won the BMF title", tone: "good" }] };
-  if (note === "Defended the BMF title") return { subject: `Still the BMF: beat ${them}`, lead: `${fullName(f)} beat ${them} ${by} and keeps the BMF title.`, facts: [{ k: "Belt", v: "Kept the BMF title", tone: "good" }] };
-  if (note === "Lost the BMF title") return { subject: `Lost the BMF title to ${them}`, lead: `${fullName(f)} lost the BMF title to ${them} ${by}.`, facts: [{ k: "Belt", v: "Lost the BMF title", tone: "bad" }] };
-  if (note.startsWith("Kept the BMF title")) return { subject: `Draw with ${them}: still the BMF`, lead: `${cap(how)} with ${them}: the BMF title stays with ${f.surname}.`, facts: [{ k: "Belt", v: "Kept the BMF title (draw)", tone: "warn" }] };
+  if (note === "Won the BMF title") return { subject: `The BMF title: beat ${them}`, lead: `${who} beat ${them} ${by} and took the BMF title.`, facts: [{ k: "Belt", v: "Won the BMF title", tone: "good" }] };
+  if (note === "Defended the BMF title") return { subject: `Still the BMF: beat ${them}`, lead: `${who} beat ${them} ${by} and kept the BMF title.`, facts: [{ k: "Belt", v: "Kept the BMF title", tone: "good" }] };
+  if (note === "Lost the BMF title") return { subject: `Lost the BMF title to ${them}`, lead: `${who} lost the BMF title to ${them} ${by}.`, facts: [{ k: "Belt", v: "Lost the BMF title", tone: "bad" }] };
+  if (note.startsWith("Kept the BMF title")) return { subject: `Draw with ${them}: still the BMF`, lead: `${cap(how)} with ${them}: the BMF title stays with ${own ? "you" : f.surname}.`, facts: [{ k: "Belt", v: "Kept the BMF title (draw)", tone: "warn" }] };
   return null;
 }
 
@@ -218,9 +227,9 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
     const at = when ? ` ${when}` : "";
     // The belt, if there was one on it: a defence reads as a defence, a new title as a new title.
     const belt = beltOutcome(w, b, f, opp, how, when, side === "a" ? b.rankB : b.rankA);
+    // What the fight leaves to be said in words, a paragraph each. Its numbers stand in the facts under them.
     const lines = [
-      belt?.lead ?? (won ? `${fullName(f)} beat ${fullName(opp)} by ${how}${at}.` : lost ? `${fullName(f)} lost to ${fullName(opp)} by ${how}${at}.` : `${fullName(f)} and ${fullName(opp)} fought to a ${how}.`),
-      `Significant strikes ${mine.sigL} of ${mine.sigA} (absorbed ${theirs.sigL}); takedowns ${mine.tdL} of ${mine.tdA}; control ${Math.floor(mine.ctrl / 60)}:${String(Math.round(mine.ctrl % 60)).padStart(2, "0")}${mine.kd ? `; ${mine.kd} knockdown${mine.kd > 1 ? "s" : ""}` : ""}.`,
+      belt?.lead ?? (won ? `${youOr(w, f)} beat ${fullName(opp)} by ${how}${at}.` : lost ? `${youOr(w, f)} lost to ${fullName(opp)} by ${how}${at}.` : `${youOr(w, f)} and ${fullName(opp)} fought to a ${how}.`),
     ];
     // The game plan, graded: what it did, what it missed on the tape (career/intel.ts).
     const camp = fc?.camp && fc.camp.bout === b.id ? fc.camp : null;
@@ -232,7 +241,6 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
       const keys = Object.keys(all);
       if (keys.length > 40) for (const k of keys.slice(0, keys.length - 40)) delete all[k];
       fc.planLog = [...(fc.planLog ?? []), habitOf(camp!.plan)].slice(-6);
-      lines.push(gradeLine(grade, opp.sex));
     }
     // Why it went that way (career/why.ts): the causes with their numbers, for the result screen and the fight's page.
     if (fc) {
@@ -240,17 +248,15 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
       // The head coach's read, settled: his record, trust if you overruled him, and its line (career/coachread.ts).
       settleRead(w, f, b, camp);
     }
-    if (f.susp > w.day + 8) lines.push(`Medical suspension until ${fmtDate(f.susp)}.`);
-    if (f.injury && f.injury.until > w.day) lines.push(`Injury: ${f.injury.name.toLowerCase()}, out until about ${fmtDate(f.injury.until)}.`);
     // A knockout costs some of the chin for good; neck work builds a little back.
     const chinWas = chinBefore[f.id];
     const chinLost = chinWas === undefined ? 0 : chinWas - f.attrs.chin;
     const chinFmt = (v: number) => v.toFixed(chinLost < 0.15 ? 2 : 1);
-    if (chinLost >= 0.05) lines.push(`The knockout took something off the chin: ${chinFmt(chinWas)} before, ${chinFmt(f.attrs.chin)} now. Neck work in the strength sessions builds some of it back${neckWork(f) < 0.995 ? ", if less after every knockout" : ""}.`);
+    if (chinLost >= 0.05) lines.push(`The knockout took something off the chin. Neck work in the strength sessions builds some of it back${neckWork(f) < 0.995 ? ", if less after every knockout" : ""}.`);
     if (beltNote(b, f.id) === "Won the interim title") {
       const ch = w.promos[b.promo].champs[b.div];
       const pron = DIVISIONS[b.div].sex === "F" ? "she" : "he";
-      lines.push(`${f.surname} is the interim champion, and every fight from here is for that belt: a defence while ${ch ? fullName(w.fighters[ch]) : "the champion"} is out, the unification when ${pron}'s back. Lose one and the belt goes with it.`);
+      lines.push(`You're the interim champion, and every fight from here is for that belt: a defence while ${ch ? fullName(w.fighters[ch]) : "the champion"} is out, the unification when ${pron}'s back. Lose one and the belt goes with it.`);
     }
     // Job security: a loss on a last chance ends the deal one way or another; a win buys time (career/job.ts).
     const cut = fc ? jobAfterFight(w, f, b, won, lost) : "";
@@ -258,7 +264,7 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
     const r = rankOf(w, f);
     // The farewell: the fighter retires after the card (career/farewell.ts).
     const farewell = b.farewell === f.id;
-    if (farewell) lines.push(`That was the farewell: ${f.surname} leaves the gloves in the middle of the cage.`);
+    if (farewell) lines.push(`That was the farewell: the gloves stay in the middle of the cage.`);
     else if (f.contract && f.contract.left === 0 && PROMOTIONS[b.promo].tier !== "amateur")
       lines.push(
         f.contract.trial
@@ -269,30 +275,30 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
       );
     // Milestones the fight earned, told here rather than as a message each.
     const got = checkAchievements(w, f, b);
-    if (got.length) lines.push(`Milestone${got.length > 1 ? "s" : ""}: ${got.map(achievementText).join("; ")}.`);
     const facts: Fact[] = [
       { k: "Result", v: won ? "Win" : lost ? "Loss" : b.res?.method === "NC" ? "No contest" : "Draw", tone: won ? "good" : lost ? "bad" : undefined },
-      { k: "How", v: `${how.charAt(0).toUpperCase()}${how.slice(1)}${when ? `, ${when}` : ""}` },
       ...(belt?.facts ?? []),
       ...(farewell ? [{ k: "Farewell", v: "The last fight of the career" }] : []),
       { k: "Record now", v: `${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""}` },
       { k: "Ranking", v: r === 0 ? "Champion" : r ? `#${r}` : "Unranked" },
       { k: "Strikes", v: `${mine.sigL} of ${mine.sigA} landed, ${theirs.sigL} taken` },
       { k: "Takedowns", v: `${mine.tdL} of ${mine.tdA}` },
-      ...(grade ? [{ k: "Game plan", v: `${grade.grade}: ${fitWord(grade.fit)}${grade.sheet ? `, sheet ${grade.sheet.right}/${grade.sheet.of}` : ""}`, tone: (grade.grade <= "B" ? "good" : grade.grade >= "D" ? "bad" : undefined) as Fact["tone"] }] : []),
+      { k: "Control", v: clock(Math.round(mine.ctrl)) },
+      ...(mine.kd || theirs.kd ? [{ k: "Knockdowns", v: theirs.kd ? `${mine.kd} scored, ${theirs.kd} suffered` : `${mine.kd}`, tone: (mine.kd > theirs.kd ? "good" : mine.kd < theirs.kd ? "bad" : undefined) as Fact["tone"] }] : []),
+      ...(grade ? gradeFacts(grade, opp.sex) : []),
     ];
     const weeksOut = Math.round((f.susp - w.day) / 7);
     if (f.susp > w.day + 8) facts.push({ k: "Medical suspension", v: `To ${fmtDate(f.susp)} (${weeksOut} week${weeksOut === 1 ? "" : "s"})`, tone: f.susp - w.day > 60 ? "bad" : "warn" });
     if (f.injury && f.injury.until > w.day) facts.push({ k: "Injury", v: `${f.injury.name}, fight-ready ${fmtDate(f.injury.until)}`, tone: "bad" });
     if (chinLost >= 0.05) facts.push({ k: "Chin", v: `${chinFmt(chinWas)} → ${chinFmt(f.attrs.chin)}`, tone: "bad" });
-    if (got.length) facts.push({ k: got.length > 1 ? "Milestones" : "Milestone", v: got.map((id) => ACHIEVEMENTS[id]?.name ?? id).join(", "), tone: "good" });
+    if (got.length) facts.push({ k: got.length > 1 ? "Milestones" : "Milestone", v: got.map(achievementText).join("; "), tone: "good" });
     notify(w, {
       kind: "result",
       fighter: f.id,
       ref: b.id,
       from: headCoachOf(w, f).name,
       subject: belt?.subject ?? (won ? `Victory over ${fullName(opp)}` : lost ? `Defeat to ${fullName(opp)}` : `Draw with ${fullName(opp)}`),
-      body: lines.join(" "),
+      body: lines.join("\n\n"),
       facts,
     });
     // Traits earned and lost in the cage (world/traits.ts).
@@ -325,6 +331,8 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
     if (big && !farewell) askRaises(w, f, b, belt?.promo ? "a belt won" : `beating the #${oppRank}`);
     // The main-card spot from a short-notice deal: the bigger audience remembers the name, win or lose.
     if (b.feature && (b.a === f.id || b.b === f.id)) addPop(f, won ? 0.8 : 0.4);
+    // The reporter who follows the career writes it up, warmly or not (story/standing.ts).
+    if (won) addPop(f, pressAfterWin(w, f) * stageMul(f));
     clearCallout(w, f, opp.id);
     if (b.kind === "bmf" && fc) fc.bmfCall = undefined;
     // A rivalry settled in the cage: the winner cashes in, and the heat cools unless it was close.
@@ -363,13 +371,13 @@ function traitsAfterFight(w: World, f: Fighter, b: Bout, fc: NonNullable<World["
   const tell = (subject: string, body: string) => notify(w, { kind: "training", fighter: f.id, ref: b.id, from: headCoachOf(w, f).name, subject, body });
   if (won && droppedTimes > 0) {
     fc.dropWins = (fc.dropWins ?? 0) + 1;
-    if (fc.dropWins >= 2 && earnSignature(f, "comeback")) tell("New trait: Comeback heart", `${fullName(f)} has been dropped and come back to win twice now. That's a reputation: ${SIGNATURES.comeback.desc.toLowerCase()} ${SIGNATURES.comeback.effect}`);
+    if (fc.dropWins >= 2 && earnSignature(f, "comeback")) tell("New trait: Comeback heart", `You've been dropped and come back to win twice now. That's a reputation: ${SIGNATURES.comeback.desc.toLowerCase()} ${SIGNATURES.comeback.effect}`);
   }
   if (won && isBeltFight(b)) {
     fc.titleWins = (fc.titleWins ?? 0) + 1;
     if (fc.titleWins >= 3 && f.hid.bigFight < 16) {
       f.hid.bigFight = 16;
-      tell("New trait: Big-fight fighter", `Three title fights won: ${fullName(f)} rises to the occasion. ${SIGNATURES.bigFight.effect}`);
+      tell("New trait: Big-fight fighter", `Three title fights won: you rise to the occasion. ${SIGNATURES.bigFight.effect}`);
     }
   }
   // Two knockout losses (three over a long career) crack a granite chin.
@@ -377,7 +385,7 @@ function traitsAfterFight(w: World, f: Fighter, b: Bout, fc: NonNullable<World["
   const limit = fights >= 30 ? 2 : 1;
   if (lost && b.res && hitsTheChin(b.res.method, b.res.detail) && chinKOs(f) === limit + 1 && (chinWas ?? f.attrs.chin) >= 16.5) {
     if (f.traits?.includes("granite")) f.traits = f.traits.filter((t) => t !== "granite");
-    tell("Trait lost: Granite chin", `${chinKOs(f)} knockout losses now: ${fullName(f)}'s granite chin has cracked, and the opponents know it.`);
+    tell("Trait lost: Granite chin", `${chinKOs(f)} knockout losses now: your granite chin has cracked, and the opponents know it.`);
   }
 }
 
@@ -403,6 +411,8 @@ export function payControlled(w: World, b: Bout): void {
       fineIn = oppShow * 2 * (b.fineCut?.[other] ?? (oppW - limit > 2.5 ? 0.3 : 0.2));
     }
     const p = payPurse(w, f, b, won, bonusCount, finish, fine, fineIn, headlinerBonus(f, b));
+    // What the night came to, beside what was agreed: people talk about the cheque afterwards (story/talks).
+    b.purses = { ...(b.purses ?? {}), [side]: { show: p.show, win: p.win, ...(b.purses?.[side] ?? {}), bonus: p.bonus, finish: p.finish, fine: p.fine, total: p.total } };
     const parts = [`Show ${money(p.show)}`];
     if (p.win) parts.push(`win ${money(p.win)}`);
     if (p.compliance) parts.push(`compliance pay ${money(p.compliance)}`);
@@ -411,14 +421,14 @@ export function payControlled(w: World, b: Bout): void {
     if (p.headline) parts.push(`headliner bonus ${money(p.headline)}`);
     if (p.fine) parts.push(`weight fine -${money(p.fine)}`);
     const mine = w.career.mode === "fighter";
-    const heldNote = p.held ? ` ${PROMOTIONS[b.promo].short} held back ${money(p.held)} of US tax (${Math.round(p.heldRate * 100)}% of the purse, for a fighter from abroad): it's settled at the year's end against the tax at home, and what's over comes back.` : "";
+    const heldNote = p.held ? ` ${The(b.promo)} held back ${money(p.held)} of US tax (${Math.round(p.heldRate * 100)}% of the purse, for a fighter from abroad): it's settled at the year's end against the tax at home, and what's over comes back.` : "";
     // Nobody pays an amateur: the night is what it cost.
     const amateur = PROMOTIONS[b.promo].tier === "amateur" && !p.total;
     const body = mine && amateur
       ? `Amateurs fight for the record, not a purse. The night cost ${money(p.fees + p.travel)}: the licence and the medicals${p.travel ? ", the trip and the hotel" : ""}.`
       : mine
       ? `${parts.join(", ")}: ${money(p.total)} gross.${heldNote} ${p.tax ? `${money(p.tax)} is set aside for the tax due at the year's end.` : "Nothing to set aside for tax yet: the year's costs still cover it."}`
-      : `${fullName(f)}: ${parts.join(", ")}. ${money(p.total)} gross; your commission is ${money(Math.round((p.show + p.win + p.bonus + p.finish + p.headline) * ((w.career.agency?.cut ?? 15) / 100)))}.`;
+      : `${fullName(f)}: ${parts.join(", ")}. ${money(p.total)} gross; your commission is ${money(Math.round((p.show + p.win + p.bonus + p.finish + p.headline) * (cutOf(w, f.id) / 100)))}.`;
     // The purse as a fighter reads it: gross, held back, the team, costs, tax, and what's left.
     const facts: Fact[] = mine
       ? [
@@ -436,7 +446,7 @@ export function payControlled(w: World, b: Bout): void {
     if (bonusCount) {
       // The bonuses are known only once the card is over, so the milestone is earned here.
       const first = grantQuiet(w, f, "bonus");
-      notify(w, { kind: "result", fighter: f.id, from: PROMOTIONS[b.promo].short, subject: (b.res.bonus ?? []).includes("fotn") ? "Fight of the Night!" : "Performance of the Night!", body: `${fullName(f)} takes home a ${money(100000)} bonus${bonusCount > 1 ? " twice over" : ""}.${first ? ` Milestone: ${achievementText("bonus")}.` : ""}` });
+      notify(w, { kind: "result", fighter: f.id, from: PROMOTIONS[b.promo].short, subject: (b.res.bonus ?? []).includes("fotn") ? "Fight of the Night!" : "Performance of the Night!", body: `You take home a ${money(100000)} bonus${bonusCount > 1 ? " twice over" : ""}.${first ? ` Milestone: ${achievementText("bonus")}.` : ""}` });
     }
     // The matchmaker remembers a good night: a win, a finish, a bonus, a belt.
     const them = w.fighters[b[other]];

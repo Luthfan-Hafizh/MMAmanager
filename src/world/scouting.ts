@@ -10,6 +10,7 @@ import type { Fighter, World } from "../model/types";
 import { roundsOf } from "./report";
 import { fullName } from "./core";
 import type { FighterHistory } from "../state/history";
+import { plural } from "../core/util";
 
 export interface MethodSplit {
   ko: number;
@@ -110,7 +111,7 @@ export function scoutReport(w: World, f: Fighter, me: Fighter | null, hist?: Fig
   if (o && ufcN >= Math.max(3, s.fights)) {
     const share = (v?: number) => (v === undefined ? undefined : v / 100);
     numbers = {
-      source: `UFC career, ${ufcN} fights`,
+      source: `UFC career, ${plural(ufcN, "fight")}`,
       slpm: o.slpm, sapm: o.sapm, acc: o.acc / 100, def: o.def / 100, td15: o.td, tdDef: o.tdDef / 100, sub15: o.sub,
       head: share(o.head), body: share(o.body), leg: share(o.leg), dist: share(o.stand), clinch: share(o.clinch), ground: share(o.ground),
     };
@@ -146,12 +147,12 @@ export function scoutReport(w: World, f: Fighter, me: Fighter | null, hist?: Fig
   const he = f.sex === "F" ? "she" : "he";
   const He = f.sex === "F" ? "She" : "He";
   const fin = finishedIn.reduce((a, v) => a + v, 0);
-  if (fin >= 3 && finishedIn[0] / fin >= 0.6) notes.push({ t: `${finishedIn[0]} of ${fin} finishes came in round one: survive the early storm.`, good: false, weight: 3 });
+  if (fin >= 3 && finishedIn[0] / fin >= 0.6) notes.push({ t: `${finishedIn[0]} of ${plural(fin, "finish", "finishes")} came in round one: survive the early storm.`, good: false, weight: 3 });
   if (fin >= 3 && (finishedIn[2] + finishedIn[3] + finishedIn[4]) / fin >= 0.5) notes.push({ t: `${He} finishes late (${finishedIn[2] + finishedIn[3] + finishedIn[4]} of ${fin} from round three on): bank the early rounds.`, good: false, weight: 2 });
   const lost = lossSplit.ko + lossSplit.sub + lossSplit.dec;
-  if (lossSplit.ko >= 2 && lossSplit.ko >= lost * 0.4) notes.push({ t: `Stopped by strikes ${lossSplit.ko} times: the chin can be tested.`, good: true, weight: 3 + lossSplit.ko * 0.2 });
-  if (lossSplit.sub >= 2 && lossSplit.sub >= lost * 0.4) notes.push({ t: `Tapped ${lossSplit.sub} times: the neck and the arms are there in scrambles.`, good: true, weight: 2.5 + lossSplit.sub * 0.2 });
-  if (lost === 0 && wins.ko + wins.sub + wins.dec >= 5) notes.push({ t: `Never beaten in ${wins.ko + wins.sub + wins.dec} fights: nobody has found the way yet.`, good: false, weight: 2 });
+  if (lossSplit.ko >= 2 && lossSplit.ko >= lost * 0.4) notes.push({ t: `Stopped by strikes ${plural(lossSplit.ko, "time")}: the chin can be tested.`, good: true, weight: 3 + lossSplit.ko * 0.2 });
+  if (lossSplit.sub >= 2 && lossSplit.sub >= lost * 0.4) notes.push({ t: `Tapped ${plural(lossSplit.sub, "time")}: the neck and the arms are there in scrambles.`, good: true, weight: 2.5 + lossSplit.sub * 0.2 });
+  if (lost === 0 && wins.ko + wins.sub + wins.dec >= 5) notes.push({ t: `Never beaten in ${plural(wins.ko + wins.sub + wins.dec, "fight")}: nobody has found the way yet.`, good: false, weight: 2 });
   if (numbers) {
     const n = numbers;
     if (n.sapm >= 4.5) notes.push({ t: `Absorbs ${n.sapm.toFixed(1)} significant strikes a minute: volume will land.`, good: true, weight: 2.5 + (n.sapm - 4.5) });

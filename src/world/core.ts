@@ -9,7 +9,7 @@ import { DIVISIONS, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, TIER_RANK, type PromoId, type Tier } from "../data/promotions";
 import { PAST_TITLES } from "../data/pasttitles";
 import { ovr } from "../model/attributes";
-import type { Bout, Fighter, Gym, LegacyWhy, MMAEvent, News, World } from "../model/types";
+import type { Bout, Fighter, Gym, LegacyWhy, News, World } from "../model/types";
 
 /**
  * Points to a legacy, by reason. The total rounds as it always has (to a tenth as each sum comes
@@ -39,11 +39,12 @@ export function gymPlace(g: Gym): string {
 }
 
 /**
- * The head coach, as a message's sender or in a sentence: by name where the gym, Wikipedia
- * or the press name one, else "Head coach" (or "the head coach" mid-sentence).
+ * The head coach, as a message's sender or in a sentence: by name at a gym the game made up.
+ * A real gym's head coach is a real person, and nothing written here was said by them: "Head
+ * coach" (or "the head coach" mid-sentence). Their name stands on the gym's own page.
  */
 export function coachOf(g: Gym | undefined, start = true): string {
-  return g?.headCoach || (start ? "Head coach" : "the head coach");
+  return (!g?.real && g?.headCoach) || (start ? "Head coach" : "the head coach");
 }
 
 export function nextId(w: World, prefix: string): string {
@@ -64,6 +65,11 @@ export function withRng<T>(w: World, fn: (rng: Rng) => T): T {
 
 export function ageOf(w: World, f: Fighter): number {
   return ageAt(f.birth, w.day);
+}
+
+/** What people call a fighter: the first name, or the only one there is (Rongzhu, Mizuki). */
+export function firstName(f: Fighter): string {
+  return f.first || f.surname;
 }
 
 export function fullName(f: Fighter): string {
@@ -109,6 +115,8 @@ export function fOvr(f: Fighter): number {
 
 interface Index {
   stamp: number;
+  /** Everyone still active, in the order of w.fighters; never changed in place, as callers walk it while it changes. */
+  active?: Fighter[];
   roster: Map<string, Fighter[]>; // `${promo}:${div}`
   free: Fighter[];
   byGym: Map<string, Fighter[]>;
@@ -169,8 +177,10 @@ export function touchRoster(w: World, f?: Fighter): void {
   const current = !!ix && ix.stamp === (w.rstamp ?? 0);
   w.rstamp = (w.rstamp ?? 0) + 1;
   if (ix && current && f) {
+    const was = ix.at.has(f.id);
     unplace(ix, f);
     place(ix, f);
+    if (was !== ix.at.has(f.id)) ix.active = undefined;
     ix.stamp = w.rstamp;
   }
   touch(w);
@@ -183,6 +193,15 @@ function index(w: World): Index {
     cache.set(w, ix);
   }
   return ix;
+}
+
+/**
+ * Everyone still active, in the order they came into the world. After ten years half the world has
+ * retired: what only looks at the active ones walks this.
+ */
+export function activeFighters(w: World): readonly Fighter[] {
+  const ix = index(w);
+  return (ix.active ??= Object.values(w.fighters).filter((f) => f.status === "active"));
 }
 
 export function rosterOf(w: World, promo: PromoId, div: DivisionId): Fighter[] {
@@ -249,10 +268,6 @@ export function lastBout(w: World, f: Fighter): Bout | undefined {
     if (b && b.status === "done") return b;
   }
   return undefined;
-}
-
-export function opponentOf(b: Bout, id: string): string {
-  return b.a === id ? b.b : b.a;
 }
 
 export function resultFor(b: Bout, id: string): "W" | "L" | "D" | "NC" | null {
@@ -388,7 +403,7 @@ export function addNews(w: World, n: Omit<News, "id" | "day"> & { day?: number }
     (h.timeline ??= []).unshift({ day: n.day ?? w.day, text: tidyText(n.text), kind: "title" });
     if (h.timeline.length > 800) h.timeline.length = 800;
   }
-  if (w.news.length > NEWS_RECENT + 150) trimNews(w);
+  if (w.news.length > NEWS_RECENT + (w.newsOld ?? 0) + 150) trimNews(w);
 }
 
 /** Every story is kept for the latest 600; older ones only if they last (see `lasting`). */
@@ -419,12 +434,8 @@ function trimNews(w: World): void {
       out.push(n);
     }
   }
-  w.news.length = 0;
-  w.news.push(...out);
-}
-
-export function eventOf(w: World, b: Bout): MMAEvent | undefined {
-  return w.events[b.ev];
+  w.news = out;
+  w.newsOld = kept;
 }
 
 export function recordText(f: Fighter): string {
@@ -452,10 +463,6 @@ export function signedFight(w: World, f: Fighter): Bout | undefined {
 export function offeredFight(w: World, f: Fighter): Bout | undefined {
   const b = f.booked ? w.bouts[f.booked] : undefined;
   return b && b.status === "booked" && b.pending ? b : undefined;
-}
-
-export function isAvailable(f: Fighter, day: number): boolean {
-  return f.status === "active" && !f.booked && availableFrom(f) <= day;
 }
 
 /** Fights per promotion, kept per fighter until the next result (a new bout or a new last fight changes the key). */

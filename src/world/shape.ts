@@ -46,9 +46,16 @@ export function fitOvr(a: Record<AttrKey, number>, target: number, hold: Readonl
 /** How far below the background's own number the styles' lift can push an attribute it doesn't use. */
 export const LIFT_FLOOR = 2;
 
-/** How much a picked style lifts each of its key attributes, and the most any one attribute gains from all three. */
+/**
+ * How much a picked style lifts each of its key attributes, and the most any one attribute gains from
+ * all three. A style is learned, so it lifts skills; the body it is fought with (power, strength, speed)
+ * comes up much less. Lifted like a skill it made a created fighter who hit like nobody else of the
+ * level: two thirds of the fights won at the same overall, and twice the knockouts.
+ */
 export const STYLE_LIFT = 1.4;
 export const STYLE_LIFT_MAX = 3;
+export const STYLE_LIFT_BODY = 0.45;
+export const STYLE_LIFT_BODY_MAX = 0.9;
 
 /** What the picked styles add, attribute by attribute. */
 export function styleLift(styles: StyleId[]): Partial<Record<AttrKey, number>> {
@@ -56,7 +63,7 @@ export function styleLift(styles: StyleId[]): Partial<Record<AttrKey, number>> {
   for (const id of styles) {
     const def = FIGHT_STYLES[id];
     if (!def) continue;
-    for (const k of def.keys) out[k] = Math.min(STYLE_LIFT_MAX, (out[k] ?? 0) + STYLE_LIFT);
+    for (const k of def.keys) out[k] = INNATE_SET.has(k) ? Math.min(STYLE_LIFT_BODY_MAX, (out[k] ?? 0) + STYLE_LIFT_BODY) : Math.min(STYLE_LIFT_MAX, (out[k] ?? 0) + STYLE_LIFT);
   }
   return out;
 }

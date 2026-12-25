@@ -10,24 +10,24 @@ import type { Fam } from "../engine/sim";
 import type { StyleId } from "../data/fightstyles";
 import { drillOver, weeksToCome } from "../career/campmix";
 import { fightStyle } from "./fightstyle";
+import { activeFighters } from "./core";
 
 /** Each style's share of the world's active fighters, worked out once a day. */
-const shares = new WeakMap<World, { day: number; n: number; by: Map<StyleId, number>; stance: Record<string, number> }>();
+const shares = new WeakMap<World, { day: number; n: number; by: Partial<Record<StyleId, number>>; stance: Record<string, number> }>();
 
 function census(w: World) {
   const c = shares.get(w);
   if (c && c.day === w.day) return c;
-  const by = new Map<StyleId, number>();
+  const by: Partial<Record<StyleId, number>> = {};
   const stance: Record<string, number> = {};
   let n = 0;
-  const add = (id: StyleId) => by.set(id, (by.get(id) ?? 0) + 1);
-  for (const id in w.fighters) {
-    const f = w.fighters[id];
-    if (f.status === "retired" || !f.style) continue;
+  for (const f of activeFighters(w)) {
+    const st = f.style;
+    if (!st) continue;
     n++;
-    add(f.style.s);
-    add(f.style.w);
-    add(f.style.g);
+    by[st.s] = (by[st.s] ?? 0) + 1;
+    by[st.w] = (by[st.w] ?? 0) + 1;
+    by[st.g] = (by[st.g] ?? 0) + 1;
     stance[f.stance] = (stance[f.stance] ?? 0) + 1;
   }
   const out = { day: w.day, n: Math.max(1, n), by, stance };
@@ -38,7 +38,7 @@ function census(w: World) {
 /** How rare a style is, 0 common .. 1 one in a hundred or fewer. */
 export function rarity(w: World, id: StyleId): number {
   const c = census(w);
-  return clamp(1 - ((c.by.get(id) ?? 0) / c.n - 0.01) / 0.03, 0, 1);
+  return clamp(1 - ((c.by[id] ?? 0) / c.n - 0.01) / 0.03, 0, 1);
 }
 
 /** The opponents a fighter has met, most recent first (up to twenty). */

@@ -2,10 +2,10 @@
 // game from the source, makes its careers from fixed seeds (a UFC fighter's third week and a year on,
 // a new amateur, an agency, a watched fight from the card to the books, and the guided first camp
 // step by step), walks every page and fails on what a reader would trip over: a page wider than the
-// screen, a table or a control past its panel's edge, text cut off, squeezed, over other text or too
-// faint to read, an error, a guide's step without its mark, a side menu that needs scrolling, half a
-// row left empty where the columns fold to halves (a small laptop's screen), or a
-// Home whose first band does (item 44). First it reads the stylesheet for a small-screen rule that a
+// screen, a table or a control past its panel's edge, text cut off, squeezed, over other text, too
+// faint to read or a few pixels off the line of what stands beside it, an error, a guide's step without its mark, a menu that doesn't fit its bar, half a
+// row left empty where the columns fold to halves (a small laptop's screen), or a Today whose first
+// answer needs scrolling. First it reads the stylesheets for a small-screen rule that a
 // later rule undoes: that is how the phone's inbox once lost its one-column layout.
 //
 //   node scripts/check-pages.mjs                  the layout, light (about a minute)
@@ -15,8 +15,9 @@
 //                                                 with the last ones accepted; a report to open
 //   node scripts/check-pages.mjs --accept         the last pictures become the ones to compare with
 //   node scripts/check-pages.mjs --only home,fight   only the pages whose address starts so
-//   node scripts/check-pages.mjs --in ufc,agency     only these of the careers (start, guide, ufc, year, night,
+//   node scripts/check-pages.mjs --in ufc,agency     only these of the careers (start, guide, ufc, talks, year, night,
 //                                                    amateur, agency)
+//   node scripts/check-pages.mjs --part 1/2          the first half of each career's pages (two runs at once)
 //   node scripts/check-pages.mjs --json out.json     the problems as data
 //   node scripts/check-pages.mjs --size medium       only this of the screens (laptop, medium, phone)
 //
@@ -24,12 +25,11 @@
 // Without one it says so and passes. CHROME_PATH names another browser.
 
 import { createServer } from "vite";
-import { spawn } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync, inflateSync } from "node:zlib";
+import { exe, helpers, openBrowser, wait } from "./browser.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
@@ -38,6 +38,7 @@ const opt = (n) => (argv.includes(`--${n}`) ? argv[argv.indexOf(`--${n}`) + 1] :
 const SHOTS = flag("shots");
 const ONLY = opt("only")?.split(",");
 const IN = opt("in")?.split(",");
+const [PART, PARTS] = (opt("part") ?? "1/1").split("/").map(Number);
 const dir = join(root, "node_modules/.cache/pages");
 const NOW = join(dir, "now");
 const BASE = join(dir, "accepted");
@@ -65,8 +66,19 @@ const found = [];
 
 /** A rule for phones, or for short windows, that a later rule for every size undoes: the same selector, the same property. */
 function undone() {
-  const css = readFileSync(join(root, "src/ui/styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
-  const line = (i) => css.slice(0, i).split("\n").length;
+  // The sheets in the order the game loads them, as one: a later one can undo an earlier one's.
+  const sheets = [...readFileSync(join(root, "src/ui/styles.css"), "utf8").matchAll(/@import "\.\/([^"]+)"/g)].map((m) => m[1]);
+  const starts = [];
+  let css = "";
+  for (const s of sheets) {
+    starts.push(css.length);
+    css += `${readFileSync(join(root, "src/ui", s), "utf8").replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))}\n`;
+  }
+  const line = (i) => {
+    let k = starts.length - 1;
+    while (k > 0 && starts[k] > i) k--;
+    return `${sheets[k].replace("css/", "")}:${css.slice(starts[k], i).split("\n").length}`;
+  };
   const rules = [];
   const walk = (from, to, media) => {
     let i = from;
@@ -98,304 +110,18 @@ function undone() {
     for (const [p, v] of r.decl) {
       if (v.includes("!important")) continue;
       const by = rules.find((x) => x.i > r.i && !x.media && x.sel === r.sel && x.decl.some(([q]) => q === p || SHORT[q]?.includes(p) || SHORT[p]?.includes(q)));
-      if (by) found.push({ kind: "undone", page: `styles.css:${line(r.i)}`, at: "", text: `${r.sel} { ${p}: ${v} } on a small screen, undone at line ${line(by.i)}` });
+      if (by) found.push({ kind: "undone", page: line(r.i), at: "", text: `${r.sel} { ${p}: ${v} } on a small screen, undone at ${line(by.i)}` });
     }
   }
 }
 undone();
 
-// ---------- the browser ----------
-
-const exe = [
-  process.env.CHROME_PATH,
-  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-  "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
-  "C:/Program Files/Google/Chrome/Application/chrome.exe",
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-  "/usr/bin/google-chrome",
-  "/usr/bin/chromium",
-  "/usr/bin/chromium-browser",
-].find((p) => p && existsSync(p));
 if (!exe) {
   console.log("No Edge or Chrome on this computer: the page checks are skipped.");
   process.exit(0);
 }
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-
-/** A browser of its own, with a profile of its own, gone when the checks end. */
-async function openBrowser() {
-  const profile = mkdtempSync(join(tmpdir(), "mma-pages-"));
-  const child = spawn(exe, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "--mute-audio", "--disable-extensions", "--force-color-profile=srgb", "about:blank"], { stdio: "ignore" });
-  const file = join(profile, "DevToolsActivePort");
-  for (let i = 0; i < 150 && !existsSync(file); i++) await wait(100);
-  if (!existsSync(file)) throw new Error("the browser didn't open its DevTools port");
-  await wait(100);
-  const [port, path] = readFileSync(file, "utf8").trim().split("\n");
-  const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`);
-  await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error("no answer from the browser")); });
-  let n = 0;
-  const open = new Map();
-  const heard = [];
-  ws.onmessage = (e) => {
-    const m = JSON.parse(e.data);
-    if (m.id) {
-      const p = open.get(m.id);
-      open.delete(m.id);
-      if (m.error) p?.no(new Error(`${p.method}: ${m.error.message}`));
-      else p?.ok(m.result);
-    } else for (const f of heard) f(m);
-  };
-  const send = (method, params = {}, sessionId) => new Promise((ok, no) => {
-    const id = ++n;
-    open.set(id, { ok, no, method });
-    ws.send(JSON.stringify({ id, method, params, sessionId }));
-  });
-  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-  return {
-    on: (f) => heard.push((m) => m.sessionId === sessionId && f(m)),
-    cdp: (method, params) => send(method, params, sessionId),
-    async run(expression) {
-      const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId);
-      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
-      return r.result.value;
-    },
-    async close() {
-      const gone = new Promise((r) => child.once("exit", r));
-      await send("Browser.close").catch(() => {});
-      ws.close();
-      await Promise.race([gone, wait(4000)]);
-      for (let i = 0; i < 10; i++) {
-        try {
-          rmSync(profile, { recursive: true, force: true });
-          break;
-        } catch {
-          await wait(300);
-        }
-      }
-    },
-  };
-}
 
 // ---------- in the page ----------
-
-/** The careers the pages are looked at in: made in the page by the game's own code. */
-function helpers() {
-  const load = async () => {
-    const [S, A, C, X] = await Promise.all([import("/src/state/store.ts"), import("/src/sim/advance.ts"), import("/src/world/create.ts"), import("/src/career/actions.ts")]);
-    return { S, A, C, X };
-  };
-  /** Days go by, every decision answered, every fight of yours fought; stopped early on request. */
-  const play = (m, n, stop) => {
-    const w = m.S.getState().world;
-    for (let i = 0; i < n; i++) {
-      if (stop && i > 0 && stop(w)) break;
-      for (const x of [...w.inbox]) {
-        if (!x.needs || x.done) continue;
-        const a = x.actions ?? [];
-        m.X.answer(w, x.id, x.kind === "offer" ? "accept" : (a.find((y) => y.primary) ?? a[0] ?? { id: "ok" }).id);
-      }
-      for (let ev, k = 0; (ev = m.A.fightNight(w)) && k < 12; k++) for (const b of m.A.openFightNight(w, ev)) m.A.resolvePlayerBout(w, b, m.A.quickSim(w, b));
-      m.A.advanceDay(w);
-    }
-    return w;
-  };
-  const booked = (w) => {
-    const f = w.fighters[w.career.fighters[0]];
-    const b = f?.booked ? w.bouts[f.booked] : undefined;
-    return b && b.status === "booked" && !b.pending ? b : undefined;
-  };
-  window.__make = {
-    /** The UFC, in the third week of a camp: the first days of a career. */
-    async ufc() {
-      const m = await load();
-      await m.S.newGame({ name: "Pages", seed: 777, mode: "fighter", difficulty: "normal", takeover: "ufc-brandon-royval" });
-      const w = play(m, 60, (x) => { const b = booked(x); return b && x.day >= x.career.fc[x.career.fighters[0]].camp?.start + 15; });
-      m.S.changed();
-      return w.day;
-    },
-    /** The same world a year on, an offer waiting. */
-    async year() {
-      const m = await load();
-      const w = play(m, 330);
-      for (let i = 0; i < 120 && !w.inbox.some((x) => x.needs && !x.done && x.kind === "offer"); i++) {
-        for (const x of [...w.inbox]) if (x.needs && !x.done && x.kind !== "offer") m.X.answer(w, x.id, (x.actions?.find((y) => y.primary) ?? x.actions?.[0] ?? { id: "ok" }).id);
-        for (let ev, k = 0; (ev = m.A.fightNight(w)) && k < 12; k++) for (const b of m.A.openFightNight(w, ev)) m.A.resolvePlayerBout(w, b, m.A.quickSim(w, b));
-        m.A.advanceDay(w);
-      }
-      m.S.changed();
-      return w.day;
-    },
-    /** The UFC career on the day of a fight, nobody in the cage yet. */
-    async night() {
-      const m = await load();
-      if (m.S.getState().world?.seed !== 777) await window.__make.ufc();
-      const w = m.S.getState().world;
-      for (let i = 0; i < 260 && !m.A.fightNight(w); i++) {
-        for (const x of [...w.inbox]) if (x.needs && !x.done) m.X.answer(w, x.id, x.kind === "offer" ? "accept" : (x.actions?.find((y) => y.primary) ?? x.actions?.[0] ?? { id: "ok" }).id);
-        m.A.advanceDay(w);
-      }
-      m.S.changed();
-      return w.day;
-    },
-    /** A first career with the guided first camp on, on its first day. */
-    async guide() {
-      const m = await load();
-      await m.S.newGame({ name: "Pages", seed: 31, mode: "fighter", difficulty: "normal", guide: true, created: { first: "Rio", surname: "Santoso", sex: "M", country: "BR", div: "FW", age: 22, height: 70, reach: 72, stance: "orthodox", art: "wrestling", talent: "prospect", start: "debut" } });
-      return m.S.getState().world.day;
-    },
-    /** A new amateur, three weeks in. */
-    async amateur() {
-      const m = await load();
-      await m.S.newGame({ name: "Pages", seed: 4242, mode: "fighter", difficulty: "normal", created: { first: "Rio", surname: "Santoso", sex: "M", country: "ID", div: "LW", age: 19, height: 69, reach: 71, stance: "orthodox", art: "wrestling", talent: "phenom", start: "amateur" } });
-      const w = play(m, 21);
-      m.S.changed();
-      return w.day;
-    },
-    /** An agency with six clients, ten weeks in. */
-    async agency() {
-      const m = await load();
-      await m.S.newGame({ name: "Pages", seed: 80, mode: "manager", difficulty: "normal", agency: "Check Management" });
-      const w = m.S.getState().world;
-      for (const f of m.C.starterClients(w, 24).filter((x, i) => i % 4 === 0).slice(0, 6)) m.C.addControlled(w, f);
-      play(m, 70);
-      m.S.changed();
-      return w.day;
-    },
-  };
-  /** Every page worth a look in the career open now. */
-  window.__pages = async () => {
-    const { S } = await load();
-    const w = S.getState().world;
-    const me = w.career.fighters[0];
-    const f = w.fighters[me];
-    const b = booked(w);
-    const other = b ? (b.a === me ? b.b : b.a) : w.promos.ufc.ranks.LW[0];
-    const evs = Object.values(w.events).filter((e) => e.promo === "ufc");
-    const next = evs.filter((e) => e.status !== "done" && e.bouts.length > 5).sort((x, y) => x.day - y.day)[0];
-    const last = evs.filter((e) => e.status === "done").sort((x, y) => y.day - x.day)[0];
-    const need = w.inbox.find((m) => m.needs && !m.done);
-    const ksw = Object.values(w.events).filter((e) => e.promo === "ksw" && e.status !== "done" && e.bouts.length > 5).sort((x, y) => x.day - y.day)[0];
-    const star = Object.values(w.fighters).filter((x) => x.promo === "ksw" && x.real && x.status === "active").sort((x, y) => y.pop - x.pop)[0];
-    const list = ["home", "inbox", need && `inbox/${need.id}`, "training", "contracts", "finances", "media"];
-    if (w.career.mode === "manager") list.push("agency", "scouting", "fight", ...(b ? [`fight/${me}`] : []), `fighter/${me}`);
-    else list.push("team", "fighter", ...["story", "fights", "stats", "techniques"].map((t) => `fighter/${me}/${t}`), ...["camp", "opponent", "plan"].map((t) => `fight?tab=${t}`));
-    if (w.career.mode === "fighter" && !f.amateur) list.push(
-      `fighter/${other}`, "events", next && `event/${next.id}`, last && `event/${last.id}`, "news", "rankings", "rankings/ufc/LW", "rankings/pfl", "titles", "fighters", "compare", `compare/${me}/${other}`,
-      "promotions", "promotions/ufc", "promotions/one", "promoter", "legacy", ...["hof", "awards", "records", "stats", "amateur", "history"].map((t) => `legacy/${t}`), "help", "settings",
-      // A regional promotion with its real fighters: belts, rankings, the next card and one of them.
-      ...(w.promos.ksw ? ["promotions/ksw", "rankings/ksw", "titles/ksw/MW", ksw && `event/${ksw.id}`, star && `fighter/${star.id}`] : []),
-    );
-    list.push("amateur", "amateur/rankings", "amateur/championships");
-    return [...new Set(list.filter(Boolean))];
-  };
-  const button = (re) => [...document.querySelectorAll("button")].find((b) => re.test(b.textContent.trim()) && !b.disabled);
-  const rest = (ms) => new Promise((r) => setTimeout(r, ms));
-  const until = async (f, ms = 6000) => {
-    for (let t = 0; t < ms; t += 40) {
-      const v = f();
-      if (v) return v;
-      await rest(40);
-    }
-    return null;
-  };
-  /** A fight of yours, watched: the card, a round stopped mid-way, the corner, the result, the books. False when the fight ended before that. */
-  window.__fight = async (step) => {
-    const bell = () => button(/^Start (round|the extra)/);
-    const end = () => button(/^Continue$/);
-    const toBell = async () => {
-      button(/^Resume$/)?.click();
-      (await until(() => button(/^Skip to the bell$/)))?.click();
-      await until(() => bell() || end());
-    };
-    if (step === "card") return (await window.__to("fightnight", "light")) && !!button(/^Watch live$/);
-    if (step === "round") {
-      button(/^Watch live$/)?.click();
-      (await until(() => button(/^Watch$/)))?.click();
-      // A few exchanges in, then the pause: a fight that ends early (a choke half a minute in)
-      // still shows a round under way.
-      await until(() => document.querySelectorAll(".feed .line:not(.read)").length >= 3, 4000);
-      button(/^Pause$/)?.click();
-      await rest(100);
-      return !!button(/^Resume$/);
-    }
-    if (step === "corner") {
-      await toBell();
-      return !!bell();
-    }
-    if (step === "result") {
-      for (let i = 0; i < 8 && !end(); i++) {
-        bell()?.click();
-        await rest(60);
-        await toBell();
-      }
-      return !!end();
-    }
-    end()?.click();
-    await rest(200);
-    return !end();
-  };
-  /** The guided first camp: where it stands, a control by its name, a button pressed, and the days until its next step. */
-  window.__guide = {
-    async now() {
-      const [{ S }, G] = await Promise.all([load(), import("/src/career/guide.ts")]);
-      const w = S.getState().world;
-      const g = G.guideNow(w);
-      return { n: g?.n, mark: g?.mark, to: g?.to?.slice(1), over: w.career.guide?.over };
-    },
-    /** The mark is on the page, its note and what it rings both showing. */
-    at: (mark) => {
-      const e = document.querySelector(`.gd.on[data-guide="${mark}"]`);
-      const size = (x) => { const r = x?.getBoundingClientRect(); return !!r && r.width > 40 && r.height > 20; };
-      return !!e && size(e.querySelector(".gd-note")) && size(e.querySelector(".gd-ring")) && document.querySelectorAll(".gd.on").length === 1;
-    },
-    async press(re, where = "") {
-      const b = [...document.querySelectorAll(`${where} button`)].find((x) => new RegExp(re).test(x.textContent.trim()) && !x.disabled);
-      b?.click();
-      await rest(120);
-      return !!b;
-    },
-    async days() {
-      const m = await load();
-      const G = await import("/src/career/guide.ts");
-      const w = m.S.getState().world;
-      // Long enough for a fight that falls through (an injury in camp) and the next one after it.
-      for (let i = 0; i < 400 && !G.guideNow(w)?.to; i++) {
-        for (const x of [...w.inbox]) if (x.needs && !x.done && !G.guideNow(w)?.to) m.X.answer(w, x.id, (x.actions?.find((y) => y.primary) ?? x.actions?.[0] ?? { id: "ok" }).id);
-        if (!G.guideNow(w)?.to) m.A.advanceDay(w);
-      }
-      m.S.changed();
-      return this.now();
-    },
-  };
-  window.__theme = (theme) => {
-    if (theme === "dark") document.documentElement.dataset.theme = "dark";
-    else delete document.documentElement.dataset.theme;
-    scrollTo(0, 0);
-    return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(document.documentElement.scrollHeight))));
-  };
-  /** To a page, and until it has settled. */
-  window.__to = async (path, theme) => {
-    if (theme === "dark") document.documentElement.dataset.theme = "dark";
-    else delete document.documentElement.dataset.theme;
-    sessionStorage.clear();
-    location.hash = "#/help";
-    await new Promise((r) => setTimeout(r, 20));
-    location.hash = `#/${path}`;
-    const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
-    await frame();
-    for (let i = 0; i < 100 && document.querySelector("[aria-busy=true]"); i++) await new Promise((r) => setTimeout(r, 50));
-    await document.fonts.ready;
-    scrollTo(0, 0);
-    // The flags below the fold load when they come near: at once here, for the pictures.
-    for (const i of document.images) i.loading = "eager";
-    await Promise.race([Promise.all([...document.images].map((i) => i.decode().catch(() => {}))), new Promise((r) => setTimeout(r, 1500))]);
-    await new Promise((r) => setTimeout(r, 60));
-    await frame();
-    return document.documentElement.scrollHeight;
-  };
-}
 
 /** What a reader would trip over on the page as it stands. */
 function audit() {
@@ -406,6 +132,9 @@ function audit() {
   const name = (e) => e.tagName.toLowerCase() + (typeof e.className === "string" && e.className.trim() ? `.${e.className.trim().split(/\s+/).slice(0, 2).join(".")}` : "");
   const where = (e) => { const p = []; for (let x = e; x && x !== document.body && p.length < 3; x = x.parentElement) if (typeof x.className === "string" && x.className.trim()) p.unshift(name(x)); return p.join(" > "); };
   const say = (kind, e, text) => out.push({ kind, at: where(e), text: (text ?? e.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 60) });
+  // A page that didn't come up says nothing, and so nothing is wrong with it: that is wrong.
+  const said = (document.getElementById("main") ?? document.getElementById("root")).innerText.trim();
+  if (said.length < 60 || document.querySelector("#main .fault")) say("error", document.getElementById("root"), `next to nothing on the page: "${said.slice(0, 50)}"`);
   if (document.documentElement.scrollWidth > W + 1) {
     const wide = [...document.querySelectorAll("#root *")].filter((e) => {
       const r = e.getBoundingClientRect();
@@ -436,7 +165,8 @@ function audit() {
     const stack = [];
     for (let a = e; a; a = a.parentElement) {
       const s = cs(a);
-      if (s.backgroundImage !== "none" && !s.webkitBackgroundClip?.includes("text")) return null;
+      // A stage's soft light over its own colour: near enough that colour. Any other picture: no telling.
+      if (s.backgroundImage !== "none" && !s.webkitBackgroundClip?.includes("text") && (/url\(/.test(s.backgroundImage) || !(rgba(s.backgroundColor)?.[3] >= 1))) return null;
       if (Number(s.opacity) < 1 || s.mixBlendMode !== "normal") return null;
       const c = rgba(s.backgroundColor);
       if (!c) return null;
@@ -454,7 +184,7 @@ function audit() {
   for (let t; (t = walk.nextNode()); ) {
     const text = t.data.trim();
     const e = t.parentElement;
-    if (!text || !e || /^(SCRIPT|STYLE|OPTION|NOSCRIPT)$/.test(e.tagName) || e.closest("[aria-hidden=true], .sr-only, .skip, .side:not(.open), .ticker, .ts-ticker")) continue;
+    if (!text || !e || /^(SCRIPT|STYLE|OPTION|NOSCRIPT)$/.test(e.tagName) || e.closest("[aria-hidden=true], .sr-only, .skip")) continue;
     if (!e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const range = document.createRange();
     range.selectNodeContents(t);
@@ -488,7 +218,8 @@ function audit() {
       else if (c.overflowY !== "visible" && rects.some((x) => x.top < r.bottom - 1 && x.bottom > r.bottom + x.height * 0.35)) cut = a;
     }
     if (cut) say("cut", e, text);
-    else if (free && !pinned && rects.some((x) => x.left >= W - 2 || x.right <= 2)) say("off", e, text);
+    // Past the screen's edge, where nothing scrolls to it: the page itself hides what runs over it.
+    else if (free && rects.some((x) => x.right > W + 1 || x.left < -1)) say("off", e, text);
     // A button or a heading that ends in an ellipsis says too little.
     const btn = e.closest("button, .btn, th");
     if (btn && cs(e).textOverflow === "ellipsis" && e.scrollWidth > e.clientWidth + 1) say("short", e, text);
@@ -506,7 +237,8 @@ function audit() {
       // The usual measure (WCAG AA): 4.5 to 1, and 3 to 1 for big or bold words. A button that's off is meant to be pale.
       if (ratio < (px >= 24 || (px >= 18.5 && Number(s.fontWeight) >= 700) ? 3 : 4.5) - 0.05 && !e.closest("button:disabled, [disabled]")) say("faint", e, `${ratio.toFixed(1)}:1 ${text}`);
     }
-    if (!pinned) for (const r of rects) {
+    // A button that floats over a list that scrolls on under it (the way back to the latest line) is meant to.
+    if (!pinned && !e.closest("[data-floats]")) for (const r of rects) {
       const x = { t, e, l: Math.max(box.l, r.left), r: Math.min(box.r, r.right), a: Math.max(box.t, r.top + r.height * 0.2), b: Math.min(box.b, r.bottom - r.height * 0.2), text };
       if (x.r - x.l > 1 && x.b - x.a > 1) lines.push(x);
     }
@@ -520,6 +252,36 @@ function audit() {
       if (x.t === y.t || Math.min(x.r, y.r) - Math.max(x.l, y.l) < 4) continue;
       if (Math.min(x.b, y.b) - y.a < 1) continue;
       say("over", y.e, `"${y.text.slice(0, 24)}" over "${x.text.slice(0, 24)}"`);
+    }
+  }
+  // Words side by side stand on one line, whatever their sizes: a name, its record and its odds that
+  // each sit a few pixels higher or lower look careless. (A face, a bar, the bar on top and the one at the foot keep to the middle; two names on a stage have their own foot.)
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:absolute;left:0;top:0;font:400 100px/1 var(--text);white-space:nowrap;visibility:hidden";
+  probe.innerHTML = '<span>x</span><i style="display:inline-block;width:1px;height:0"></i>';
+  document.body.append(probe);
+  const rise = (probe.lastChild.getBoundingClientRect().bottom - probe.firstChild.getBoundingClientRect().top) / 100;
+  probe.remove();
+  const firstLine = (e) => {
+    const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    for (let t; (t = w.nextNode()); ) {
+      const i = t.data.search(/\S/);
+      if (i < 0 || t.parentElement.closest("kbd") || !t.parentElement.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      const range = document.createRange();
+      range.setStart(t, i);
+      range.setEnd(t, i + 1);
+      const r = range.getBoundingClientRect();
+      if (r.width) return r.top + rise * parseFloat(cs(t.parentElement).fontSize);
+    }
+    return null;
+  };
+  for (const g of document.querySelectorAll("#root *")) {
+    if (!/flex|grid/.test(cs(g).display) || g.closest(".bar-top, .tabbar, .mk-foot, .bill, .oct, svg, [aria-hidden=true]")) continue;
+    const kids = [...g.children].filter((k) => cs(k).position !== "absolute" && !k.matches(".oct, .form, [role=img], kbd")).map((k) => ({ k, r: k.getBoundingClientRect(), at: firstLine(k) })).filter((x) => x.at !== null && x.r.height && x.r.height <= 80);
+    for (let i = 1; i < kids.length; i++) {
+      const a = kids[i - 1], b = kids[i], d = Math.abs(a.at - b.at);
+      if (d < 1.6 || d > 6 || Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) < Math.min(a.r.height, b.r.height) * 0.4) continue;
+      say("line", b.k, `"${b.k.textContent.trim().slice(0, 22)}" stands ${d.toFixed(0)} px ${b.at > a.at ? "under" : "over"} "${a.k.textContent.trim().slice(0, 22)}"`);
     }
   }
   // Buttons over each other: a press would land on the wrong one.
@@ -566,12 +328,34 @@ function audit() {
   return out.filter((x) => { const k = `${x.kind}|${x.at}|${x.kind === "wide" ? "" : x.text.replace(/\d+/g, "#").slice(0, 20)}`; return !seen.has(k) && seen.add(k); });
 }
 
-/** Home's first band, whole, above the fold. */
-function firstBand() {
-  const n = document.querySelector(".needs-you")?.getBoundingClientRect();
+/** Today's first call: the first button of what waits (or of the stage, when somebody asks there), in view without scrolling. */
+function firstAnswer() {
   const bar = document.querySelector(".tabbar")?.getBoundingClientRect();
   const foot = bar && bar.height ? bar.top : innerHeight;
-  return n ? { bottom: Math.round(n.bottom), foot: Math.round(foot) } : null;
+  const b = [...document.querySelectorAll("#main .band .btn, #main .needs-you .btn")].map((x) => x.getBoundingClientRect()).filter((r) => r.width && r.height)[0];
+  const who = document.querySelector("#main .needs-you")?.getBoundingClientRect();
+  return { button: b ? Math.round(b.bottom) : null, waits: who ? Math.round(who.top) : null, foot: Math.round(foot) };
+}
+/** The bar's six places and the row under them, whole: none cut, none under the date or Continue. */
+function bars() {
+  const out = [];
+  const box = (e) => e.getBoundingClientRect();
+  const shown = (e) => { const r = box(e); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; };
+  const nav = document.querySelector(".places");
+  const right = [...document.querySelectorAll(".bar-date, .bar-find, .bar-go")].filter(shown).map((e) => box(e).left);
+  const end = Math.min(innerWidth, ...right);
+  if (nav && shown(nav)) for (const a of nav.querySelectorAll(".place")) {
+    const last = Math.max(...[...a.children].filter(shown).map((e) => box(e).right));
+    if (last > end + 1) out.push(`${a.innerText.split("\n")[0]} runs ${Math.round(last - end)} px under what stands on the right`);
+    for (const e of a.children) if (shown(e) && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow === "ellipsis" && e.tagName !== "SMALL") out.push(`${e.textContent} is cut short`);
+  }
+  const row = document.querySelector(".sub-pages");
+  const own = document.querySelector(".sub-own");
+  if (row && shown(row) && innerWidth > 900) {
+    if (row.scrollWidth > row.clientWidth + 1) out.push(`the pages of "${row.getAttribute("aria-label")}" need ${row.scrollWidth} px and have ${row.clientWidth}`);
+    if (own && shown(own) && box(own).right > innerWidth + 1) out.push("Guide and Settings run off the screen");
+  }
+  return out;
 }
 
 // ---------- the pictures ----------
@@ -655,7 +439,7 @@ function compare(was, now) {
 
 // ---------- the walk ----------
 
-const LABEL = { undone: "a small-screen rule undone", menu: "the side menu needs scrolling", wide: "wider than the screen", table: "a table wider than its panel", cut: "cut off", off: "off the screen", short: "button cut short", squeezed: "squeezed", faint: "too faint", over: "over other text", half: "half the row empty", error: "error", band: "Home's first band needs scrolling" };
+const LABEL = { undone: "a small-screen rule undone", menu: "the menu doesn't fit its bar", wide: "wider than the screen", table: "a table wider than its panel", cut: "cut off", off: "off the screen", short: "button cut short", squeezed: "squeezed", faint: "too faint", over: "over other text", line: "beside each other, not on one line", half: "half the row empty", error: "error", band: "Today's first answer needs scrolling" };
 const server = await createServer({ root, configFile: join(root, "vite.config.ts"), logLevel: "error", server: { port: 5639, strictPort: false, hmr: false, watch: null, host: "127.0.0.1" } });
 await server.listen();
 const url = `http://127.0.0.1:${server.httpServer.address().port}/`;
@@ -671,7 +455,9 @@ try {
   });
   for (const d of ["Page", "Runtime"]) await br.cdp(`${d}.enable`);
   await br.cdp("Page.addScriptToEvaluateOnNewDocument", { source: `(${helpers})(); addEventListener("DOMContentLoaded", () => { const s = document.createElement("style"); s.textContent = "*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}.toast{display:none!important}"; document.head.append(s); });` });
-  await br.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  /** Without movement, as a rule: a page is looked at when it stands still. */
+  const still = (on) => br.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: on ? "reduce" : "no-preference" }] });
+  await still(true);
   const size = (s) => br.cdp("Emulation.setDeviceMetricsOverride", { width: s.w, height: s.h, deviceScaleFactor: 1, mobile: s.mobile });
   await size(SIZES[0]);
   await br.cdp("Page.navigate", { url });
@@ -693,17 +479,20 @@ try {
     writeFileSync(join(NOW, `${world}_${p.replace(/[^\w-]+/g, "~")}_${s.id}_${theme}.png`), Buffer.from(data, "base64"));
     shots++;
   };
+  /** This run's share of a list of pages. */
+  const mine = (list) => list.filter((_, i) => i % PARTS === PART - 1);
   const named = (world, p, s, theme) => `${world} #/${p} (${s.id}${theme === "dark" ? ", night" : ""})`;
-  /** The side menu shows whole in a laptop's window, open and folded: at 768 px, and at the 650 a browser's own bars leave of them. */
-  const menuFits = async () => {
-    for (const h of [768, 650]) {
-      await size({ ...SIZES[0], h });
-      for (const fold of [false, true]) {
-        const [needs, has] = await br.run(`(() => { const a = document.querySelector(".app"), was = a.className; a.classList.toggle("rail", ${fold}); const n = document.querySelector(".side-nav"), r = [n.scrollHeight, n.clientHeight]; a.className = was; return r; })()`);
-        if (needs > has + 1) found.push({ kind: "menu", page: here, at: ".side-nav", text: `${fold ? "folded" : "open"} in a window ${h} px high: ${needs} px of menu in ${has}` });
+  /** The two bars of the menu hold every name at any width a computer's window has, on a page of each place. */
+  const menuFits = async (list) => {
+    const firsts = [...new Map(list.map((p) => [p.split(/[/?]/)[0], p])).values()];
+    for (const p of firsts) {
+      await br.run(`__to(${JSON.stringify(p)}, "light")`);
+      for (const w of [901, 1024, 1181, 1261, 1366, 1720]) {
+        await size({ ...SIZES[0], w });
+        for (const text of await br.run(`(${bars})()`)) found.push({ kind: "menu", page: here, at: ".bar-top", text: `at ${w} px, ${text}` });
       }
+      await size(SIZES[0]);
     }
-    await size(SIZES[0]);
   };
   const walk = async (world, list) => {
     for (const s of SIZES) {
@@ -714,9 +503,10 @@ try {
         const tall = await br.run(`__to(${JSON.stringify(p)}, "${theme}")`);
         await look(world, p, s, theme, tall);
         if (p === "home") {
-          const r = await br.run(`(${firstBand})()`);
-          if (!r || r.bottom > r.foot) found.push({ kind: "band", page: here, at: ".needs-you", text: r ? `ends at ${r.bottom} of ${r.foot}` : "missing" });
-          if (s.id === "laptop" && theme === "light") await menuFits();
+          // On a phone the stage comes first: who waits has to show under it, the answer a thumb's move away.
+          const r = await br.run(`(${firstAnswer})()`);
+          if (r.button === null ? r.waits === null : s.id === "phone" ? Math.min(r.button, r.waits ?? 1e9) > r.foot : r.button > r.foot) found.push({ kind: "band", page: here, at: ".needs-you", text: `the first button ends at ${r.button}, who waits starts at ${r.waits}, the screen ends at ${r.foot}` });
+          if (s.id === "laptop" && theme === "light") await menuFits(list);
         }
       }
     }
@@ -725,9 +515,13 @@ try {
   /** A fight watched from the card to the books, each step at every size. */
   const watch = async () => {
     const seen = [];
-    for (const step of ["card", "round", "corner", "result", "books"]) {
+    for (const step of ["card", "round", "call", "corner", "reading", "result", "books"]) {
       here = `night #/fightnight, ${step}`;
-      if (!(await br.run(`__fight("${step}")`))) continue;
+      // The judges' cards are read one by one only to somebody who lets things move.
+      await still(step !== "reading");
+      const there = await br.run(`__fight("${step}")`);
+      await still(true);
+      if (!there) continue;
       seen.push(step);
       for (const s of SIZES) {
         await size(s);
@@ -774,7 +568,7 @@ try {
     await press("^Leave it");
     await step(3, "team");
     // Changing the control is doing the step.
-    await press("^Nutritionist$", ".gd");
+    await press("^Nutritionist", ".gd");
     await step(4, "report");
     await press("^On to the plan");
     await step(4, "plan");
@@ -811,13 +605,16 @@ try {
     console.log(`  guide: ${seen.join(", ")}`);
   };
   // Before a career: the title, New Career, the guide.
-  if (!IN || IN.includes("start")) await walk("start", ["", "new", "help"]);
-  for (const world of ["guide", "ufc", "year", "night", "amateur", "agency"]) {
+  if (!IN || IN.includes("start")) await walk("start", mine(["", "new", "help", "help?part=camp", "new/hand/0", "new/hand/1", "new/hand/2", "new/hand/3", "new/hand/4", "new/door/1", "new/door/5", "new/door/99", "new/real/0", "new/real/3", "new/agency/2", "editor", "editor/fighters/ufc-ilia-topuria", "editor/gyms", "editor/pack"]));
+  for (const world of ["guide", "ufc", "talks", "year", "night", "amateur", "agency", "empty", "owner", "retired"]) {
     // The year goes on from the UFC's world.
     if (IN && !IN.includes(world) && !(world === "ufc" && IN.includes("year"))) continue;
     if (world === "night" && ONLY && !ONLY.includes("fightnight")) continue;
     if (world === "guide" && ONLY && !ONLY.includes("guide")) continue;
-    const day = await br.run(`__make.${world}()`);
+    // What the talks brought isn't in the next career.
+    await br.run("delete window.__busy");
+    // The night of somebody who goes the distance: the judges' cards are part of it.
+    const day = await br.run(`__make.${world}(${world === "night" ? '"ufc-merab-dvalishvili"' : ""})`);
     if (world === "night") {
       await watch();
       continue;
@@ -826,7 +623,7 @@ try {
       await guide();
       continue;
     }
-    const list = await br.run("__pages()");
+    const list = mine(await br.run("__pages()"));
     console.log(`  ${world}: day ${day}, ${list.length} pages`);
     if (!IN || IN.includes(world)) await walk(world, list);
   }

@@ -66,8 +66,8 @@ const SPEC_STYLES: Record<string, { groups?: string[]; ids?: string[] }> = {
   "Back takes": { ids: ["backTaker", "rider", "crucifix"] },
   "Leg locks": { ids: ["legLocker"] },
   "Top pressure": { ids: ["smother", "passer", "positional", "pounder"] },
-  "Guard and sweeps": { ids: ["guard", "sweeper", "guardPuller", "guardStriker"] },
-  "Wrestle-grappling": { ids: ["scrambler", "catchWrestler", "frontHead", "getup"] },
+  "Guard and sweeps": { ids: ["guard", "sweeper", "guardPuller", "guardStriker", "standup"] },
+  "Wrestle-grappling": { ids: ["scrambler", "catchWrestler", "frontHead", "getup", "escape"] },
   "No-gi submissions": { ids: ["subHunter", "guillotine", "judoFinisher"] },
 };
 
@@ -96,12 +96,6 @@ export function wageFor(q: number, rep = 50): number {
 export function qualityWord(q: number): string {
   return q >= 92 ? "World-class" : q >= 84 ? "Elite" : q >= 72 ? "Very good" : q >= 60 ? "Good" : q >= 50 ? "Decent" : "Learning";
 }
-
-export const LEVEL_TEXT: Record<StaffMember["level"], string> = {
-  0: "Works with anyone",
-  1: "Works with pros at regional level or above",
-  2: "Works with ranked or major-stage fighters only",
-};
 
 /** A person made for a role at about the quality asked. */
 export function makePerson(w: World, rng: Rng, role: TeamRole, q: number, home: string): StaffMember {

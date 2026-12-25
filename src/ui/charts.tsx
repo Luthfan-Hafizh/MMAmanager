@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 const W = 600;
 
 /** A fight's chance to win: red above the middle line for the red corner, blue below for the blue one. */
-export function WinChart({ series, total, roundSec, names, marks = [], height = 110, width = W, bare }: {
+export function WinChart({ series, total, roundSec, names, marks = [], height = 110, bare }: {
   series: [number, number][];
   /** Seconds of fight the x axis covers (the scheduled rounds, or more after an extra round). */
   total: number;
@@ -15,14 +15,13 @@ export function WinChart({ series, total, roundSec, names, marks = [], height = 
   /** Moments to mark (knockdowns): seconds since the first bell, and for whom. */
   marks?: { at: number; side: 0 | 1; label: string }[];
   height?: number;
-  /** The drawing's width: a narrower one for a narrow column keeps the chart from flattening. */
-  width?: number;
   /** The line alone, without the names and rounds under it (the live screen's strip). */
   bare?: boolean;
 }) {
   if (series.length < 2) return null;
   const H = height;
-  const VW = width;
+  // As tall as asked at any width: the lines and marks are drawn with strokes that don't stretch.
+  const VW = W;
   const x = (t: number) => (Math.min(t, total) / total) * VW;
   const y = (p: number) => (1 - p) * (H - 16) + 8;
   const line = series.map(([t, p], i) => `${i ? "L" : "M"}${x(t).toFixed(1)},${y(p).toFixed(1)}`).join("");
@@ -33,7 +32,7 @@ export function WinChart({ series, total, roundSec, names, marks = [], height = 
   const p = last[1];
   return (
     <figure className="chart win-chart">
-      <svg viewBox={`0 0 ${VW} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Chance to win over the fight: ${names[0]} ${Math.round(p * 100)}%, ${names[1]} ${Math.round((1 - p) * 100)}% now`}>
+      <svg viewBox={`0 0 ${VW} ${H}`} style={{ height: H }} preserveAspectRatio="none" role="img" aria-label={`Chance to win over the fight: ${names[0]} ${Math.round(p * 100)}%, ${names[1]} ${Math.round((1 - p) * 100)}% now`}>
         <defs>
           <clipPath id={`${id}a`}><rect x="0" y="0" width={VW} height={y(0.5)} /></clipPath>
           <clipPath id={`${id}b`}><rect x="0" y={y(0.5)} width={VW} height={H} /></clipPath>
@@ -43,7 +42,7 @@ export function WinChart({ series, total, roundSec, names, marks = [], height = 
         <path className="fill-a" d={area} clipPath={`url(#${id}a)`} />
         <path className="fill-b" d={area} clipPath={`url(#${id}b)`} />
         <path className="line" d={line} vectorEffect="non-scaling-stroke" />
-        {marks.map((m, i) => <circle key={i} className={`mark s${m.side}`} cx={x(m.at)} cy={m.side === 0 ? 8 : H - 8} r={4}><title>{m.label}</title></circle>)}
+        {marks.map((m, i) => <path key={i} className={`dot s${m.side}`} d={`M${x(m.at).toFixed(1)},${m.side === 0 ? 8 : H - 8}h0.01`} vectorEffect="non-scaling-stroke"><title>{m.label}</title></path>)}
       </svg>
       {!bare && <figcaption>
         <span className="a">{names[0]} {Math.round(p * 100)}%</span>

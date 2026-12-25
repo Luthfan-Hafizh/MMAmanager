@@ -8,6 +8,8 @@
 // fight plan, the night) and a promotion's new owner through the first card (the main event, the
 // ticket price, the night, the books): `kind` on career.guide says which.
 
+import { ticketMoney } from "./modes";
+import { cutsText } from "./share";
 import type { Bout, Fighter, Message, World } from "../model/types";
 import { Rng } from "../core/rng";
 import { fmtDate } from "../core/time";
@@ -249,7 +251,7 @@ export function guideSays(w: World, at: GuideMark): string {
       const what = am ? "An offer is who and when: amateurs fight for the record, not a purse." : "An offer is who, when and for how much.";
       // A late call isn't one to hurry into.
       if (days < 21) return `${what} This one is ${plural(days, "day")} away: ${o?.shortNotice && !am ? "better money, and no time for a camp" : "not much time for a camp"}. Take it if you like the fight. If not, turn it down: another offer comes.`;
-      return `${what} ${weeks} weeks is ${weeks >= 8 ? "time for a full camp" : weeks >= 4 ? "enough for a camp" : "a short camp, but a camp"}: accept it and we start.`;
+      return `${what} ${plural(weeks, "week")} is ${weeks >= 8 ? "time for a full camp" : weeks >= 4 ? "enough for a camp" : "a short camp, but a camp"}: accept it and we start.`;
     }
     case "training":
       return "I build the week around what you want to work on. Pick a focus and how hard we go, or leave it balanced and normal.";
@@ -417,7 +419,7 @@ function agencyNow(w: World, g: Guide): GuideNow | null {
   if (!b) {
     const m = w.inbox.find((x) => x.kind === "offer" && x.needs && !x.done && !x.past && !!x.fighter && w.career.fighters.includes(x.fighter));
     if (m) return step("aoffer", xSays(w, "offer"), { to: `/inbox/${m.id}`, mark: "offer", msg: m.id });
-    return step("aoffer", "Offers for your clients come to the inbox. Continue moves the days on, and an offer stops them.");
+    return step("aoffer", "Offers for your clients come in Messages. Continue moves the days on, and an offer stops them.");
   }
   const mine = w.career.fighters.includes(b.a) ? b.a : b.b;
   if (b.status === "booked") {
@@ -469,19 +471,19 @@ function xSays(w: World, at: GuideMark): string {
   const pr = w.career.promoter;
   switch (at) {
     case "scout": {
-      const lead = `An agency is its clients. Every fighter you could sign is here: Interest says how likely a pitch lands at your ${a?.cut ?? 20}% cut.`;
-      if (w.career.fighters.length) return `${lead} Pitch a prospect, or leave the stable as it is for now.`;
+      const lead = `An agency is its clients. These are the ones worth a call, with the chance they sign at your ${a?.cut ?? 20}% before you've said a word.`;
+      if (w.career.fighters.length) return `${lead} Sit down with one, or leave the stable as it is for now.`;
       // Offers come for clients: with none, there is nothing to wait for.
-      return w.career.pitches.length ? `${lead} No clients yet, and offers only come for clients: pitch to someone else.` : `${lead} Pitch a prospect: offers only come for clients.`;
+      return w.career.pitches.length ? `${lead} No clients yet, and offers only come for clients: sit down with someone else.` : `${lead} Sit down with one: offers only come for clients.`;
     }
     case "offer":
-      return `A fight offer for a client: who, when and for how much. ${a?.cut ?? 20}% of the purse is yours. Accept it, ask for more, or turn it down and wait for the next.`;
+      return `A fight offer for a client: who, when and for how much. ${cutsText(w)} of the purse is yours. Accept it, ask for more, or turn it down and wait for the next.`;
     case "plan":
       return "The coach's read of the fight and the plan that goes with it. Your client fights it: take it as it is, or change anything below.";
     case "fight":
       return "Your client's fight is on. Watch it live: calls come up during the rounds, and the corner has a minute between them.";
     case "why":
-      return "What decided it, the biggest thing first. The purse, and your cut of it, is in the inbox.";
+      return "What decided it, the biggest thing first. The purse, and your cut of it, is in Messages.";
     case "card": {
       const ev = ownerCard(w);
       return ev
@@ -489,10 +491,10 @@ function xSays(w: World, at: GuideMark): string {
         : "The next card needs a main event: two of your free fighters at one weight.";
     }
     case "tickets":
-      return `A ticket costs ${money(Math.round(45 * (pr?.price ?? 1)))}. Dearer tickets thin the crowd and cheaper ones fill it: the next cards show what each price brings in.`;
+      return `A ticket costs ${pr ? money(ticketMoney(pr.id, pr.price)) : "$45"}. Dearer tickets thin the crowd and cheaper ones fill it: each price shows what it would bring in.`;
     case "books":
       return pr
-        ? `The first card's books: the gate and the TV money in, the purses and about $15,000 for the venue out. ${pr.profit >= 0 ? `${money(pr.profit)} made so far.` : `${money(-pr.profit)} down so far: small shows often start that way.`}`
+        ? `The first card's books: the gate and the TV money in, the purses and the venue out. ${pr.profit >= 0 ? `${money(pr.profit)} made so far.` : `${money(-pr.profit)} down so far: small shows often start that way.`}`
         : "";
     default:
       return "";

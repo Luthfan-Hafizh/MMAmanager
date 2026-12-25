@@ -6,9 +6,9 @@
 // champions defend at home, which keeps the belts moving.
 
 import type { Rng } from "../core/rng";
-import { clamp } from "../core/util";
+import { clamp, plural } from "../core/util";
 import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/divisions";
-import { PROMOTIONS } from "../data/promotions";
+import { PROMOTIONS, the, The } from "../data/promotions";
 import type { Bout, Fighter, Message, MMAEvent, World } from "../model/types";
 import { addNews, fullName, titleWeights, touch, weightsText } from "../world/core";
 import { currentReign } from "../world/belts";
@@ -81,7 +81,7 @@ export function callSuperfight(w: World, f: Fighter): string {
   addNews(w, { kind: "booking", promo: f.promo, fighters: [f.id, t.id], big: PROMOTIONS[f.promo].tier !== "local", text: `${fullName(f)} calls for a champion-versus-champion fight with ${fullName(t)}, the ${PROMOTIONS[f.promo].short} ${dn} champion.` });
   const odds = superfightOdds(w, f, t);
   const mood = odds >= 0.6 ? "The promotion loves the idea" : odds >= 0.4 ? "The promotion will think about it" : "The promotion is lukewarm: another defence or two would help";
-  return `${f.surname} calls out ${fullName(t)}, the ${dn} champion. ${mood}; when the next fight is due, it could be for the ${dn} belt.`;
+  return `${w.career.mode === "manager" ? `${f.surname} calls` : "You call"} out ${fullName(t)}, the ${dn} champion. ${mood}; when the next fight is due, it could be for the ${dn} belt.`;
 }
 
 /**
@@ -175,11 +175,11 @@ export function secondBeltMonthly(w: World, rng: Rng): void {
       fighter: f.id,
       from: `${p.short} matchmaker`,
       subject: third ? "A belt at a third weight?" : "Go for the second belt?",
-      body: `${why.replace(/^./, (c) => c.toUpperCase())}: the ${p.short} thinks ${f.surname} has cleared out ${home}. ${third ? `A champion at ${weightsText(won)} already, ${f.surname} could try for what ${threeWeights(w, f) ? "almost nobody" : "nobody"} has done here: a title at a third weight. ` : ""}${vacant ? `The ${dn} title is vacant, and it wants ${f.surname} in the fight for it, against ${fullName(t)}, the best of the ${dn}s` : `It wants champion against champion: ${fullName(t)}, ${dn} champion, for the ${dn} title`}, ${up ? `up at ${DIVISIONS[div].limit} lb` : `down at ${DIVISIONS[div].limit} lb`}. The ${home} belt stays with ${f.surname} until the fight; win, and there are two belts to choose between. Say yes, and it's the next fight once both are free.`,
+      body: `${why.replace(/^./, (c) => c.toUpperCase())}: ${the(p.id)} thinks you've cleared out ${home}. ${third ? `A champion at ${weightsText(won)} already, you could try for what ${threeWeights(w, f) ? "almost nobody" : "nobody"} has done here: a title at a third weight. ` : ""}${vacant ? `The ${dn} title is vacant, and it wants you in the fight for it, against ${fullName(t)}, the best of the ${dn}s` : `It wants champion against champion: ${fullName(t)}, ${dn} champion, for the ${dn} title`}, ${up ? `up at ${DIVISIONS[div].limit} lb` : `down at ${DIVISIONS[div].limit} lb`}. The ${home} belt stays with you until the fight; win, and there are two belts to choose between. Say yes, and it's the next fight once both are free.`,
       needs: true,
       actions: [
-        { id: "sbelt:yes", label: `Go for the ${dn} belt`, primary: true },
-        { id: "sbelt:no", label: `Stay and defend at ${home}` },
+        { id: "sbelt:yes", label: `Go for the ${dn} belt`, primary: true, hint: `The next fight is for the title at ${DIVISIONS[div].limit} lb. Win, and there are two belts to choose between.` },
+        { id: "sbelt:no", label: `Stay and defend at ${home}`, hint: "The next contender here is next." },
       ],
       data: { kind: "secondbelt", target: t.id, div, vacant: vacant ? 1 : 0 },
       facts: [
@@ -210,9 +210,9 @@ export function idleChampMonthly(w: World): void {
       fighter: f.id,
       from: `${p.short} matchmaker`,
       subject: "The belt needs defending",
-      body: `Nine months without a fight, and fit: the ${p.short} wants a defence booked. Past a year out, it makes an interim title and the ${DIVISIONS[f.div].name.toLowerCase()} division moves on without ${f.surname}. Take the next title offer, or pick a busier plan at the top of the fighter page.`,
+      body: `Nine months without a fight, and fit: ${the(p.id)} wants a defence booked. Past a year out, it makes an interim title and the ${DIVISIONS[f.div].name.toLowerCase()} division moves on without you. Take the next title offer, or pick a busier plan on your profile, under Champion's plan.`,
       facts: [
-        { k: "Last fight", v: `${Math.round(idle / 30.4)} months ago`, tone: "warn" },
+        { k: "Last fight", v: `${plural(Math.round(idle / 30.4), "month")} ago`, tone: "warn" },
         { k: "Interim title", v: "Made after a year out", tone: "bad" },
       ],
     });
@@ -230,14 +230,14 @@ export function answerSecondBelt(w: World, m: Message, action: string): string {
   const sf = vacant ? vacantTarget(w, f) : superfightTarget(w, f);
   if (action === "sbelt:no") {
     adjustRapport(w, f, f.promo, -1, "Turned down the second belt");
-    return `${f.surname} stays at ${DIVISIONS[f.div].name.toLowerCase()}. The matchmaker books the next defence as usual.`;
+    return `You stay at ${DIVISIONS[f.div].name.toLowerCase()}. The matchmaker books the next defence as usual.`;
   }
   if (!t || !div || !sf || (!vacant && sf.t.id !== t.id) || sf.div !== div) return `The ${DIVISIONS[div ?? f.div].name.toLowerCase()} belt has changed hands since: the idea is off for now.`;
   fc.superfight = { target: sf.t.id, div, until: w.day + 300, asked: true, vacant: vacant || undefined };
   adjustRapport(w, f, f.promo, 2, "Said yes to the second belt");
   f.pop = clamp(f.pop + 1.5, 0, 100);
   addHeat(w, f, t, 8, "Champion against champion, the promotion's idea");
-  addNews(w, { kind: "booking", promo: f.promo, fighters: [f.id, t.id], big: true, text: `The ${PROMOTIONS[f.promo].short} wants champion against champion: ${fullName(f)} will challenge ${fullName(t)} for the ${DIVISIONS[div].name.toLowerCase()} title.` });
+  addNews(w, { kind: "booking", promo: f.promo, fighters: [f.id, t.id], big: true, text: `${The(f.promo)} wants champion against champion: ${fullName(f)} will challenge ${fullName(t)} for the ${DIVISIONS[div].name.toLowerCase()} title.` });
   return `Yes it is. When the next fight is due and ${t.surname} is free, it's champion against champion for the ${DIVISIONS[div].name.toLowerCase()} belt, with the ${DIVISIONS[f.div].name.toLowerCase()} title kept meanwhile.`;
 }
 
@@ -286,16 +286,14 @@ export function offerTwoBelts(w: World, f: Fighter, b: Bout): void {
     ref: b.id,
     from: `${p.short} matchmaker`,
     subject: "Two belts: which one do you keep?",
-    body: `${fullName(f)} holds the ${p.short} ${name(home)} and ${name(other)} titles. Two divisions can't wait on one champion, so the promotion wants a decision. Keep the ${name(other)} belt and ${f.surname} fights at ${name(other)} (${DIVISIONS[other].limit} lb) from now on, with the ${name(home)} title vacated; keep the ${name(home)} belt and the ${name(other)} title is vacant again.`,
+    body: `You hold the ${p.short} ${name(home)} and ${name(other)} titles. Two divisions can't wait on one champion, so the promotion wants a decision. Keep the ${name(other)} belt and you fight at ${name(other)} (${DIVISIONS[other].limit} lb) from now on, with the ${name(home)} title vacated; keep the ${name(home)} belt and the ${name(other)} title is vacant again.`,
     needs: true,
     actions: [
-      { id: `belts:keep:${other}`, label: `Keep the ${name(other)} belt`, primary: up },
-      { id: `belts:keep:${home}`, label: `Keep the ${name(home)} belt`, primary: !up },
+      { id: `belts:keep:${other}`, label: `Keep the ${name(other)} belt`, primary: up, hint: `Fights at ${DIVISIONS[other].limit} lb from now on. The ${name(home)} title is vacated.` },
+      { id: `belts:keep:${home}`, label: `Keep the ${name(home)} belt`, primary: !up, hint: `Stays at ${DIVISIONS[home].limit} lb. The ${name(other)} title is vacated.` },
     ],
     facts: [
       { k: "Holds", v: `${p.short} ${DIVISIONS[home].name} and ${DIVISIONS[other].name}`, tone: "good" },
-      { k: `Keep ${DIVISIONS[other].name}`, v: `Move to ${DIVISIONS[other].limit} lb; ${name(home)} vacated` },
-      { k: `Keep ${DIVISIONS[home].name}`, v: `Stay at ${DIVISIONS[home].limit} lb; ${name(other)} vacated` },
     ],
     data: { kind: "twobelts" },
   });
@@ -305,15 +303,19 @@ export function offerTwoBelts(w: World, f: Fighter, b: Bout): void {
 export function answerTwoBelts(w: World, m: Message, action: string): string {
   const f = m.fighter ? w.fighters[m.fighter] : undefined;
   const keep = action.split(":")[2] as DivisionId;
-  if (!f || !f.promo || !DIVISIONS[keep]) return "";
-  const promo = f.promo;
+  return f && DIVISIONS[keep] ? keepBelt(w, f, keep) : "";
+}
+
+/** A champion of two weights settles for one belt: the answer to the promotion's question, or a move to the other belt's weight. */
+export function keepBelt(w: World, f: Fighter, keep: DivisionId): string {
   const held = beltsHeld(w, f);
-  if (!held.includes(keep)) return "";
+  if (!f.promo || !held.includes(keep)) return "";
+  const promo = f.promo;
   const gone = held.filter((d) => d !== keep);
   for (const d of gone) vacateOne(w, f, promo, d, "weight", keep);
   if (keep !== f.div) shiftWeight(w, f, keep);
   const name = (d: DivisionId) => DIVISIONS[d].name.toLowerCase();
   for (const d of gone) addNews(w, { kind: "title", promo, fighters: [f.id], big: true, text: `${fullName(f)} gives up the ${PROMOTIONS[promo].short} ${name(d)} title to stay the ${name(keep)} champion.` });
   touch(w);
-  return `${f.surname} keeps the ${name(keep)} belt; the ${gone.map(name).join(" and ")} title is vacant. ${f.surname} fights at ${name(keep)} (${DIVISIONS[keep].limit} lb).`;
+  return `${w.career.mode === "manager" ? `${f.surname} keeps` : "You keep"} the ${name(keep)} belt; the ${gone.map(name).join(" and ")} title is vacant. ${w.career.mode === "manager" ? `${f.surname} fights` : "You fight"} at ${name(keep)} (${DIVISIONS[keep].limit} lb).`;
 }

@@ -9,12 +9,12 @@
 // at a press conference can turn into a shoving match and a fine.
 
 import type { Rng } from "../core/rng";
-import { clamp, money, nth, noticeText } from "../core/util";
+import { capital, lowerStart, clamp, countWord, money, nth, noticeText, plural, withA, tidyText } from "../core/util";
 import { ageAt, fmtDate } from "../core/time";
 import { altitudeOf, metres, townOf } from "../data/altitude";
-import { countryOf } from "../data/countries";
+import { countryOf, landOf } from "../data/countries";
 import { DIVISIONS } from "../data/divisions";
-import { PROMOTIONS } from "../data/promotions";
+import { PROMOTIONS, the, The } from "../data/promotions";
 import { FIGHT_STYLES } from "../data/fightstyles";
 import { lowDetail, methodPhrase, roundWords } from "../engine/sim";
 import { groundScore, groupScore } from "../model/attributes";
@@ -33,11 +33,12 @@ import { bmfEligible, callOut } from "./social";
 import { callSuperfight, canCallSuperfight, superfightTarget } from "./superfight";
 import { boutLimit } from "./shortnotice";
 import { afterSession, calledIt, comebackQuestions, prPop, prSoften, walkOutEffects } from "./pressbook";
+import { faceQuestion, followReply, headlines, pressOn, reporterFelt, roomAfter, roomWorth, yourReporter } from "../story/press";
 
 export const TONE_NAME: Record<AnswerTone, string> = { respect: "Respectful", confident: "Confident", trash: "Trash talk", funny: "Funny", deflect: "Deflect" };
 
 const OUTLETS = ["Cageside Daily", "The Fight Ledger", "Octagon Weekly", "Ground Game Radio", "The Fight Desk", "Corner Talk", "MMA Wire", "The Undercard"];
-const REPORTERS = ["Mike Ortega", "Sarah Lindqvist", "Tom Okafor", "Ben Carrow", "Lena Park", "Jon Ferris", "Alex Moreau", "Rui Santos", "Kate Moloney", "Darren Hale", "Nadia Petrova", "Chris Walden"];
+export const REPORTERS = ["Mike Ortega", "Sarah Lindqvist", "Tom Okafor", "Ben Carrow", "Lena Park", "Jon Ferris", "Alex Moreau", "Rui Santos", "Kate Moloney", "Darren Hale", "Nadia Petrova", "Chris Walden"];
 
 export function tierFine(b: Pick<Bout, "promo">): number {
   const tier = PROMOTIONS[b.promo].tier;
@@ -113,7 +114,7 @@ function farewellQuestions(w: World, f: Fighter, opp: Fighter): Q[] {
   const belts = f.reigns > 0 ? `, ${f.reigns === 1 ? "a title reign" : `${f.reigns} title reigns`}` : "";
   // A place in the all-time book, if there is one to mention.
   const top = recordStanding(w, f)[0];
-  const book = top?.startsWith("Holds ") || top?.startsWith("Shares ") ? top.replace(/^(Holds|Shares) /, "").replace(/ (d+)$/, "") : top?.split(", ")[0];
+  const book = top?.startsWith("Holds ") || top?.startsWith("Shares ") ? top.replace(/^(Holds|Shares) /, "").replace(/ \(\d+\)$/, "") : top?.split(", ")[0];
   const age = Math.floor(ageAt(f.birth, w.day));
   return [
     {
@@ -128,7 +129,7 @@ function farewellQuestions(w: World, f: Fighter, opp: Fighter): Q[] {
     },
     {
       first: 2,
-      q: `${recordText(f)}${n ? `, ${n} fights on ${s} cards` : ""}${belts}${book ? `, ${book}` : ""}. How do you want to be remembered?`,
+      q: `${recordText(f)}${n ? `, ${plural(n, "fight")} on ${s} cards` : ""}${belts}${book ? `, ${book}` : ""}. How do you want to be remembered?`,
       answers: [
         { tone: "respect", text: "As someone who showed up, fought anyone they put in front of me and never ducked a name." },
         { tone: "confident", text: f.reigns > 0 ? "As one of the best to ever do it. The record says it for me." : "As someone nobody wanted to fight. Ask around." },
@@ -232,19 +233,10 @@ function hurtWords(detail: string): string {
 }
 
 /** "an armbar", "a rear-naked choke". */
-function withA(d: string): string {
-  return `${/^[aeiou]/i.test(d) && !/^(un[ai]|use|eu|one)/i.test(d) ? "an" : "a"} ${d}`;
-}
-
 /** The blow that ended it: "punches", "a head kick", "elbows and punches", "a knee to the body". */
 function blowWords(detail: string): string {
   const d = lowDetail(detail);
   return /s$/.test(d.split(" and ")[0]) ? d : withA(d);
-}
-
-/** Two to nine in words, for the start of a question. */
-function countWord(n: number): string {
-  return ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"][n] ?? String(n);
 }
 
 /** The foul behind a disqualification: "an eye poke", "repeated fouls", "strikes to the back of the head". */
@@ -825,11 +817,10 @@ function weightQuestion(w: World, f: Fighter, b: Bout, prev: Bout | undefined): 
  */
 function storyQuestions(w: World, f: Fighter, opp: Fighter, b: Bout): Q[] {
   const out: Q[] = [];
-  const short = PROMOTIONS[b.promo].short;
   const prev = lastBefore(w, f, b.day);
   if (prev && b.day - prev.b.day >= 300)
     out.push({
-      q: `This is your first fight in ${Math.round((b.day - prev.b.day) / 30.4)} months. Any worries about ring rust?`,
+      q: `This is your first fight in ${plural(Math.round((b.day - prev.b.day) / 30.4), "month")}. Any worries about ring rust?`,
       answers: [
         { tone: "respect", text: "It's been a long time, and I've missed it. I'll be sharp." },
         { tone: "confident", text: "Rust? I've been sparring with the best in the gym every day." },
@@ -839,17 +830,17 @@ function storyQuestions(w: World, f: Fighter, opp: Fighter, b: Bout): Q[] {
     });
   if (prev && stageFights(w, f, b.promo) === 0)
     out.push({
-      q: `Your first fight in the ${short}. Nerves?`,
+      q: `Your first fight in ${the(b.promo)}. Nerves?`,
       answers: [
         { tone: "respect", text: "It's what I've worked for since I was a kid. I'm going to enjoy every second." },
         { tone: "confident", text: "No. I've waited a long time for this, and I belong here." },
-        { tone: "trash", text: `The ${short} should have signed me years ago.` },
+        { tone: "trash", text: `${The(b.promo)} should have signed me years ago.` },
         { tone: "deflect", text: "Same cage, same work." },
       ],
     });
   else if (lastBefore(w, opp, b.day) && stageFights(w, opp, b.promo) === 0)
     out.push({
-      q: `It's ${opp.surname}'s first fight in the ${short}. Are you the welcoming committee?`,
+      q: `It's ${opp.surname}'s first fight in ${the(b.promo)}. Are you the welcoming committee?`,
       answers: [
         { tone: "respect", text: "Everyone gets a first night here. I'll make sure {he} remembers it." },
         { tone: "confident", text: "Welcome to the big leagues." },
@@ -913,7 +904,7 @@ function storyQuestions(w: World, f: Fighter, opp: Fighter, b: Bout): Q[] {
   if (gap >= 8)
     out.push({
       topic: "age",
-      q: `${opp.surname} is ${gap} years younger than you. Is youth on {his} side?`,
+      q: `${opp.surname} is ${plural(gap, "year")} younger than you. Is youth on {his} side?`,
       answers: [
         { tone: "respect", text: "{He}'s got the legs, I've got the experience. It'll be a good fight." },
         { tone: "confident", text: "Experience beats youth on fight night." },
@@ -924,7 +915,7 @@ function storyQuestions(w: World, f: Fighter, opp: Fighter, b: Bout): Q[] {
   else if (gap <= -8)
     out.push({
       topic: "age",
-      q: `You're ${-gap} years younger than ${opp.surname}. A changing of the guard?`,
+      q: `You're ${plural(-gap, "year")} younger than ${opp.surname}. A changing of the guard?`,
       answers: [
         { tone: "respect", text: "{He}'s a great of this sport. I grew up watching {him}." },
         { tone: "confident", text: "{His} time is up. Mine starts now." },
@@ -970,7 +961,7 @@ function matchupQuestions(w: World, rng: Rng, f: Fighter, opp: Fighter, b: Bout)
   if (reach >= 3)
     out.push({
       topic: "body",
-      q: `${opp.surname} has a ${reach}-inch reach advantage. How do you get inside?`,
+      q: `${opp.surname} has ${withA(`${reach}-inch`)} reach advantage. How do you get inside?`,
       answers: [
         { tone: "respect", text: "{He} uses that reach well. We've worked on closing the distance every day." },
         { tone: "confident", text: "Reach means nothing when you're backing up." },
@@ -1077,7 +1068,7 @@ function matchupQuestions(w: World, rng: Rng, f: Fighter, opp: Fighter, b: Bout)
   if (fights >= 8 && or.koL + or.subL === 0)
     out.push({
       topic: "danger",
-      q: `${opp.surname} has never been finished in ${fights} fights. Are you the first?`,
+      q: `${opp.surname} has never been finished in ${plural(fights, "fight")}. Are you the first?`,
       answers: [
         { tone: "respect", text: "That tells you how tough {he} is. I'm ready for fifteen hard minutes." },
         { tone: "confident", text: "There's a first time for everything." },
@@ -1171,15 +1162,13 @@ function matchupQuestions(w: World, rng: Rng, f: Fighter, opp: Fighter, b: Bout)
 /**
  * Small talk, for when the fight has little story: camp, the plan, the opponent, the fighter's life,
  * the night around them. Each one has a few ways of being asked, and some come from the fighter's
- * world (the head coach by name, a teammate on the same card, the flag far from home, the main
+ * world (a made-up gym's head coach by name, a teammate on the same card, the flag far from home, the main
  * event), so media day doesn't ask the same two things every time. Asked last.
  */
 function smallTalk(w: World, rng: Rng, f: Fighter, opp: Fighter, b: Bout): Q[] {
   const g = w.gyms[f.gym];
   const gym = g?.name;
-  const coach = g?.headCoach;
   const ev = w.events[b.ev];
-  const short = PROMOTIONS[b.promo].short;
   const tier = PROMOTIONS[b.promo].tier;
   const all: NonNullable<Q>[] = [
     {
@@ -1273,20 +1262,22 @@ function smallTalk(w: World, rng: Rng, f: Fighter, opp: Fighter, b: Bout): Q[] {
       ],
     },
   ];
-  // The head coach, if the gym has one by name.
-  if (coach)
+  // The head coach: a real one isn't named, here or in the answer.
+  if (g?.headCoach) {
+    const coach = g.real ? "your head coach" : g.headCoach;
     all.push({
-      q: pick(rng, [`What has ${coach} told you about this one?`, `${coach} will be in your corner. What makes it work between you?`]),
+      q: pick(rng, [`What has ${coach} told you about this one?`, `${capital(coach)} will be in your corner. What makes it work between you?`]),
       answers: [
-        { tone: "respect", text: `Everything I am in there, I owe to ${coach}. I listen.` },
+        { tone: "respect", text: `Everything I am in there, I owe to ${g.real ? "my coach" : g.headCoach}. I listen.` },
         { tone: "confident", text: "That we've done the work, and now I go and show it." },
         { tone: "funny", text: "To stop talking to the press and go and rest." },
         { tone: "deflect", text: "That stays between us." },
       ],
     });
+  }
   // A fight away from home: a word for the people watching there.
   if (ev && ev.country !== f.country) {
-    const home = countryOf(f.country).name;
+    const home = landOf(f.country);
     all.push({
       q: pick(rng, [`A message for the fans watching back in ${home}?`, `You're a long way from ${home}. What does the flag mean to you on the walk?`]),
       answers: [
@@ -1300,7 +1291,7 @@ function smallTalk(w: World, rng: Rng, f: Fighter, opp: Fighter, b: Bout): Q[] {
   // The big shows pay a bonus for the best performances.
   if (tier === "major" || tier === "league")
     all.push({
-      q: pick(rng, [`The ${short} pays a bonus for the best performances. Is it on your mind?`, "Are you thinking about the performance bonus?"]),
+      q: pick(rng, [`${The(b.promo)} pays a bonus for the best performances. Is it on your mind?`, "Are you thinking about the performance bonus?"]),
       answers: [
         { tone: "respect", text: "If I win the right way, the bonus takes care of itself." },
         { tone: "confident", text: "I've already picked out what I'm spending it on." },
@@ -1369,7 +1360,7 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
   if (or.koW >= 4 && or.koW >= or.subW * 2)
     out.push({
       topic: "danger",
-      q: `${opp.surname} has ${or.koW} knockouts in ${or.w} wins. How do you deal with that power?`,
+      q: `${opp.surname} has ${plural(or.koW, "knockout")} in ${plural(or.w, "win")}. How do you deal with that power?`,
       answers: [
         { tone: "respect", text: "{He} can end it with one shot. I won't give {him} the chance." },
         { tone: "confident", text: "{He}'s never hit anyone like me, and {he}'s never been hit by anyone like me." },
@@ -1380,7 +1371,7 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
   else if (or.subW >= 4 && or.subW >= or.koW * 2)
     out.push({
       topic: "danger",
-      q: `${or.subW} of ${opp.surname}'s ${or.w} wins came by submission. How careful do you have to be on the mat?`,
+      q: `${or.subW} of ${opp.surname}'s ${plural(or.w, "win")} came by submission. How careful do you have to be on the mat?`,
       answers: [
         { tone: "respect", text: "Very. One mistake and {he}'ll take it. We've drilled every escape." },
         { tone: "confident", text: "{He} has to get me down first, and {he} won't." },
@@ -1391,7 +1382,7 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
   else if (or.koW + or.subW >= 3)
     out.push({
       topic: "danger",
-      q: `${opp.surname} has ${or.koW} knockout${or.koW === 1 ? "" : "s"}${or.subW ? ` and ${or.subW} submission${or.subW === 1 ? "" : "s"}` : ""} in ${or.w} wins. What worries you most?`,
+      q: `${opp.surname} has ${or.koW} knockout${or.koW === 1 ? "" : "s"}${or.subW ? ` and ${or.subW} submission${or.subW === 1 ? "" : "s"}` : ""} in ${plural(or.w, "win")}. What worries you most?`,
       answers: [
         { tone: "respect", text: "{He}'s dangerous everywhere, and I've prepared for all of it." },
         { tone: "confident", text: "Nothing. I've seen it all on tape, and I've got answers for it." },
@@ -1424,7 +1415,7 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
       answers: [
         { tone: "respect", text: "It's the fans' belt. I'll give them a war." },
         { tone: "confident", text: "It means I'm the baddest in the sport, and I'll prove it." },
-        { tone: "trash", text: `${opp.surname} isn't a BMF. {He}'s a tough guy on social media.` },
+        { tone: "trash", text: `${opp.surname} isn't a BMF. {He} only talks tough on social media.` },
         { tone: "funny", text: "It means I can't say no to anything for a year." },
       ],
     });
@@ -1620,12 +1611,12 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
   // The styles: one side of the opponent's game, and what the fighter has for it.
   const ost = fightStyle(opp);
   const side = rng.pick(["s", "w", "g"] as const);
-  const asked = FIGHT_STYLES[ost[side]].name.toLowerCase();
+  const asked = lowerStart(FIGHT_STYLES[ost[side]].name);
   const grappler = groundScore(f.attrs) > groupScore(f.attrs, "striking");
   out.push(
     side === "s"
       ? {
-          q: `${opp.surname} is a ${asked}. Do you want to stand and trade with {him}?`,
+          q: `${opp.surname} is ${withA(asked)}. Do you want to stand and trade with {him}?`,
           answers: [
             { tone: "respect", text: "{He}'s dangerous on the feet. I'll pick my moments." },
             { tone: "confident", text: grappler ? "I don't have to. I'll take {him} where {he} doesn't want to go." : "I'll beat {him} at {his} own game." },
@@ -1635,7 +1626,7 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
         }
       : side === "w"
         ? {
-            q: `${opp.surname} is a ${asked}. What happens when {he} shoots for the takedown?`,
+            q: `${opp.surname} is ${withA(asked)}. What happens when {he} shoots for the takedown?`,
             answers: [
               { tone: "respect", text: "{He}'s a great wrestler. We've wrestled every day of this camp." },
               { tone: "confident", text: grappler ? "Let {him}. I'm happy wherever it goes." : "{He} won't get me down. Simple as that." },
@@ -1644,7 +1635,7 @@ export function preQuestions(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fight
             ],
           }
         : {
-            q: `${opp.surname} is a ${asked}. Are you worried about {his} game on the mat?`,
+            q: `${opp.surname} is ${withA(asked)}. Are you worried about {his} game on the mat?`,
             answers: [
               { tone: "respect", text: "{His} ground game is world class. I won't be careless." },
               { tone: "confident", text: grappler ? "I'm happy to go there with {him}." : "{He} has to get me down first." },
@@ -1798,7 +1789,7 @@ function prediction(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fighter): Q {
       : met?.won === false
         ? "Different fight, different result. My hand gets raised."
         : defending
-          ? `"And still." You'll hear it on the night.`
+          ? "'And still.' That's what they'll announce on the night."
           : belt
             ? "I leave with the belt. Simple."
             : (finish ?? generic);
@@ -1833,7 +1824,6 @@ function nightQuestion(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fighter, wo
   // A belt won or lost has its own questions: the dedication, what now.
   if (res.belt?.[side]) return null;
   const ev = w.events[b.ev];
-  const short = PROMOTIONS[b.promo].short;
   const home = !!ev && ev.country === f.country;
   const town = home && townOf(ev.city) === townOf(f.hometown) ? ev.city.split(",")[0] : null;
   const pool: NonNullable<Q>[] = [];
@@ -1852,7 +1842,7 @@ function nightQuestion(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fighter, wo
     const downs = res.stats?.[side === "a" ? 1 : 0]?.kd ?? 0;
     if (downs > 0)
       pool.push({
-        q: `${opp.surname} put you down${downs > 1 ? ` ${downs} times` : ""}. What went through your head?`,
+        q: `${opp.surname} put you down${downs > 1 ? ` ${plural(downs, "time")}` : ""}. What went through your head?`,
         answers: [
           { tone: "respect", text: "That was a real shot, credit to {him}. I just knew I had to get back up." },
           { tone: "confident", text: "I was never out. I knew exactly where I was." },
@@ -1900,7 +1890,7 @@ function nightQuestion(w: World, rng: Rng, f: Fighter, b: Bout, opp: Fighter, wo
       });
     if (stageFights(w, f, b.promo) === 1)
       pool.push({
-        q: `Your first fight in the ${short}, and a win. How does it feel?`,
+        q: `Your first fight in ${the(b.promo)}, and a win. How does it feel?`,
         answers: [
           { tone: "respect", text: "It's a dream. I'm grateful to everyone who got me here." },
           { tone: "confident", text: "Like the first of many." },
@@ -2293,14 +2283,18 @@ export function startSession(w: World, rng: Rng, f: Fighter, b: Bout, kind: Medi
     bout: b.id,
     opp: opp.id,
     day: w.day,
-    questions: build(rng, opp, qs),
+    // "Rountree Jr." at the end of a sentence has its stop already.
+    questions: build(rng, opp, qs).map((q) => ({ ...q, q: tidyText(q.q), answers: q.answers.map((a) => ({ ...a, text: tidyText(a.text) })) })),
     oppLines: oppLinesFor(rng, opp, f, otone, kind, seriesOf(w, opp.id, f.id, b.day).fights.slice(-1)[0]?.won),
     done: false,
     pop: 0,
     heat: 0,
     prep: 0,
     fine: 0,
+    room: 50,
   };
+  yourReporter(w, f, s, outletOf);
+  if (kind === "presser" && b.farewell !== f.id) s.questions.push(faceQuestion(w, s, opp));
   const list = sessionsOf(w);
   list.push(s);
   // Keep the open ones and the last few finished.
@@ -2333,11 +2327,11 @@ export function pressDaily(w: World, rng: Rng): void {
       ref: b.id,
       from: `${PROMOTIONS[b.promo].short} media team`,
       subject: `Press conference: ${f.surname} vs ${opp.surname}${billNo(w, b)}`,
-      body: `${PROMOTIONS[b.promo].name} is selling ${ev?.name ?? "the event"} with a press conference ${ev ? `in ${ev.city}` : ""}, ${days} days before the fight. ${opp.surname} will be there. The press will ask about the fight, the run you're on and whatever ${opp.sex === "F" ? "she" : "he"}'s been saying. Skipping it costs a fine and the promotion remembers.`,
+      body: `${The(b.promo)} is selling ${ev?.name ?? "the event"} with a press conference ${ev ? `in ${ev.city}` : ""}, ${plural(days, "day")} before the fight. ${opp.surname} will be there. The press will ask about the fight, the run you're on and whatever ${opp.surname} has been saying. Skipping it costs a fine and the promotion remembers.`,
       needs: true,
       actions: [
-        { id: "press:go", label: "Go to the press conference", primary: true },
-        { id: "press:skip", label: "Skip it", danger: true },
+        { id: "press:go", label: "Go to the press conference", primary: true, hint: `${opp.surname} is on the same stage. What's said there sells the fight.` },
+        { id: "press:skip", label: "Skip it", danger: true, hint: "A fine, and the promotion remembers." },
       ],
       facts: [
         { k: "Event", v: `${ev?.name ?? "?"}, ${fmtDate(b.day)}` },
@@ -2367,7 +2361,10 @@ export function openSession(w: World, m: Message): MediaSession | null {
   return s;
 }
 
-/** Answer one question. Returns the room's reaction or the opponent's comeback. */
+/** What an answer weighs beside an ordinary question's: a second question half, the face-off a little more. */
+const weightOf = (q: MediaQuestion): number => (q.follow === "face" ? 0.7 : q.follow ? 0.5 : 1);
+
+/** Answer one question. Returns the room's reaction or the opponent's comeback; a second question may come of it (story/press.ts). */
 export function answerQuestion(w: World, s: MediaSession, qi: number, ai: number): string {
   const q = s.questions[qi];
   const f = w.fighters[s.fighter];
@@ -2376,8 +2373,9 @@ export function answerQuestion(w: World, s: MediaSession, qi: number, ai: number
   const a = q.answers[ai];
   if (!a) return "";
   q.picked = ai;
-  const n = Math.max(2, s.questions.length);
-  const per = 2.5 / n;
+  const n = Math.max(2, s.questions.filter((x) => !x.follow).length);
+  const mul = weightOf(q);
+  const per = (2.5 / n) * mul;
   const tm = stageMul(f);
   const fx: Record<AnswerTone, [number, number, number]> = {
     respect: [0.35, -3, 0.012],
@@ -2388,9 +2386,10 @@ export function answerQuestion(w: World, s: MediaSession, qi: number, ai: number
   };
   const [p, h, pr] = fx[a.tone];
   s.pop += p * per * tm * (s.kind === "postfight" ? 1.2 : 1);
-  s.heat += h * (s.kind === "postfight" ? 0.6 : 1);
+  s.heat += h * mul * (s.kind === "postfight" ? 0.6 : 1);
   s.prep += pr * per;
-  const reply = withRng(w, (rng) => {
+  s.room = roomAfter(s, a.tone);
+  const reply = followReply(w, s, q, a) ?? withRng(w, (rng) => {
     const theirs = s.oppLines.length > 1 ? "trash" : "calm";
     if (s.kind === "postfight") {
       if (a.tone === "funny") return "The room laughs.";
@@ -2405,6 +2404,10 @@ export function answerQuestion(w: World, s: MediaSession, qi: number, ai: number
     return "The journalist moves on.";
   });
   q.reply = reply;
+  const next = pressOn(w, s, qi);
+  if (next) s.questions.splice(qi + 1, 0, next);
+  // The other corner at the microphone is the room's answer: one of them is enough.
+  if (next?.follow === "opp") q.reply = undefined;
   touch(w);
   return reply;
 }
@@ -2431,20 +2434,23 @@ export function finishSession(w: World, s: MediaSession): string {
   if (!f || !opp || !b) return "";
   const side = sideOf(b, f);
   const ev = w.events[b.ev];
-  const tones = s.questions.map((q) => (q.picked !== undefined ? q.answers[q.picked].tone : "deflect"));
-  const trash = tones.filter((t) => t === "trash").length;
+  const tones = s.questions.filter((q) => !q.follow).map((q) => (q.picked !== undefined ? q.answers[q.picked].tone : "deflect"));
+  const face = s.questions.find((q) => q.follow === "face" && q.picked !== undefined);
+  const nose = face?.answers[face.picked!].tone;
+  // The second questions count half, and leaning in at the face-off more than any of them.
+  const trash = s.questions.reduce((sum, q) => sum + (q.picked !== undefined && q.answers[q.picked].tone === "trash" ? (q.follow === "face" ? 1.5 : weightOf(q)) : 0), 0);
   const parts: string[] = [];
   withRng(w, (rng) => {
     // A press conference that gets heated can end in a shoving match.
     if (s.kind !== "postfight" && trash >= 1) {
-      const p = clamp(trash * 0.12 + (f.pers.temperament < 9 ? 0.1 : 0) + (heatOf(w, f.id, opp.id) >= 50 ? 0.1 : 0) + (s.oppLines.length > 1 ? 0.06 : 0) - 0.05, 0, 0.6);
+      const p = clamp(trash * 0.12 + (f.pers.temperament < 9 ? 0.1 : 0) + (heatOf(w, f.id, opp.id) >= 50 ? 0.1 : 0) + (s.oppLines.length > 1 ? 0.06 : 0) - 0.05, 0, 0.6) * (nose === "respect" || nose === "funny" ? 0.3 : 1);
       if (rng.chance(p)) {
         s.scuffle = true;
         s.fine = Math.round(prSoften(w, f, tierFine(b)) / 50) * 50;
         s.pop += 1 * stageMul(f);
         s.heat += 10;
         if (w.career.mode === "fighter") ledger(w, { amount: -s.fine, what: `Fined after the ${KIND_NAME[s.kind].toLowerCase()} scuffle`, cat: "fine", fighter: f.id });
-        parts.push(`It boils over at the face-off: shoving, security in between, and a ${money(s.fine)} fine.`);
+        parts.push(`It boils over at the face-off: shoving, security in between, and ${withA(money(s.fine))} fine.`);
         const tier = PROMOTIONS[b.promo].tier;
         if (tier === "major" || tier === "league") addNews(w, { kind: "booking", promo: b.promo, ev: b.ev, fighters: [f.id, opp.id], text: `Tempers flare at the ${ev?.name ?? ""} ${KIND_NAME[s.kind].toLowerCase()}: ${fullName(f)} and ${fullName(opp)} have to be separated.` });
       }
@@ -2470,6 +2476,9 @@ export function finishSession(w: World, s: MediaSession): string {
   });
   const last = s.kind === "postfight" && b.farewell === f.id;
   if (last) s.heat = 0;
+  // A room that was with you writes more of it, and one you lost writes less.
+  s.pop += roomWorth(s) * stageMul(f);
+  reporterFelt(w, f, s);
   const gained = addPop(f, prPop(w, f, s.pop));
   afterSession(w, s);
   const heat = s.heat ? addHeat(w, f, opp, s.heat, `${KIND_NAME[s.kind]}${ev ? `, ${ev.name}` : ""}`) : heatOf(w, f.id, opp.id);
@@ -2483,10 +2492,11 @@ export function finishSession(w: World, s: MediaSession): string {
     }
   }
   // The line people will remember.
-  const best = s.questions.map((q) => (q.picked !== undefined ? q.answers[q.picked] : null)).find((a) => a && (a.tone === "trash" || a.tone === "funny" || a.callout)) ?? (s.questions[0].picked !== undefined ? s.questions[0].answers[s.questions[0].picked] : null);
+  const best = s.questions.map((q) => (q.picked !== undefined ? q.answers[q.picked] : null)).find((a) => a && !a.act && (a.tone === "trash" || a.tone === "funny" || a.callout)) ?? (s.questions[0].picked !== undefined ? s.questions[0].answers[s.questions[0].picked] : null);
   if (best) addMoment(w, f, "press", `${KIND_NAME[s.kind]}${ev ? `, ${ev.name}` : ""}: "${best.text}"`, opp.id);
   const mood = s.prep > 0.008 ? "focused" : s.prep < -0.004 ? "wound up" : "settled";
-  s.summary = [Math.abs(gained) < 0.05 ? "Popularity unchanged." : `Popularity ${gained >= 0 ? "+" : ""}${gained.toFixed(1)}.`, last ? `The last words of the career, and the sport hears them.` : `Heat with ${opp.surname}: ${heat}.`, s.kind !== "postfight" ? `${f.surname} leaves ${mood}.` : "", ...parts].filter(Boolean).join(" ");
+  s.summary = [Math.abs(gained) < 0.05 ? "Popularity unchanged." : `Popularity ${gained >= 0 ? "+" : ""}${gained.toFixed(1)}.`, last ? `The last words of the career, and the sport hears them.` : `Heat with ${opp.surname}: ${heat}.`, s.kind !== "postfight" ? `${w.career.mode === "manager" ? `${f.surname} leaves` : "You leave"} ${mood}.` : "", ...parts].filter(Boolean).join(" ");
+  s.heads = headlines(w, s, OUTLETS);
   s.done = true;
   closeMsg(w, s, s.summary);
   touch(w);
@@ -2516,12 +2526,12 @@ export function skipSession(w: World, m: Message): string {
     s.skipped = true;
     s.summary = "Skipped.";
   }
-  if (kind === "postfight") return `${f.surname} skips the press conference.`;
+  if (kind === "postfight") return "You skip the press conference.";
   const fine = kind === "presser" ? tierFine(b) : Math.round(tierFine(b) / 2);
   addPop(f, -0.5 * stageMul(f));
   if (w.career.mode === "fighter") ledger(w, { amount: -fine, what: `Fined for missing the ${KIND_NAME[kind].toLowerCase()}`, cat: "fine", fighter: f.id });
   if (kind === "mediaday") b.media = { ...(b.media ?? {}), [sideOf(b, f)]: "skip" };
-  return `${f.surname} skips the ${KIND_NAME[kind].toLowerCase()}. The promotion fines ${money(fine)}${kind === "mediaday" ? "; the extra rest helps" : ""}.`;
+  return `You skip the ${KIND_NAME[kind].toLowerCase()}. The promotion fines ${money(fine)}${kind === "mediaday" ? "; the extra rest helps" : ""}.`;
 }
 
 /** For the checks and the 'answer for me' path: play a session the way the fighter talks. */
@@ -2530,11 +2540,13 @@ export function autoPlay(w: World, m: Message): string {
   if (!s) return "";
   const style = w.career.fc[s.fighter]?.mediaStyle ?? "confident";
   const want: AnswerTone = style === "humble" ? "respect" : style === "trash" ? "trash" : "confident";
-  s.questions.forEach((q, i) => {
-    if (q.picked !== undefined) return;
+  // An answer can bring another question: until there are none.
+  for (let i = 0; i < s.questions.length; i++) {
+    const q = s.questions[i];
+    if (q.picked !== undefined) continue;
     const k = q.answers.findIndex((a) => a.tone === want);
     answerQuestion(w, s, i, k >= 0 ? k : 0);
-  });
+  }
   return finishSession(w, s);
 }
 
@@ -2552,8 +2564,8 @@ export function offerFarewellPress(w: World, f: Fighter, b: Bout): void {
     subject: "The last press conference",
     body: `${won ? `The win over ${opp.surname} was the last one` : lost ? `The loss to ${opp.surname} was the last fight` : "That was the last fight"}, and the gloves stay in the cage. The press want a few words on the career, the people behind it and what comes after. You don't have to go.`,
     actions: [
-      { id: "press:go", label: "Say goodbye", primary: true },
-      { id: "press:skip", label: "Leave it to the fight" },
+      { id: "press:go", label: "Say goodbye", primary: true, hint: "Your own last words on the career: what it was, who it was for, and what you're proudest of." },
+      { id: "press:skip", label: "Leave it to the fight", hint: "No press. The night says it for you." },
     ],
     data: { kind: "postfight", bout: b.id },
   });
@@ -2574,8 +2586,8 @@ export function offerPostFight(w: World, f: Fighter, b: Bout): void {
     subject: `Post-fight press conference${won ? "" : ": after the loss"}`,
     body: won ? `The press want to hear about the win over ${opp.surname}, and who's next.` : `The press want to hear from you after the loss to ${opp.surname}. You don't have to go.`,
     actions: [
-      { id: "press:go", label: "Talk to the press", primary: true },
-      { id: "press:skip", label: "Skip it" },
+      { id: "press:go", label: "Talk to the press", primary: true, hint: won ? "The win told in your words, and a name for the next one." : "Your side of it, on the record." },
+      { id: "press:skip", label: "Skip it", hint: "Nothing changes." },
     ],
     data: { kind: "postfight", bout: b.id },
   });

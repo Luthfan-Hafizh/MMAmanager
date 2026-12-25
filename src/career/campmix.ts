@@ -62,6 +62,21 @@ export function earlyOver(c: Camp, left: number): number {
   return across(c, mixOf(c).early, c.cut === "early" ? 1 : 0, left);
 }
 
+/**
+ * What the way of cutting brings into the cage, on the engine's size scale (-1..1). Water taken out
+ * late goes back in overnight: bigger and stronger in the grips, for a harder cut and a heavier
+ * drain. Weight dieted off early stays off: fresher, and a little smaller. In full at a 9% cut.
+ * Measured over 3,600 pairs: with the drain counted, dieting early is worth about half a point of
+ * wins, the late cut costs about half a point, and pays for a fighter who lives in the clinch.
+ */
+const BACK_LATE = 0.35;
+const BACK_EARLY = -0.15;
+
+export function sizeBack(c: Camp, pct: number, left = 0): number {
+  const full = Math.min(1, Math.max(0, pct) / 0.09);
+  return ((c.cut === "late" ? BACK_LATE : 0) + BACK_EARLY * earlyOver(c, left)) * full;
+}
+
 /** The partners who copied the opponent: which part of his game, and over how much of the camp. */
 export function drillOver(c: Camp, left = 0): { k: Drill; share: number } | null {
   const m = mixOf(c);

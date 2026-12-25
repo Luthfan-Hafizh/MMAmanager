@@ -1,18 +1,16 @@
-// Before the bell: how the arena takes the fighter, the walkout, and the booth's call.
+// The walkout: three ways to the cage, each with what it does, while the arena plays the music that
+// goes with the one picked and the crowd takes the fighter as it takes them.
 
-import type { Bout, World } from "../model/types";
-import { boothIntro, crowdFor, setWalkout, WALKOUTS, type Walkout } from "../career/broadcast";
-import { changed } from "../state/store";
-import { Seg } from "./components";
 import { useEffect } from "react";
+import type { Bout, World } from "../model/types";
+import { crowdFor, setWalkout, walkoutOf, WALKOUTS } from "../career/broadcast";
 import { boo, pushAmbience, pushMusic, roar } from "../state/sound";
+import { changed } from "../state/store";
 
 export function Walkout({ w, b, started }: { w: World; b: Bout; started: boolean }) {
   const mine = w.fighters[b.a].ctrl ? w.fighters[b.a] : w.fighters[b.b];
-  const side = mine.id === b.a ? "a" : "b";
   const crowd = crowdFor(w, b, mine);
-  const pick = b.walkout?.[side] ?? "calm";
-  const booth = boothIntro(w, b);
+  const pick = walkoutOf(b, mine) ?? "calm";
   // The arena before the bell: the walkout's music, and the crowd as it takes the fighter.
   useEffect(() => {
     if (started) return;
@@ -29,21 +27,16 @@ export function Walkout({ w, b, started }: { w: World; b: Bout; started: boolean
       popM();
     };
   }, [started, pick, crowd.mood]);
+  if (started) return null;
   return (
-    <div style={{ marginTop: 10 }}>
-      <p className={`small${crowd.mood === "home" || crowd.mood === "warm" ? " good" : crowd.mood === "hostile" ? " bad" : " dim"}`}>{crowd.text}</p>
-      {!started && (
-        <div style={{ marginTop: 8 }}>
-          <div className="tiny dim" style={{ marginBottom: 4 }}>The walkout</div>
-          <Seg value={pick} onChange={(v: Walkout) => { setWalkout(w, b, mine, v); changed(); }} options={WALKOUTS.map((x) => ({ v: x.v, label: x.label }))} />
-          <div className="tiny dim" style={{ marginTop: 4 }}>{WALKOUTS.find((x) => x.v === pick)?.what}</div>
-        </div>
-      )}
-      <div className="booth" style={{ marginTop: 10 }}>
-        {booth.map((l, i) => (
-          <p key={i} className="small" style={{ marginTop: i ? 4 : 0 }}>
-            <b className="tiny up dim">{l.who}</b> {l.text}
-          </p>
+    <div className="nt-walk">
+      <p><b>The walkout</b> {crowd.text}</p>
+      <div role="radiogroup" aria-label="How to walk out">
+        {WALKOUTS.map((x) => (
+          <button key={x.v} type="button" role="radio" aria-checked={pick === x.v} className={pick === x.v ? "on" : undefined} onClick={() => { setWalkout(w, b, mine, x.v); changed(); }}>
+            <b>{x.label}</b>
+            <span>{x.what}</span>
+          </button>
         ))}
       </div>
     </div>

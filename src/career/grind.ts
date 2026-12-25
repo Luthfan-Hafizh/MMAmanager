@@ -4,11 +4,12 @@
 
 import { Rng } from "../core/rng";
 import { clamp, money } from "../core/util";
-import { PROMOTIONS } from "../data/promotions";
+import { PROMOTIONS, The } from "../data/promotions";
 import type { Bout, Fighter, FighterCareer, Message, World } from "../model/types";
 import { levers } from "./difficulty";
 import { closeMessages, notify } from "./inbox";
 import { ledger } from "./money";
+import { fmtDate } from "../core/time";
 
 // ---- Jobs ------------------------------------------------------------------------------------
 
@@ -95,6 +96,7 @@ export function loanLimit(w: World): number {
 export function takeLoan(w: World, amount: number): string {
   const c = w.career;
   if (c.debt) return "Pay off the loan first.";
+  if ((c.bank?.broke?.until ?? 0) > w.day) return `Nobody lends after a bankruptcy: not before ${fmtDate(c.bank!.broke!.until)}.`;
   const a = clamp(Math.round(amount / 500) * 500, 500, loanLimit(w));
   const total = Math.round(a * (1 + LOAN_FEE));
   c.debt = { left: total, pay: Math.ceil(total / LOAN_MONTHS / 10) * 10 };
@@ -107,9 +109,11 @@ export const ADVANCE_SHARE = 0.5;
 export const ADVANCE_FEE = 0.05;
 
 export function advanceFor(w: World, f: Fighter): { b: Bout; amount: number } | null {
+  // The purse is the fighter's, so the advance is too: an agency's account has no business with it.
+  if (w.career.mode !== "fighter") return null;
   const b = f.booked ? w.bouts[f.booked] : undefined;
   if (!b || b.status !== "booked" || b.pending || PROMOTIONS[b.promo].tier === "amateur") return null;
-  if ((w.career.advances ?? []).some((a) => a.bout === b.id && a.fighter === f.id)) return null;
+  if ((w.career.advances ?? []).some((a) => a.bout === b.id && a.fighter === f.id) || (w.career.bank?.broke?.until ?? 0) > w.day) return null;
   const pay = (b.a === f.id ? b.purses?.a : b.purses?.b) ?? null;
   const show = pay?.show ?? f.contract?.show ?? 0;
   const amount = Math.round((show * ADVANCE_SHARE) / 100) * 100;
@@ -122,7 +126,7 @@ export function takeAdvance(w: World, f: Fighter): string {
   const due = Math.round(a.amount * (1 + ADVANCE_FEE));
   (w.career.advances ??= []).push({ bout: a.b.id, fighter: f.id, due });
   ledger(w, { amount: a.amount, what: `An advance on the purse (${PROMOTIONS[a.b.promo].short})`, cat: "other", fighter: f.id });
-  return `${PROMOTIONS[a.b.promo].short} advances ${money(a.amount)}: ${money(due)} comes off the purse.`;
+  return `${The(a.b.promo)} advances ${money(a.amount)}: ${money(due)} comes off the purse.`;
 }
 
 /** The advance on this bout, taken off the purse (money.ts calls it when paying). */
@@ -190,16 +194,14 @@ function scholarshipOffer(w: World, id: string): void {
     fighter: f.id,
     from: g.name,
     subject: "A scholarship at the gym",
-    body: `${g.name} wants to back ${f.surname}: no membership dues, camps at the gym at half price, and in return ${SCHOLAR_CUT}% of every purse to the gym for two years, while ${f.surname} trains there. Money now for a share later: the gym is betting on where this is going.`,
+    body: `${g.name} wants to back you: no membership dues, camps at the gym at half price, and in return ${SCHOLAR_CUT}% of every purse to the gym for two years, while you train there. Money now for a share later: the gym is betting on where this is going.`,
     facts: [
-      { k: "Dues", v: "None while it lasts" },
-      { k: "Camps at the gym", v: "Half price" },
       { k: "The gym's cut", v: `${SCHOLAR_CUT}% of purses (now ${g.fee ?? 10}%)` },
       { k: "For", v: "Two years, at this gym" },
     ],
     actions: [
-      { id: "scholar:yes", label: "Take the scholarship", primary: true },
-      { id: "scholar:no", label: "No, thanks" },
+      { id: "scholar:yes", label: "Take the scholarship", primary: true, hint: `No dues and camps at half price; ${SCHOLAR_CUT}% of every purse to the gym for two years.` },
+      { id: "scholar:no", label: "No, thanks", hint: `Nothing changes: dues as before, and ${g.fee ?? 10}% of the purses.` },
     ],
     needs: true,
   });
@@ -211,7 +213,7 @@ export function answerScholar(w: World, m: Message, action: string): string {
   if (!f || !fc) return "";
   if (action !== "scholar:yes") return "Turned down: the dues and the camps stay as they are.";
   fc.scholar = { gym: f.gym, until: w.day + 730 };
-  return `${f.surname} is on a scholarship at ${w.gyms[f.gym]?.name ?? "the gym"} for two years: no dues, camps there at half price, ${SCHOLAR_CUT}% of the purses to the gym.`;
+  return `You're on a scholarship at ${w.gyms[f.gym]?.name ?? "the gym"} for two years: no dues, camps there at half price, ${SCHOLAR_CUT}% of the purses to the gym.`;
 }
 
 // ---- The ticket quota ------------------------------------------------------------------------
@@ -238,10 +240,10 @@ export function ticketsDaily(w: World): void {
       ref: b.id,
       from: PROMOTIONS[b.promo].short,
       subject: `${TICKET_QUOTA} tickets to sell`,
-      body: `The promoter wants ${f.surname} to sell ${TICKET_QUOTA} tickets for ${ev?.name ?? "the show"}. Each one short of the quota comes off the purse (${money(TICKET_SHORT)} a ticket, up to half of it); each one over pays ${money(TICKET_OVER)}. Selling them takes time: a session a week goes to it until the fight.${home ? ` It's at home: friends, family and the gym buy them.` : " Away from home, they're harder to sell."}`,
+      body: `The promoter wants you to sell ${TICKET_QUOTA} tickets for ${ev?.name ?? "the show"}. Each one short of the quota comes off the purse (${money(TICKET_SHORT)} a ticket, up to half of it); each one over pays ${money(TICKET_OVER)}. Selling them takes time: a session a week goes to it until the fight.${home ? ` It's at home: friends, family and the gym buy them.` : " Away from home, they're harder to sell."}`,
       actions: [
-        { id: "tix:sell", label: "Sell them (a session a week)", primary: true },
-        { id: "tix:skip", label: "Train instead, take the cut" },
+        { id: "tix:sell", label: "Sell them (a session a week)", primary: true, hint: `${money(TICKET_OVER)} for each one over the quota; the weeks are a session shorter.` },
+        { id: "tix:skip", label: "Train instead, take the cut", hint: "Full training weeks. A few go to friends; the rest comes off the purse." },
       ],
       needs: true,
     });

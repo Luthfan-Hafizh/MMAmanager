@@ -1,143 +1,158 @@
-// Since you were away: after a skip, one page with what happened — the fights, the fighters
-// before and after, the money and the headlines — instead of a long message in the inbox.
+// After a skip: how long it was, what stopped it, and what it changed. The fights, the fighters before
+// and after, the money and the headlines on one page, instead of a long message in the inbox.
 
 import { fmtDate } from "../../core/time";
-import { money } from "../../core/util";
-import { readAway } from "../../career/skip";
+import { money, plural } from "../../core/util";
+import { readAway, type AwayData } from "../../career/skip";
 import { blocking } from "../../career/inbox";
+import { followedResults, followLine, followWhere } from "../../career/follow";
+import { DIVISIONS } from "../../data/divisions";
+import type { Bout, World } from "../../model/types";
 import { useWorld } from "../../state/store";
 import { fullName } from "../../world/core";
-import { DIVISIONS } from "../../data/divisions";
+import { Band, Fig, Figs } from "../art";
+import { Empty, Panel } from "../components";
+import { TopStories } from "../homeparts";
 import { Link } from "../router";
-import { Empty, Ovr, Panel } from "../components";
-import { followedResults, followLine, followWhere } from "../../career/follow";
 
 const METHOD: Record<string, string> = { KO: "KO", TKO: "TKO", SUB: "submission", DEC: "decision", DQ: "disqualification", NC: "no contest", DRAW: "draw" };
+
+/** W, L, D or NC, from one side of a finished fight. */
+function outcome(b: Bout, id: string): "W" | "L" | "D" | "NC" {
+  const r = b.res!;
+  return r.method === "NC" ? "NC" : r.winner === null ? "D" : r.winner === (b.a === id ? "a" : "b") ? "W" : "L";
+}
+
+/** One result: the letter, the fight, and where and how. */
+function ResultRow({ w, b, out, children, where }: { w: World; b: Bout; out: string; children: React.ReactNode; where?: string }) {
+  return (
+    <Link to={`/event/${b.ev}`} className="list-row">
+      <span className="form"><i className={out}>{out === "NC" ? "N" : out}</i></span>
+      <span className="aw-r">
+        <span>{children}</span>
+        <small>{[where, w.events[b.ev]?.name, fmtDate(b.day)].filter(Boolean).join(" · ")}</small>
+      </span>
+    </Link>
+  );
+}
+
+const rankText = (r: number | null) => (r === null ? "Unranked" : r === 0 ? "Champion" : `#${r}`);
+
+/** What it was, and what it is now: one figure where nothing changed. */
+function Change({ was, now, tone }: { was: string; now: string; tone?: string }) {
+  return was === now ? <td>{now}</td> : <td><s>{was}</s> <b className={tone}>{now}</b></td>;
+}
+
+function Fighters({ w, a }: { w: World; a: AwayData }) {
+  return (
+    <div className="tbl-wrap">
+      <table className="tbl aw-t">
+        <thead><tr><th>{w.career.mode === "manager" ? "Client" : "Fighter"}</th><th>Record</th><th>Rank</th><th>Overall</th><th>Popularity</th></tr></thead>
+        <tbody>
+          {a.f.map(({ id, was, now }) => {
+            const f = w.fighters[id];
+            if (!f) return null;
+            const up = (x: number, y: number) => (y > x ? "good" : "bad");
+            // Unranked is under every number, and the champion over them.
+            const place = (r: number | null) => (r === null ? 99 : r);
+            return (
+              <tr key={id}>
+                <td><Link to={`/fighter/${id}`} className="link"><b>{fullName(f)}</b></Link> <span className="small dim">{DIVISIONS[f.div].name}</span></td>
+                <Change was={was.rec} now={now.rec} />
+                <Change was={rankText(was.rank)} now={rankText(now.rank)} tone={up(place(now.rank), place(was.rank))} />
+                <Change was={was.ovr.toFixed(1)} now={now.ovr.toFixed(1)} tone={up(was.ovr, now.ovr)} />
+                <Change was={String(Math.round(was.pop))} now={String(Math.round(now.pop))} tone={up(was.pop, now.pop)} />
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 export function Away({ id }: { id?: string }) {
   const w = useWorld();
   const m = w.inbox.find((x) => x.id === id);
   const a = readAway(m?.data);
-  if (!m || !a) return <Empty title="No summary here">Skip ahead from the Skip menu and the summary opens here.</Empty>;
+  if (!m || !a)
+    return (
+      <>
+        <Band size="md" title="Nothing skipped" sub="Skip ahead from the menu beside Continue, and what happened is told here." />
+        <div className="wrap page-body"><Link to="/" className="btn">Back to today</Link></div>
+      </>
+    );
   const days = a.to - a.from;
   const mine = new Set(a.f.map((x) => x.id));
   const fights = Object.values(w.bouts)
     .filter((b) => b.res && b.day > a.from && b.day <= a.to && (mine.has(b.a) || mine.has(b.b)))
     .sort((x, y) => x.day - y.day);
-  const news = w.news.filter((n) => n.day > a.from && n.day <= a.to && (n.big || n.fighters?.some((f) => mine.has(f)))).slice(0, 10);
+  const news = w.news.filter((n) => n.day > a.from && n.day <= a.to && (n.big || n.fighters?.some((f) => mine.has(f)))).slice(0, 7);
   const dm = a.money[1] - a.money[0];
   const waiting = blocking(w).filter((x) => !x.past);
-  const rankText = (r: number | null) => (r === null ? "unranked" : r === 0 ? "champion" : `#${r}`);
   // The fighters the player follows: how they did in these days.
   const theirs = followedResults(w, a.from, a.to);
+  const won = fights.filter((b) => outcome(b, mine.has(b.a) ? b.a : b.b) === "W").length;
+  const quiet = !fights.length && !theirs.length;
+  const lost = fights.filter((b) => outcome(b, mine.has(b.a) ? b.a : b.b) === "L").length;
   return (
-    <div className="away stack">
-      <div className="away-head">
-        <div className="away-days"><b>{days}</b><span>days on</span></div>
-        <div>
-          <div className="label">{fmtDate(a.from)} → {fmtDate(a.to)}</div>
-          <p className="away-why">{/^d+ days$/.test(a.why) ? `The full ${a.why}: nothing stopped the clock.` : `Stopped: ${a.why}.`}</p>
-        </div>
-        <div className={`away-money ${dm >= 0 ? "good" : "bad"}`}>
-          <span className="label">Money</span>
-          <b>{dm >= 0 ? "+" : "−"}{money(Math.abs(dm))}</b>
-          <span className="small">now {money(a.money[1])}</span>
+    <>
+      <Band
+        eyebrow={`${fmtDate(a.from)} to ${fmtDate(a.to)}`}
+        title={`${plural(days, "day")} on`}
+        sub={/^\d+ days$/.test(a.why) ? "Nothing stopped the clock." : `The clock stopped: ${a.why}.`}
+        right={
+          <div className="aw-go">
+            {waiting.length > 0 ? (
+              <>
+                <Link to={`/inbox/${waiting[0].id}`} className="btn primary lg">{waiting.length === 1 ? "Answer it" : `Answer ${waiting.length} messages`}</Link>
+                <p>{waiting[0].subject}</p>
+              </>
+            ) : (
+              <Link to="/" className="btn primary lg">Back to today</Link>
+            )}
+            {a.msgs > 0 && <Link to="/inbox" className="textlink">{plural(a.msgs, "new message")}</Link>}
+          </div>
+        }
+      >
+        <Figs>
+          {fights.length > 0 && <Fig n={`${won}–${lost}`} k={plural(fights.length, "fight")} tone={won > lost ? "good" : lost > won ? "bad" : undefined} />}
+          {Math.abs(dm) >= 1 ? <Fig n={`${dm > 0 ? "+" : "−"}${money(Math.abs(dm))}`} k={`Money, now ${money(a.money[1])}`} tone={dm > 0 ? "good" : "bad"} /> : <Fig n={money(a.money[1])} k="In the bank, as it was" />}
+          {a.f.length === 1 && a.f[0].was.rank !== a.f[0].now.rank && <Fig n={rankText(a.f[0].now.rank)} k={`It was ${rankText(a.f[0].was.rank).replace(/^U/, "u").replace(/^C/, "c")}`} />}
+        </Figs>
+      </Band>
+      <div className="wrap page-body">
+        {/* With no results to tell, the news takes the width. */}
+        <div className={quiet ? "stack" : "grid"}>
+          <div className={quiet ? undefined : "c7 stack"}>
+            <Panel title={w.career.mode === "manager" ? "Your clients, before and after" : "Before and after"}><Fighters w={w} a={a} /></Panel>
+            {fights.length > 0 && (
+              <Panel title={fights.length === 1 ? "The fight" : "The fights"}>
+                {fights.map((b) => {
+                  const me = mine.has(b.a) ? b.a : b.b;
+                  const opp = w.fighters[me === b.a ? b.b : b.a];
+                  const r = b.res!;
+                  return (
+                    <ResultRow key={b.id} w={w} b={b} out={outcome(b, me)} where={`${(METHOD[r.method] ?? r.method).replace(/^./, (c) => c.toUpperCase())}${r.method !== "DEC" && r.method !== "DRAW" && r.round ? `, round ${r.round}` : ""}`}>
+                      <b>{fullName(w.fighters[me])}</b> vs {opp ? fullName(opp) : "?"}
+                    </ResultRow>
+                  );
+                })}
+              </Panel>
+            )}
+            {theirs.length > 0 && (
+              <Panel title="Fighters you follow" hint={plural(theirs.length, "fight")}>
+                {theirs.slice(0, 12).map(({ f, b }) => (
+                  <ResultRow key={b.id} w={w} b={b} out={b.res ? outcome(b, f.id) : "D"} where={followWhere(f)}><b>{fullName(f)}</b> · {followLine(w, f, b)}</ResultRow>
+                ))}
+              </Panel>
+            )}
+          </div>
+          <div className={quiet ? undefined : "c5 stack"}>
+            {news.length > 0 ? <TopStories w={w} items={news} title="Meanwhile" narrow={!quiet} /> : <Panel title="Meanwhile"><Empty title="A quiet stretch">Nothing in these days made the front pages.</Empty></Panel>}
+          </div>
         </div>
       </div>
-
-      {waiting.length > 0 && (
-        <div className="next-decision">
-          <span>{waiting.length === 1 ? "A decision is waiting" : `${waiting.length} decisions are waiting`}: <b>{waiting[0].subject}</b></span>
-          <Link to={`/inbox/${waiting[0].id}`} className="btn primary sm">Answer it</Link>
-        </div>
-      )}
-
-      <Panel title={a.f.length === 1 ? "Your fighter" : "Your fighters"}>
-        <div className="away-fighters">
-          {a.f.map(({ id: fid, was, now }) => {
-            const f = w.fighters[fid];
-            if (!f) return null;
-            const dOvr = now.ovr - was.ovr;
-            const dPop = Math.round(now.pop - was.pop);
-            const rankUp = was.rank !== now.rank;
-            return (
-              <Link key={fid} to={`/fighter/${fid}`} className="away-f">
-                <div className="away-f-h">
-                  <Ovr v={now.ovr} sm />
-                  <div>
-                    <div className="away-f-name">{fullName(f)}</div>
-                    <div className="small dim">{DIVISIONS[f.div].name}</div>
-                  </div>
-                </div>
-                <dl className="away-deltas">
-                  <div><dt>Record</dt><dd>{was.rec === now.rec ? now.rec : <>{was.rec} <i>→</i> <b>{now.rec}</b></>}</dd></div>
-                  <div><dt>Rank</dt><dd>{rankUp ? <>{rankText(was.rank)} <i>→</i> <b>{rankText(now.rank)}</b></> : rankText(now.rank)}</dd></div>
-                  <div><dt>Overall</dt><dd className={dOvr >= 0.3 ? "good" : dOvr <= -0.3 ? "bad" : ""}>{Math.abs(dOvr) < 0.05 ? "—" : `${dOvr > 0 ? "+" : ""}${dOvr.toFixed(1)}`}</dd></div>
-                  <div><dt>Popularity</dt><dd className={dPop > 0 ? "good" : dPop < 0 ? "bad" : ""}>{dPop === 0 ? "—" : `${dPop > 0 ? "+" : ""}${dPop}`}</dd></div>
-                </dl>
-              </Link>
-            );
-          })}
-        </div>
-      </Panel>
-
-      {fights.length > 0 && (
-        <Panel title="Fights" hint={`${fights.length} in these ${days} days`} flush>
-          {fights.map((b) => {
-            const me = mine.has(b.a) ? b.a : b.b;
-            const side = me === b.a ? "a" : "b";
-            const opp = w.fighters[me === b.a ? b.b : b.a];
-            const r = b.res!;
-            const out = r.winner === null ? "D" : r.winner === side ? "W" : "L";
-            return (
-              <Link key={b.id} to={`/event/${b.ev}`} className="list-row away-fight">
-                <span className={`away-wl ${out === "W" ? "w" : out === "L" ? "l" : ""}`}>{out}</span>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div><b>{fullName(w.fighters[me])}</b> vs {opp ? fullName(opp) : "?"}</div>
-                  <div className="small dim">{METHOD[r.method] ?? r.method}{r.method !== "DEC" && r.round ? `, round ${r.round}` : ""} · {w.events[b.ev]?.name ?? ""} · {fmtDate(b.day)}</div>
-                </div>
-              </Link>
-            );
-          })}
-        </Panel>
-      )}
-
-      {theirs.length > 0 && (
-        <Panel title="Fighters you follow" hint={`${theirs.length} ${theirs.length === 1 ? "fight" : "fights"}`} flush>
-          {theirs.slice(0, 12).map(({ f, b }) => {
-            const won = b.res && b.res.winner !== null && b.res.method !== "NC" && b.res.winner === (b.a === f.id ? "a" : "b");
-            const lost = b.res && b.res.winner !== null && b.res.method !== "NC" && !won;
-            return (
-              <Link key={b.id} to={`/event/${b.ev}`} className="list-row away-fight">
-                <span className={`away-wl ${won ? "w" : lost ? "l" : ""}`}>{won ? "W" : lost ? "L" : b.res?.method === "NC" ? "NC" : "D"}</span>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div><b>{fullName(f)}</b> · {followLine(w, f, b)}</div>
-                  <div className="small dim">{followWhere(f)} · {w.events[b.ev]?.name ?? ""} · {fmtDate(b.day)}</div>
-                </div>
-              </Link>
-            );
-          })}
-        </Panel>
-      )}
-
-      <Panel title="Headlines" flush>
-        {news.length === 0 ? (
-          <Empty title="A quiet stretch" />
-        ) : (
-          news.map((n) => (
-            <div key={n.id} className="list-row away-news">
-              <span className="small dim" style={{ width: 56, flex: "none" }}>{fmtDate(n.day, { year: false })}</span>
-              <span>{n.text}</span>
-            </div>
-          ))
-        )}
-      </Panel>
-
-      <div className="row">
-        <Link to={`/inbox/${m.id}`} className="btn">The note in the inbox</Link>
-        {a.msgs > 0 && <Link to="/inbox" className="btn">{a.msgs} new message{a.msgs === 1 ? "" : "s"}</Link>}
-        <Link to="/news" className="btn ghost">All the news</Link>
-      </div>
-    </div>
+    </>
   );
 }

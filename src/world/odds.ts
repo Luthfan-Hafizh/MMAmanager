@@ -3,7 +3,7 @@
 // layoffs and age, with the bookmaker's margin added to the moneylines.
 
 import { assists } from "../career/difficulty";
-import { clamp } from "../core/util";
+import { lowerStart, clamp } from "../core/util";
 import { yearOf } from "../core/time";
 import { PROMOTIONS, type Tier } from "../data/promotions";
 import { ageAt } from "../core/time";
@@ -12,6 +12,18 @@ import { groupScore, ovrOf, ATTR_INFO, type AttrKey } from "../model/attributes"
 import type { Bout, Fighter, World } from "../model/types";
 import { ringRust, fullName } from "./core";
 import { bestRange, craftWords, rangeEdges, rangeProfile, rangeSide } from "../engine/range";
+import { fightStyle } from "./fightstyle";
+import { knownLevels } from "./knowhow";
+
+/**
+ * What the overall leaves out: how deep the styles run and how many moves the fighter knows, in
+ * points of the same scale. The books watch the tape: a fighter years ahead in both was priced like
+ * anyone else of the same overall, and won two fights in three at an even line.
+ */
+export function craftWorth(f: Fighter): number {
+  const s = fightStyle(f);
+  return ((s.sm + s.wm + s.gm) / 3) * 1.6 + knownLevels(f) * 1.4;
+}
 
 /** Probability that A beats B. */
 export function winProb(w: World, a: Fighter, b: Fighter, day = w.day): number {
@@ -20,6 +32,8 @@ export function winProb(w: World, a: Fighter, b: Fighter, day = w.day): number {
   const wrestleA = (a.attrs.takedowns + a.attrs.clinchControl) / 2 - b.attrs.tdd;
   const wrestleB = (b.attrs.takedowns + b.attrs.clinchControl) / 2 - a.attrs.tdd;
   d += clamp(wrestleA - wrestleB, -6, 6) * 6;
+  // The craft: styles and moves.
+  d += clamp(craftWorth(a) - craftWorth(b), -120, 120);
   // Reach, less what a shorter fighter built for close range minds it.
   const shorter = a.reach < b.reach ? a : b;
   d += clamp(a.reach - b.reach, -6, 6) * 3 * (1 - 0.6 * rangeProfile(shorter).inside);
@@ -53,7 +67,7 @@ export function oddsOf(b: Bout): { a: string; b: string } | null {
  * and on the regional scene, and too shy of the favourites on the local shows (who won
  * 71.6% at a 67.6% line), where the gaps in skill are wider.
  */
-const SHARP: Record<Tier, number> = { major: 1.05, league: 1.05, tryout: 1.05, regional: 1, local: 1.25, amateur: 1.1 };
+const SHARP: Record<Tier, number> = { major: 1.05, league: 1.05, tryout: 1.05, regional: 1, local: 1.2, amateur: 1.1 };
 
 /** The books' price on a fight: the estimate, sharpened for the level. */
 export function lineFor(w: World, b: Bout): number | undefined {
@@ -125,7 +139,7 @@ export interface Preview {
   summary: string;
 }
 
-const NAME = (k: AttrKey) => ATTR_INFO[k].name.toLowerCase();
+const NAME = (k: AttrKey) => lowerStart(ATTR_INFO[k].name);
 
 /** Keys to victory for each side, the way a broadcast preview reads them. */
 export function preview(w: World, b: Bout): Preview {

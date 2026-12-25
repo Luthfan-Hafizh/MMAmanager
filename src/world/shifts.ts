@@ -5,9 +5,9 @@
 // from the world's own random numbers, so the fights stay as they were.
 
 import { Rng } from "../core/rng";
-import { money } from "../core/util";
+import { money, plural } from "../core/util";
 import { ymd } from "../core/time";
-import { PROMOTIONS, PROMO_IDS, type PromoId } from "../data/promotions";
+import { PROMOTIONS, PROMO_IDS, type PromoId, the, The } from "../data/promotions";
 import type { World } from "../model/types";
 import { notify } from "../career/inbox";
 import { UFC_BONUS } from "../career/money";
@@ -57,10 +57,10 @@ function rulesYearly(w: World, rng: Rng, year: number): void {
     if (next !== t) {
       r.testing = next;
       const text = up
-        ? "The UFC and the PFL step up their anti-doping programmes: more random tests out of competition this year."
-        : "The UFC and the PFL cut back their anti-doping budgets: fewer random tests out of competition this year.";
+        ? `The UFC and ${the("pfl")} step up their anti-doping programmes: more random tests out of competition this year.`
+        : `The UFC and ${the("pfl")} cut back their anti-doping budgets: fewer random tests out of competition this year.`;
       addNews(w, { kind: "other", promo: "ufc", text });
-      tellPlayers(w, ["ufc", "pfl"], "Anti-doping agency", up ? "More random tests this year" : "Fewer random tests this year", `${text} Your fighter is tested the same way as everyone else on the roster.`);
+      tellPlayers(w, ["ufc", "pfl"], "Anti-doping agency", up ? "More random tests this year" : "Fewer random tests this year", `${text} You're tested the same way as everyone else on the roster.`);
     }
   }
 }
@@ -75,7 +75,7 @@ function backersMonthly(w: World, rng: Rng): void {
     if (ps.backer && ps.backer.until <= w.day) {
       const was = ps.backer.mul;
       ps.backer = undefined;
-      tellPlayers(w, [id], p.short, was > 1 ? `${p.short}'s backer pulls out` : `${p.short} is back on its feet`, was > 1 ? `The money that came in has gone back out: ${p.short}'s purses are back to their old level.` : `${p.short} has paid its debts, and its fight offers are back to their usual level.`);
+      tellPlayers(w, [id], p.short, was > 1 ? `${p.short}'s backer pulls out` : `${The(p.id)} is back on its feet`, was > 1 ? `The money that came in has gone back out: ${p.short}'s purses are back to their old level.` : `${The(p.id)} has paid its debts, and its fight offers are back to their usual level.`);
       continue;
     }
     if (ps.backer || !rng.chance(1 / 72)) continue;
@@ -83,10 +83,10 @@ function backersMonthly(w: World, rng: Rng): void {
     const mul = good ? 1.2 : 0.8;
     ps.backer = { mul, until: w.day + (good ? 730 : 365) };
     const text = good
-      ? `${p.short} has a new investor: bigger venues, a new broadcast deal and, for the next two years, about 20% more in every fight offer.`
-      : `${p.short} is short of money: smaller venues for now, and fight offers about 20% lower for a year. Signed contracts are honoured.`;
+      ? `${The(p.id)} has a new investor: bigger venues, a new broadcast deal and, for the next two years, about 20% more in every fight offer.`
+      : `${The(p.id)} is short of money: smaller venues for now, and fight offers about 20% lower for a year. Signed contracts are honoured.`;
     addNews(w, { kind: "other", promo: id, text });
-    tellPlayers(w, [id], p.short, good ? `Money comes into ${p.short}` : `${p.short} is in trouble`, text);
+    tellPlayers(w, [id], p.short, good ? `Money comes into ${p.short}` : `${The(p.id)} is in trouble`, text);
   }
 }
 
@@ -124,24 +124,24 @@ function shakeupsMonthly(w: World, rng: Rng): void {
       const who = rng.pick(OWNERS);
       if (rng.chance(0.55)) {
         ps.backer = { mul: 1.15, until: w.day + 730 };
-        text = `${p.short} is sold to ${who}. The new owners talk about bigger venues and better pay: fight offers about 15% higher for two years.`;
-        subject = `${p.short} has new owners`;
+        text = `${The(p.id)} is sold to ${who}. The new owners talk about bigger venues and better pay: fight offers about 15% higher for two years.`;
+        subject = `${The(p.id)} has new owners`;
       } else {
         ps.backer = { mul: 0.85, until: w.day + 365 };
         const gone = cuts(w, id, rng.int(4, 8), "cuts under new owners");
-        text = `${p.short} is sold to ${who}, and the cost-cutting starts at once: fight offers about 15% lower for a year${gone.length ? `, and ${gone.length} fighters released (${gone.slice(0, 3).join(", ")}${gone.length > 3 ? " and others" : ""})` : ""}.`;
-        subject = `${p.short} changes hands`;
+        text = `${The(p.id)} is sold to ${who}, and the cost-cutting starts at once: fight offers about 15% lower for a year${gone.length ? `, and ${plural(gone.length, "fighter")} released (${gone.slice(0, 3).join(", ")}${gone.length > 3 ? " and others" : ""})` : ""}.`;
+        subject = `${The(p.id)} changes hands`;
       }
     } else if (r < 0.7) {
       const net = rng.pick(NETWORKS);
       ps.backer = { mul: 1.25, until: w.day + 1095 };
-      text = `${p.short} signs a broadcast deal with ${net}: every card on television for three years, and fight offers about 25% higher.`;
-      subject = `${p.short} gets a TV deal`;
+      text = `${The(p.id)} signs a broadcast deal with ${net}: every card on television for three years, and fight offers about 25% higher.`;
+      subject = `${The(p.id)} gets a TV deal`;
     } else {
       const gone = cuts(w, id, rng.int(5, 10), "budget cuts");
       if (!gone.length) continue;
-      text = `${p.short} cuts ${gone.length} fighters to save money: ${gone.slice(0, 4).join(", ")}${gone.length > 4 ? " and others" : ""}.`;
-      subject = `Cuts at ${p.short}`;
+      text = `${The(p.id)} cuts ${plural(gone.length, "fighter")} to save money: ${gone.slice(0, 4).join(", ")}${gone.length > 4 ? " and others" : ""}.`;
+      subject = `Cuts at ${the(p.id)}`;
     }
     addNews(w, { kind: "other", promo: id, text });
     tellPlayers(w, [id], p.short, subject, text);

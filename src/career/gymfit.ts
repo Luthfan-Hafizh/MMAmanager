@@ -5,12 +5,12 @@
 // a room of beginners. The chemistry with a gym grows over a year, and a move starts it again.
 // The manager watches all of it, and says when the gym is holding the fighter back.
 
-import { clamp, money } from "../core/util";
-import { ageAt, fmtDate } from "../core/time";
+import { clamp, money, plural } from "../core/util";
+import { ageAt } from "../core/time";
 import { ladderOf } from "../data/divisions";
 import { ovrOf } from "../model/attributes";
 import type { Fact, Fighter, Gym, Message, World } from "../model/types";
-import { fullName, gymMembers, isChampion, rankOf, touch } from "../world/core";
+import { firstName, fullName, gymMembers, isChampion, rankOf, touch, gymPlace } from "../world/core";
 import { outlookRoom } from "../world/development";
 import { closeMessages, notify } from "./inbox";
 import { gymOptions, isElite, joinGym, livesIn, settleDays, type GymOption } from "./moves";
@@ -190,9 +190,9 @@ function adviseGym(w: World, f: Fighter, best: GymCompare[]): Message {
   const pct = (v: number) => `${v >= 0 ? "+" : ""}${Math.round(v * 100)}%`;
   const why: string[] = [];
   if (now.coaching < 66) why.push(`the coaching averages ${now.coaching}`);
-  if (now.room < 2) why.push(now.partners.length ? `nobody in the room pushes ${w.career.mode === "manager" ? f.first : "you"} at ${f.div === now.partners[0]?.f.div ? "the weight" : "this level"}` : "there's nobody to spar with at the weight");
+  if (now.room < 2) why.push(now.partners.length ? `nobody in the room pushes ${w.career.mode === "manager" ? firstName(f) : "you"} at ${f.div === now.partners[0]?.f.div ? "the weight" : "this level"}` : "there's nobody to spar with at the weight");
   const top = best[0];
-  const lines = best.map((c) => `${c.opt.g.name} (${c.opt.g.city || c.opt.g.country}): training ${pct(c.growth)}, ceiling ${c.ceiling >= 0 ? "+" : ""}${c.ceiling}${c.fit.partners.some((p) => p.champ) ? ", a champion in the room" : c.fit.partners.length ? `, ${c.fit.partners.length} partners near the weight` : ""}, ${money(c.opt.cost)} to move, ${c.opt.g.fee}% of purses${c.opt.g.country !== f.country ? `, abroad (${c.opt.settle} weeks to settle in)` : ""}, ${Math.round(c.opt.chance * 100)}% they say yes`);
+  const lines = best.map((c) => `${c.opt.g.name} (${gymPlace(c.opt.g)}): training ${pct(c.growth)}, ceiling ${c.ceiling >= 0 ? "+" : ""}${c.ceiling}${c.fit.partners.some((p) => p.champ) ? ", a champion in the room" : c.fit.partners.length ? `, ${c.fit.partners.length} partners near the weight` : ""}, ${money(c.opt.cost)} to move, ${c.opt.g.fee}% of purses${c.opt.g.country !== f.country ? `, abroad (${plural(c.opt.settle, "week")} to settle in)` : ""}, ${Math.round(c.opt.chance * 100)}% they say yes`);
   const facts: Fact[] = [
     { k: "Now", v: `${g?.name ?? "No gym"}: coaching ${now.coaching}, ${now.partners.length} partners near the weight` },
     { k: "Best move", v: `${top.opt.g.name}: training ${pct(top.growth)}, ceiling ${top.ceiling >= 0 ? "+" : ""}${top.ceiling}`, tone: "good" },
@@ -206,8 +206,8 @@ function adviseGym(w: World, f: Fighter, best: GymCompare[]): Message {
     facts,
     ref: `gym:${w.day}`,
     actions: [
-      ...best.slice(0, 2).map((c, i) => ({ id: `gym:join:${c.opt.g.id}`, label: `Ask ${c.opt.g.name}`, primary: i === 0 })),
-      { id: "gym:stay", label: `Stay at ${g?.name ?? "the gym"}` },
+      ...best.slice(0, 2).map((c, i) => ({ id: `gym:join:${c.opt.g.id}`, label: `Ask ${c.opt.g.name}`, primary: i === 0, hint: `Training ${pct(c.growth)}, ceiling ${c.ceiling >= 0 ? "+" : ""}${c.ceiling}; ${money(c.opt.cost)} to move if they say yes.` })),
+      { id: "gym:stay", label: `Stay at ${g?.name ?? "the gym"}`, hint: "Nothing changes. Any gym can be asked in Training, under The gym." },
     ],
   });
 }
@@ -219,18 +219,10 @@ export function answerGym(w: World, m: Message, action: string): string {
   if (action === "gym:stay") {
     if (m.ref) closeMessages(w, m.ref, "Stayed");
     touch(w);
-    return `${f.surname} stays at ${w.gyms[f.gym]?.name ?? "the gym"}.`;
+    return `You stay at ${w.gyms[f.gym]?.name ?? "the gym"}.`;
   }
   const id = action.slice("gym:join:".length);
   const r = joinGym(w, f, id);
   // A no from one room: the others are on the Training page, under Gym.
-  return r.includes("passed") ? `${r} The other gyms are on the Training page, under Gym.` : r;
-}
-
-/** For the gym page: the ceiling and the room in a line. */
-export function fitText(w: World, f: Fighter, fit = gymFit(w, f)): string {
-  const parts: string[] = [];
-  parts.push(fit.lift.total > 0 ? `Ceiling +${fit.lift.total} (coaching +${fit.lift.coach}, room +${fit.lift.room})` : "No lift to the ceiling: the coaching and the room are ordinary");
-  parts.push(`training ${fit.speed >= 1 ? "+" : ""}${Math.round((fit.speed - 1) * 100)}% from the room${fit.chem < 1 ? ` (settled in ${Math.round(fit.chem * 100)}%, since ${fmtDate(w.career.fc[f.id]?.gymSince ?? w.day)})` : ""}`);
-  return parts.join(" · ");
+  return r.includes("passed") ? `${r} The other gyms are in Training, under The gym.` : r;
 }

@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 const onTop = (el: ReactNode) => createPortal(el, document.body);
 import { fmtDate, fmtLong } from "../core/time";
 import { money } from "../core/util";
-import { PROMOTIONS, type PromoId } from "../data/promotions";
+import { PROMOTIONS, type PromoId, the } from "../data/promotions";
 import { countryOf } from "../data/countries";
 import { DIVISIONS } from "../data/divisions";
 import type { Contract, ContractOffer, Fighter, World } from "../model/types";
@@ -116,11 +116,11 @@ export function ContractPaper({ w, f, t, state, onSign, note }: { w: World; f: F
         <div><span>Bouts</span><b>{t.fights}</b></div>
         <div><span>Per bout</span><b>{money(t.show)}{t.win ? ` + ${money(t.win)}` : ""}</b></div>
         <div><span>Runs to</span><b>{fmtDate(t.end, { year: true })}</b></div>
-        <div><span>Worth, winning them all</span><b>{money(Math.round(allIn))}</b></div>
+        <div><span>Worth, all won</span><b>{money(Math.round(allIn))}</b></div>
       </div>
       <footer className="paper-sigs">
         <div className="paper-sig">
-          <div className="paper-ink pre"><Signature name={`for ${p.short}`} seed={`promo:${t.promo}`} form="full" /></div>
+          <div className="paper-ink pre"><Signature name={`for ${the(p.id)}`} seed={`promo:${t.promo}`} form="full" /></div>
           <div className="paper-line" />
           <span>For {p.name}</span>
           <small>{signatory(t.promo)}</small>
@@ -160,6 +160,10 @@ export function SignDialog({ w, f, offer, sign, onClose }: { w: World; f: Fighte
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
+  }, [state]);
+  // Signed from the button under a paper longer than the screen: the ink, and then the word on it, are at its foot.
+  useEffect(() => {
+    if (state !== "read") box.current?.parentElement?.scrollTo({ top: 99_999, behavior: reduce ? "auto" : "smooth" });
   }, [state]);
   const go = () => {
     setState("signing");

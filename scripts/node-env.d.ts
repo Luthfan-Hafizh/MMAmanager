@@ -16,6 +16,7 @@ declare const Buffer: { from(text: string, encoding: "base64"): NodeBuffer; from
 declare module "node:fs" {
   export function writeFileSync(path: string, data: string): void;
   export function readFileSync(path: string, encoding: "utf8"): string;
+  export function readdirSync(path: string): string[];
   export function existsSync(path: string): boolean;
   export function mkdtempSync(prefix: string): string;
   export function rmSync(path: string, o: { recursive: boolean; force: boolean }): void;
@@ -34,6 +35,22 @@ declare module "node:child_process" {
 }
 declare module "node:os" {
   export function tmpdir(): string;
+  export function availableParallelism(): number;
+  export function freemem(): number;
+}
+declare module "node:url" {
+  export function fileURLToPath(url: string): string;
+}
+declare module "node:worker_threads" {
+  export const isMainThread: boolean;
+  export const workerData: unknown;
+  export const parentPort: { postMessage(m: unknown): void } | null;
+  export class Worker {
+    constructor(file: string, o: { workerData: unknown });
+    once<T>(event: "message", got: (m: T) => void): this;
+    once(event: "error", got: (e: Error) => void): this;
+    once(event: "exit", got: (code: number) => void): this;
+  }
 }
 declare module "node:path" {
   export function join(...parts: string[]): string;

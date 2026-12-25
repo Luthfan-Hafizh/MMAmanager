@@ -4,7 +4,7 @@
 
 import { cleanFinish } from "../engine/sim";
 import type { Rng } from "../core/rng";
-import { clamp, money } from "../core/util";
+import { chanceOf, clamp, money, withA } from "../core/util";
 import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fighter, World } from "../model/types";
@@ -103,8 +103,8 @@ export function fightWeekDaily(w: World, rng: Rng): void {
       body: `Fight week at ${ev?.name ?? "the event"}: media day is today. ${theirLine}${heat >= 30 ? ` The press know about the bad blood (heat ${heat}).` : ""} Take the questions one by one, or set the tone and let the day run.`,
       needs: true,
       actions: [
-        { id: "press:go", label: "Answer the questions", primary: true },
-        ...(Object.keys(TONES) as Tone[]).map((t) => ({ id: `media:${t}`, label: TONES[t].label, danger: t === "skip" })),
+        { id: "press:go", label: "Answer the questions", primary: true, hint: "The press room, one question at a time." },
+        ...(Object.keys(TONES) as Tone[]).map((t) => ({ id: `media:${t}`, label: TONES[t].label, danger: t === "skip", hint: TONES[t].desc })),
       ],
       data: { kind: "mediaday", bout: b.id },
     });
@@ -126,18 +126,18 @@ export function answerMedia(w: World, b: Bout, f: Fighter, tone: Tone): string {
   const fine = tier === "major" ? 10000 : tier === "league" ? 5000 : tier === "regional" ? 2000 : 500;
   if (tone === "respect") {
     f.pop = clamp(f.pop + 0.5 * tm, 0, 100);
-    text = `${f.surname} keeps it respectful. A quiet, focused week.`;
+    text = `You keep it respectful. A quiet, focused week.`;
   } else if (tone === "confident") {
     f.pop = clamp(f.pop + 1.2 * tm, 0, 100);
-    text = `${f.surname} predicts a finish. The fans like it.`;
+    text = `You predict a finish. The fans like it.`;
   } else if (tone === "trash") {
     f.pop = clamp(f.pop + (2 + f.pers.controversy / 6) * tm, 0, 100);
-    text = `${f.surname} goes after ${opp.surname} at the press conference. The clip is everywhere.`;
+    text = `You went after ${opp.surname} at the press conference. The clip is everywhere.`;
     const scuffle = withRng(w, (rng) => rng.chance(0.2 + (f.pers.temperament < 9 ? 0.15 : 0)));
     if (scuffle) {
       f.pop = clamp(f.pop + 1 * tm, 0, 100);
       if (w.career.mode === "fighter") ledger(w, { amount: -fine, what: "Fined for the face-off scuffle", cat: "fine", fighter: f.id });
-      text += ` The face-off turns into a shoving match: security steps in and the commission fines ${f.surname} ${money(fine)}.`;
+      text += ` The face-off turns into a shoving match: security steps in and the commission fines you ${money(fine)}.`;
       if (tier === "major" || tier === "league") addNews(w, { kind: "booking", promo: b.promo, ev: b.ev, fighters: [f.id, opp.id], text: `Tempers flare at the ${ev?.name} face-offs: ${fullName(f)} and ${fullName(opp)} have to be separated.` });
     } else if (tier === "major" || tier === "league") {
       addNews(w, { kind: "booking", promo: b.promo, ev: b.ev, fighters: [f.id, opp.id], text: `${fullName(f)} lays into ${fullName(opp)} before ${ev?.name}.` });
@@ -146,7 +146,7 @@ export function answerMedia(w: World, b: Bout, f: Fighter, tone: Tone): string {
   } else {
     f.pop = clamp(f.pop - 0.5 * tm, 0, 100);
     if (w.career.mode === "fighter") ledger(w, { amount: -Math.round(fine / 2), what: "Fined for missing media day", cat: "fine", fighter: f.id });
-    text = `${f.surname} skips the media. The promotion fines ${money(Math.round(fine / 2))}; the extra rest helps.`;
+    text = `You skip the media. The promotion fines ${money(Math.round(fine / 2))}; the extra rest helps.`;
   }
   touch(w);
   return text;
@@ -184,6 +184,9 @@ export function calloutTargets(w: World, f: Fighter): Fighter[] {
   return out.slice(0, 3);
 }
 
+/** The chance the promotion says yes to a title shot asked for in the cage, by the rank asking. */
+const titleNod = (r: number): number => (r === 1 ? 0.85 : r <= 3 ? 0.55 : 0.3);
+
 export function offerMicrophone(w: World, f: Fighter, b: Bout): void {
   // A guest on another promotion's night (the Contender Series, Road to UFC), signed elsewhere or to
   // nobody: what's next is a UFC contract, never the home promotion's belt or rankings.
@@ -198,15 +201,22 @@ export function offerMicrophone(w: World, f: Fighter, b: Bout): void {
   const canAskTitle = !!champ && champ !== f.id && r !== null && r > 0 && r <= 5 && f.streak >= 2;
   const sf = canCallSuperfight(w, f) ? superfightTarget(w, f) : null;
   if (!targets.length && !canAskTitle && !sf) return;
-  const actions: { id: string; label: string; primary?: boolean }[] = targets.map((t, i) => ({ id: `callout:${t.id}`, label: r === 0 && i === 0 ? `Next: ${t.surname}${rankOf(w, t) ? ` (#${rankOf(w, t)})` : ""}` : `Call out ${t.surname}` }));
-  if (canAskTitle) actions.unshift({ id: "titleshot", label: "Ask for the title shot", primary: true });
-  if (sf) actions.push({ id: "superfight", label: `Champion vs champion: ${sf.t.surname} at ${DIVISIONS[sf.div].name.toLowerCase()}` });
+  const actions: { id: string; label: string; primary?: boolean; hint: string }[] = targets.map((t, i) => {
+    const rank = rankOf(w, t);
+    return {
+      id: `callout:${t.id}`,
+      label: r === 0 && i === 0 ? `Next: ${t.surname}${rank ? ` (#${rank})` : ""}` : `Call out ${t.surname}`,
+      hint: `The matchmaker looks at it for five months. ${t.surname}${rank === 0 ? ", the champion," : rank && !(r === 0 && i === 0) ? `, #${rank},` : ""} takes it personally.`,
+    };
+  });
+  if (canAskTitle) actions.unshift({ id: "titleshot", label: "Ask for the title shot", primary: true, hint: `${chanceOf(titleNod(r!))} they name you as the next challenger tonight. A no costs nothing.` });
+  if (sf) actions.push({ id: "superfight", label: `Champion vs champion: ${sf.t.surname} at ${DIVISIONS[sf.div].name.toLowerCase()}`, hint: "For a second belt. If the promotion likes it, it can be your next fight; the call stands for eight months." });
   const holder = w.promos.ufc?.bmf?.holder;
   const finish = b.res && cleanFinish(b.res.method, b.res.detail);
-  if (bmfEligible(w, f) && holder !== f.id && (finish || f.pop >= 55)) actions.push({ id: "bmfcall", label: holder ? `Call for the BMF title (${w.fighters[holder]?.surname ?? "the holder"})` : "Call for the vacant BMF title" });
-  actions.push({ id: "callout:none", label: "Thank the fans" });
+  if (bmfEligible(w, f) && holder !== f.id && (finish || f.pop >= 55)) actions.push({ id: "bmfcall", label: holder ? `Call for the BMF title (${w.fighters[holder]?.surname ?? "the holder"})` : "Call for the vacant BMF title", hint: holder ? "The holder answers in public, and the fans remember who asked." : "The promotion hears it for a year, and the fans remember who asked." });
+  actions.push({ id: "callout:none", label: "Thank the fans", hint: "No name, no promise: the matchmaker decides what's next." });
   const ask = canAskTitle
-    ? `At #${r} on a ${f.streak}-fight run, the belt is a fair ask. `
+    ? `At #${r} on ${withA(`${f.streak}-fight run`)}, the belt is a fair ask. `
     : r === 0
       ? `The champion speaks first: name the next challenger${sf ? `, or go after ${fullName(sf.t)}, the ${DIVISIONS[sf.div].name.toLowerCase()} champion, for a second belt` : ""}. `
       : "";
@@ -216,7 +226,7 @@ export function offerMicrophone(w: World, f: Fighter, b: Bout): void {
     ref: b.id,
     from: "Post-fight interview",
     subject: `The microphone is yours, ${f.surname}`,
-    body: `${f.surname} gets the post-fight interview inside the cage. ${ask}Who's next?`,
+    body: `You get the post-fight interview inside the cage. ${ask}Who's next?`,
     actions,
   });
 }
@@ -228,16 +238,18 @@ export function offerMicrophone(w: World, f: Fighter, b: Bout): void {
 function guestMicrophone(w: World, f: Fighter, b: Bout): void {
   const belt = isChampion(w, f) ? ` The ${PROMOTIONS[f.promo!].short} belt wasn't on the line tonight: this one was about the UFC.` : "";
   let body: string;
-  let ask: { id: string; label: string };
+  let ask: { id: string; label: string; hint: string };
   if (b.promo === "dwcs") {
-    body = `${f.surname} gets the post-fight interview inside the cage.${belt} Dana White hands out the contracts at the end of the night. What's the message?`;
-    ask = { id: "mic:contract", label: "Ask Dana White for the contract" };
+    body = `You get the post-fight interview inside the cage.${belt} Dana White hands out the contracts at the end of the night. What's the message?`;
+    ask = { id: "mic:contract", label: "Ask Dana White for the contract", hint: "A few more people know the name. The contracts are decided by the fights." };
   } else if (b.rtu) {
     const final = b.rtu.round >= 2;
     body = final
-      ? `${f.surname} wins the ${rtuLabel(b.rtu)}, and the UFC contract that comes with it.${belt} What's the message?`
-      : `${f.surname} gets the post-fight interview after winning the ${rtuLabel(b.rtu)}.${belt} The bracket names the next opponent: the ${b.rtu.round === 0 ? "semifinal" : "final"} comes next. What's the message?`;
-    ask = final ? { id: "mic:ufc", label: "Tell the UFC you're ready" } : { id: "mic:bracket", label: "Promise to win the tournament" };
+      ? `You won the ${rtuLabel(b.rtu)}, and the UFC contract that comes with it.${belt} What's the message?`
+      : `You get the post-fight interview after winning the ${rtuLabel(b.rtu)}.${belt} The bracket names the next opponent: the ${b.rtu.round === 0 ? "semifinal" : "final"} comes next. What's the message?`;
+    ask = final
+      ? { id: "mic:ufc", label: "Tell the UFC you're ready", hint: "A few more people know the name before the first UFC card." }
+      : { id: "mic:bracket", label: "Promise to win the tournament", hint: "A few more people know the name. The bracket picks the opponent either way." };
   } else return;
   notify(w, {
     kind: "media",
@@ -246,7 +258,7 @@ function guestMicrophone(w: World, f: Fighter, b: Bout): void {
     from: "Post-fight interview",
     subject: `The microphone is yours, ${f.surname}`,
     body,
-    actions: [{ ...ask, primary: true }, { id: "callout:none", label: "Thank the fans" }],
+    actions: [{ ...ask, primary: true }, { id: "callout:none", label: "Thank the fans", hint: "Nothing asked for: the fight does the talking." }],
   });
 }
 
@@ -256,39 +268,47 @@ export function answerMicrophone(w: World, f: Fighter, action: string): string {
     const said = action === "mic:contract" ? "Dana, I'm ready for the UFC. Give me the contract." : action === "mic:bracket" ? "I came here to win the whole thing. Whoever is next, I'll be ready." : "UFC, I'm ready. Put me on the next card.";
     f.pop = clamp(f.pop + 0.5, 0, 100);
     addMoment(w, f, "talk", `In the cage: "${said}"`);
-    return `${f.surname}: "${said}"`;
+    return `"${said}"`;
   }
   const fc = w.career.fc[f.id];
-  if (!fc || !f.promo) return "";
+  if (!fc) return "";
+  if (!f.promo) {
+    // The last fight of the deal: the words are heard all the same, and a new contract has to come first.
+    const t = w.fighters[action.split(":")[1] ?? ""];
+    f.pop = clamp(f.pop + 0.5, 0, 100);
+    if (!t || !action.startsWith("callout:")) return `You thank the fans and the team.`;
+    addHeat(w, f, t, 8, "Called out after a win");
+    addMoment(w, f, "callout", `In the cage: "${t.surname}, you're next."`, t.id);
+    return `You call out ${fullName(t)}. The contract is over, so a new deal comes first.`;
+  }
   const ps = w.promos[f.promo];
-  if (action === "superfight") return callSuperfight(w, f) || `${f.surname} thanks the fans and the team.`;
+  if (action === "superfight") return callSuperfight(w, f) || `You thank the fans and the team.`;
   if (action === "bmfcall") {
     const holder = w.promos.ufc?.bmf?.holder ? w.fighters[w.promos.ufc.bmf.holder] : null;
     if (holder && holder.id !== f.id) {
       const r = withRng(w, (rng) => callOut(w, rng, f, holder, "callout", { viaTalk: true, asBmf: true }));
-      return `${f.surname} wants the BMF title. ${r.reply}`;
+      return `You want the BMF title. ${r.reply}`;
     }
     fc.bmfCall = w.day + 360;
     f.pop = clamp(f.pop + 1, 0, 100);
     addMoment(w, f, "callout", '"Make the BMF fight. The fans want it, and so do I."');
-    return `${f.surname} asks for the vacant BMF title. The promotion likes the sound of it.`;
+    return `You ask for the vacant BMF title. The promotion likes the sound of it.`;
   }
   if (action === "titleshot") {
     const r = rankOf(w, f) ?? 99;
     const champId = ps.champs[f.div];
     const champ = champId ? w.fighters[champId] : null;
-    const p = r === 1 ? 0.85 : r <= 3 ? 0.55 : 0.3;
-    const ok = withRng(w, (rng) => rng.chance(p));
+    const ok = withRng(w, (rng) => rng.chance(titleNod(r)));
     f.pop = clamp(f.pop + 1, 0, 100);
     if (ok && champ) {
       ps.contender[f.div] = f.id;
       addNews(w, { kind: "ranking", promo: f.promo, fighters: [f.id, champ.id], text: `${fullName(f)} asks for the title and gets the nod: next in line for ${fullName(champ)}.` });
-      return `The promotion agrees: ${f.surname} is next for the ${DIVISIONS[f.div].name.toLowerCase()} title.`;
+      return `The promotion agrees: you're next for the ${DIVISIONS[f.div].name.toLowerCase()} title.`;
     }
     return "The promotion wants one more win first.";
   }
   const id = action.split(":")[1];
-  if (id === "none") return `${f.surname} thanks the fans and the team.`;
+  if (id === "none") return `You thank the fans and the team.`;
   const t = w.fighters[id];
   if (!t) return "";
   fc.callout = { target: id, until: w.day + 150 };
@@ -297,7 +317,7 @@ export function answerMicrophone(w: World, f: Fighter, action: string): string {
   addMoment(w, f, "callout", `In the cage: "${t.surname}, you're next."`, t.id);
   const big = PROMOTIONS[f.promo].tier === "major" || PROMOTIONS[f.promo].tier === "league";
   if (big || t.pop > 30) addNews(w, { kind: "booking", promo: f.promo, fighters: [f.id, id], text: `${fullName(f)} calls out ${fullName(t)}${isChampion(w, t) ? ", the champion" : ""}.` });
-  return `${f.surname} calls out ${fullName(t)}. The matchmaker will look at it.`;
+  return `You call out ${fullName(t)}. The matchmaker will look at it.`;
 }
 
 /** The matchmaker's view of a call-out: the target, if it can be made. */

@@ -2,7 +2,7 @@
 // screen, to the real fighters and gyms (the same in every world), kept in this browser and
 // put into a new career when it starts with "My database". It travels as a data-pack file.
 
-import { PACK_KIND, type DataPack } from "../world/editor";
+import { bareEdit, PACK_KIND, type DataPack } from "../world/datapack";
 import type { Edit } from "../model/types";
 
 const KEY = "mmam:database";
@@ -25,7 +25,7 @@ export function readDatabase(): Database {
 
 export function writeDatabase(edits: Edit[]): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ edits, at: Date.now() } satisfies Database));
+    localStorage.setItem(KEY, JSON.stringify({ edits: edits.map(bareEdit), at: Date.now() } satisfies Database));
   } catch {
     /* full or private: the editor says so when it can't keep a change */
   }
@@ -47,5 +47,5 @@ export function databaseSize(d = readDatabase()): { fighters: number; gyms: numb
 
 /** It as a data pack: every change is to a real fighter or gym, so it loads into any career. */
 export function databasePack(d = readDatabase()): DataPack {
-  return { kind: PACK_KIND, v: 1, world: "database", edits: d.edits.map((e) => ({ ...e, r: 1 as const })) };
+  return { kind: PACK_KIND, v: 1, world: "database", edits: d.edits.map((e) => ({ ...bareEdit(e), r: 1 as const })) };
 }

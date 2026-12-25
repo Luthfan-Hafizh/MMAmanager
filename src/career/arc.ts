@@ -3,14 +3,15 @@
 // the training trips abroad (Thailand for the striking, Dagestan for the wrestling, Brazil for
 // the jiu-jitsu).
 
-import type { Rng } from "../core/rng";
+import { Rng } from "../core/rng";
 import { ageAt, fmtDate } from "../core/time";
-import { clamp, money } from "../core/util";
+import { lowerStart, clamp, money, plural } from "../core/util";
 import type { Pillar } from "../model/attributes";
 import { ATTR_GROUPS, type AttrKey } from "../model/attributes";
 import type { Bout, Fact, Fighter, Injury, Message, World } from "../model/types";
 import { TECHNIQUES, type TechId } from "../data/techniques";
 import { addNews, fullName, touch } from "../world/core";
+import { withdraw } from "../world/matchmaking";
 import { notify } from "./inbox";
 import { ledger } from "./money";
 import { hashString } from "../core/rng";
@@ -18,6 +19,7 @@ import { FIGHT_STYLES, setSlot, slotOf, type StyleKind } from "../data/fightstyl
 import { fightStyle } from "../world/fightstyle";
 import { moraleShift } from "./trust";
 import { endKind } from "../engine/sim";
+import { aHurt } from "./injury";
 
 const you = (w: World, f: Fighter) => (w.career.mode === "manager" ? fullName(f) : "you");
 
@@ -85,12 +87,12 @@ function reinventCheck(w: World, f: Fighter): void {
     ref: `reinvent:${f.id}:${w.day}`,
     from: "Head coach",
     subject: "Time to change the game?",
-    body: `${lost.length} losses in the last ${recent.length}${koLost >= 2 ? `, ${koLost} of them on the feet` : ""}. The body at ${Math.floor(age)} won't do what it did at 26, but the head knows more than ever. Plenty of fighters have had a second career with a different game: less standing in the pocket, more wrestling, or more patience on the mat. Six months of rebuilding, and a new fighter comes out of it. Or keep doing what made ${you(w, f)} who ${w.career.mode === "manager" ? "they are" : "you are"}.`,
+    body: `${plural(lost.length, "loss", "losses")} in the last ${recent.length}${koLost >= 2 ? `, ${koLost} of them on the feet` : ""}. The body at ${Math.floor(age)} won't do what it did at 26, but the head knows more than ever. Plenty of fighters have had a second career with a different game: less standing in the pocket, more wrestling, or more patience on the mat. Six months of rebuilding, and a new fighter comes out of it. Or keep doing what made ${you(w, f)} who ${w.career.mode === "manager" ? "they are" : "you are"}.`,
     actions: [
-      { id: "reinvent:wrestling", label: "Become a wrestler", primary: true },
-      { id: "reinvent:grappling", label: "Become a grappler" },
-      { id: "reinvent:striking", label: "Sharpen the striking" },
-      { id: "reinvent:no", label: "Keep the old game" },
+      { id: "reinvent:wrestling", label: "Become a wrestler", primary: true, hint: "Morale up. The wrestling grows half as fast again for six months, and the fight IQ with it." },
+      { id: "reinvent:grappling", label: "Become a grappler", hint: "Morale up. The grappling grows half as fast again for six months, and the fight IQ with it." },
+      { id: "reinvent:striking", label: "Sharpen the striking", hint: "Morale up. The striking grows half as fast again for six months, and the fight IQ with it." },
+      { id: "reinvent:no", label: "Keep the old game", hint: "Nothing changes." },
     ],
   });
 }
@@ -106,6 +108,14 @@ export function reinventFactor(w: World, f: Fighter, k: AttrKey): number {
 // ---------- the brain ----------
 
 const SCANS = [110, 170, 230];
+/** The rest the neurologist asks for: four months. */
+const REST = 120;
+
+/** The fight already made that falls before a day, if there is one. */
+function comingBefore(w: World, f: Fighter, day: number): Bout | null {
+  const b = f.booked ? w.bouts[f.booked] : undefined;
+  return b && b.status === "booked" && !b.pending && b.day < day ? b : null;
+}
 
 function brainCheck(w: World, f: Fighter): void {
   const fc = w.career.fc[f.id];
@@ -116,6 +126,7 @@ function brainCheck(w: World, f: Fighter): void {
   // What it leaves for good: a little composure and fight IQ.
   f.attrs.composure = Math.max(1, f.attrs.composure - 0.4 * at);
   f.attrs.fightIQ = Math.max(1, f.attrs.fightIQ - 0.2 * at);
+  const next = comingBefore(w, f, w.day + REST);
   const text =
     at === 1
       ? `The commission's scan after the last fight shows the first signs of wear: nothing that stops a career, but the neurologist wants fewer hard spars and a long rest between fights.`
@@ -132,10 +143,11 @@ function brainCheck(w: World, f: Fighter): void {
     facts: [
       { k: "Career damage", v: `${Math.round(f.dmg)}`, tone: "bad" },
       { k: "For good", v: `Composure −${(0.4 * at).toFixed(1)}, fight IQ −${(0.2 * at).toFixed(1)}`, tone: "bad" },
+      ...(next ? [{ k: "The booked fight", v: `Resting takes it off: ${w.events[next.ev]?.name ?? "the card"}, ${fmtDate(next.day)}`, tone: "warn" as const }] : []),
     ],
     actions: [
-      { id: "brain:rest", label: "Rest four months, no sparring", primary: true },
-      { id: "brain:on", label: "Carry on" },
+      { id: "brain:rest", label: "Rest four months, no sparring", primary: true, hint: "Some of the damage heals. No fights until then: one inside those months comes off." },
+      { id: "brain:on", label: "Carry on", hint: "No time lost, and the damage stays." },
     ],
   });
 }
@@ -153,6 +165,9 @@ const TRIPS: { id: string; place: string; pillar: Pillar; what: string; cost: nu
   { id: "bjj", place: "Rio de Janeiro, Brazil", pillar: "grappling", what: "the jiu-jitsu academies where the sport was born: rolls with black belts every day, the back and the chokes", cost: 8500, lift: { subs: 0.6, bottomGame: 0.5, passing: 0.4, subDef: 0.4 }, tech: "backTake", kind: "grapple", groups: ["Brazilian jiu-jitsu"] },
 ];
 
+/** The days a fight has to be away for a month abroad to fit before it. */
+const TRIP_GAP = 75;
+
 /** The price climbs with the name: a known fighter gets the private sessions, the better hotel and the hangers-on. */
 function tripCost(w: World, f: Fighter, t: (typeof TRIPS)[number]): number {
   const fame = 1 + Math.min(1.5, Math.max(0, f.pop - 20) / 40);
@@ -168,7 +183,7 @@ function tripOffer(w: World, rng: Rng, f: Fighter): void {
   const fc = w.career.fc[f.id];
   if (!fc || fc.trip || (fc.tripAsk ?? -9999) > w.day - 300 || !rng.chance(0.25)) return;
   const b = f.booked ? w.bouts[f.booked] : null;
-  if (b && b.status === "booked" && b.day - w.day < 75) return;
+  if (b && b.status === "booked" && b.day - w.day < TRIP_GAP) return;
   fc.tripAsk = w.day;
   notify(w, {
     kind: "training",
@@ -177,9 +192,11 @@ function tripOffer(w: World, rng: Rng, f: Fighter): void {
     from: "Head coach",
     subject: "A month abroad?",
     body: `There's a gap before the next fight. A month away from the home gym, somewhere the sport is lived differently, does more than a month of the same sessions: that part of the game grows twice as fast while you're there, and the place leaves its mark for good, on the stats and on the styles it teaches. It's twice a day, though: expect to come home tired, and there's a small chance of an injury.${f.pop > 30 ? " And with your name, the trip costs more: private sessions, a better hotel, people who want a photo." : ""} Pick one.`,
-    actions: [...TRIPS.map((t) => ({ id: `trip:${t.id}`, label: `${t.place.split(",")[1].trim()} (${money(tripCost(w, f, t))})` })), { id: "trip:no", label: "Stay home" }],
+    actions: [
+      ...TRIPS.map((t) => ({ id: `trip:${t.id}`, label: `${t.place} (${money(tripCost(w, f, t))})`, hint: `${t.what}. For good: ${liftText(t.lift)}, the ${lowerStart(TECHNIQUES[t.tech].name)}, and ${t.groups[0]} styles.` })),
+      { id: "trip:no", label: "Stay home", hint: "Nothing changes. The offer comes round again another year." },
+    ],
     facts: [
-      ...TRIPS.map((t) => ({ k: t.place, v: `${t.what}. For good: ${liftText(t.lift)}, the ${TECHNIQUES[t.tech].name.toLowerCase()}, and ${t.groups[0]} styles` })),
       { k: "The cost of it", v: "Fatigue up when you're back; about a 1 in 12 chance of a training injury", tone: "warn" as const },
     ],
   });
@@ -224,7 +241,7 @@ function tripEnd(w: World, f: Fighter): void {
       const hurt: { name: string; area: Injury["area"] } = def.kind === "strike" ? { name: "Bruised shin", area: "leg" } : def.kind === "wrestle" ? { name: "Tweaked neck", area: "back" } : { name: "Sprained elbow", area: "arm" };
       f.injury = { name: hurt.name, area: hurt.area, until: w.day + 21, severity: 1, from: "training", start: w.day };
       facts.push({ k: "Injury", v: `${hurt.name}: three weeks`, tone: "bad" });
-      after = ` It cost something: a ${hurt.name.toLowerCase()} from the last week, three weeks to heal.`;
+      after = ` It cost something: ${aHurt(hurt.name)} from the last week, three weeks to heal.`;
     }
   }
   if (def) {
@@ -234,14 +251,14 @@ function tripEnd(w: World, f: Fighter): void {
     const lvl = f.tech[def.tech] ?? 0;
     if (lvl < 3) {
       f.tech[def.tech] = lvl + 1;
-      learned = ` The ${TECHNIQUES[def.tech].name.toLowerCase()} came home ${lvl ? "a level deeper" : "as something new"}.`;
+      learned = ` The ${lowerStart(TECHNIQUES[def.tech].name)} came home ${lvl ? "a level deeper" : "as something new"}.`;
       facts.push({ k: "Technique", v: `${TECHNIQUES[def.tech].name}: level ${lvl + 1} of 3`, tone: "good" });
     }
   }
   // The whole month, the faster training and the lift, against where it began.
   if (t.base) {
     const moved = (Object.keys(t.base) as AttrKey[]).map((a) => ({ a, d: Math.round((f.attrs[a] - t.base![a]!) * 10) / 10 })).filter((x) => x.d >= 0.1).sort((x, y) => y.d - x.d).slice(0, 6);
-    for (const x of moved) facts.push({ k: ATTR_LABEL(x.a).replace(/^./, (c) => c.toUpperCase()), v: `${t.base[x.a]} → ${f.attrs[x.a]} (+${x.d})`, tone: "good" });
+    for (const x of moved) facts.push({ k: ATTR_LABEL(x.a).replace(/^./, (c) => c.toUpperCase()), v: `${t.base[x.a]!.toFixed(1)} → ${f.attrs[x.a].toFixed(1)} (+${x.d.toFixed(1)})`, tone: "good" });
   }
   facts.push({ k: "Morale", v: "+4", tone: "good" });
   notify(w, { kind: "training", fighter: f.id, from: "Head coach", subject: `Back from ${t.place.split(",")[0]}`, body: `A month in ${t.place}: new partners, new habits, and a few tricks nobody at home has seen.${learned} The work shows, and the fighter came back hungry, if tired.${after}`, facts });
@@ -279,16 +296,25 @@ export function answerArc(w: World, m: Message, action: string): string {
     return `Six months of rebuilding toward ${PILLAR_NAME[pillar]}, until ${fmtDate(fc.reinvent.until)}. Set the training week to match.`;
   }
   if (action === "brain:rest") {
-    const until = w.day + 120;
+    const until = w.day + REST;
+    // A fight inside those months comes off: the doctor doesn't clear it.
+    const off = comingBefore(w, f, until);
     if (!f.injury || f.injury.until < until) f.injury = { name: "Neurological rest", area: "head", until, severity: 1, from: "training", start: w.day };
     f.dmg = Math.max(0, f.dmg - 6);
+    if (off) {
+      withdraw(w, new Rng(`${w.seed}:${w.day}:${f.id}:rest`), off, f.id, "medical rest");
+      fc.camp = null;
+    }
     touch(w);
-    return `No sparring, no fights until ${fmtDate(until)}. The doctor approves.`;
+    return `No sparring, no fights until ${fmtDate(until)}${off ? `: the fight on ${fmtDate(off.day)} is off, and the promotion finds somebody else for the card` : ""}. The doctor approves.`;
   }
   if (action === "brain:on") return "Carrying on. The doctor's note is in the file.";
   if (action.startsWith("trip:")) {
     const t = TRIPS.find((x) => `trip:${x.id}` === action);
     if (!t) return "Staying home.";
+    // A fight made since the question came: the month away doesn't fit before it any more.
+    const b = f.booked ? w.bouts[f.booked] : null;
+    if (b && b.status === "booked" && b.day - w.day < TRIP_GAP) return `Staying home: the fight on ${fmtDate(b.day)} is too close now for a month away.`;
     const cost = tripCost(w, f, t);
     ledger(w, { amount: -cost, what: `Training trip: ${t.place}`, cat: "travel", fighter: f.id });
     const base: Partial<Record<AttrKey, number>> = {};

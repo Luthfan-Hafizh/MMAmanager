@@ -207,7 +207,7 @@ export function bmfPairing(w: World, rng: Rng, ev: MMAEvent, ready: (f: Fighter)
   const bmf = ps.bmf;
   if (!bmf) return null;
   if (bmf.last !== undefined && ev.day - bmf.last < 240) return null;
-  if (Object.values(w.bouts).some((b) => b.kind === "bmf" && b.status === "booked")) return null;
+  if (w.upcoming.some((id) => w.events[id].bouts.some((x) => w.bouts[x].kind === "bmf" && w.bouts[x].status === "booked"))) return null;
   // A player's fighter who has called for it in public is first in line.
   const called = (f: Fighter) => !!f.ctrl && (w.career.fc[f.id]?.bmfCall ?? -1) >= w.day && f.pop >= 35;
   const pool = rosterOf(w, "ufc", "LW").filter((f) => ready(f) && f.id !== ps.champs.LW && f.id !== ps.interim.LW);
@@ -297,18 +297,7 @@ export function strip(w: World, promo: PromoId, d: DivisionId, why: string): voi
   ps.champs[d] = null;
   const p = PROMOTIONS[promo];
   const big = p.tier === "major" || p.tier === "league";
-  const ic = ps.interim[d] ? w.fighters[ps.interim[d]!] : null;
-  if (ic) {
-    ps.champs[d] = ic.id;
-    ps.interim[d] = null;
-    const ir = [...ps.reigns].reverse().find((x) => x.fighter === ic.id && x.interim && x.lost === undefined);
-    if (ir) {
-      ir.lost = w.day;
-      ir.ended = "unified";
-    }
-    ps.reigns.push({ fighter: ic.id, promo, div: d, won: w.day, defenses: 0, how: "promoted" });
-    if (big) ic.reigns++;
-  }
+  const ic = crownInterim(w, promo, d);
   addNews(w, {
     kind: "title",
     promo,
@@ -328,7 +317,7 @@ export function strip(w: World, promo: PromoId, d: DivisionId, why: string): voi
       fighter: f.id,
       from: `${p.short} matchmaker`,
       subject: "Stripped of the title",
-      body: `The promotion couldn't wait any longer: ${fullName(f)} has been stripped of the ${DIVISIONS[d].name.toLowerCase()} title (${why}).${ic ? ` ${fullName(ic)}, the interim champion, is the undisputed champion now.` : " The belt is vacant."} You're first in line for a title shot when you're fit.`,
+      body: `The promotion couldn't wait any longer: you've been stripped of the ${DIVISIONS[d].name.toLowerCase()} title (${why}).${ic ? ` ${fullName(ic)}, the interim champion, is the undisputed champion now.` : " The belt is vacant."} You're first in line for a title shot when you're fit.`,
       facts: [
         { k: "Title", v: `${p.short} ${DIVISIONS[d].name}`, tone: "bad" },
         { k: "Champion now", v: ic ? fullName(ic) : "Vacant" },
@@ -360,40 +349,57 @@ export function beltBooked(w: World, promo: PromoId, d: DivisionId, kind: Bout["
   return false;
 }
 
-/** Monthly: champions out too long are stripped; the player is warned first. */
 /**
- * A belt left empty while an interim champion holds the other (a champion stripped on
- * the scale before a unification the interim champion then didn't win, a player who
- * refused two defences): the interim champion is promoted, as on any strip.
+ * The interim champion takes the belt left empty, wherever it was left (a champion stripped, retired,
+ * gone or up a weight): the interim reign ends as unified, the first one as champion starts, and the
+ * name goes above the numbered list. A player hears of it. Null with nobody there to take it.
  */
-export function promoteInterim(w: World, promo: PromoId, d: DivisionId): boolean {
+function crownInterim(w: World, promo: PromoId, d: DivisionId): Fighter | null {
   const ps = w.promos[promo];
-  if (ps.champs[d] || !ps.interim[d]) return false;
+  if (ps.champs[d] || !ps.interim[d]) return null;
   const ic = w.fighters[ps.interim[d]!];
   ps.interim[d] = null;
   const ir = ic ? [...ps.reigns].reverse().find((x) => x.fighter === ic.id && x.div === d && x.interim && x.lost === undefined) : undefined;
-  if (!ic || ic.status !== "active" || ic.promo !== promo) {
-    if (ir) {
-      ir.lost = w.day;
-      ir.ended = "vacated";
-    }
-    return false;
-  }
+  const here = !!ic && ic.status === "active" && ic.promo === promo;
   if (ir) {
     ir.lost = w.day;
-    ir.ended = "unified";
+    ir.ended = here ? "unified" : "vacated";
   }
+  if (!here) return null;
+  const p = PROMOTIONS[promo];
   ps.champs[d] = ic.id;
   ps.reigns.push({ fighter: ic.id, promo, div: d, won: w.day, defenses: 0, how: "promoted" });
-  // The new champion sits above the list, not on it.
-  if (ps.ranks[d]?.includes(ic.id)) ps.ranks[d] = ps.ranks[d]!.filter((x) => x !== ic.id);
-  const p = PROMOTIONS[promo];
   if (p.tier === "major" || p.tier === "league") ic.reigns++;
+  if (ps.ranks[d]?.includes(ic.id)) ps.ranks[d] = ps.ranks[d]!.filter((x) => x !== ic.id);
+  if (ps.contender[d] === ic.id) ps.contender[d] = null;
+  if (ic.ctrl) {
+    const div = DIVISIONS[d].name.toLowerCase();
+    notify(w, {
+      kind: "title",
+      fighter: ic.id,
+      from: `${p.short} matchmaker`,
+      subject: "Undisputed champion",
+      body: `The ${p.short} ${div} title was left without a champion, and the interim belt is the only one now: you're the undisputed champion. The next fight is the first defence.`,
+      facts: [
+        { k: "Title", v: `${p.short} ${DIVISIONS[d].name}`, tone: "good" },
+        { k: "Until today", v: "Interim champion" },
+      ],
+    });
+  }
+  return ic;
+}
+
+/** A belt left empty while an interim champion holds the other: the interim champion is promoted, and the news has it. */
+export function promoteInterim(w: World, promo: PromoId, d: DivisionId): boolean {
+  const ic = crownInterim(w, promo, d);
+  if (!ic) return false;
+  const p = PROMOTIONS[promo];
   if (promo === "ufc" || promo === "pfl" || promo === "one") addNews(w, { kind: "title", promo, fighters: [ic.id], big: true, text: `${fullName(ic)} is promoted to undisputed ${p.short} ${DIVISIONS[d].name.toLowerCase()} champion.` });
   refreshDivision(w, promo, d);
   return true;
 }
 
+/** Monthly: champions out too long are stripped; the player is warned first. */
 export function stripMonthly(w: World): void {
   for (const promo of PROMO_IDS) {
     const p = PROMOTIONS[promo];
@@ -425,7 +431,7 @@ export function stripMonthly(w: World): void {
             fighter: f.id,
             from: `${p.short} matchmaker`,
             subject: "The belt is at risk",
-            body: `${fullName(f)} has been out since ${f.lastFight !== null ? fmtDate(f.lastFight) : "the last fight"}.${interim ? ` ${fullName(w.fighters[ps.interim[d]!])} holds the interim title and is ready.` : ""} If you're not fit to defend by ${fmtDate(deadline)}, the title ${interim ? "goes to the interim champion" : "will be vacated"}.`,
+            body: `You've been out since ${f.lastFight !== null ? fmtDate(f.lastFight) : "the last fight"}.${interim ? ` ${fullName(w.fighters[ps.interim[d]!])} holds the interim title and is ready.` : ""} If you're not fit to defend by ${fmtDate(deadline)}, the title ${interim ? "goes to the interim champion" : "will be vacated"}.`,
             facts: [
               { k: "Deadline", v: fmtDate(deadline), tone: "warn" },
               { k: "Fit", v: fitIn > 0 ? fmtDate(w.day + fitIn) : "Now", tone: fitIn > 0 && w.day + fitIn > deadline ? "bad" : undefined },

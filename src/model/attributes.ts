@@ -88,17 +88,19 @@ export function groupScore(a: Record<AttrKey, number>, g: AttrGroup): number {
   return s / w;
 }
 
-const GROUND: AttrKey[] = [...ATTR_GROUPS.wrestling, ...ATTR_GROUPS.grappling];
+const weight = (keys: readonly AttrKey[]) => keys.reduce((s, k) => s + W[k], 0);
+const ALL_W = weight(ATTRS);
+const STRIKE_W = weight(ATTR_GROUPS.striking);
+const FLOOR_W = weight([...ATTR_GROUPS.wrestling, ...ATTR_GROUPS.grappling]);
 
 /** The whole fight on the floor, wrestling and grappling together. */
 export function groundScore(a: Record<AttrKey, number>): number {
-  let s = 0;
-  let w = 0;
-  for (const k of GROUND) {
-    s += a[k] * W[k];
-    w += W[k];
-  }
-  return s / w;
+  return (a.takedowns * W.takedowns + a.tdd * W.tdd + a.clinchControl * W.clinchControl + a.topControl * W.topControl + a.scrambles * W.scrambles + a.passing * W.passing + a.bottomGame * W.bottomGame + a.subs * W.subs + a.subDef * W.subDef) / FLOOR_W;
+}
+
+/** One number for a whole set of attributes, different as soon as one of them moves: how the memos know nothing changed. */
+export function attrSum(a: Record<AttrKey, number>): number {
+  return a.boxing * 1.137000 + a.kicks * 1.755034 + a.clinchStrikes * 1.373068 + a.groundStrikes * 1.991102 + a.power * 1.609136 + a.counters * 1.227170 + a.strikeDef * 1.845204 + a.footwork * 1.463238 + a.takedowns * 1.081272 + a.tdd * 1.699306 + a.clinchControl * 1.317340 + a.topControl * 1.935374 + a.scrambles * 1.553408 + a.passing * 1.171442 + a.bottomGame * 1.789476 + a.subs * 1.407510 + a.subDef * 1.025544 + a.strength * 1.643578 + a.speed * 1.261612 + a.cardio * 1.879646 + a.chin * 1.497680 + a.recovery * 1.115714 + a.toughness * 1.733748 + a.fightIQ * 1.351782 + a.composure * 1.969816 + a.aggression * 1.587850 + a.discipline * 1.205884 + a.heart * 1.823918 + a.workRate * 1.441952;
 }
 
 /** A group as a rating on the overall's 1-100 scale: the number the hero and the Attributes panel both show. */
@@ -117,14 +119,11 @@ export function pillarRating(a: Record<AttrKey, number>, p: Pillar): number {
  * dangerous fighter.
  */
 export function ovrOf(a: Record<AttrKey, number>): number {
-  let s = 0;
-  let w = 0;
-  for (const k of ATTRS) {
-    s += a[k] * W[k];
-    w += W[k];
-  }
-  const avg = s / w;
-  const st = groupScore(a, "striking");
+  // Written out, in the groups' own order: it's read for every fighter many times a day, and a walk
+  // over the names takes several times as long. The sums are the same ones groupScore makes.
+  const strike = a.boxing * W.boxing + a.kicks * W.kicks + a.clinchStrikes * W.clinchStrikes + a.groundStrikes * W.groundStrikes + a.power * W.power + a.counters * W.counters + a.strikeDef * W.strikeDef + a.footwork * W.footwork;
+  const avg = (strike + a.takedowns * W.takedowns + a.tdd * W.tdd + a.clinchControl * W.clinchControl + a.topControl * W.topControl + a.scrambles * W.scrambles + a.passing * W.passing + a.bottomGame * W.bottomGame + a.subs * W.subs + a.subDef * W.subDef + a.strength * W.strength + a.speed * W.speed + a.cardio * W.cardio + a.chin * W.chin + a.recovery * W.recovery + a.toughness * W.toughness + a.fightIQ * W.fightIQ + a.composure * W.composure + a.aggression * W.aggression + a.discipline * W.discipline + a.heart * W.heart + a.workRate * W.workRate) / ALL_W;
+  const st = strike / STRIKE_W;
   const gr = groundScore(a);
   const spec = Math.max(0, Math.max(st, gr) - avg) * 0.35;
   return clamp(Math.round((20 + (avg + spec) * 4) * 10) / 10, 1, 99);
@@ -198,14 +197,4 @@ export function styleOf(a: Record<AttrKey, number>): StyleTag {
   if (bjj > wrest + 1.2) return a.subs > 15 ? "Submission specialist" : "Grappler";
   if (st > gr - 2.2) return "Wrestle-boxer";
   return bjj > wrest - 1.2 && a.subs > 14 ? "Grappler" : "Wrestler";
-}
-
-export function blankAttrs(v = 10): Record<AttrKey, number> {
-  const out = {} as Record<AttrKey, number>;
-  for (const k of ATTRS) out[k] = v;
-  return out;
-}
-
-export function clampAttrs(a: Record<AttrKey, number>): void {
-  for (const k of ATTRS) a[k] = clamp(a[k], 1, 20);
 }

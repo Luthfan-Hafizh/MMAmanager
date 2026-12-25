@@ -4,16 +4,23 @@
 
 import type { Rng } from "../core/rng";
 import { ageAt, fmtDate } from "../core/time";
-import { clamp, money } from "../core/util";
-import { PROMOTIONS } from "../data/promotions";
+import { clamp, money, plural, withA } from "../core/util";
+import { PROMOTIONS, the, reignShort } from "../data/promotions";
 import type { Bout, Fighter, World } from "../model/types";
-import { addNews, coachOf, fullName, offeredFight, touch, touchRoster } from "../world/core";
-import { vacate } from "../world/titles";
+import { addNews, coachOf, firstName, fullName, offeredFight, touch } from "../world/core";
+import { leavePromotion, slimRetired } from "../world/market";
 import { endKind, hitsTheChin } from "../engine/sim";
 import { goatRank, legacyText } from "../world/legacy";
-import { fileAway, notify } from "./inbox";
+import { dropQuestions, fileAway, notify } from "./inbox";
 import { gymToAgency } from "./business";
 import { farewellCase, farewellOf } from "./farewell";
+import { agencyTalk } from "./clientend";
+
+/** Knockout losses in the last three fights, a corner's towel included. */
+export function lateKnockouts(w: World, f: Fighter): number {
+  const last3 = f.bouts.slice(-3).map((b) => w.bouts[b]).filter((b) => b?.res);
+  return last3.filter((b) => b.res!.winner && b.res!.winner !== (b.a === f.id ? "a" : "b") && (hitsTheChin(b.res!.method, b.res!.detail) || endKind(b.res!.method, b.res!.detail) === "corner")).length;
+}
 
 export function retirementTalk(w: World, rng: Rng): void {
   void rng;
@@ -22,12 +29,11 @@ export function retirementTalk(w: World, rng: Rng): void {
     const fc = w.career.fc[id];
     if (!f || !fc || f.status !== "active") continue;
     const age = ageAt(f.birth, w.day);
-    const last3 = f.bouts.slice(-3).map((b) => w.bouts[b]).filter((b) => b?.res);
-    const koLosses = last3.filter((b) => b.res!.winner && b.res!.winner !== (b.a === f.id ? "a" : "b") && (hitsTheChin(b.res!.method, b.res!.detail) || endKind(b.res!.method, b.res!.detail) === "corner")).length;
+    const koLosses = lateKnockouts(w, f);
     const talked = fc.goals.find((g) => g.startsWith("talk:"));
     if (talked && w.day - Number(talked.split(":")[1]) < 180) continue;
     // The ending is already settled: a farewell asked for or booked.
-    if (farewellOf(w, f) || (f.booked && w.bouts[f.booked]?.farewell === f.id)) continue;
+    if (farewellOf(w, f) || fc.ending?.last !== undefined || (f.booked && w.bouts[f.booked]?.farewell === f.id)) continue;
     // Two knockouts in three fights end the talk about the future only for a fighter past 30, or
     // one with years of wear already (the second brain scan's mark, career/arc.ts). A young fighter
     // hears about the chin instead: time off, neck work, defence in camp.
@@ -41,7 +47,7 @@ export function retirementTalk(w: World, rng: Rng): void {
           fighter: f.id,
           from: coachOf(w.gyms[f.gym]),
           subject: "Two knockouts: look after the chin",
-          body: `${f.first}, two knockout losses in your last three fights. At ${Math.floor(age)} nobody is talking about the end, but a chin that gets cracked early stays cracked. Take real time off before the next one, keep the neck work in every strength session, and let the camp drill the defence before the offence. Pick the next opponent for the fight you want, not the money.`,
+          body: `${firstName(f)}${w.career.mode === "manager" ? ":" : ","} two knockout losses in your last three fights. At ${Math.floor(age)} nobody is talking about the end, but a chin that gets cracked early stays cracked. Take real time off before the next one, keep the neck work in every strength session, and let the camp drill the defence before the offence. Pick the next opponent for the fight you want, not the money.`,
         });
       }
       continue;
@@ -68,11 +74,12 @@ function talkBody(w: World, f: Fighter, age: number, koLosses: number): string {
     : f.streak <= -2
       ? `${Math.floor(age)} years old and ${-f.streak} losses in a row`
       : `${Math.floor(age)} years old, and the last fights have been harder than they should be`;
+  if (w.career.mode === "manager") return agencyTalk(w, f, why.replace("your last", "the last"));
   const fc = farewellCase(w, f);
   const how = fc?.ok
-    ? `If you want one last night, the ${PROMOTIONS[fc.promo].short} would give you a farewell fight: ask for it on your fighter page, under "The end".`
-    : `When you're ready, you can retire on your fighter page, under "The end"${fc ? `, which also shows whether the ${PROMOTIONS[fc.promo].short} would bill a farewell fight first` : ""}.`;
-  return `${f.first}, ${why}. Nobody is going to make you stop, and it's your call, but the team wants you to think about how this ends. ${how}`;
+    ? `If you want one last night, ${the(fc.promo)} would give you a farewell fight: ask for it on your profile, in the Story tab, under "The end".`
+    : `When you're ready, you can retire on your profile, in the Story tab, under "The end"${fc ? `, which also shows whether ${the(fc.promo)} would bill a farewell fight first` : ""}.`;
+  return `${firstName(f)}, ${why}. Nobody is going to make you stop, and it's your call, but the team wants you to think about how this ends. ${how}`;
 }
 
 export interface Recap {
@@ -95,10 +102,10 @@ export function careerRecap(w: World, f: Fighter): Recap {
   const big = reigns.filter((r) => r.promo === "ufc" || r.promo === "pfl" || r.promo === "one");
   const earned = w.career.ledger.filter((e) => e.fighter === f.id && (e.cat === "purse" || e.cat === "bonus") && e.amount > 0).reduce((a, e) => a + e.amount, 0);
   const lines = [
-    `Professional record ${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""}: ${f.rec.koW} knockouts, ${f.rec.subW} submissions.`,
-    big.length ? `World champion: ${big.map((r) => `${PROMOTIONS[r.promo].short} ${r.div} (${r.defenses} defence${r.defenses === 1 ? "" : "s"})`).join(", ")}.` : reigns.length ? `Titles at ${[...new Set(reigns.map((r) => PROMOTIONS[r.promo].short))].join(", ")}.` : beforeWorld(w, f) ?? "No title, but a career fought on its own terms.",
+    `Professional record ${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""}: ${plural(f.rec.koW, "knockout")}, ${plural(f.rec.subW, "submission")}.`,
+    big.length ? `World champion: ${big.map((r) => `${reignShort(r)} ${r.div} (${r.defenses} defence${r.defenses === 1 ? "" : "s"})`).join(", ")}.` : reigns.length ? `Titles at ${[...new Set(reigns.map((r) => reignShort(r)))].join(", ")}.` : beforeWorld(w, f) ?? "No title, but a career fought on its own terms.",
     earned ? `Purses and bonuses earned in this career: ${money(earned)}.` : "",
-    `Legacy: ${Math.round(f.legacy ?? 0)} points, ${legacyText(f.legacy ?? 0).toLowerCase()}.`,
+    `Legacy: ${plural(Math.round(f.legacy ?? 0), "point")}, ${legacyText(f.legacy ?? 0).toLowerCase()}.`,
   ].filter(Boolean);
   return { lines, legacy: f.legacy ?? 0, goat: goatRank(w, f) };
 }
@@ -118,34 +125,41 @@ function farewellResult(w: World, f: Fighter, b: Bout): string {
 export function retirePlayer(w: World, f: Fighter, opts: { farewell?: Bout } = {}): string {
   if (offeredFight(w, f)) return "Answer the fight offer on the table first.";
   if (f.booked && w.bouts[f.booked]?.status === "booked") return "Fight the booked fight or pull out of it first.";
-  vacate(w, f, "retired");
   f.status = "retired";
   f.retired = w.day;
-  f.promo = null;
-  touchRoster(w, f);
-  f.contract = null;
+  leavePromotion(w, f, "retired");
   w.career.fighters = w.career.fighters.filter((x) => x !== f.id);
-  w.career.retiredAt = w.day;
-  w.career.retiredFighter = f.id;
+  // A client's career ends, and the agency goes on: its owner is still its owner.
+  const client = w.career.mode === "manager";
+  if (!client) {
+    w.career.retiredAt = w.day;
+    w.career.retiredFighter = f.id;
+  }
   for (const o of w.career.fightOffers) if (o.fighter === f.id && o.status === "open") o.status = "withdrawn";
   for (const o of w.career.contractOffers) if (o.fighter === f.id && o.status === "open") o.status = "withdrawn";
-  for (const m of w.inbox) if (m.fighter === f.id && m.needs && !m.done) {
-    m.needs = false;
-    m.done = "Retired";
-  }
+  dropQuestions(w, f.id, "Retired");
   const rc = careerRecap(w, f);
   const age = Math.floor(ageAt(f.birth, w.day));
   const rec = `${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""}`;
   const fw = opts.farewell;
+  const shared = client ? w.career.ledger.filter((e) => e.fighter === f.id && e.cat === "commission" && e.amount > 0).reduce((a, e) => a + e.amount, 0) : 0;
+  const next = client
+    ? shared ? `The agency's share along the way: ${money(shared)}.` : ""
+    : "What's next is up to you: open a management company, or step away and watch the sport go on.";
   if (fw) {
     // The farewell: the gloves left in the middle of the cage.
     const ev = w.events[fw.ev];
     const how = farewellResult(w, f, fw);
-    addNews(w, { kind: "retire", promo: fw.promo, ev: fw.ev, fighters: [f.id], big: true, text: `${fullName(f)} leaves the gloves in the cage: the farewell at ${ev?.name ?? "the last card"} ends in ${how}, and a ${rec} career is over at ${age}.` });
-    notify(w, { kind: "result", fighter: f.id, ref: fw.id, from: "The team", subject: "The gloves stay in the cage", body: `The farewell at ${ev?.name ?? "the last card"} ends in ${how}, and ${fullName(f)} leaves the gloves in the middle of the cage. Retired on ${fmtDate(w.day)}. ${rc.lines.join(" ")} What's next is up to you: open a management company, or step away and watch the sport go on.` });
+    addNews(w, { kind: "retire", promo: fw.promo, ev: fw.ev, fighters: [f.id], big: true, text: `${fullName(f)} leaves the gloves in the cage: the farewell at ${ev?.name ?? "the last card"} ends in ${how}, and ${withA(`${rec} career`)} is over at ${age}.` });
+    notify(w, { kind: client ? "client" : "result", fighter: f.id, ref: fw.id, from: "The team", subject: "The gloves stay in the cage", body: `The farewell at ${ev?.name ?? "the last card"} ends in ${how}, and ${client ? `${fullName(f)} leaves` : "you leave"} the gloves in the middle of the cage. Retired on ${fmtDate(w.day)}. ${rc.lines.join(" ")} ${next}` });
   } else {
     addNews(w, { kind: "retire", fighters: [f.id], big: f.reigns > 0 || f.pop > 40, text: `${fullName(f)} retires from MMA at ${age}, ${rec}.` });
-    notify(w, { kind: "info", fighter: f.id, from: "The team", subject: "The gloves come off", body: `${fullName(f)} retires on ${fmtDate(w.day)}. ${rc.lines.join(" ")} What's next is up to you: open a management company, or step away and watch the sport go on.` });
+    notify(w, { kind: client ? "client" : "info", fighter: f.id, from: "The team", subject: "The gloves come off", body: `${client ? `${fullName(f)} retires` : "You retire"} on ${fmtDate(w.day)}. ${rc.lines.join(" ")} ${next}` });
+  }
+  if (client) {
+    // From here on a retired fighter like any other (one may even come back).
+    f.ctrl = false;
+    slimRetired(f);
   }
   touch(w);
   return `${fullName(f)} has retired.`;

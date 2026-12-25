@@ -6,7 +6,7 @@ import { Rng } from "../core/rng";
 import { money } from "../core/util";
 import { countryOf } from "../data/countries";
 import { makeName } from "../data/names";
-import { PROMOTIONS } from "../data/promotions";
+import { PROMOTIONS, the } from "../data/promotions";
 import type { Fighter, Gym, World } from "../model/types";
 import { addNews, fullName, isChampion, isInterim, offeredFight, touch, touchRoster } from "../world/core";
 import { notify } from "./inbox";
@@ -14,6 +14,7 @@ import { ledger } from "./money";
 import { startSignedDeals, toFreeAgency } from "./offers";
 import { adjustRapport } from "./promoter";
 import { gymFee } from "./moves";
+import { youAre } from "./clientwords";
 
 // ---------- investments ----------
 
@@ -174,7 +175,9 @@ export function cantOpen(w: World, f: Fighter, tier: number, name: string): stri
 /** Where the gym would open: the city the fighter trains in now, so opening one doesn't mean moving. */
 export function gymPlace(w: World, f: Fighter): { city: string; country: string } {
   const now = w.gyms[f.gym];
-  return now ? { city: now.city, country: now.country } : { city: f.hometown, country: f.country };
+  const country = now?.country ?? f.country;
+  // Some real gyms have no city on record: the hometown then, or the country's first city.
+  return { country, city: now?.city || (country === f.country ? f.hometown : "") || countryOf(country).cities[0] };
 }
 
 /** Open the gym, and train there from now on: no gym cut from the purses, no membership. */
@@ -213,7 +216,7 @@ export function openGym(w: World, f: Fighter, tier: number, name: string): strin
     fighter: f.id,
     from: g.headCoach,
     subject: `${g.name} opens`,
-    body: `${fullName(f)} trains at a gym of their own now: ${t.name.toLowerCase()} in ${g.city}, coaches at ${t.q}, head coach ${g.headCoach}. No gym cut from the purses and no membership; the running costs (${money(t.run)} a month, less ${money(t.income)} from the members) come out on the first of each month.`,
+    body: `You train at your own gym now: ${t.name.toLowerCase()} in ${g.city}, coaches at ${t.q}, head coach ${g.headCoach}. No gym cut from the purses and no membership; the running costs (${money(t.run)} a month, less ${money(t.income)} from the members) come out on the first of each month.`,
   });
   touch(w);
   return `${g.name} is open.`;
@@ -282,9 +285,9 @@ export function buyOut(w: World, f: Fighter): string {
     from: "Manager",
     subject: next ? `Out of the ${short} deal` : "A free agent",
     body: next
-      ? `${fullName(f)} paid ${money(cost, { exact: true })} to leave the ${short} early, and the ${PROMOTIONS[next.promo].short} deal starts now.`
-      : `${fullName(f)} paid ${money(cost, { exact: true })} to leave the ${short} and is free to sign anywhere${held ? "; the title is vacated" : ""}. Offers come at the start of each month.`,
+      ? `You paid ${money(cost, { exact: true })} to leave ${the(promo)} early, and the ${PROMOTIONS[next.promo].short} deal starts now.`
+      : `You paid ${money(cost, { exact: true })} to leave ${the(promo)}. You're free to sign anywhere now${held ? ", and the title is vacated" : ""}. Offers come at the start of each month.`,
   });
   touch(w);
-  return next ? `Bought out: ${fullName(f)} joins the ${PROMOTIONS[next.promo].short} now.` : `Bought out: ${fullName(f)} is a free agent.`;
+  return next ? `Bought out: the ${PROMOTIONS[next.promo].short} deal starts now.` : `Bought out: ${youAre(w, f, false)} a free agent.`;
 }

@@ -5,7 +5,8 @@
 // Heat fades when nobody keeps it going. Followers are popularity in the units
 // the fans count them in.
 
-import { clamp } from "../core/util";
+import { clamp, tidyText } from "../core/util";
+import { readerWords } from "./clientwords";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fighter, FighterCareer, Moment, Rivalry, World } from "../model/types";
 import { rankOf } from "../world/core";
@@ -38,7 +39,7 @@ export function addHeat(w: World, me: Fighter, other: Fighter, amount: number, n
   r.peak = Math.max(r.peak ?? 0, r.heat);
   r.last = w.day;
   if (note) {
-    r.notes.unshift({ day: w.day, text: note });
+    r.notes.unshift({ day: w.day, text: readerWords(w, me, note) });
     if (r.notes.length > MAX_NOTES) r.notes.length = MAX_NOTES;
   }
   if (r.heat < 1 && !r.notes.length && (r.peak ?? 0) < REAL_RIVALRY) delete fc.rivals[other.id];
@@ -115,7 +116,7 @@ export function addMoment(w: World, f: Fighter, kind: Moment["kind"], text: stri
   const fc = fcOf(w, f);
   if (!fc) return;
   fc.moments = fc.moments ?? [];
-  fc.moments.unshift({ day: w.day, kind, text, with: withId });
+  fc.moments.unshift({ day: w.day, kind, text: tidyText(readerWords(w, f, text)), with: withId });
   if (fc.moments.length > MAX_MOMENTS) fc.moments.length = MAX_MOMENTS;
 }
 
@@ -133,6 +134,9 @@ export function addPop(f: Fighter, amount: number): number {
   return f.pop - before;
 }
 
+/** The heat between two fighters, in words. */
+export const heatWord = (h: number): string => (h >= 70 ? "Bad blood" : h >= 45 ? "Real heat" : h >= 20 ? "Some history" : h >= 1 ? "A little" : "Nothing yet");
+
 /** Followers across social media, from popularity: 800 at nothing, about 4.9 million at 80. */
 export function followers(pop: number): number {
   return Math.round(800 * Math.pow(1.115, clamp(pop, 0, 100)));
@@ -144,11 +148,11 @@ export function compact(n: number): string {
   return String(n);
 }
 
-/** How much a fight sells, 0..100: the names, the stakes, the bad blood and the talk. */
-export function fightHype(w: World, b: Bout): number {
+/** What a fight sells on, a part each: the names, the stakes, the bad blood and the talk. They add up to its hype. */
+export function hypeParts(w: World, b: Bout): { k: string; v: number }[] {
   const A = w.fighters[b.a];
   const B = w.fighters[b.b];
-  if (!A || !B) return 0;
+  if (!A || !B) return [];
   const tier = PROMOTIONS[b.promo].tier;
   const base = { amateur: 2, local: 8, regional: 14, tryout: 16, league: 22, major: 28 }[tier] ?? 10;
   const names = Math.max(A.pop, B.pop) * 0.35 + Math.min(A.pop, B.pop) * 0.2;
@@ -160,17 +164,32 @@ export function fightHype(w: World, b: Bout): number {
   // They've fought before: a rematch sells, a series at one apiece more.
   const s = seriesOf(w, A.id, B.id, b.res ? b.day : undefined);
   const history = s.fights.length ? Math.min(12, 6 * s.fights.length) + (s.w === s.l && s.w > 0 ? 6 : 0) : 0;
-  return Math.round(clamp((base + names + ranks + stakes + main + heat + talk + history) * (tier === "major" ? 0.85 : tier === "league" ? 0.8 : 0.7), 0, 100));
+  const by = tier === "major" ? 0.85 : tier === "league" ? 0.8 : 0.7;
+  return [
+    { k: "The stage", v: (base + main) * by },
+    { k: "The names", v: names * by },
+    { k: "The rankings", v: ranks * by },
+    { k: "The belt", v: stakes * by },
+    { k: "Bad blood", v: heat * by },
+    { k: "What's been said", v: talk * by },
+    { k: "Met before", v: history * by },
+  ];
+}
+
+/** How much a fight sells, 0..100. */
+export function fightHype(w: World, b: Bout): number {
+  return Math.round(clamp(hypeParts(w, b).reduce((s, p) => s + p.v, 0), 0, 100));
 }
 
 export function hypeLabel(h: number): string {
   return h >= 80 ? "Must-see" : h >= 62 ? "Big fight" : h >= 45 ? "Buzzing" : h >= 28 ? "Some interest" : "Quiet";
 }
 
+/** What heat adds to a purse, as a share of it: nothing under 30, a quarter at 65. */
+export const heatPays = (h: number): number => (h < 30 ? 0 : h / 260);
+
 /** A grudge sells: the promotion adds to the purse of a fight with real heat. */
 export function grudgeBonus(w: World, f: Fighter, opp: Fighter, show: number, win: number): number {
-  const h = heatOf(w, f.id, opp.id);
-  if (h < 30) return 0;
-  return Math.round(((show + win) * (h / 260)) / 500) * 500;
+  return Math.round(((show + win) * heatPays(heatOf(w, f.id, opp.id))) / 500) * 500;
 }
 

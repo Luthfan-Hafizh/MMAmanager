@@ -7,12 +7,12 @@
 import { ageAt, dayOf, ymd } from "../core/time";
 import { countryOf } from "../data/countries";
 import { DIVISIONS } from "../data/divisions";
-import { PROMOTIONS } from "../data/promotions";
+import { PROMOTIONS, the, brandOn } from "../data/promotions";
 import { methodText } from "../engine/sim";
 import type { Bout, Fighter, World } from "../model/types";
 import { fullName } from "../world/core";
 
-export type StoryKind = "born" | "amateur" | "medal" | "debut" | "promo" | "title" | "lost-title" | "win" | "loss" | "draw" | "life" | "press" | "retire";
+export type StoryKind = "story" | "born" | "amateur" | "medal" | "debut" | "promo" | "title" | "lost-title" | "win" | "loss" | "draw" | "life" | "press" | "retire";
 
 export interface StoryEntry {
   day: number;
@@ -58,9 +58,9 @@ export function hasStory(w: World, f: Fighter): boolean {
   return f.ctrl || f.id === w.career.retiredFighter || f.bouts.filter((id) => w.bouts[id]?.status === "done").length >= 3;
 }
 
-/** The whole story, oldest first, grouped by year. */
-export function lifeStory(w: World, f: Fighter): StoryYear[] {
-  const out: StoryEntry[] = [];
+/** The whole story, oldest first, grouped by year. `extra`: what the page knows besides (the real fights before this world, the stories told in talks). */
+export function lifeStory(w: World, f: Fighter, extra: StoryEntry[] = []): StoryYear[] {
+  const out: StoryEntry[] = [...extra];
   const fc = w.career.fc[f.id];
   const home = countryOf(f.country).name;
   const from = f.hometown ? (f.hometown.includes(home) ? f.hometown : `${f.hometown}, ${home}`) : home;
@@ -76,7 +76,7 @@ export function lifeStory(w: World, f: Fighter): StoryYear[] {
   let firstAm = !preAm;
   let started = false;
   let picks: StoryEntry | null = null;
-  const pickUp = (day: number): StoryEntry => ({ day, kind: "promo", title: "Where this story picks up", text: `${pre.w}-${pre.l}${pre.d ? `-${pre.d}` : ""} as a professional${f.prior ? `, ${f.prior.n} of those fights in the ${PROMOTIONS[f.prior.promo].short}` : ""}.` });
+  const pickUp = (day: number): StoryEntry => ({ day, kind: "promo", title: "Where this story picks up", text: `${pre.w}-${pre.l}${pre.d ? `-${pre.d}` : ""} as a professional${f.prior ? `, ${f.prior.n} of those fights in ${the(f.prior.promo, w.start)}` : ""}.` });
   // The promotions fought for: a move to one already known is a return.
   const been = new Set<string>(f.prior ? [f.prior.promo] : []);
   let last: string | null = prePro ? (f.prior?.promo ?? null) : null;
@@ -101,7 +101,7 @@ export function lifeStory(w: World, f: Fighter): StoryYear[] {
     if (!started) {
       started = true;
       if (!prePro) {
-        out.push({ day: b.day, kind: "debut", title: `Pro debut, ${p.short}`, text: told, ...at });
+        out.push({ day: b.day, kind: "debut", title: `Pro debut, ${brandOn(b.promo, b.day).short}`, text: told, ...at });
         been.add(b.promo);
         last = b.promo;
         continue;
@@ -114,14 +114,14 @@ export function lifeStory(w: World, f: Fighter): StoryYear[] {
     been.add(b.promo);
     last = b.promo;
     if (belt(b)) {
-      const name = `${p.short} ${DIVISIONS[b.div].name.toLowerCase()}${b.kind === "interim" ? " interim" : ""} title`;
+      const name = `${brandOn(b.promo, b.day).short} ${DIVISIONS[b.div].name.toLowerCase()}${b.kind === "interim" ? " interim" : ""} title`;
       if (won) out.push({ day: b.day, kind: "title", title: `Champion: the ${name}`, text: `Beat ${vs} by ${how}${where}.`, ...at });
       else if (lost) out.push({ day: b.day, kind: "lost-title", title: `The ${name} fight, lost`, text: `${vs} won by ${how}${where}.`, ...at });
       else out.push({ day: b.day, kind: "draw", title: `The ${name} fight, ${r.method === "NC" ? "a no contest" : "a draw"}`, text: `With ${vs}${where}.`, ...at });
       continue;
     }
     if (moved) {
-      out.push({ day: b.day, kind: "promo", title: back ? `Back in the ${p.short}` : `On to the ${p.short}`, text: told, ...at });
+      out.push({ day: b.day, kind: "promo", title: back ? `Back in ${the(b.promo, b.day)}` : `On to ${the(b.promo, b.day)}`, text: told, ...at });
       continue;
     }
     // Every fight is in the record; the story keeps the ones that changed something.
@@ -141,7 +141,7 @@ export function lifeStory(w: World, f: Fighter): StoryYear[] {
   for (const p of Object.values(w.promos)) {
     for (const rg of p.reigns) {
       if (rg.fighter !== f.id || rg.how === "won") continue;
-      out.push({ day: rg.won, kind: "title", title: `Champion: the ${PROMOTIONS[rg.promo].short} ${DIVISIONS[rg.div].name.toLowerCase()} title`, text: rg.how === "promoted" ? "Promoted from interim to undisputed." : "Awarded the belt." });
+      out.push({ day: rg.won, kind: "title", title: `Champion: the ${brandOn(rg.promo, rg.won).short} ${DIVISIONS[rg.div].name.toLowerCase()} title`, text: rg.how === "promoted" ? "Promoted from interim to undisputed." : "Awarded the belt." });
     }
   }
   for (const s of fc?.story ?? []) out.push({ day: s.day, kind: "life", title: s.title, text: [s.pick && `Chose: ${s.pick}.`, s.text].filter(Boolean).join(" ") });
@@ -158,7 +158,7 @@ export function lifeStory(w: World, f: Fighter): StoryYear[] {
   // at the first fight.
   if (picks) {
     const p0 = picks;
-    const first = Math.min(p0.day, ...out.filter((e) => e !== p0 && e.kind !== "born" && e.kind !== "medal").map((e) => e.day));
+    const first = Math.min(p0.day, ...out.filter((e) => e !== p0 && e.kind !== "born" && e.kind !== "medal" && !extra.includes(e)).map((e) => e.day));
     p0.day = Math.max(w.start, Math.min(p0.day, first - 1));
   }
   if (f.status === "retired" && f.retired) out.push({ day: f.retired, kind: "retire", title: `Retired at ${Math.floor(ageAt(f.birth, f.retired))}`, text: `${f.rec.w}-${f.rec.l}${f.rec.d ? `-${f.rec.d}` : ""} as a professional.` });

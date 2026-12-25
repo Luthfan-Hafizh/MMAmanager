@@ -27,12 +27,14 @@ export type WrestleStyle =
   | "chain" | "blast" | "grinder" | "rider" | "wrestleBoxer" | "clincher" | "pounder"
   | "scrambler" | "thrower" | "functional" | "sprawl"
   | "frontHead" | "pacePusher" | "kneeShot" | "slam" | "bodyLock"
-  | "timing" | "grips";
+  | "timing" | "grips"
+  | "escape";
 export type GrappleStyle =
   | "subHunter" | "guard" | "backTaker" | "legLocker" | "passer" | "catchWrestler" | "positional" | "getup"
   | "sweeper" | "guillotine" | "elbows"
   | "judoFinisher" | "guardPuller" | "crucifix" | "guardStriker" | "smother"
-  | "strategic";
+  | "strategic"
+  | "standup";
 export type StyleId = StrikeStyle | WrestleStyle | GrappleStyle;
 /** The three slots. */
 export type StyleKind = "strike" | "wrestle" | "grapple";
@@ -101,6 +103,20 @@ export interface Traits {
   throwSub: number; // the submission comes the moment the throw lands
   crucifix: number; // traps an arm on a turtled opponent and strikes what can't be defended
   upStrike: number; // elbows and up-kicks from the bottom: holding this fighter down costs
+  // The ones that set the look-alikes apart.
+  pin: number; // pins on the fence and works there: the minute is won and the opponent's tank goes with it
+  lock: number; // the body lock: needs no shot and no fence, and the hands stay locked for another try
+  iron: number; // a body and legs hardened to take it: body shots and low kicks do less
+  wade: number; // walks through kicks: they land on the arms, and the hands come in behind them
+  stepIn: number; // a kick finds the distance, then the step into the pocket behind it
+  threat: number; // the takedown threat: hands that have to be ready for the shot are late to the punch
+  roll: number; // the shoulder roll: punches to the head glance off, and the straight comes back down the middle
+  brawl: number; // hit, and swings straight back; shakes off what hurts others, and leaves the chin out there
+  sweep: number; // the underhook from half guard: sweeps and comes up on top instead of standing up
+  weight: number; // all the weight on top: every second under it costs breath
+  // The ones who only want up: no submissions from the bottom, no sweeps, back to the feet.
+  frame: number; // frames, hips out, up on one hand: the guard comes back from bad spots, and the neck and the back stay safe on the way
+  pop: number; // back up before the takedown has settled: the hands peeled off the waist, and no mat return after it
 }
 export type TraitKey = keyof Traits;
 
@@ -116,6 +132,9 @@ export const TRAIT_NAMES: Record<TraitKey, string> = {
   unread: "Hard to prepare for", rhythm: "Broken rhythm", taunt: "Getting in their head", straight: "The straight down the middle", kopunch: "Knockout counters",
   calf: "Calf kicks", early: "Fast start", finish: "Finishing the hurt", knee: "Knees up the middle", bodyTax: "Draining the body", kneeShot: "Knees on the shot",
   slam: "Slams", drain: "Draining shots", pull: "Pulling guard", throwSub: "Submission off the throw", crucifix: "The crucifix", upStrike: "Strikes off the back",
+  pin: "Pinning on the fence", lock: "Body locks", iron: "A hardened body", wade: "Walking through kicks", stepIn: "Stepping in behind the kick",
+  threat: "The takedown threat", roll: "The shoulder roll", brawl: "Swinging back", sweep: "Sweeps", weight: "Weight on top",
+  frame: "Frames and stand-ups", pop: "Straight back up",
 };
 
 export type StyleGroup = "Boxing" | "Kickboxing" | "Muay Thai" | "Karate" | "Taekwondo" | "Sanda" | "MMA" | "Wrestling" | "Brazilian jiu-jitsu" | "Sambo" | "Judo" | "Striking";
@@ -171,14 +190,14 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     desc: "Walks opponents down, cuts off the cage and breaks them with volume and body shots.",
     how: ["Cuts off the cage", "Long combinations, high pace", "Invests in the body early"],
     keys: ["aggression", "workRate", "cardio", "boxing", "chin"], tech: ["liverShot", "uppercut", "jab"], plan: "pressure",
-    t: { cage: 0.75, volume: 0.5, body: 0.5, inside: 0.25 },
+    t: { cage: 0.7, volume: 0.4, body: 0.4, inside: 0.2 },
   }),
   counter: D({
     id: "counter", kind: "strike", group: "Boxing", name: "Counter-puncher", from: "Boxing", arts: ["boxing", "karate", "kickboxing"],
     desc: "Patient and precise: lets the opponent lead, makes them miss and punishes every entry.",
     how: ["Waits for the opponent to commit", "Counters hard on the miss", "Reads patterns quickly"],
     keys: ["counters", "strikeDef", "speed", "fightIQ", "composure"], tech: ["counterRight", "checkHook"], plan: "counter",
-    t: { counter: 0.85, headMove: 0.35, read: 0.55 },
+    t: { counter: 0.85, headMove: 0.25, read: 0.4 },
   }),
   slugger: D({
     id: "slugger", kind: "strike", group: "Boxing", name: "Power puncher", from: "Boxing", arts: ["boxing", "brawler", "wrestling"],
@@ -213,7 +232,7 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     desc: "Grabs the plum and knees the body and the head: breaks opponents in the clinch.",
     how: ["Seeks the plum clinch", "Knees and elbows in close", "Wears opponents down on the fence"],
     keys: ["clinchStrikes", "clinchControl", "strength", "cardio"], tech: ["plumKnees", "elbows"], plan: "muaythai",
-    t: { clinch: 0.9, body: 0.3, inside: 0.2 },
+    t: { clinch: 0.8, body: 0.2, inside: 0.15 },
   }),
   adaptive: D({
     id: "adaptive", kind: "strike", group: "Boxing", name: "Adaptive boxer", from: "Boxing", arts: ["boxing", "mma", "kickboxing"],
@@ -238,17 +257,17 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
   }),
   brawler: D({
     id: "brawler", kind: "strike", group: "MMA", name: "Brawler", from: "Street fighting", arts: ["brawler"],
-    desc: "Wild, durable and hard to discourage: trades in the pocket and dares the opponent to stay.",
-    how: ["Swings big in the pocket", "Walks through shots", "Defence is an afterthought"],
+    desc: "Wild, durable and hard to discourage: hit one clean and it swings straight back, shot for shot, and dares the opponent to stay.",
+    how: ["Takes one and swings straight back", "Shakes off shots that hurt others", "Defence is an afterthought"],
     keys: ["power", "chin", "heart", "aggression"], tech: ["overhand"], plan: "brawler",
-    t: { power: 0.55, cage: 0.35, volume: 0.25, inside: 0.35 },
+    t: { brawl: 0.8, power: 0.5, inside: 0.3, cage: 0.2, volume: 0.1 },
   }),
   rangePocket: D({
     id: "rangePocket", kind: "strike", group: "Kickboxing", name: "Range-and-pocket striker", from: "Kickboxing", arts: ["kickboxing", "karate", "mma"],
-    desc: "Kicks from the outside to find the distance, then steps into the pocket and boxes.",
-    how: ["Kicks to set the range", "Steps in behind the kick to box", "Most dangerous as the distance closes"],
+    desc: "Kicks from the outside to find the distance, then steps into the pocket behind the kick and boxes before the opponent has reset.",
+    how: ["Kicks to set the range", "Steps in behind the kick with the hands", "Most dangerous as the distance closes"],
     keys: ["kicks", "boxing", "footwork", "speed"], tech: ["switchKick", "checkHook", "uppercut"], plan: "kickboxer",
-    t: { kick: 0.35, range: 0.3, inside: 0.45, blitz: 0.2 },
+    t: { stepIn: 0.9, kick: 0.5, inside: 0.35 },
   }),
   feint: D({
     id: "feint", kind: "strike", group: "MMA", name: "Feint-and-strike", from: "MMA", arts: ["mma", "wrestling", "kickboxing"],
@@ -260,7 +279,7 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
   late: D({
     id: "late", kind: "strike", group: "MMA", name: "Late starter", from: "MMA", arts: ["boxing", "mma", "wrestling"],
     desc: "Spends the first round reading and saving energy, then turns the pace up round after round.",
-    how: ["A quiet first round, all reading", "The pace climbs every round", "Strongest when the other man is tiring"],
+    how: ["A quiet first round, all reading", "The pace climbs every round", "Strongest when the opponent is tiring"],
     keys: ["cardio", "fightIQ", "recovery", "workRate"], tech: ["jab", "liverShot"], plan: "balanced",
     t: { late: 0.9, read: 0.35, volume: 0.25, headMove: 0.15 },
   }),
@@ -273,10 +292,10 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
   }),
   shell: D({
     id: "shell", kind: "strike", group: "Boxing", name: "Shoulder-roll defender", from: "Boxing", arts: ["boxing", "mma"],
-    desc: "Rolls punches off the lead shoulder and fires straight back down the middle: hard to hit clean, and every miss is answered.",
-    how: ["Shoulder roll and a high rear hand", "Counters off every missed punch", "Little interest in leading"],
+    desc: "Rolls punches off the lead shoulder and fires the straight back down the middle: even the ones that land glance, and a miss is answered. Little interest in leading, and the raised shoulder leaves the ribs open.",
+    how: ["Punches to the head glance off the shoulder", "Answers a miss with the straight down the middle", "Leads little; the body is there to hit"],
     keys: ["strikeDef", "counters", "fightIQ", "speed"], tech: ["counterRight", "checkHook", "jab"], plan: "counter",
-    t: { headMove: 0.6, counter: 0.4, read: 0.25 },
+    t: { roll: 0.8, counter: 0.3, headMove: 0.2, read: 0.1 },
   }),
   basic: D({
     id: "basic", kind: "strike", group: "MMA", name: "Functional striker", from: "MMA", arts: ["wrestling", "greco", "sambo", "judo", "bjj"],
@@ -323,10 +342,10 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
   }),
   mat: D({
     id: "mat", kind: "strike", group: "Muay Thai", name: "Muay Mat (puncher)", from: "Muay Thai", arts: ["muaythai", "boxing"],
-    desc: "The puncher: walks through the kicks with heavy hands, hooks to the body and the head, and a low kick to close the combination.",
-    how: ["Heavy punches behind a tight guard", "Hooks to the body and the head", "A low kick to close every combination"],
-    keys: ["boxing", "power", "chin", "aggression"], tech: ["liverShot", "checkHook", "legKick", "overhand"], plan: "pressure",
-    t: { power: 0.55, body: 0.4, lowKick: 0.3, cage: 0.3, inside: 0.35 },
+    desc: "The puncher: takes the kick on the arms, walks in behind it and answers with heavy hands, hooks and overhands, with a low kick to close the combination.",
+    how: ["Takes kicks on the guard and walks through them", "Every kick thrown at it brings the hands back", "Heavy hooks, and a low kick to finish"],
+    keys: ["boxing", "power", "chin", "aggression"], tech: ["overhand", "checkHook", "legKick", "uppercut"], plan: "pressure",
+    t: { wade: 0.85, power: 0.65, inside: 0.3, lowKick: 0.3 },
   }),
   sok: D({
     id: "sok", kind: "strike", group: "Muay Thai", name: "Muay Sok (elbow fighter)", from: "Muay Thai", arts: ["muaythai"],
@@ -358,24 +377,24 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
   }),
   kyokushin: D({
     id: "kyokushin", kind: "strike", group: "Karate", name: "Kyokushin (full contact)", from: "Karate", arts: ["karate", "kickboxing"],
-    desc: "Full-contact karate: hammering punches to the body, low kicks in close, and a body hardened to take the same back.",
-    how: ["Punches to the body, round after round", "Low kicks in close", "Stands in the pocket and grinds"],
+    desc: "Full-contact karate, where the face can't be punched: the fists hammer the body, the low kicks come in close, the high kick comes when the hands drop, and the body is hardened to take the same back.",
+    how: ["Body punches and low kicks in close", "The high kick when the hands drop", "A body and legs hardened to take the same back"],
     keys: ["kicks", "boxing", "toughness", "cardio"], tech: ["liverShot", "legKick", "bodyKick"], plan: "kickboxer",
-    t: { body: 0.65, lowKick: 0.45, cage: 0.3, volume: 0.25, inside: 0.4 },
+    t: { iron: 0.95, lowKick: 0.6, kick: 0.35, body: 0.4, inside: 0.35 },
   }),
   longShort: D({
     id: "longShort", kind: "strike", group: "Kickboxing", name: "Long-and-short kickboxer", from: "Kickboxing", arts: ["kickboxing", "mma", "karate"],
-    desc: "Ian Machado Garry's way: kicks and the jab at long range, short combinations in the pocket when the opponent closes, and the range that's working, round by round.",
-    how: ["Kicks and jabs at range", "Sits down in the pocket when they close", "Fights where it's winning"],
+    desc: "Ian Machado Garry's way: kicks and the jab at long range, short combinations to meet the one who closes, and after every round the fight goes to the range that has been paying.",
+    how: ["Kicks and jabs at range", "Meets an opponent who closes with the first punch", "Counts what's landing, and takes the fight there"],
     keys: ["fightIQ", "kicks", "boxing", "footwork"], tech: ["jab", "bodyKick", "counterRight"], plan: "kickboxer",
-    t: { adapt: 0.9, solve: 0.45, range: 0.3, kick: 0.25, inside: 0.25 },
+    t: { adapt: 0.9, range: 0.45, solve: 0.35, kick: 0.3, inside: 0.15 },
   }),
   distance: D({
     id: "distance", kind: "strike", group: "Karate", name: "Distance tactician", from: "Karate", arts: ["karate", "kickboxing", "taekwondo"],
     desc: "Lyoto Machida's and Stephen Thompson's way: a step outside the reach, the opponent drawn in, and the straight punch or the kick waiting for them.",
     how: ["Just out of reach", "Draws the opponent in and counters", "Hard to hit cleanly"],
     keys: ["fightIQ", "footwork", "counters", "speed"], tech: ["counterRight", "bodyKick", "headKick"], plan: "outfighter",
-    t: { trap: 0.8, range: 0.55, counter: 0.4, solve: 0.35, blitz: 0.2 },
+    t: { trap: 0.75, range: 0.45, counter: 0.3, solve: 0.3, blitz: 0.15 },
   }),
   sanda: D({
     id: "sanda", kind: "strike", group: "Sanda", name: "Sanda (kick, catch, throw)", from: "Sanda", arts: ["kickboxing"],
@@ -439,7 +458,7 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     desc: "The killer instinct: a hurt opponent is finished, fast, standing or on the ground, in any round.",
     how: ["Swarms a hurt opponent", "Follows them to the mat", "Rarely lets one off the hook"],
     keys: ["aggression", "power", "groundStrikes", "speed"], tech: ["overhand", "gnp", "uppercut"], plan: "brawler",
-    t: { finish: 0.9, power: 0.25, cage: 0.2 },
+    t: { finish: 0.9, power: 0.3, cage: 0.2 },
   }),
 
   // ---------- wrestling: getting it down, and keeping it there ----------
@@ -459,10 +478,10 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
   }),
   grinder: D({
     id: "grinder", kind: "wrestle", group: "Wrestling", name: "Cage grinder", from: "Greco-Roman wrestling", arts: ["greco", "wrestling", "judo"],
-    desc: "Pins opponents on the fence, locks the hands around the waist and trips, lifts or drags them down: wins every minute.",
-    how: ["Body locks and trips on the fence", "Control time round after round", "Drains the gas tank"],
+    desc: "Pins opponents on the fence and never rests there: head under the chin, short shots, knees to the thighs, and the trip when they fight to get off it. Wins the minutes, and empties the tank.",
+    how: ["Holds the fence and works there, minute after minute", "Being held there costs the opponent's gas tank", "Trips and drags when they push off"],
     keys: ["clinchControl", "strength", "cardio", "takedowns"], tech: ["bodyLock", "cageWrestling", "trip"], plan: "grinder",
-    t: { fence: 0.85, cage: 0.4, ride: 0.2, throw: 0.25 },
+    t: { pin: 0.8, fence: 0.6, cage: 0.35, ride: 0.15 },
   }),
   scrambler: D({
     id: "scrambler", kind: "wrestle", group: "MMA", name: "Scrambler", from: "MMA", arts: ["mma", "wrestling", "bjj"],
@@ -480,10 +499,10 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
   }),
   timing: D({
     id: "timing", kind: "wrestle", group: "Wrestling", name: "Timing wrestler", from: "Wrestling", arts: ["wrestling", "mma", "karate", "kickboxing"],
-    desc: "Georges St-Pierre's way: the shot comes when the opponent throws, under the punch, so it rarely misses and never wastes the legs.",
-    how: ["Shoots under the opponent's punches", "Rarely misses, rarely tires", "Mixes the shot into the striking"],
+    desc: "Georges St-Pierre's way: waits for the punch and goes in under it, so the shot rarely misses and never wastes the legs.",
+    how: ["Shoots under the opponent's punches", "Rarely misses, rarely tires", "Few shots out of nothing: it waits for the hands to come"],
     keys: ["fightIQ", "takedowns", "speed", "tdd"], tech: ["doubleLeg", "singleLeg", "jab"], plan: "wrestleboxer",
-    t: { timing: 0.9, shot: 0.35, solve: 0.3, sprawl: 0.2 },
+    t: { timing: 0.9, solve: 0.3, sprawl: 0.25, shot: 0.15 },
   }),
   grips: D({
     id: "grips", kind: "wrestle", group: "Judo", name: "Grip-fighting tactician", from: "Judo", arts: ["judo", "sambo", "greco"],
@@ -504,21 +523,21 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     desc: "The Dagestani way: takes it down, rides the hips, mat-returns every escape and wears the opponent out on top until something gives.",
     how: ["Rides the hips and mat-returns every escape", "Smothering pressure on top", "Ground and pound to break the will"],
     keys: ["topControl", "takedowns", "strength", "cardio"], tech: ["legRide", "singleLeg", "gnp", "cageWrestling"], plan: "grinder",
-    t: { ride: 0.85, chain: 0.35, gnp: 0.25, fence: 0.15 },
+    t: { ride: 0.85, chain: 0.45, gnp: 0.25, fence: 0.15 },
   }),
   bodyLock: D({
     id: "bodyLock", kind: "wrestle", group: "Wrestling", name: "Body-lock wrestler", from: "Greco-Roman wrestling", arts: ["greco", "wrestling", "judo", "mma"],
-    desc: "Gets inside, locks the hands around the waist and trips, lifts or drags it down: the takedown that needs no shot, mostly against the fence.",
-    how: ["Locks the hands on the waist from the clinch", "Trips and lifts instead of shooting", "Best with the opponent on the fence"],
+    desc: "Gets inside, locks the hands around the waist and trips, lifts or drags it down, anywhere in the cage: the takedown that needs no shot. Stopped once, the hands stay locked for another, and the landing is often the back.",
+    how: ["Locks the hands on the waist: no shot, no fence needed", "Stopped, it goes again before the grip is broken", "Often lands past the guard, or on the back"],
     keys: ["clinchControl", "takedowns", "strength", "topControl"], tech: ["cageWrestling", "singleLeg", "legRide"], plan: "grinder",
-    t: { fence: 0.7, throw: 0.35, chain: 0.3, ride: 0.2 },
+    t: { lock: 0.75, throw: 0.25, fence: 0.2, ride: 0.2 },
   }),
   wrestleBoxer: D({
     id: "wrestleBoxer", kind: "wrestle", group: "Wrestling", name: "Wrestle-boxer", from: "Wrestling", arts: ["wrestling", "mma"],
-    desc: "The threat of the takedown makes the hands work: level changes behind the punches, and nobody takes this fighter down either.",
-    how: ["Shoots behind the punches", "Stuffs takedowns and stays up", "Chooses where the fight happens"],
+    desc: "The threat of the takedown makes the hands work: an opponent ready for the shot is late to the punch, latest of all right after one, and nobody takes this fighter down either.",
+    how: ["The shot is in the opponent's head: the punches land", "Shows the takedown, then goes over the top", "Stuffs takedowns and stays up"],
     keys: ["takedowns", "tdd", "boxing", "speed"], tech: ["doubleLeg", "sprawl", "overhand"], plan: "wrestleboxer",
-    t: { shot: 0.45, sprawl: 0.45, chain: 0.2 },
+    t: { threat: 0.8, shot: 0.35, sprawl: 0.35 },
   }),
   clincher: D({
     id: "clincher", kind: "wrestle", group: "Wrestling", name: "Dirty boxer (clinch)", from: "Greco-Roman wrestling", arts: ["greco", "wrestling"],
@@ -537,7 +556,7 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
   frontHead: D({
     id: "frontHead", kind: "wrestle", group: "Wrestling", name: "Front-headlock wrestler", from: "Wrestling", arts: ["wrestling", "mma", "bjj"],
     desc: "Waits for the shot, snaps the head down and goes around to the back, or chokes.",
-    how: ["Snaps down every shot", "Spins behind from the front headlock", "Punishes a fighter who shoots with his head low"],
+    how: ["Snaps down every shot", "Spins behind from the front headlock", "Punishes a fighter who shoots with the head low"],
     keys: ["tdd", "scrambles", "strength", "subs"], tech: ["sprawl", "guillotine", "darce", "backTake"], plan: "grappler",
     t: { sprawl: 0.55, scramble: 0.5, back: 0.35, hunt: 0.15 },
   }),
@@ -546,7 +565,7 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     desc: "Merab Dvalishvili's way: shot after shot, round after round, the pace climbing. Even the stuffed shots cost the opponent, and by the third round there's nothing left to stop them with.",
     how: ["Constant shots and re-shots, all fight", "Every stuffed shot still drains the opponent", "Stronger every round"],
     keys: ["cardio", "takedowns", "workRate", "strength"], tech: ["doubleLeg", "singleLeg", "cageWrestling"], plan: "grinder",
-    t: { chain: 0.4, drain: 0.75, late: 0.35, shot: 0.15 },
+    t: { drain: 0.85, late: 0.35, chain: 0.15, shot: 0.15 },
   }),
   sprawl: D({
     id: "sprawl", kind: "wrestle", group: "Striking", name: "Sprawl-and-brawl", from: "Striking", arts: ["boxing", "kickboxing", "muaythai", "karate", "taekwondo", "brawler"],
@@ -569,6 +588,14 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     how: ["Lifts and slams from the clinch and the shot", "Takedowns that hurt", "Expensive on the gas tank"],
     keys: ["strength", "takedowns", "clinchControl", "power"], tech: ["bodyLock", "doubleLeg", "gnp"], plan: "grinder",
     t: { slam: 0.85, fence: 0.3, shot: 0.2, gnp: 0.15 },
+  }),
+
+  escape: D({
+    id: "escape", kind: "wrestle", group: "Wrestling", name: "Escape wrestler", from: "Collegiate wrestling", arts: ["wrestling", "mma", "bjj", "sambo"],
+    desc: "Years on the bottom in college wrestling, where getting out scores: taken down, this fighter is already standing back up. Hips away, the hands peeled off the waist, and the takedown has bought nothing but the walk back to the middle.",
+    how: ["Back on the feet before the takedown settles", "Peels the hands off the waist: the mat return doesn't come", "Wants up, never a submission from underneath"],
+    keys: ["scrambles", "tdd", "strength", "cardio"], tech: ["wallWalk", "sprawl", "singleLeg"], plan: "balanced",
+    t: { pop: 0.9, sprawl: 0.25 },
   }),
 
   // ---------- grappling: what they do on the mat ----------
@@ -626,12 +653,12 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     desc: "Fights from half guard: gets the underhook, comes up on a single leg and ends up on top.",
     how: ["Underhook from half guard", "Sweeps a fighter who lies on top waiting", "Comes up on top rather than standing up"],
     keys: ["bottomGame", "scrambles", "strength", "fightIQ"], tech: ["singleLeg", "kimura", "backTake"], plan: "grappler",
-    t: { scramble: 0.5, getup: 0.3, guard: 0.25 },
+    t: { sweep: 0.85, guard: 0.25, scramble: 0.25 },
   }),
   guillotine: D({
     id: "guillotine", kind: "grapple", group: "Brazilian jiu-jitsu", name: "Front-choke hunter", from: "Brazilian jiu-jitsu", arts: ["bjj", "mma", "wrestling"],
     desc: "Wraps the neck on every shot and every scramble: guillotines, d'arces and arm-in chokes.",
-    how: ["Jumps on the neck when the opponent shoots", "Chokes in the scramble", "A takedown can cost the man who takes it"],
+    how: ["Jumps on the neck when the opponent shoots", "Chokes in the scramble", "A takedown can cost the fighter who takes it"],
     keys: ["subs", "tdd", "strength", "scrambles"], tech: ["guillotine", "darce", "armTriangle"], plan: "submission",
     t: { hunt: 0.5, sprawl: 0.3, scramble: 0.2 },
   }),
@@ -645,9 +672,9 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
   smother: D({
     id: "smother", kind: "grapple", group: "Brazilian jiu-jitsu", name: "Top-pressure smotherer", from: "Brazilian jiu-jitsu", arts: ["bjj", "wrestling", "sambo", "mma"],
     desc: "Sean Brady's way on the mat: once on top, the opponent stays there. Chest to chest, heavy hips, every escape shut down, and the arm-triangle when the arms come up.",
-    how: ["Heavy chest-to-chest pressure: hard to get up from", "Shuts down every escape and wins the minutes", "Arm-triangles and chokes when the arms come up"],
+    how: ["The weight on top costs the opponent's breath, every second", "The more tired they are, the harder it is to get up", "Arm-triangles when the arms come up"],
     keys: ["topControl", "passing", "strength", "subs"], tech: ["armTriangle", "legRide", "bodyTriangle"], plan: "grinder",
-    t: { hold: 0.65, ride: 0.55, pass: 0.5, hunt: 0.25 },
+    t: { weight: 0.85, hold: 0.4, ride: 0.35, pass: 0.35, hunt: 0.15 },
   }),
   strategic: D({
     id: "strategic", kind: "grapple", group: "Brazilian jiu-jitsu", name: "Strategic grappler", from: "Brazilian jiu-jitsu", arts: ["bjj", "sambo", "mma", "wrestling"],
@@ -684,6 +711,13 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
     keys: ["bottomGame", "groundStrikes", "clinchStrikes", "toughness"], tech: ["elbows", "wallWalk"], plan: "balanced",
     t: { upStrike: 0.85, guard: 0.25, getup: 0.15 },
   }),
+  standup: D({
+    id: "standup", kind: "grapple", group: "Brazilian jiu-jitsu", name: "Technical stand-up", from: "Brazilian jiu-jitsu", arts: ["bjj", "mma", "judo"],
+    desc: "Jiu-jitsu used to get away: a frame on the hip, the hips out, the guard back, and up on one hand with the neck and the back safe. It is the first thing a white belt learns, and all this fighter wants from the mat.",
+    how: ["Frames out of the bad spots and gets the guard back", "Stands up without giving the neck or the back", "Never hunts a submission from underneath"],
+    keys: ["bottomGame", "subDef", "scrambles", "fightIQ"], tech: ["wallWalk"], plan: "balanced",
+    t: { frame: 0.9 },
+  }),
   getup: D({
     id: "getup", kind: "grapple", group: "Striking", name: "Get-up specialist", from: "Striking", arts: ["boxing", "kickboxing", "muaythai", "karate", "taekwondo", "brawler"],
     desc: "No interest in the mat: survives underneath, defends the neck, wall-walks and is back on the feet before the damage is done.",
@@ -696,7 +730,6 @@ export const FIGHT_STYLES: Record<StyleId, StyleDef> = {
 export const STRIKE_STYLES = Object.values(FIGHT_STYLES).filter((s) => s.kind === "strike").map((s) => s.id as StrikeStyle);
 export const WRESTLE_STYLES = Object.values(FIGHT_STYLES).filter((s) => s.kind === "wrestle").map((s) => s.id as WrestleStyle);
 export const GRAPPLE_STYLES = Object.values(FIGHT_STYLES).filter((s) => s.kind === "grapple").map((s) => s.id as GrappleStyle);
-export const KIND_STYLES: Record<StyleKind, StyleId[]> = { strike: STRIKE_STYLES, wrestle: WRESTLE_STYLES, grapple: GRAPPLE_STYLES };
 export const KIND_GROUPS: Record<StyleKind, StyleGroup[]> = { strike: STRIKE_GROUPS, wrestle: WRESTLE_GROUPS, grapple: GRAPPLE_GROUPS };
 
 /** A fighter's styles: how they strike, wrestle and grapple, and how well they know each. */
@@ -770,7 +803,12 @@ export const STYLE_COMBOS: StyleCombo[] = [
   { a: "rider", b: "crucifix", name: "Ride to the crucifix", desc: "Every turn to get up hands over an arm.", t: { crucifix: 0.3, ride: 0.15 } },
   { a: "powerCounter", b: "counter", name: "One-punch counter", desc: "Waits for the lead and answers with the one that ends it.", t: { kopunch: 0.25, read: 0.15 } },
   { a: "slam", b: "pounder", name: "Slam and pound", desc: "The slam hurts, and the punches come before the head clears.", t: { slam: 0.25, gnp: 0.2 } },
-  { a: "guardPuller", b: "legLocker", name: "Pull to the legs", desc: "Sits down and comes straight up the legs.", t: { pull: 0.2, legs: 0.3 } },
+  { a: "bodyLock", b: "backTaker", name: "Lock to the back", desc: "The hands are already around the waist: one step behind and the hooks are in.", t: { lock: 0.2, back: 0.3 } },
+  { a: "wrestleBoxer", b: "feint", name: "Show it, throw it", desc: "Every level change could be the shot, and the punch comes over the top of the answer.", t: { threat: 0.25, mix: 0.2 } },
+  { a: "timing", b: "counter", name: "Punch or shot", desc: "Waits for the lead, and the answer is a counter or a takedown: nobody knows which.", t: { timing: 0.2, counter: 0.2 } },
+  { a: "pacePusher", b: "volume", name: "Drown them", desc: "Shots and punches without a break: nobody breathes for fifteen minutes.", t: { drain: 0.25, volume: 0.2 } },
+  { a: "rider", b: "smother", name: "Nowhere to go", desc: "All the weight on top, and every turn to get up ridden back down.", t: { weight: 0.25, ride: 0.2 } },
+  { a: "escape", b: "standup", name: "Never held down", desc: "Up before the takedown settles, and up again from the bad spots when it does.", t: { pop: 0.2, frame: 0.2 } },
 ];
 
 /** The combinations a fighter's styles make. */
@@ -828,6 +866,26 @@ export function styleFit(attrs: Record<AttrKey, number>, id: StyleId, all = attr
   const keys = st.keys.reduce((a, k) => a + attrs[k], 0) / st.keys.length;
   return Math.round(Math.max(0, Math.min(100, 50 + (keys - all) * 10 + (keys - 12) * 2)));
 }
+
+/**
+ * The road most fighters from each background take into MMA: a collegiate wrestler
+ * comes in a functional striker, a chain wrestler and a positional grappler (Belal
+ * Muhammad, Merab Dvalishvili), a black belt a functional wrestler and a submission hunter.
+ */
+export const USUAL_STYLES: Record<BaseArt, Record<StyleKind, StyleId>> = {
+  wrestling: { strike: "basic", wrestle: "chain", grapple: "positional" },
+  greco: { strike: "basic", wrestle: "grinder", grapple: "positional" },
+  sambo: { strike: "basic", wrestle: "rider", grapple: "catchWrestler" },
+  judo: { strike: "basic", wrestle: "thrower", grapple: "passer" },
+  bjj: { strike: "basic", wrestle: "functional", grapple: "subHunter" },
+  boxing: { strike: "outBoxer", wrestle: "sprawl", grapple: "getup" },
+  kickboxing: { strike: "dutch", wrestle: "sprawl", grapple: "getup" },
+  muaythai: { strike: "femur", wrestle: "sprawl", grapple: "getup" },
+  karate: { strike: "point", wrestle: "sprawl", grapple: "getup" },
+  taekwondo: { strike: "flash", wrestle: "sprawl", grapple: "getup" },
+  mma: { strike: "volume", wrestle: "functional", grapple: "backTaker" },
+  brawler: { strike: "brawler", wrestle: "sprawl", grapple: "getup" },
+};
 
 /** Styles a background produces, in order of how natural they are. */
 export function stylesForArt(art: BaseArt, kind: StyleKind): StyleId[] {

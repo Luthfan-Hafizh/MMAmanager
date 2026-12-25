@@ -83,10 +83,6 @@ export function ageYears(birth: number, day: number): number {
   return Math.floor(ageAt(birth, day));
 }
 
-export function daysBetween(a: number, b: number): number {
-  return Math.abs(b - a);
-}
-
 export function weeksText(days: number): string {
   if (days < 0) return "past";
   if (days === 0) return "today";

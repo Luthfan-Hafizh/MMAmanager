@@ -10,12 +10,12 @@
 // retires after it, win or lose.
 
 import { ageAt, fmtDate } from "../core/time";
-import { money, plural } from "../core/util";
+import { money, plural, WithA, lowerStart } from "../core/util";
 import { countryOf } from "../data/countries";
 import { DIVISIONS } from "../data/divisions";
-import { PROMOTIONS, type PromoId } from "../data/promotions";
+import { PROMOTIONS, type PromoId, the, The } from "../data/promotions";
 import type { Bout, Fact, Farewell, FarewellPast, Fighter, Message, MMAEvent, World } from "../model/types";
-import { addNews, fightsInPromo, fullName, rankLabel, rankOf, recordText, rosterOf, stageFights, touch, withRng } from "../world/core";
+import { addNews, fightsInPromo, firstName, fullName, rankLabel, rankOf, recordText, rosterOf, stageFights, touch, withRng } from "../world/core";
 import { KNOWN_TITLES } from "../world/legacy";
 import { offerFight, orderCard, readyFor } from "../world/matchmaking";
 import { farewellPay, fightOfferPay } from "./money";
@@ -23,6 +23,7 @@ import { acceptFight } from "./offers";
 import { notify } from "./inbox";
 import { adjustRapport } from "./promoter";
 import { retirePlayer } from "./retire";
+import { youAre, youOr } from "./clientwords";
 
 /** The bars; any one is enough. */
 export const FAREWELL_BARS = { titleFights: 2, titleRun: 15, longRun: 25, fans: 50, bonuses: 10, star: 80, starRun: 8, hof: 90 };
@@ -91,22 +92,23 @@ export function farewellCase(w: World, f: Fighter, past?: FarewellPast): Farewel
   const legacy = Math.round(f.legacy ?? 0);
   const s = p.short;
   const bars: FarewellBar[] = [
-    { k: "A title reign", need: `A ${s} title reign (an interim one counts)`, v: rg.n ? `${plural(rg.n, "reign")}${rg.interimOnly ? ", interim" : ""}` : "None", met: rg.n >= 1 },
+    { k: "A title reign", need: `${WithA(s)} title reign (an interim one counts)`, v: rg.n ? `${plural(rg.n, "reign")}${rg.interimOnly ? ", interim" : ""}` : "None", met: rg.n >= 1 },
     { k: "A title challenger", need: `${B.titleFights} title fights and ${B.titleRun} fights on ${s} cards`, v: `${plural(titleFights, "title fight")} in ${plural(fights, "fight")}`, met: titleFights >= B.titleFights && fights >= B.titleRun },
     { k: "A fan favourite", need: `${B.longRun} fights on ${s} cards, and a popularity of ${B.fans} or ${B.bonuses} bonuses`, v: `${plural(fights, "fight")}, popularity ${pop}, ${plural(bonuses, "bonus", "bonuses")}`, met: fights >= B.longRun && (pop >= B.fans || bonuses >= B.bonuses) },
     { k: "A star", need: `A popularity of ${B.star} and ${B.starRun} fights on ${s} cards`, v: `Popularity ${pop}`, met: pop >= B.star && fights >= B.starRun },
     { k: "A Hall of Famer", need: `A legacy of ${B.hof}`, v: `Legacy ${legacy}`, met: legacy >= B.hof },
   ];
   const ok = bars.some((b) => b.met);
+  const own = w.career.mode === "fighter";
   const name = fullName(f);
   const div = DIVISIONS[f.div].name.toLowerCase();
   let why: string;
-  if (bars[0].met) why = `${name} is ${rg.now ? `the ${s} ${div} champion` : rg.interimOnly ? `a former interim ${s} champion` : `a former ${s} champion`}, with ${plural(fights, "fight")} on our cards`;
-  else if (bars[1].met) why = `${name} fought for the ${s} title ${times(titleFights)} in ${fights} fights on our cards`;
-  else if (bars[2].met) why = `${name} has fought ${fights} times on our cards, and the fans have been there for every one`;
-  else if (bars[3].met) why = `${name} is one of the biggest names in the sport`;
-  else if (bars[4].met) why = `${name} has a Hall of Fame career`;
-  else why = `A farewell billing is for the fighters who built the ${s}: a former champion, a title challenger with years on our cards, a fan favourite with ${B.longRun} fights here. ${f.first} has ${plural(fights, "fight")} here, ${titleFights ? plural(titleFights, "title fight") : "no title fight"} and a popularity of ${pop}`;
+  if (bars[0].met) why = `${youAre(w, f)} ${rg.now ? `the ${s} ${div} champion` : rg.interimOnly ? `a former interim ${s} champion` : `a former ${s} champion`}, with ${plural(fights, "fight")} on our cards`;
+  else if (bars[1].met) why = `${youOr(w, f)} fought for the ${s} title ${times(titleFights)} in ${plural(fights, "fight")} on our cards`;
+  else if (bars[2].met) why = `${own ? "You've" : `${name} has`} fought ${plural(fights, "time")} on our cards, and the fans have been there for every one`;
+  else if (bars[3].met) why = `${youAre(w, f)} one of the biggest names in the sport`;
+  else if (bars[4].met) why = `${own ? "You have" : `${name} has`} a Hall of Fame career`;
+  else why = `A farewell billing is for the fighters who built ${the(promo)}: a former champion, a title challenger with years on our cards, a fan favourite with ${B.longRun} fights here. ${own ? "You have" : `${firstName(f)} has`} ${plural(fights, "fight")} here, ${titleFights ? plural(titleFights, "title fight") : "no title fight"} and a popularity of ${pop}`;
   return { promo, ok, bars, why };
 }
 
@@ -141,7 +143,7 @@ export function askFarewell(w: World, f: Fighter, past?: FarewellPast): { text: 
   const p = PROMOTIONS[c.promo];
   const st = farewellOf(w, f);
   if (st && farewellBout(w, f)) return { text: "The farewell fight is already booked." };
-  if (st && !st.ok && w.day < st.until) return { text: st.called ? `You called the farewell off: the ${p.short} won't bill another before ${fmtDate(st.until)}.` : `The ${p.short} said no on ${fmtDate(st.day)}. Ask again from ${fmtDate(st.until)}.` };
+  if (st && !st.ok && w.day < st.until) return { text: st.called ? `You called the farewell off: ${the(p.id)} won't bill another before ${fmtDate(st.until)}.` : `${The(p.id)} said no on ${fmtDate(st.day)}. Ask again from ${fmtDate(st.until)}.` };
   // The yes still holds: the choice of opponent again.
   if (st?.ok && w.day < st.until) return sendChoices(w, f);
   fc.farewell = { promo: c.promo, day: w.day, ok: c.ok, until: w.day + (c.ok ? YES_DAYS : NO_DAYS), past };
@@ -151,11 +153,11 @@ export function askFarewell(w: World, f: Fighter, past?: FarewellPast): { text: 
       fighter: f.id,
       from: `${p.short} matchmaker`,
       subject: "No farewell billing",
-      body: `${c.why}. Retire whenever you choose; we just won't bill a fight as the send-off. If the career changes, ask again from ${fmtDate(fc.farewell.until)}.`,
-      facts: c.bars.map((b) => ({ k: b.k, v: b.met ? b.v : `${b.v}. Needs ${b.need.charAt(0).toLowerCase()}${b.need.slice(1)}`, tone: b.met ? "good" : undefined })),
+      body: `${c.why}. The end can come whenever you choose; we just won't bill a fight as the send-off. If the career changes, ask again from ${fmtDate(fc.farewell.until)}.`,
+      facts: c.bars.map((b) => ({ k: b.k, v: b.met ? b.v : `${b.v}. Needs ${lowerStart(b.need)}`, tone: b.met ? "good" : undefined })),
     });
     touch(w);
-    return { text: `The ${p.short} said no: farewell fights are for its legends.`, msg: m.id };
+    return { text: `${The(p.id)} said no: farewell fights are for its legends.`, msg: m.id };
   }
   return sendChoices(w, f, c.why);
 }
@@ -299,20 +301,20 @@ function sendChoices(w: World, f: Fighter, why?: string): { text: string; msg?: 
       fighter: f.id,
       from,
       subject: `Your farewell: ${fullName(opp)} at ${ev?.name ?? "the next card"}?`,
-      body: `${lead}You're booked against ${fullName(opp)} at ${ev?.name} on ${fmtDate(booked.day)}. We can bill that one as your farewell: it moves up the card and pays half as much again, and you retire after it, win or lose. Or keep it a normal fight; the yes holds until ${fmtDate(st.until)}.`,
+      body: `${lead}You're booked against ${fullName(opp)} at ${ev?.name} on ${fmtDate(booked.day)}. We can bill that one as the farewell: it moves up the card and pays half as much again, and you retire after it, win or lose. Or keep it a normal fight; the yes holds until ${fmtDate(st.until)}.`,
       needs: true,
       facts: [
         { k: "The fight", v: `${fullName(opp)} (${recordText(opp)}${rankLabel(w, opp) ? `, ${rankLabel(w, opp)}` : ""})` },
         { k: "Card", v: `${ev?.name}, ${fmtDate(booked.day)}, ${ev?.city}` },
       ],
       actions: [
-        { id: "farewell:this", label: "Make it the farewell", primary: true },
-        { id: "farewell:later", label: "Not yet" },
+        { id: "farewell:this", label: "Make it the farewell", primary: true, hint: "Higher on the card for half as much again, and the last fight, win or lose." },
+        { id: "farewell:later", label: "Not yet", hint: `A normal fight. The yes holds until ${fmtDate(st.until)}.` },
       ],
       data: { farewell: 1, bout: booked.id },
     });
     touch(w);
-    return { text: `The ${p.short} says yes.`, msg: m.id };
+    return { text: `${The(p.id)} says yes.`, msg: m.id };
   }
   // A deal with no fights left: the farewell comes on a one-fight extension.
   let extended = false;
@@ -334,7 +336,7 @@ function sendChoices(w: World, f: Fighter, why?: string): { text: string; msg?: 
       data: { farewell: 1 },
     });
     touch(w);
-    return { text: `The ${p.short} says yes: book the date from your profile ${ev ? "in a few weeks" : "when you're fit"}.`, msg: m.id };
+    return { text: `${The(p.id)} says yes: book the date from your profile ${ev ? "in a few weeks" : "when you're fit"}.`, msg: m.id };
   }
   const pay = fightOfferPay(w, f, st.promo, false);
   const champ = w.promos[st.promo].champs[f.div] === f.id || w.promos[st.promo].interim[f.div] === f.id;
@@ -343,21 +345,20 @@ function sendChoices(w: World, f: Fighter, why?: string): { text: string; msg?: 
     { k: "Card", v: `${ev.name}, ${fmtDate(ev.day)}` },
     { k: "Where", v: `${ev.venue}, ${ev.city}, ${countryOf(ev.country).name}${home ? " (home soil)" : ""}`, tone: home ? "good" : undefined },
     { k: "Purse", v: `${money(farewellPay(pay.show))} + ${money(farewellPay(pay.win))} to win`, tone: "good" },
-    ...opts.map((o) => ({ k: o.tag, v: `${fullName(o.f)} (${recordText(o.f)}${rankLabel(w, o.f) ? `, ${rankLabel(w, o.f)}` : ""}): ${o.why}` })),
   ];
   const m = notify(w, {
     kind: "info",
     fighter: f.id,
     from,
     subject: `Your farewell fight: ${ev.name}`,
-    body: `${lead}We'll bill your next fight as your farewell: ${ev.name} on ${fmtDate(ev.day)} in ${ev.city}${home ? ", on home soil" : ""}. It goes high on the card and pays half as much again${extended ? ", on a one-fight extension of your deal" : ""}${champ ? ". The belt is on the line one last time, so it's against a contender" : ", and you pick who's across the cage"}. Win or lose, you retire after it.`,
+    body: `${lead}We'll bill your next fight as the farewell: ${ev.name} on ${fmtDate(ev.day)} in ${ev.city}${home ? ", on home soil" : ""}. It goes high on the card and pays half as much again${extended ? ", on a one-fight extension of your deal" : ""}${champ ? ". The belt is on the line one last time, so it's against a contender" : ", and you pick who's across the cage"}. Win or lose, you retire after it.`,
     needs: true,
     facts,
-    actions: [...opts.map((o, i) => ({ id: `farewell:${o.f.id}`, label: `Fight ${fullName(o.f)}`, primary: i === 0 })), { id: "farewell:later", label: "Not yet" }],
+    actions: [...opts.map((o, i) => ({ id: `farewell:${o.f.id}`, label: `Fight ${fullName(o.f)}`, primary: i === 0, hint: `${o.tag}, ${recordText(o.f)}${rankLabel(w, o.f) ? `, ${rankLabel(w, o.f)}` : ""}. ${o.why.charAt(0).toUpperCase()}${o.why.slice(1).replace(/\.$/, "")}.` })), { id: "farewell:later", label: "Not yet", hint: "No fight is made. The door stays open." }],
     data: { farewell: 1, event: ev.id },
   });
   touch(w);
-  return { text: `The ${p.short} says yes: pick the opponent.`, msg: m.id };
+  return { text: `${The(p.id)} says yes: pick the opponent.`, msg: m.id };
 }
 
 /** The answer to a farewell message: an opponent picked, the booked fight made the farewell, or not yet. */
@@ -367,7 +368,7 @@ export function answerFarewell(w: World, m: Message, action: string): string {
   if (!f || !st || !st.ok || f.status !== "active") return "The farewell is off.";
   const p = PROMOTIONS[st.promo];
   const pick = action.slice("farewell:".length);
-  if (pick === "later") return `Not yet. The ${p.short}'s yes holds until ${fmtDate(st.until)}: book it from your profile.`;
+  if (pick === "later") return `Not yet. ${The(p.id)}'s yes holds until ${fmtDate(st.until)}: book it from your profile.`;
   if (pick === "this") {
     const b = w.bouts[String(m.data?.bout ?? "")];
     if (!b || b.status !== "booked" || (b.a !== f.id && b.b !== f.id)) return "That fight is off.";
@@ -441,12 +442,13 @@ export function callOffFarewell(w: World, f: Fighter): string {
   adjustRapport(w, f, st.promo, -4, "Called off the farewell fight");
   fc.farewell = { promo: st.promo, day: w.day, ok: false, called: true, until: w.day + NO_DAYS, past: st.past };
   touch(w);
-  return `The farewell is off${b ? ": the fight goes on at the usual purse" : ""}. The ${p.short} won't bill another before ${fmtDate(fc.farewell.until)}.`;
+  return `The farewell is off${b ? ": the fight goes on at the usual purse" : ""}. ${The(p.id)} won't bill another before ${fmtDate(fc.farewell.until)}.`;
 }
 
 /** After a card: whoever fought their farewell on it retires. */
 export function farewellAfterNight(w: World, ev: MMAEvent): void {
-  if (ev.status !== "done") return;
+  // A client's night is seen to the end first: the news comes with the morning (farewellDaily).
+  if (ev.status !== "done" || w.career.mode === "manager") return;
   for (const id of ev.bouts) {
     const b = w.bouts[id];
     if (!b?.farewell || b.status !== "done") continue;

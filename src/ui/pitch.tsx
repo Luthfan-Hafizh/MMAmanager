@@ -1,20 +1,22 @@
-// Pitching fighters to promotions: the panel on the Contracts page, the pitch itself (the
-// ask, the case for and against, the tape), a bidding war, and the needs board the
-// promotions post (career/pitching.ts, world/needs.ts).
+// Pitching fighters to promotions: the pitch itself (the ask, the case for and against, the tape), the
+// answers so far, a bidding war, and the needs board the promotions post (career/pitching.ts,
+// world/needs.ts). The rows they're called from: business/promos.tsx.
 
 import { useMemo, useState } from "react";
 import { fmtDate } from "../core/time";
 import { DIVISIONS, neighbourDivisions, type DivisionId } from "../data/divisions";
-import { PROMOTIONS, type PromoId } from "../data/promotions";
-import { countryOf } from "../data/countries";
+import { PROMOTIONS, type PromoId, the } from "../data/promotions";
+import { landOf } from "../data/countries";
 import type { Fighter, PitchAskKind, PitchEntry, PromoNeed, World } from "../model/types";
-import { ASK_NAME, asksFor, atFightWeek, nextPitchDay, pitchesOf, pitchOpponents, pitchTargets, pitchWeights, readPitch, sendAuction, sendPitch, tapeOf } from "../career/pitching";
+import { ASK_NAME, asksFor, pitchOpponents, pitchTargets, pitchWeights, readPitch, sendAuction, sendPitch, tapeOf } from "../career/pitching";
 import { needsFor, visibleNeeds } from "../world/needs";
 import { fullName, withRng } from "../world/core";
 import { changed, toast } from "../state/store";
-import { Bar, Empty, Modal, Panel, PromoBadge } from "./components";
+import { Empty, Modal, Panel, PromoBadge } from "./components";
 import { Link } from "./router";
 
+/** How the last pitch was answered, in a word or two. */
+export const pitchAnswer = (e: PitchEntry): { label: string; tone: "good" | "warn" | "bad" } => ANSWER[e.answer];
 const ANSWER: Record<PitchEntry["answer"], { label: string; tone: "good" | "warn" | "bad" }> = {
   contract: { label: "Offer", tone: "good" },
   onefight: { label: "One-fight deal", tone: "good" },
@@ -27,80 +29,13 @@ const ANSWER: Record<PitchEntry["answer"], { label: string; tone: "good" | "warn
   no: { label: "No", tone: "bad" },
 };
 
-const tone = (p: number) => (p >= 0.5 ? "good" : p >= 0.25 ? "fair" : "bad");
+export const pitchTone = (p: number) => (p >= 0.5 ? "good" : p >= 0.25 ? "fair" : "bad");
 
 /** The default ask for a promotion, and its read (one that needs a choice made shows the plain case). */
-function firstRead(w: World, f: Fighter, promo: PromoId) {
+export function firstRead(w: World, f: Fighter, promo: PromoId) {
   const asks = asksFor(w, f, promo);
   const plain = asks.find((a) => a !== "opponent" && a !== "weight") ?? asks[0];
   return { ask: plain, read: readPitch(w, f, promo, plain, plain === "weight" ? { div: pitchWeights(w, f)[0] } : {}) };
-}
-
-/** On the Contracts page: every promotion worth a call, the odds, the last answers. */
-export function PitchPanel({ w, f }: { w: World; f: Fighter }) {
-  const [open, setOpen] = useState<{ promo: PromoId; ask?: PitchAskKind } | null>(null);
-  const [auction, setAuction] = useState(false);
-  const targets = pitchTargets(w, f);
-  const log = pitchesOf(w, f);
-  const fw = atFightWeek(w);
-  const manager = w.career.mode === "manager";
-  const noManager = !manager && !w.career.fc[f.id]?.manager;
-  const canAuction = manager && (!f.contract || f.contract.left <= 1) && targets.filter((t) => t !== f.promo).length >= 2;
-  return (
-    <Panel
-      title="Pitch to promotions"
-      hint={fw ? `International Fight Week: ${w.career.ifw!.meetings} meeting${w.career.ifw!.meetings === 1 ? "" : "s"} left` : manager ? "Your agency makes the calls" : noManager ? undefined : "Your manager makes the calls"}
-      acts={canAuction ? <button className="btn sm" onClick={() => setAuction(true)}>Start a bidding war</button> : undefined}
-      className={fw ? "pitch-fw" : undefined}
-      flush
-    >
-      {noManager ? (
-        <Empty title="No manager to make the calls">Hire a manager in the team panel and they'll pitch you to promotions: a contract, the Contender Series, a card at home.</Empty>
-      ) : (
-        <div className="pitch-list">
-          {targets.map((promo) => {
-            const { read } = firstRead(w, f, promo);
-            const own = f.promo === promo;
-            const next = nextPitchDay(w, f, promo);
-            const last = log.find((e) => e.promo === promo);
-            const pct = Math.round(read.p * 100);
-            return (
-              <div key={promo} className="pitch-row">
-                <div className="pr-who">
-                  <PromoBadge p={promo} />
-                  <div className="pr-text">
-                    <b>{PROMOTIONS[promo].name}</b>
-                    <span className="tiny dim">{own ? "Your promotion: a named opponent, a card at home, another weight" : read.blocked ?? read.yes}</span>
-                  </div>
-                </div>
-                <div className="pr-odds">
-                  {!read.blocked || own ? (
-                    own ? <span className="tiny dim">Ask the matchmakers</span> : (
-                      <>
-                        <b className={`pr-pct ${tone(read.p)}`}>{pct}%</b>
-                        <Bar v={pct} thin kind={read.p >= 0.5 ? undefined : read.p >= 0.25 ? "gold" : "red"} />
-                      </>
-                    )
-                  ) : <span className="tiny dim">{next ? `From ${fmtDate(next, { year: false })}` : "Not now"}</span>}
-                </div>
-                <div className="pr-last">
-                  {last ? <span className={`st ${ANSWER[last.answer].tone}`} title={last.note}>{ANSWER[last.answer].label} · {fmtDate(last.day, { year: false })}</span> : <span className="tiny dim">Not pitched</span>}
-                </div>
-                <div className="pr-act">
-                  <button className={`btn sm${!read.blocked && !own ? " primary" : ""}`} disabled={!!read.blocked && !own && !next} onClick={() => setOpen({ promo })}>
-                    {own ? "Ask" : read.blocked ? "View" : "Pitch"}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-      {log.length > 0 && <PitchTimeline w={w} log={log.slice(0, 6)} />}
-      {open && <PitchModal w={w} f={f} promo={open.promo} initial={open.ask} onClose={() => setOpen(null)} />}
-      {auction && <AuctionModal w={w} f={f} onClose={() => setAuction(false)} />}
-    </Panel>
-  );
 }
 
 /** The pitches made for a fighter, the latest first. */
@@ -140,14 +75,14 @@ export function PitchModal({ w, f, promo, initial, onClose }: { w: World; f: Fig
   const tape = tapeOf(w, f);
   const p = PROMOTIONS[promo];
   return (
-    <Modal title={`Pitch ${fullName(f)} to ${p.short}`} onClose={onClose}>
+    <Modal title={`Pitch ${fullName(f)} to ${the(p.id)}`} onClose={onClose}>
       <div className="pitch-head">
         <div className="pitch-who">
           <span className="pitch-meta"><PromoBadge p={promo} /> <span>{p.name}</span></span>
           <span className="small dim">{read.blocked ? read.blocked : `If they say yes: ${read.yes}`}</span>
         </div>
         {!read.blocked && (
-          <div className={`pitch-chance ${tone(read.p)}`}>
+          <div className={`pitch-chance ${pitchTone(read.p)}`}>
             <b>{pct}%</b>
             <span>Chance of a yes</span>
           </div>
@@ -207,9 +142,11 @@ export function PitchModal({ w, f, promo, initial, onClose }: { w: World; f: Fig
 }
 
 /** A bidding war: the same fighter pitched to several promotions at once. */
-function AuctionModal({ w, f, onClose }: { w: World; f: Fighter; onClose: () => void }) {
+export function AuctionModal({ w, f, onClose }: { w: World; f: Fighter; onClose: () => void }) {
   const options = pitchTargets(w, f).filter((id) => id !== f.promo);
-  const [picked, setPicked] = useState<PromoId[]>(options.slice(0, 3));
+  // Only the ones that take a call now can be in it (one pitched a month ago waits its turn).
+  const open = options.filter((id) => !readPitch(w, f, id, "deal").blocked);
+  const [picked, setPicked] = useState<PromoId[]>(open.slice(0, 3));
   const toggle = (id: PromoId) => setPicked((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
   return (
     <Modal title={`A bidding war for ${fullName(f)}`} onClose={onClose}>
@@ -230,6 +167,7 @@ function AuctionModal({ w, f, onClose }: { w: World; f: Fighter; onClose: () => 
       <div className="row">
         <button className="btn primary" disabled={picked.length < 2} onClick={() => { toast(withRng(w, (rng) => sendAuction(w, rng, f, picked))); changed(); onClose(); }}>Start the bidding war</button>
         <button className="btn" onClick={onClose}>Not now</button>
+        {picked.length < 2 && <span className="tiny dim">{open.length < 2 ? "It takes two promotions that can be called now." : "Pick two promotions or more."}</span>}
       </div>
     </Modal>
   );
@@ -238,55 +176,57 @@ function AuctionModal({ w, f, onClose }: { w: World; f: Fighter; onClose: () => 
 const NEED_KIND: Record<PromoNeed["kind"], string> = { depth: "Depth", local: "Local name", finisher: "Finishers", prospect: "Prospects" };
 
 /** What the promotions are looking for, with the clients who fit and a pitch one click away. */
+/** A client fits at the need's weight, or one step away (pitched at the other weight). */
+function near(f: Fighter, d: DivisionId): boolean {
+  if (f.div === d) return true;
+  const nb = neighbourDivisions(f.div);
+  return nb.up === d || nb.down === d;
+}
+
+/** What the promotions have posted, with the fighters of yours each one would take, those first. */
+export function postedNeeds(w: World): { n: PromoNeed; fits: Fighter[] }[] {
+  const mine = w.career.fighters.map((id) => w.fighters[id]).filter((f): f is Fighter => !!f && f.status === "active");
+  return visibleNeeds(w)
+    .map((n) => ({ n, fits: mine.filter((f) => near(f, n.div) && needsFor(w, f, n.promo, n.div).some((x) => x.id === n.id)) }))
+    .sort((a, b) => b.fits.length - a.fits.length || a.n.until - b.n.until);
+}
+
 export function NeedsBoard({ w, limit = 12, title = "What the promotions need" }: { w: World; limit?: number; title?: string }) {
   const [open, setOpen] = useState<{ f: string; promo: PromoId; ask: PitchAskKind } | null>(null);
   const mine = w.career.fighters.map((id) => w.fighters[id]).filter((f): f is Fighter => !!f && f.status === "active");
   const liaison = (w.career.agency?.roles?.liaison ?? 0) > 0;
-  // A client fits at the need's weight, or one step away (pitched at the other weight).
-  const near = (f: Fighter, d: DivisionId) => {
-    if (f.div === d) return true;
-    const nb = neighbourDivisions(f.div);
-    return nb.up === d || nb.down === d;
-  };
-  const needs = visibleNeeds(w)
-    .map((n) => ({ n, fits: mine.filter((f) => near(f, n.div) && needsFor(w, f, n.promo, n.div).some((x) => x.id === n.id)) }))
-    .sort((a, b) => b.fits.length - a.fits.length || a.n.until - b.n.until)
-    .slice(0, limit);
+  const needs = postedNeeds(w).slice(0, limit);
   // Why a fighter's own career doesn't fit a need, in a line.
   const whyNot = (n: PromoNeed): string => {
     const f = mine[0];
     if (!f) return "";
     if (!near(f, n.div)) return `${DIVISIONS[n.div].name}: not your weight.`;
-    if (n.kind === "local") return `It wants a fighter from ${n.country ? countryOf(n.country).name : "the city"}.`;
+    if (n.kind === "local") return `It wants a fighter from ${n.country ? landOf(n.country) : "the city"}.`;
     if (n.kind === "finisher") return "It wants a finisher: four wins or more, six in ten inside the distance.";
     if (n.kind === "prospect") return "It wants a prospect: 26 or under, four wins, a loss at most and 60 overall.";
     return "Not a fit right now.";
   };
   return (
-    <Panel title={title} hint={liaison ? "Your liaison hears them first" : "Public a couple of weeks after the matchmakers start asking"} flush>
+    <Panel title={title} hint={liaison ? "Your liaison hears them first" : "Public a couple of weeks after the matchmakers start asking"}>
       {needs.length === 0 ? (
         <Empty title="Nothing posted right now">The promotions post what they need month to month: a division short, a card that wants a local name.</Empty>
       ) : (
         <div className="needs">
           {needs.map(({ n, fits }) => (
             <div key={n.id} className={`need${fits.length ? " fits" : ""}`}>
-              <div className="need-top">
-                <PromoBadge p={n.promo} />
-                <span className="st">{NEED_KIND[n.kind]}</span>
-                {(n.early ?? n.made) > w.day && <span className="st gold">Heard early</span>}
-                <span className="tiny dim need-until">Until {fmtDate(n.until, { year: false })}</span>
-              </div>
-              <div className="need-why">{n.why}</div>
+              <PromoBadge p={n.promo} />
+              <p>{n.why}</p>
+              <span className="need-until">{NEED_KIND[n.kind]}, until {fmtDate(n.until, { year: false })}{(n.early ?? n.made) > w.day && <b> Heard early</b>}</span>
               {fits.length > 0 ? (
                 <div className="need-fits">
                   {fits.slice(0, 3).map((f) => (
-                    <button key={f.id} className="btn sm primary" onClick={() => setOpen({ f: f.id, promo: n.promo, ask: f.promo === n.promo ? (f.div === n.div ? "home" : "weight") : f.div === n.div ? "deal" : "weight" })}>
+                    <button key={f.id} className="btn sm" onClick={() => setOpen({ f: f.id, promo: n.promo, ask: f.promo === n.promo ? (f.div === n.div ? "home" : "weight") : f.div === n.div ? "deal" : "weight" })}>
                       Pitch {f.surname}
                     </button>
                   ))}
                 </div>
               ) : (
-                <div className="tiny dim">{w.career.mode === "manager" ? <>None of your clients fits. <Link to="/scouting">Find one</Link></> : whyNot(n)}</div>
+                <span className="need-no">{w.career.mode === "manager" ? <>None of your clients fits. <Link to="/scouting" className="textlink">Find one</Link></> : whyNot(n)}</span>
               )}
             </div>
           ))}

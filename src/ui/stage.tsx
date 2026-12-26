@@ -1,6 +1,6 @@
-// A page's stage: the answer as its title, who says it and what they say, the figures behind it, and
-// under them the tabs with the page's buttons beside them. With tabs, each one brings its own answer.
-// `NextUp` is the stage's right side: the one thing worth doing now, why, and its button.
+// A page's header: the answer as its title, who says it and what they say, the figures beside them, and
+// over it the row of tabs with the page's buttons at its end. With tabs, each one brings its own answer.
+// `NextUp` is the header's right side: the one thing worth doing now, why, and its button.
 
 import type { ComponentProps, ReactNode } from "react";
 import { Band } from "./art";
@@ -32,13 +32,14 @@ export function NextUp({ k, title, children, acts }: { k: ReactNode; title?: Rea
 }
 
 export function Stage({ who, say, figs, acts, tabs, children, className, ...band }: StageText & Omit<ComponentProps<typeof Band>, "sub">) {
-  const foot = tabs || acts ? <div className="st-foot">{tabs}{acts && <div className="st-acts">{acts}</div>}</div> : undefined;
+  const buttons = acts ? <div className="st-acts">{acts}</div> : undefined;
+  const again = tabs && acts ? <div className="st-acts at-head">{acts}</div> : undefined;
   return (
-    <Band className={`stg${className ? ` ${className}` : ""}`} tabs={tabs ? foot : undefined} {...band}>
+    <Band className={`stg${className ? ` ${className}` : ""}`} tabs={tabs ? <>{tabs}{buttons}</> : undefined} {...band}>
       {say && <p className="st-say">{who && <span>{who}</span>}{say}</p>}
       {figs && <div className="figs">{figs}</div>}
       {children}
-      {!tabs && foot}
+      {tabs ? again : buttons}
     </Band>
   );
 }

@@ -59,7 +59,7 @@ export function MakeStage({ bar, eyebrow, first, title, blank, say, figs, childr
 /** The foot: who it is, what's still missing, and Back and Next. */
 export function MakeFoot({ who, say, missing, back, next, busy }: { who: ReactNode; say?: ReactNode; missing?: { text: string; fix?: () => void } | null; back?: { label?: string; go: () => void }; next: { label: ReactNode; to?: string; go: () => void }; busy?: boolean }) {
   return (
-    <div className="mk-foot on-dark">
+    <div className="mk-foot">
       <div className="wrap">
         <div className="mk-fw">
           <b>{who}</b>

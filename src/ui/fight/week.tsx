@@ -14,7 +14,7 @@ import { wordsFor } from "../../career/clientwords";
 import { TONES, type Tone } from "../../career/fightweek";
 import { markOf } from "../../career/guide";
 import { openSession } from "../../career/media";
-import { awayText, boutLimit, noCut } from "../../career/shortnotice";
+import { awayText, boutLimit, limitText, noCut } from "../../career/shortnotice";
 import { openAir, weatherFor, weatherWords } from "../../career/weather";
 import { judgeLetter, namedOfficials, refHabit } from "../../world/officials";
 import { billNo } from "../../world/stories";
@@ -243,7 +243,7 @@ export function WeekTab(p: FightTabProps) {
           {scale(opp, other)}
         </div>
       ) : (
-        <p>{b.limit ? `A ${limit} lb catchweight` : `${cls}, ${limit} lb`}{away ? ` (${away})` : ""}. {noCut(f, limit) ? `${f.surname} walks at ${f.walk} lb, so there's nothing to cut.` : "The camp's cut decides how it goes."}</p>
+        <p>{b.limit ? `A ${limit} lb catchweight` : `${cls}, ${limitText(b.div, limit)}`}{away ? ` (${away})` : ""}. {noCut(f, limit) ? `${f.surname} walks at ${f.walk} lb, so there's nothing to cut.` : "The camp's cut decides how it goes."}</p>
       );
     if (s.key === "faceoff") {
       const mine = b.faceoff?.[side];
@@ -260,7 +260,7 @@ export function WeekTab(p: FightTabProps) {
   };
   return (
     <>
-      <Stage size="sm" {...weekStage(p, steps, waits)} />
+      <Stage {...weekStage(p, steps, waits)} />
       <div className="wrap page-body wt">
         <ol className="wt-line" aria-label="Fight week, day by day">
           {steps.map((s) => {

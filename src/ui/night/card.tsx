@@ -131,7 +131,7 @@ export function TonightsCard({ w, ev, awaiting, onWatch, onSimulate }: { w: Worl
           </div>
           <h1 className={`nt-h${stake ? " gold" : ""}`}>{fightTitle(w, ev, b)}</h1>
           <Bill
-            max={104}
+            max={64}
             a={{ first: nameLines(A).first, last: nameLines(A).last, line: corner(A, "a") }}
             b={{ first: nameLines(B).first, last: `${nameLines(B).last}${billNo(w, b)}`, line: corner(B, "b") }}
             mid={<><span>vs</span><small>{b.rounds} rounds of {Math.round(b.roundSec / 60)} min</small><small>{b.limit ? `${b.limit} lb catchweight` : DIVISIONS[b.div].name}</small></>}

@@ -10,7 +10,8 @@
 
 import { gzipSync } from "node:zlib";
 import rosterJson from "../public/data/roster.json";
-import { createWorld } from "../src/world/create";
+import { createWorld, repair } from "../src/world/create";
+import { ovrOf } from "../src/model/attributes";
 import type { RosterFile } from "../src/world/real";
 import { advance, fightNight, openFightNight, quickSim, resolvePlayerBout } from "../src/sim/advance";
 import { autoAnswer } from "../src/career/actions";
@@ -296,6 +297,37 @@ useDisk(disk);
   tryIt("a billion things in a list", (f) => (f.p.news = Object.assign("x", {})) && (f.parts.x = { v: { e: 1 }, n: 1e9 }), "refused");
   tryIt("a field named __proto__", (f) => (firstPart(f).k[0] = "__proto__"), "refused");
   ok("no field of a file reaches every object", ({} as Record<string, unknown>).polluted === undefined && Object.keys(Object.prototype).length === 0);
+}
+
+// A career from before 5.1: every heavyweight near 248 lb, and ONE with one kind of card. Opened, the
+// heavyweights get weights of their own at the level they had; the next week ONE's calendar is its five
+// series, and the cards already made stay.
+{
+  const old = unpack(JSON.parse(packNow(w)));
+  const heavies = () => Object.values(old.fighters).filter((f) => f.div === "HW" && f.status === "active" && !f.ctrl);
+  delete old.hwv;
+  heavies().forEach((f, i) => { f.walk = 240 + (i % 17); });
+  const level = new Map(heavies().map((f) => [f.id, ovrOf(f.attrs)]));
+  delete old.promos.one.cityCount["one:to"];
+  for (const f of Object.values(old.fighters)) if (f.promo === "one" && f.contract) delete f.contract.friday;
+  const ones = old.upcoming.map((id) => old.events[id]).filter((e) => e.promo === "one");
+  ones.forEach((e, i) => { delete e.series; e.name = `ONE ${190 + i}`; });
+  const made = ones.filter((e) => e.bouts.length).map((e) => e.id);
+  repair(old);
+  const lb = heavies().map((f) => f.walk);
+  const moved = Math.max(...heavies().map((f) => Math.abs(ovrOf(f.attrs) - level.get(f.id)!)));
+  ok("an older career's heavyweights get their own weights", Math.min(...lb) < 216 && Math.max(...lb) > 262, `${Math.min(...lb)} to ${Math.max(...lb)}`);
+  ok("at the level they had", moved < 0.6, `the furthest moved ${moved.toFixed(2)}`);
+  const once = JSON.stringify(old);
+  repair(old);
+  ok("once", JSON.stringify(old) === once);
+  for (let k = 0; k < 9; k++) advance(old, 1);
+  const after = old.upcoming.map((id) => old.events[id]).filter((e) => e.promo === "one");
+  ok("ONE's five series come into an older career", new Set(after.map((e) => e.series).filter(Boolean)).size === 5, [...new Set(after.map((e) => e.series ?? "old"))].join(", "));
+  const atOne = Object.values(old.fighters).filter((f) => f.promo === "one" && f.status === "active");
+  const newcomers = atOne.filter((f) => f.contract?.friday).length;
+  ok("with newcomers for Friday Fights", newcomers >= atOne.length * 0.2 && newcomers <= atOne.length * 0.7, `${newcomers} of ${atOne.length}`);
+  ok("its cards already made stay, the empty ones make way", after.filter((e) => !e.series).every((e) => made.includes(e.id) || e.bouts.length > 0), `${after.filter((e) => !e.series).length} of the old kind left`);
 }
 
 if (fails.length) {

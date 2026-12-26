@@ -10,7 +10,9 @@ import { roundWords } from "../../engine/sim";
 import type { Bout, World } from "../../model/types";
 import { weatherFor, weatherWords } from "../../career/weather";
 import { beltNote, isBeltFight, stakeLabel } from "../../world/belts";
+import { ONE_SERIES } from "../../data/series";
 import { cardSection } from "../../world/calendar";
+import { leadOf } from "../../world/oneseries";
 import { nameLines } from "../../world/core";
 import { oddsOf } from "../../world/odds";
 import { specialLabel } from "../../world/specialcards";
@@ -38,17 +40,20 @@ export function EventPage({ id }: { id: string }) {
   const done = e.status === "done";
   const days = e.day - w.day;
   const wx = weatherFor(w, e);
-  const weeks = Math.round(p.lead / 7);
+  const lead = leadOf(e);
+  const weeks = Math.round(lead / 7);
+  // Which of ONE's five series it is, and what that means (data/series.ts).
+  const series = e.series ? ONE_SERIES[e.series] : null;
   const mine = bouts.find((x) => w.fighters[x.b.a]?.ctrl || w.fighters[x.b.b]?.ctrl)?.b;
   const own = mine && (w.fighters[mine.a].ctrl ? w.fighters[mine.a] : w.fighters[mine.b]);
-  const making = e.status === "planned" ? (days > p.lead ? `${main ? "The rest of the card is" : "The card is"} made about ${weeks} weeks out.` : `${main ? "More fights are" : "The card is"} being added.`) : null;
+  const making = e.status === "planned" ? (days > lead ? `${main ? "The rest of the card is" : "The card is"} made about ${weeks} weeks out.` : `${main ? "More fights are" : "The card is"} being added.`) : null;
   const r = main?.status === "done" ? main.res : undefined;
   const odds = main ? oddsOf(main) : null;
   const corner = (b: Bout, side: "a" | "b") => {
     const f = w.fighters[side === "a" ? b.a : b.b];
     return [rankOn(w, b, side), boutRecord(w, f, b), ""].filter(Boolean).join(" · ");
   };
-  const note = [specialLabel(e), making, wx ? `Open air: ${weatherWords(wx)}.` : null].filter(Boolean);
+  const note = [specialLabel(e), series ? `${series.what}${main ? " The MMA is what's listed here; the Muay Thai, the kickboxing and the grappling are fought around it." : ""}` : null, making, wx ? `Open air: ${weatherWords(wx)}.` : null].filter(Boolean);
   return (
     <>
       <Band
@@ -58,6 +63,7 @@ export function EventPage({ id }: { id: string }) {
           <>
             <span className={`tag${done ? "" : " red"}`}>{done ? "Final" : days <= 0 ? "Tonight" : `In ${plural(days, "day")}`}</span>
             <Link to={`/events/${e.promo}`} className="link">{p.name}</Link>
+            {series && <span>{series.tier}</span>}
             <span>{fmtDate(e.day, { dow: true })}</span>
             <span>{e.venue}, {e.city}</span>
           </>
@@ -67,7 +73,8 @@ export function EventPage({ id }: { id: string }) {
         plain={!!main}
         head={main && (
           <Bill
-            max={104}
+            max={42}
+            min={24}
             lost={r?.winner ? (r.winner === "a" ? "b" : "a") : undefined}
             a={{ first: nameLines(w.fighters[main.a]).first, last: nameLines(w.fighters[main.a]).last, line: <>{corner(main, "a")}{odds && !r ? <> · <b>{odds.a}</b></> : null}</> }}
             b={{ first: nameLines(w.fighters[main.b]).first, last: `${nameLines(w.fighters[main.b]).last}${billNo(w, main)}`, line: <>{corner(main, "b")}{odds && !r ? <> · <b>{odds.b}</b></> : null}</> }}

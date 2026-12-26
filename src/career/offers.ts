@@ -34,6 +34,8 @@ import { guideSigned } from "./guide";
 import { levers } from "./difficulty";
 import { managerQuality } from "../story/standing";
 import { cutOf } from "./share";
+import { fridayDeal } from "../world/oneseries";
+import { FRIDAY_PAY } from "../data/series";
 
 // ---------- fights ----------
 
@@ -369,8 +371,10 @@ export function valueOf(w: World, f: Fighter, promo: PromoId): number {
     // Its champion, or the one who left as champion: the face of the promotion.
     if (rank === 0 || (run?.promo === promo && !run.lostIt)) v = Math.max(v, 300000 + (run?.promo === promo ? run.defences : 0) * 15000);
     if (f.promo === "ufc" && rankOf(w, f) !== null) v *= 1.6; // a ranked UFC name is a coup
-    v = Math.max(v * cut, market);
-    return Math.round(clamp(v, 8000, 2500000) / 1000) * 1000;
+    // A newcomer's deal at ONE is for Friday Fights, and pays like it (world/oneseries.ts).
+    const friday = promo === "one" && fridayDeal(f);
+    v = friday ? Math.max(v * cut * FRIDAY_PAY, Math.min(market, 12000)) : Math.max(v * cut, market);
+    return Math.round(clamp(v, friday ? 4000 : 8000, 2500000) / (friday ? 100 : 1000)) * (friday ? 100 : 1000);
   }
   const q = clamp((o - (p.tier === "regional" ? 56 : 48)) / 22, 0, 1);
   let v = p.showLow + (p.showHigh - p.showLow) * (q * 0.6 + Math.min(1, pop / 60) * 0.4);
@@ -480,6 +484,7 @@ export function makeContractOffer(w: World, rng: Rng, f: Fighter, promo: PromoId
     matches: matched ? opts.match!.promo : undefined,
     last,
     ...(opts.trial ? { trial: true } : {}),
+    ...(promo === "one" && fridayDeal(f) ? { friday: true } : {}),
     // The PFL keeps a right to match another promotion's offer; a good lawyer keeps it out.
     ...(promo === "pfl" && lawyer < 2 ? { matchRight: true } : {}),
   };
@@ -506,7 +511,7 @@ export function makeContractOffer(w: World, rng: Rng, f: Fighter, promo: PromoId
     ref: offer.id,
     from: p.name,
     subject: `${opts.approach ? "Approach" : matched ? "Matching offer" : opts.renewal ? "New deal" : last ? "Back with an offer" : "Contract offer"}: ${p.short}`,
-    body: `${opts.note ? opts.note + " " : ""}${lead}${terms}.${back} Negotiate on the Contracts page.`,
+    body: `${opts.note ? opts.note + " " : ""}${lead}${terms}.${offer.friday ? " It's a deal for ONE Friday Fights, every week at Lumpinee: win there, finish people, and the main roster's US$100,000 contract comes with it." : ""}${back} Negotiate on the Contracts page.`,
     needs: true,
     actions: [
       { id: "sign", label: "Sign", primary: true },
@@ -531,6 +536,7 @@ export function contractFacts(w: World, f: Fighter, o: ContractOffer): Fact[] {
   }
   if (o.matches) facts.push({ k: "Matches", v: `${The(o.matches)}'s offer`, tone: "good" });
   if (o.trial) facts.push({ k: "One-fight deal", v: "Win, and the full deal follows", tone: "warn" });
+  if (o.friday) facts.push({ k: "The cards", v: "ONE Friday Fights: two or three wins there bring the main roster's US$100,000 contract" });
   if (o.matchRight) facts.push({ k: "Right to match", v: `${The(o.promo)} can match another promotion's offer and keep the fighter`, tone: "warn" });
   if (o.auction) facts.push({ k: "Bidding war", v: "Others are bidding: this offer knows it" });
   if (o.last) facts.push({ k: "Last time", v: `${money(o.last.show)}${o.last.win ? ` + ${money(o.last.win)}` : " flat"} (${o.last.how === "rejected" ? "turned down" : o.last.how === "expired" ? "lapsed" : "withdrawn"})` });
@@ -697,6 +703,7 @@ function joinPromotion(w: World, f: Fighter, promo: PromoId, t: Terms): PromoId 
     outClause: t.outClause,
     ...((t as { trial?: boolean }).trial ? { trial: true } : {}),
     ...((t as { matchRight?: boolean }).matchRight ? { matchRight: true } : {}),
+    ...((t as { friday?: boolean }).friday ? { friday: true } : {}),
   };
   if (t.signBonus) {
     if (w.career.mode === "fighter") ledger(w, { amount: t.signBonus, what: `${PROMOTIONS[promo].short} signing bonus`, cat: "bonus", fighter: f.id });

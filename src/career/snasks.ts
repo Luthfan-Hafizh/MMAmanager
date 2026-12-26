@@ -20,6 +20,7 @@ import type { Bout, Fact, FightOffer, Fighter, FighterCareer, MMAEvent, World } 
 import { availableFrom, isChampion, isInterim, rankOf } from "../world/core";
 import { boutLimit, classLimit, cutCheck, noticeHurt } from "./shortnotice";
 import { adjustRapport, rapport } from "./promoter";
+import { beltCard, sameLevel } from "../world/oneseries";
 
 export type SnAsk = "money" | "catch" | "next" | "spot" | "bonus" | "travel" | "later";
 
@@ -109,7 +110,7 @@ function laterCard(w: World, o: FightOffer, from: number, to: number): MMAEvent 
     const e = w.events[id];
     if (!e || e.promo !== o.promo || e.id === o.ev || e.status === "done" || e.real || e.day < o.day + from) continue;
     if (e.day > o.day + to) break;
-    if (title && o.promo === "ufc" && e.kind !== "numbered") continue;
+    if ((title && !beltCard(e)) || !sameLevel(w.events[o.ev], e)) continue;
     return e;
   }
   return null;

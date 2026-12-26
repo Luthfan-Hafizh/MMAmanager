@@ -3,7 +3,7 @@
 //   npm run check:world -- --quick (one year)
 import { readFileSync } from "node:fs";
 import rosterJson from "../public/data/roster.json";
-import { createWorld, repair } from "../src/world/create";
+import { addControlled, createWorld, repair } from "../src/world/create";
 import cardsJson from "../src/data/real-cards.json";
 import { REAL_REGIONAL, type RosterFile } from "../src/world/real";
 import { advance, fightNight, openFightNight, quickSim, resolvePlayerBout } from "../src/sim/advance";
@@ -22,6 +22,7 @@ import { heldByRtu } from "../src/world/roadtoufc";
 import { HOF_LEGACY, HOF_WAIT, legacyParts } from "../src/world/legacy";
 import { isFinish } from "../src/engine/sim";
 import { COUNTRIES } from "../src/data/countries";
+import { ONE_SERIES, SERIES_ORDER, type SeriesId } from "../src/data/series";
 import { makeName, NAME_POOLS } from "../src/data/names";
 
 const quick = process.argv.includes("--quick");
@@ -39,10 +40,8 @@ const w: World = createWorld(roster, {
 });
 if (mode === "manager") {
   const pool = Object.values(w.fighters).filter((f) => f.promo && PROMOTIONS[f.promo].tier === "regional" && f.hid.pot > 75).slice(0, 3);
-  for (const f of pool) {
-    f.ctrl = true;
-    w.career.fighters.push(f.id);
-  }
+  // Signed the way the game signs a client: what a real one has won already is credited with it.
+  for (const f of pool) addControlled(w, f);
 }
 console.log(`World created in ${Date.now() - t0} ms: ${Object.keys(w.fighters).length} fighters, ${Object.keys(w.events).length} events scheduled, ${(JSON.stringify(w).length / 1e6).toFixed(2)} MB`);
 
@@ -484,6 +483,47 @@ console.log(news.join("\n"));
   const am = Object.values(w.bouts).filter((b) => b.status === "done" && b.res && PROMOTIONS[b.promo].tier === "amateur");
   const elbows = am.filter((b) => /elbow/i.test(b.res!.detail ?? ""));
   if (elbows.length) errors.push(`${elbows.length} of ${am.length} amateur fights ended with elbows`);
+}
+
+// ONE's five series (data/series.ts): each as often as ONE runs it, belts everywhere but on Friday
+// Fights, Japan's own on SAMURAI, and newcomers winning their way onto the main roster.
+{
+  const cards = Object.values(w.events).filter((e) => e.promo === "one" && e.status === "done" && e.day > w.day - 365);
+  const of = (id: SeriesId) => {
+    const ev = cards.filter((e) => e.series === id);
+    const bouts = ev.flatMap((e) => e.bouts.map((b) => w.bouts[b])).filter((b) => b?.status === "done");
+    return { ev, bouts, belts: bouts.filter((b) => isBeltFight(b)).length };
+  };
+  const want: Record<SeriesId, [number, number]> = { numbered: [3, 5], fightnight: [10, 13], samurai: [10, 13], inner: [12, 24], friday: [41, 50] };
+  const told: string[] = [];
+  for (const id of SERIES_ORDER) {
+    const x = of(id);
+    told.push(`${ONE_SERIES[id].name} ${x.ev.length} (${x.bouts.length} fights, ${x.belts} for belts)`);
+    if (x.ev.length < want[id][0] || x.ev.length > want[id][1]) errors.push(`${x.ev.length} ${ONE_SERIES[id].name} cards in a year, not ${want[id].join(" to ")}`);
+    const thin = x.ev.filter((e) => e.bouts.filter((b) => w.bouts[b]?.status === "done").length < Math.max(1, ONE_SERIES[id].fights[0] - 2)).length;
+    if (thin > Math.max(2, x.ev.length * 0.12)) errors.push(`${thin} of ${x.ev.length} ${ONE_SERIES[id].name} cards were nearly empty`);
+  }
+  if (of("friday").belts) errors.push("a belt was fought for on ONE Friday Fights");
+  const japan = of("samurai").bouts;
+  const theirs = japan.filter((b) => w.fighters[b.a]?.country === "JP" || w.fighters[b.b]?.country === "JP").length;
+  if (theirs < japan.length * 0.5) errors.push(`only ${theirs} of ${japan.length} SAMURAI fights had somebody from Japan`);
+  const roster1 = Object.values(w.fighters).filter((f) => f.promo === "one" && f.status === "active");
+  const newcomers = roster1.filter((f) => f.contract?.friday).length;
+  const up = w.news.filter((n) => n.day > w.day - 365 && /wins a US\$100,000 main-roster contract/.test(n.text)).length;
+  console.log(`ONE: ${told.join(", ")}; ${newcomers} of ${roster1.length} on Friday Fights, ${up} contracts won there, ${theirs} of ${japan.length} SAMURAI fights with somebody from Japan`);
+  if (newcomers < roster1.length * 0.22) errors.push(`only ${newcomers} of ONE's ${roster1.length} fighters are on Friday Fights`);
+  if (up < 3 || up > 35) errors.push(`${up} main-roster contracts won on Friday Fights in a year (ONE gave 16 in 2025)`);
+}
+
+// Heavyweights come in at their own weight, from just over 205 lb: some light and quick, few near the limit.
+{
+  const lb = Object.values(w.fighters).filter((f) => f.status === "active" && f.div === "HW" && !f.ctrl).map((f) => f.walk).sort((a, b) => a - b);
+  const share = (t: (x: number) => boolean) => lb.filter(t).length / Math.max(1, lb.length);
+  const light = share((x) => x < 225);
+  const top = share((x) => x >= 260);
+  console.log(`Heavyweights: ${lb.length}, walking at ${Math.round(lb[0])} to ${Math.round(lb[lb.length - 1])} lb, the middle one ${Math.round(lb[lb.length >> 1])}; ${Math.round(light * 100)}% under 225, ${Math.round(top * 100)}% at 260 or more`);
+  if (lb[0] > 215 || light < 0.03 || light > 0.2) errors.push(`${Math.round(light * 100)}% of the heavyweights walk under 225 lb, the lightest at ${Math.round(lb[0])}`);
+  if (top < 0.04 || top > 0.25) errors.push(`${Math.round(top * 100)}% of the heavyweights walk at 260 lb or more`);
 }
 
 // The world mustn't drift: chins wearing faster than power, styles mastered ever deeper, or

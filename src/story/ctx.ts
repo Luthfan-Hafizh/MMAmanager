@@ -64,7 +64,7 @@ export function ctxOf(w: World, f: Fighter, p: Person, s: Scene, live: boolean):
   const fc = w.career.fc[f.id];
   const st = live ? keep(w, f, p) : { mem: p.mem, mood: p.mood, last: p.last };
   const rng = new Rng(`${w.seed}:${s.id}:${s.node}:${s.log.length}`);
-  const b = signedFight(w, f);
+  const b = signedFight(w, f) ?? (typeof s.d?.bout === "string" ? w.bouts[s.d.bout] : undefined);
   const opp = b ? w.fighters[b.a === f.id ? b.b : b.a] : undefined;
   const agency = w.career.mode === "manager";
   const promo = p.key.startsWith("matchmaker:") ? (p.key.slice(11) as keyof typeof PROMOTIONS) : f.promo;

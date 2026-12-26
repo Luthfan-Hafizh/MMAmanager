@@ -24,6 +24,7 @@ import { notify } from "./inbox";
 import { adjustRapport } from "./promoter";
 import { retirePlayer } from "./retire";
 import { youAre, youOr } from "./clientwords";
+import { beltCard, bigCard, onSeries } from "../world/oneseries";
 
 /** The bars; any one is enough. */
 export const FAREWELL_BARS = { titleFights: 2, titleRun: 15, longRun: 25, fans: 50, bonuses: 10, star: 80, starRun: 8, hof: 90 };
@@ -265,10 +266,10 @@ export function farewellEvent(w: World, f: Fighter): MMAEvent | null {
     if (!ev || ev.promo !== f.promo || ev.status === "done" || ev.rtu || ev.champ) continue;
     if (ev.kind === "tryout" || ev.kind === "amateur" || ev.kind === "tournament") continue;
     // The UFC's title fights go on the numbered cards.
-    if (champ && f.promo === "ufc" && ev.kind !== "numbered") continue;
+    if ((champ && !beltCard(ev)) || (ev.series && !onSeries(w, f, ev))) continue;
     const days = ev.day - w.day;
     if (days < 42 || days > 200 || !readyFor(w, f, ev)) continue;
-    const s = (ev.kind === "numbered" ? 3 : ev.kind === "standard" ? 1 : 0) + (ev.country === f.country ? 4 : 0) + (days <= 120 ? 2 : days <= 160 ? 0 : -2) - days / 200;
+    const s = (bigCard(ev) ? 3 : ev.series === "inner" || ev.series === "friday" ? 0 : ev.kind === "standard" ? 1 : 0) + (ev.country === f.country ? 4 : 0) + (days <= 120 ? 2 : days <= 160 ? 0 : -2) - days / 200;
     if (s > top) {
       top = s;
       best = ev;

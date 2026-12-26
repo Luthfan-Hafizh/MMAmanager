@@ -67,11 +67,20 @@ import { bestFly, chooseFly, FLY_DAYS, lagAfter, tripOf, tripPrep, type Trip } f
 import { askHome, canAskHome, homePlace, mayHeadline } from "../src/career/homenight";
 import { amChampion, amPlace, amRankLabel, updateAmRanks } from "../src/world/amateur";
 import { fullName, nameLines, offeredFight, rankOf, signedFight, withRng, touchRoster } from "../src/world/core";
-import { homeNightOf, makeBout, offerFight, readyFor, wantsOffer } from "../src/world/matchmaking";
+import { cancelBout, homeNightOf, makeBout, offerFight, readyFor, wantsOffer } from "../src/world/matchmaking";
 import { p4pOf, tidyRankings, updateRankings } from "../src/world/rankings";
 import { applyResult, fightInputFor, stripAtScale } from "../src/world/results";
 import { refitReigns, reignOver, tidyBelts, vacate } from "../src/world/titles";
-import { toFreeAgency } from "../src/career/offers";
+import { makeContractOffer, signContract, toFreeAgency } from "../src/career/offers";
+import { walkMonthly, walkRange } from "../src/career/moves";
+import { wonMainRoster } from "../src/career/onepath";
+import { ovrOf } from "../src/model/attributes";
+import { dayOf, fmtDate } from "../src/core/time";
+import { beltCard, fridayContracts, oneCards, offeredOn } from "../src/world/oneseries";
+import type { SeriesId } from "../src/data/series";
+import { peopleOf } from "../src/story/people";
+import { talksOf } from "../src/story/state";
+import { reply as answerTalk, sit } from "../src/story/engine";
 import { dropClient, pitch } from "../src/career/agency";
 
 const roster = rosterJson as unknown as RosterFile;
@@ -355,6 +364,90 @@ part("An amateur champion, and pound for pound", () => {
   ok("a win over the number five a weight up makes a top-eight fighter at home", won.place !== null && won.place <= 8, `#12 to #${won.place}`);
   ok("a loss a weight up costs less at home", lost.change < 0 && lost.change > -20, `${lost.change}`);
   console.log(`Standing: ${before} -> "${label}"; ${fullName(lo)} beat ${fullName(hi)}: #${now.indexOf(lo.id) + 1} and #${now.indexOf(hi.id) + 1} pound for pound`);
+});
+
+part("ONE: Friday Fights, the main roster's contract, and whose cards are whose", () => {
+  const w = make(77);
+  const f = mine(w);
+  // At ONE on its Friday Fights deal, a newcomer's level.
+  toFreeAgency(w, f);
+  for (const k of Object.keys(f.attrs) as (keyof typeof f.attrs)[]) f.attrs[k] = 11;
+  f.reigns = 0;
+  f.pop = 8;
+  const offer = withRng(w, (rng) => makeContractOffer(w, rng, f, "one"));
+  ok("ONE offers a newcomer a deal for Friday Fights", !!offer?.friday, `overall ${ovrOf(f.attrs).toFixed(0)}`);
+  if (!offer) return;
+  withRng(w, (rng) => signContract(w, rng, offer.id));
+  ok("the deal signed is the Friday Fights one", f.promo === "one" && !!f.contract?.friday);
+  const next = (s: SeriesId) => w.upcoming.map((id) => w.events[id]).filter((e) => e.series === s);
+  f.lastFight = null;
+  f.booked = null;
+  ok("Friday Fights are offered to them", next("friday").some((e) => offeredOn(w, f, e)));
+  ok("the main roster's cards aren't", (["numbered", "fightnight", "samurai", "inner"] as const).every((s) => next(s).every((e) => !offeredOn(w, f, e))));
+  // Three wins on the cards: the first two leave the deal as it is, the third brings the contract.
+  const rivals = Object.values(w.fighters).filter((x) => x.promo === "one" && x.div === f.div && x.contract?.friday && x.id !== f.id);
+  const cards = next("friday").slice(0, 3);
+  const said: string[] = [];
+  cards.forEach((ev, i) => {
+    const b = makeBout(w, ev, f, rivals[i], "regular");
+    const res = quickSim(w, b);
+    res.winner = "a";
+    res.method = "DEC";
+    w.day = ev.day;
+    withRng(w, (rng) => applyResult(w, rng, b, res));
+    fridayContracts(w, ev, [b], (x) => x.res?.method !== "DEC", (x, won) => wonMainRoster(w, x, won, ev));
+    said.push(f.contract?.friday ? "Friday Fights" : "main roster");
+  });
+  ok("two decisions aren't enough, the third win is", said.join(", ") === "Friday Fights, Friday Fights, main roster", said.join(", "));
+  const c = f.contract!;
+  ok("the contract is worth US$100,000 over four fights", c.left === 4 && (c.show + c.win) * 4 >= 100_000 && (c.show + c.win) * 4 < 200_000, `${c.left} fights, ${c.show} and ${c.win}`);
+  ok("the player hears of it", w.inbox.some((m) => /main roster/i.test(m.subject) && m.fighter === f.id));
+  ok("after it Friday Fights are over and Fight Nights begin", next("friday").every((e) => !offeredOn(w, f, e)) && next("fightnight").some((e) => offeredOn(w, f, e)));
+  ok("no belt on Friday Fights", !beltCard({ promo: "one", kind: "standard", series: "friday" }) && beltCard({ promo: "one", kind: "standard", series: "inner" }));
+  // ONE's own list, December 2026: the order and the halls (onefc.com/events).
+  const list = oneCards(dayOf(2026, 11, 1), dayOf(2027, 5, 18));
+  const at = (s: SeriesId, n: number) => list.find((x) => x.series === s && x.n === n);
+  const day6 = (s: SeriesId, n: number) => (at(s, n) ? fmtDate(at(s, n)!.day) : "none");
+  ok("ONE's calendar is ONE's own", day6("friday", 184) === "22 Jan 2027" && day6("friday", 204) === "18 Jun 2027" && day6("fightnight", 51) === "30 Jan 2027" && at("samurai", 10)?.city === "Kobe" && list.find((x) => x.series === "numbered")?.city === "Doha", `Friday Fights 184 on ${day6("friday", 184)}, 204 on ${day6("friday", 204)}, Fight Night 51 on ${day6("fightnight", 51)}`);
+  ok("two calendars never clash", new Set(oneCards(dayOf(2027, 0, 1), dayOf(2034, 0, 1)).filter((x) => x.series !== "friday" && x.series !== "inner").map((x) => x.day)).size === oneCards(dayOf(2027, 0, 1), dayOf(2034, 0, 1)).filter((x) => x.series !== "friday" && x.series !== "inner").length);
+  console.log(`ONE: signed for Friday Fights at $${offer.show}, three wins, then ${c.left} fights at $${c.show} and $${c.win}`);
+});
+
+part("Talks: what somebody came about is gone by the time you sit down", () => {
+  const w = make(79);
+  const f = mine(w);
+  // The coach about the camp, on the day the fight falls through.
+  ok("a camp to talk about", until(w, () => !!signed(w) && signed(w)!.day - w.day >= 28 && signed(w)!.day - w.day <= 75 && !!w.career.fc[f.id].camp, 200));
+  const b = signed(w);
+  const coach = peopleOf(w, f, true).find((p) => p.who === "coach");
+  if (!b || !coach) return void ok("a coach to talk to", false);
+  const scene = (id: string) => ({ id, talk: "coach-camp", who: coach.key, fighter: f.id, day: w.day, node: "start", log: [], replies: [], facts: [], until: w.day + 5 });
+  const open = talksOf(w).open;
+  open.push(scene("t-1") as never);
+  const there = sit(w, "t-1");
+  ok("with the fight on, there's a conversation", !!there?.replies.length);
+  talksOf(w).open.push(scene("t-2") as never);
+  cancelBout(w, b, "fell through");
+  ok("without it, there's nothing to sit down for", sit(w, "t-2") === null && !talksOf(w).open.some((s) => s.id === "t-2"));
+  let s: ReturnType<typeof answerTalk> = there;
+  for (let k = 0; k < 12 && s && !s.done; k++) s = answerTalk(w, "t-1", s.replies[0].i);
+  ok("the one already under way still ends", !!s?.done);
+});
+
+part("Heavyweights: the player's own weight, light or heavy, and what it changes", () => {
+  const w = make(78, "ufc-ciryl-gane");
+  const f = mine(w);
+  const fc = w.career.fc[f.id];
+  const [lo, hi] = walkRange("HW");
+  ok("a heavyweight can aim for anything in the class", lo === 206 && hi >= 270 && hi <= 290, `${lo} to ${hi}`);
+  const was = { walk: f.walk, speed: f.attrs.speed, strength: f.attrs.strength, ovr: ovrOf(f.attrs) };
+  fc.walkTarget = Math.round(f.walk - 14);
+  for (let k = 0; k < 8; k++) walkMonthly(w);
+  ok("lighter is quicker and less strong", f.walk <= was.walk - 13 && f.attrs.speed > was.speed + 0.4 && f.attrs.strength < was.strength - 0.5, `${was.walk} to ${f.walk}, speed ${was.speed} to ${f.attrs.speed.toFixed(1)}, strength ${was.strength} to ${f.attrs.strength.toFixed(1)}`);
+  ok("and about as good", Math.abs(ovrOf(f.attrs) - was.ovr) < 1.2, `${was.ovr.toFixed(1)} to ${ovrOf(f.attrs).toFixed(1)}`);
+  fc.walkTarget = Math.round(was.walk);
+  for (let k = 0; k < 20; k++) walkMonthly(w);
+  ok("back at the old weight, back as before", Math.abs(f.walk - was.walk) < 1 && Math.abs(f.attrs.speed - was.speed) < 0.1 && Math.abs(f.attrs.strength - was.strength) < 0.1, `${f.walk}, speed ${f.attrs.speed.toFixed(2)}, strength ${f.attrs.strength.toFixed(2)}`);
 });
 
 part("Belts: the real two-weight champions, the second belt, and a reign that ended with a move", () => {

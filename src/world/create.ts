@@ -40,7 +40,10 @@ import { applyIqStyle, fightStyle, grantStyleTech, pickStyles, switchStyle, upgr
 import { learnMoves } from "./knowhow";
 import { dayOfIso, familyFirst, isRealRegional, realSignals, realStance, REAL_REGIONAL, startDayOf } from "./real";
 import { styleFit, stylesForArt, type GrappleStyle, type StrikeStyle, type StyleId, type StyleKind, type WrestleStyle } from "../data/fightstyles";
-import type { Build } from "../data/body";
+import { heavyWalk, type Build } from "../data/body";
+import { spreadHeavies } from "./heavies";
+import { fridayLevel, mainDeal } from "./oneseries";
+import { FRIDAY_PAY } from "../data/series";
 import GYM_FIXES from "../data/gym-fixes.json";
 import FIGHTER_FIXES from "../data/fighter-fixes.json";
 import TEAMS from "../data/teams.json";
@@ -526,6 +529,11 @@ export function repair(w: World): World {
     for (const f of Object.values(w.fighters)) if (f.status === "active" && !f.ctrl && !(w.career?.fighters ?? []).includes(f.id)) learnMoves(f);
     w.khv = 1;
   }
+  // Heavyweights used to walk near the same 248 lb, every one of them (world/heavies.ts).
+  if ((w.hwv ?? 0) < 1) {
+    spreadHeavies(w);
+    w.hwv = 1;
+  }
   // Amateur opens and local cards used to be booked into the city's famous arena.
   if (old) fixVenues(w);
   // Amateur rankings made by the old rules (the rating first: a 1-1 newcomer could sit at
@@ -987,6 +995,9 @@ export function contractFor(promo: PromoId, f: Fighter, day: number, rng: Rng, o
     show = Math.round((p.showLow + (p.showHigh - p.showLow) * (champ ? 0.6 : clamp((ovrOf(f.attrs) - 50) / 40, 0, 0.5) * rng.next())) / 100) * 100;
   }
   const flat = (promo === "ufc" || promo === "pfl" || promo === "one") && rank === 0;
+  // ONE signs a newcomer under the main roster's level for Friday Fights (world/oneseries.ts).
+  const friday = promo === "one" && rank === null && fridayLevel(f);
+  if (friday) show = Math.round((show * FRIDAY_PAY) / 100) * 100;
   const fights = opts.fights ?? (p.tier === "amateur" ? 99 : promo === "ufc" ? rng.int(1, 5) : rng.int(1, 4));
   return {
     promo,
@@ -999,6 +1010,7 @@ export function contractFor(promo: PromoId, f: Fighter, day: number, rng: Rng, o
     end: day + (p.tier === "amateur" ? 3650 : 365 * (promo === "ufc" ? 3 : 2)),
     champClause: p.tier === "major" || p.tier === "league",
     signBonus: 0,
+    ...(friday ? { friday: true } : {}),
   };
 }
 
@@ -1017,7 +1029,9 @@ export function seedOne(w: World, rng: Rng, day: number): void {
       const region = rng.chance(0.6) ? rng.pick(["ea", "ea", "oc", "wa"] as RegionId[]) : rng.pick(["na", "we", "ee", "sa", "af"] as RegionId[]);
       const o2 = clamp(rng.normal(65, 4.5), 54, 77);
       const age = Math.round(clamp(rng.normal(28.5, 3.5), 21, 38));
-      const f = generateFighter(rng, { id: nextId(w, "f"), region, div: d, ovr: o2, age, day, taken: namesInUse(w) });
+      // One in five is Japanese: SAMURAI is theirs every month. ONE's light heavyweights go to 225 lb, so its
+      // heavyweights start there.
+      const f = generateFighter(rng, { id: nextId(w, "f"), ...(k % 5 === 2 ? { country: "JP" } : { region }), div: d, ovr: o2, age, day, taken: namesInUse(w), ...(d === "HW" ? { walk: Math.max(227, heavyWalk(DIVISIONS.HW.height, rng.normal(0, 1))) } : {}) });
       f.gym = pickGym(w, rng, f.country, o2).id;
       f.rec = makeRecord(rng, o2, age, 3, false);
       f.promo = "one";
@@ -1042,6 +1056,8 @@ export function seedOne(w: World, rng: Rng, day: number): void {
       if (champ.contract) champ.contract.show = Math.round(champ.contract.show * 1.8);
     }
     updateRankings(w, "one", [d]);
+    // The champion and the ranked are the main roster, whatever their numbers say.
+    for (const f of members) if (f.contract?.friday && (f === champ || rankOf(w, f) !== null)) f.contract = mainDeal(f.contract, day);
   }
   ps.p4p = p4pOf(w, "one", 10);
 }
@@ -1363,6 +1379,7 @@ export function createWorld(roster: RosterFile, o: NewGameOptions): World {
   w.fixv = 2;
   w.iqv = 2;
   w.khv = 1;
+  w.hwv = 1;
   w.arch = 1;
   return w;
 }

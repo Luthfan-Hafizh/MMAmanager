@@ -24,7 +24,6 @@ function Before({ w }: { w: World }) {
   return (
     <>
       <Stage
-        eyebrow="Own a promotion"
         first="Your name on the poster"
         title={can.length ? `${countWord(can.length)} within reach` : "Not yet"}
         say={can.length ? "The other side of the table: you make the fights, you set the price at the door, and what's left after the purses is yours." : `The cheapest one costs ${money(best.price)}. Until the bank holds that, this is a page to dream on.`}
@@ -61,7 +60,6 @@ export function Promoter() {
   return (
     <>
       <Stage
-        eyebrow="Own a promotion"
         first="Your promotion"
         title={p.short.length > 6 ? p.short : p.name}
         say={say}

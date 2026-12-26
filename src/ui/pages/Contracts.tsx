@@ -30,6 +30,7 @@ import { NextUp, Stage, type StageText } from "../stage";
 import { AskPanel, ManagerPanel, OrdersPanel } from "../team";
 import { voiceOf } from "../voice";
 import { FighterSwitch } from "./Training";
+import { wayUp } from "../../career/onepath";
 
 /** How long they'll listen, as a sentence. */
 function patienceLine(o: ContractOffer): string {
@@ -103,6 +104,8 @@ function word(w: World, f: Fighter): string {
   const say = wordsFor(w, f);
   if (w.career.fc[f.id]?.next) return "The next one is signed already. These are the last fights on this paper.";
   if (c.trial) return "One fight to prove it. Win it, and the full deal follows.";
+  const up = wayUp(w, f);
+  if (up) return up;
   if (c.left <= 0) return isChampion(w, f) && c.champClause ? say("The deal is done, but you're the champion: it runs on, a fight at a time.") : `This one is done. ${The(f.promo!)} makes the first offer, and if it isn't good enough, the others can talk.`;
   if (c.left === 1) return "One fight left. The next contract is written from what happens in it.";
   if (isChampion(w, f) && c.champClause) return say("While you hold the belt this doesn't end: it runs on a fight at a time.");
@@ -139,7 +142,6 @@ function stageFor(w: World, f: Fighter, offers: ContractOffer[], onSign: (o: Con
     const more = paid ? Math.round((perFight(o.show, o.win) / Math.max(1, perFight(paid.show, paid.win)) - 1) * 100) : null;
     if (offers.length > 1)
       return {
-        eyebrow: "Contracts",
         first: "On the table",
         title: `${countWord(offers.length)} offers`,
         who: v.name,
@@ -168,7 +170,6 @@ function stageFor(w: World, f: Fighter, offers: ContractOffer[], onSign: (o: Con
   if (f.promo && PROMOTIONS[f.promo].tier === "amateur") {
     const near = pitchTargets(w, f).filter((p) => PROMOTIONS[p].tier !== "amateur").map((p) => ({ p, v: valueOf(w, f, p) }));
     return {
-      eyebrow: "Contracts",
       first: PROMOTIONS[f.promo].name,
       title: "No purse yet",
       who: v.name,
@@ -183,7 +184,6 @@ function stageFor(w: World, f: Fighter, offers: ContractOffer[], onSign: (o: Con
   }
   if (!c || !f.promo)
     return {
-      eyebrow: "Contracts",
       first: say("Nobody owns you"),
       title: "Free agent",
       who: v.name,
@@ -197,7 +197,6 @@ function stageFor(w: World, f: Fighter, offers: ContractOffer[], onSign: (o: Con
       right: nextUp(w, f),
     };
   return {
-    eyebrow: "Contracts",
     first: The(f.promo),
     title: c.left <= 0 ? "The deal is done" : `${countWord(c.left)} ${c.left === 1 ? "fight" : "fights"} left`,
     who: v.name,
@@ -222,7 +221,7 @@ export function Contracts({ id }: { id?: string }) {
   const f = w.fighters[fid];
   if (!f)
     return (
-      <Band eyebrow="Contracts" title={w.career.mode === "manager" ? "Nobody signed" : "Nothing to sign"} sub={w.career.mode === "manager" ? "Sign clients from Scouting and their deals appear here." : "There is no active fighter in this career."}>
+      <Band title={w.career.mode === "manager" ? "Nobody signed" : "Nothing to sign"} sub={w.career.mode === "manager" ? "Sign clients from Scouting and their deals appear here." : "There is no active fighter in this career."}>
         {w.career.mode === "manager" && <Link to="/scouting" className="btn primary" style={{ marginTop: 22 }}>Scouting</Link>}
       </Band>
     );
@@ -231,7 +230,7 @@ export function Contracts({ id }: { id?: string }) {
   const s = stageFor(w, f, offers, setSigning);
   return (
     <>
-      <Stage {...s} size="md" eyebrow={<><FighterSwitch w={w} id={fid} base="/contracts" />{s.eyebrow}</>} />
+      <Stage {...s} eyebrow={<><FighterSwitch w={w} id={fid} base="/contracts" />{s.eyebrow}</>} />
       <div className="wrap page-body stack">
         {offers.length > 0 && <OnTheTable w={w} f={f} offers={offers} onSign={setSigning} />}
         {fc && <PromosPanel w={w} f={f} />}

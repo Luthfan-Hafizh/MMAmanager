@@ -371,7 +371,7 @@ function planStage({ w, f, opp, b, camp, onPlan, first, lead }: FightTabProps): 
     say: STYLE_DESC[camp.plan.style],
     figs: (
       <>
-        <Fig n={sharpWord(sharp)} k={`${Math.round(sharp * 100)}% drilled`} />
+        <Fig n={`${Math.round(sharp * 100)}%`} k={sharpWord(sharp)} />
         <Fig n={TAKEDOWN_TEXT[camp.plan.takedowns]} k="Takedowns" />
         <Fig n={TARGET_TEXT[camp.plan.target]} k="Target" />
       </>
@@ -407,22 +407,22 @@ export function PlanTab(p: FightTabProps) {
   const suggest = assists(w).suggest ? () => suggestPlan(f.attrs, opp.attrs, f.reach - opp.reach, edgesFor(f, opp, am), { me: fightStyle(f), opp: fightStyle(opp) }) : undefined;
   return (
     <>
-      <Stage size="sm" {...planStage(p)} />
+      <Stage {...planStage(p)} />
       <Outlook f={f} opp={opp} fit={fit} tone={tone} read={read} busy={busy} odds={odds} />
       <div className="wrap page-body stack">
         <Panel title="Start from" hint="A style sets every instruction below; change any of them after" acts={suggest && <button className="btn sm" onClick={() => onPlan(suggest())}>Coach's suggestion</button>}>
           <Presets plan={camp.plan} onChange={onPlan} />
         </Panel>
         <section className="gp-half">
-          <Panel title="On the feet"><FeetOrders plan={camp.plan} onChange={onPlan} me={f} /></Panel>
+          <div className="stack">
+            <Panel title="On the feet"><FeetOrders plan={camp.plan} onChange={onPlan} me={f} /></Panel>
+            <Panel title="The clinch and the ground"><MatOrders plan={camp.plan} onChange={onPlan} me={f} /></Panel>
+          </div>
           <div className="stack">
             <Panel title="The range battle" hint="Where each one is at their best, and the edge there"><RangeBattle me={f} opp={opp} plan={camp.plan} onPlan={onPlan} am={am} /></Panel>
+            <Panel title="The ground battle" hint={`Takedowns, top time and submissions over ${FIGHTS} fights with this plan`}><GroundBattle me={f} opp={opp} plan={camp.plan} read={read} busy={busy} /></Panel>
             <StylePlan me={f} opp={opp} plan={camp.plan} onPlan={onPlan} pick={camp.pick} onPick={(id) => { camp.pick = id; changed(); }} />
           </div>
-        </section>
-        <section className="gp-half">
-          <Panel title="The clinch and the ground"><MatOrders plan={camp.plan} onChange={onPlan} me={f} /></Panel>
-          <Panel title="The ground battle" hint={`Takedowns, top time and submissions over ${FIGHTS} fights with this plan`}><GroundBattle me={f} opp={opp} plan={camp.plan} read={read} busy={busy} /></Panel>
         </section>
         <Flow min={420} max={2}>
           <Coaches w={w} f={f} opp={opp} plan={camp.plan} factors={factors} />

@@ -7,10 +7,10 @@ import { startScrollbars } from "./state/scrollbars";
 import { startSound } from "./state/sound";
 import { startSoundWatch } from "./state/soundwatch";
 import { startFaultWatch } from "./state/faultwatch";
-import { colours, showColours, showTheme, theme } from "./state/theme";
+import { colours, showColours, showSkin, skin } from "./state/theme";
 import "./ui/styles.css";
 
-showTheme(theme());
+showSkin(skin());
 showColours(colours());
 
 startFaultWatch();

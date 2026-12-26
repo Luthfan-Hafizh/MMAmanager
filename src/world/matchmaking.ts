@@ -34,6 +34,8 @@ import { money, nth } from "../core/util";
 import { debutBand, waitingForTitle, type DebutBand } from "../career/standing";
 import { bookTryouts, tryoutHold } from "../career/tryout";
 import { rtuReplacement } from "./roadtoufc";
+import { beltCard, cardSizeOf, gapOf, leadOf, offeredOn, onSeries } from "./oneseries";
+import { ONE_SERIES } from "../data/series";
 import { gpReplacement, heldByBracket } from "./grandprix";
 import { champReplacement, heldByChamp } from "./championships";
 import { bookRealBouts, pairOf, realBilling } from "./realcards";
@@ -101,7 +103,8 @@ export function readyFor(w: World, f: Fighter, ev: MMAEvent, opts: { shortNotice
   if (clear > ev.day - (opts.shortNotice || early ? 3 : 21)) return false;
   const p = PROMOTIONS[ev.promo];
   const since = f.lastFight === null ? 9999 : ev.day - f.lastFight;
-  let need = opts.shortNotice ? 35 : early ? Math.min(35, restNeeded(f, p.gap)) : restNeeded(f, p.gap);
+  const gap = gapOf(f, p.gap);
+  let need = opts.shortNotice ? 35 : early ? Math.min(35, restNeeded(f, gap)) : restNeeded(f, gap);
   // The player's champion who asked for a busy reign rests no longer than the plan leaves.
   if (f.ctrl && f.promo && (w.promos[f.promo].champs[f.div] === f.id || w.promos[f.promo].interim[f.div] === f.id)) {
     const plan = reignPlan(w, f);
@@ -123,7 +126,7 @@ export function readyFor(w: World, f: Fighter, ev: MMAEvent, opts: { shortNotice
  * an injury or a suspension with a camp behind it. The same sums as `readyFor`.
  */
 export function cardFrom(w: World, f: Fighter, promo: PromoId): { day: number; why: "rest" | "injury" | "suspension" | "" } {
-  const rested = f.lastFight === null ? 0 : f.lastFight + restNeeded(f, PROMOTIONS[promo].gap);
+  const rested = f.lastFight === null ? 0 : f.lastFight + restNeeded(f, gapOf(f, PROMOTIONS[promo].gap));
   const clear = availableFrom(f) > w.day ? availableFrom(f) + 21 : 0;
   const hurt = f.injury && f.injury.until > w.day && f.injury.until >= (f.susp || 0);
   return clear > rested ? { day: clear, why: hurt ? "injury" : "suspension" } : { day: rested, why: rested > w.day ? "rest" : "" };
@@ -434,7 +437,7 @@ export function bookingPass(w: World, rng: Rng): void {
       if (ev.status !== "planned") continue;
       // Each promotion on its own lead: a small show's card not yet due mustn't hold back a
       // bigger one later in the calendar (it did, and every card was made four or five weeks out).
-      if (w.day < ev.day - PROMOTIONS[ev.promo].lead) continue;
+      if (w.day < ev.day - leadOf(ev)) continue;
       buildCard(w, rng, ev);
     }
     if (isMonday(w.day)) busyChampion(w, rng);
@@ -453,7 +456,7 @@ function busyChampion(w: World, rng: Rng): void {
     const ev = w.upcoming
       .map((x) => w.events[x])
       .find((e) => {
-        if (!e || e.promo !== f.promo || e.status !== "booked" || e.day - w.day < MIN_CAMP_DAYS || (e.promo === "ufc" && e.kind !== "numbered") || !wantsOffer(w, f, e)) return false;
+        if (!e || e.promo !== f.promo || e.status !== "booked" || e.day - w.day < MIN_CAMP_DAYS || !beltCard(e) || !wantsOffer(w, f, e)) return false;
         const live = e.bouts.map((x) => w.bouts[x]).filter((b) => b && b.status !== "cancelled");
         return live.length < 15 && live.filter((b) => isBeltFight(b)).length < 3;
       });
@@ -484,7 +487,7 @@ function awaitingRematch(w: World, promo: MMAEvent["promo"], f: Fighter): boolea
  */
 function aiSuperfight(w: World, ev: MMAEvent, champ: Fighter, d: DivisionId): boolean {
   const p = PROMOTIONS[ev.promo];
-  if (!p.rankSize || (ev.promo === "ufc" && ev.kind !== "numbered") || noise(`superfight:${ev.id}:${d}`) >= 0.03) return false;
+  if (!p.rankSize || !beltCard(ev) || noise(`superfight:${ev.id}:${d}`) >= 0.03) return false;
   const r = currentReign(w, ev.promo, d, champ.id);
   if ((r?.defenses ?? 0) < 3) return false;
   const up = neighbourDivisions(d).up;
@@ -615,10 +618,10 @@ function titleFights(w: World, rng: Rng, ev: MMAEvent, maxTitles: number): numbe
   // circuit fills every empty belt it can, up to three a card: its champions turn pro and leave them.
   const empty = divs.filter((d) => !champOf(d) && !beltBooked(w, ev.promo, d, "vacant")).length;
   if (p.tier === "amateur" && maxTitles > 0) maxTitles = Math.min(3, Math.max(maxTitles, maxTitles + empty));
-  else if (maxTitles > 0 && maxTitles < 3 && empty) maxTitles++;
+  else if (maxTitles > 0 && maxTitles < 3 && empty && (!ev.series || ev.series === "numbered")) maxTitles++;
   for (const d of divs) {
     if (made >= maxTitles) break;
-    if ((ev.bouts.length ?? 0) >= p.cardSize) break;
+    if ((ev.bouts.length ?? 0) >= cardSizeOf(ev)) break;
     const champId = ps.champs[d];
     const champ = champId ? w.fighters[champId] : null;
     const pool = rosterOf(w, ev.promo, d).filter((f) => readyFor(w, f, ev));
@@ -741,7 +744,7 @@ export function buildCard(w: World, rng: Rng, ev: MMAEvent): void {
     orderCard(w, ev);
     return;
   }
-  const size = ev.kind === "numbered" ? 13 : p.cardSize;
+  const size = cardSizeOf(ev);
   // A real card: its real fights still to make come first (world/realcards.ts).
   if (ev.real) bookRealBouts(w, ev);
   // Offers to the player's fighters first (on poor terms with the matchmaker, not on every card).
@@ -771,7 +774,9 @@ export function buildCard(w: World, rng: Rng, ev: MMAEvent): void {
   // fights on most cards (Cage Warriors and KSW often three). The UFC keeps its title
   // fights for the numbered cards, two as a rule and now and then three (UFC 300,
   // UFC 217); a Fight Night headlined by a title fight is rare (about one a year).
-  const maxTitles = ev.kind === "numbered" ? (rng.chance(0.2) ? 3 : 2) : ev.kind === "fightnight" ? (rng.chance(0.035) ? 1 : 0) : p.tier === "amateur" ? 1 : rng.chance(0.2) ? 1 : rng.chance(0.75) ? 2 : 3;
+  // ONE's belts are fought for on the numbered cards most of all (data/series.ts), and never on Friday Fights.
+  const belts = ev.series ? ONE_SERIES[ev.series].belts : null;
+  const maxTitles = belts ? (belts[0] && rng.chance(belts[1]) ? (belts[0] > 1 ? rng.int(2, belts[0]) : belts[0]) : 0) : ev.kind === "numbered" ? (rng.chance(0.2) ? 3 : 2) : ev.kind === "fightnight" ? (rng.chance(0.035) ? 1 : 0) : p.tier === "amateur" ? 1 : rng.chance(0.2) ? 1 : rng.chance(0.75) ? 2 : 3;
   titleFights(w, rng, ev, maxTitles);
   fillCard(w, rng, ev, size);
   orderCard(w, ev);
@@ -781,16 +786,22 @@ export function fillCard(w: World, rng: Rng, ev: MMAEvent, size: number): void {
   const p = PROMOTIONS[ev.promo];
   let guard = 0;
   const pools = new Map<DivisionId, Fighter[]>();
-  for (const d of p.divisions) pools.set(d, availableIn(w, ev, d));
+  for (const d of p.divisions) pools.set(d, availableIn(w, ev, d).filter((f) => onSeries(w, f, ev)));
+  // ONE in Japan is built round Japan's own, and its numbered cards round the biggest names.
+  const japan = ev.series === "samurai";
+  const local = (f: Fighter) => f.country === "JP";
+  const name = (f: Fighter) => (rankOf(w, f) !== null ? 100 : 0) + f.pop;
   while (ev.bouts.filter((id) => w.bouts[id].status !== "cancelled").length < size && guard++ < 60) {
     // Pick a division weighted by how many fighters are waiting there.
     const divs = p.divisions.filter((d) => (pools.get(d)?.length ?? 0) >= 2);
     if (!divs.length) break;
-    const d = rng.weighted(divs, (x) => Math.pow(pools.get(x)!.length, 1.1));
+    const d = rng.weighted(divs, (x) => Math.pow(pools.get(x)!.length, 1.1) * (japan && pools.get(x)!.some(local) ? 8 : 1));
     const pool = pools.get(d)!;
     // The one who has waited longest goes first.
     pool.sort((x, y) => daysSinceFight(w, y) - daysSinceFight(w, x));
-    const f = pool[rng.chance(0.75) ? 0 : Math.min(pool.length - 1, rng.int(1, 3))];
+    if (japan) pool.sort((x, y) => Number(local(y)) - Number(local(x)));
+    else if (ev.series === "numbered") pool.sort((x, y) => name(y) - name(x));
+    const f = pool[japan || rng.chance(0.75) ? 0 : Math.min(pool.length - 1, rng.int(1, 3))];
     // A newcomer with a name made elsewhere meets a ranked fighter first.
     const band = debutBand(w, f, ev.promo);
     const o = (band && debutOpponent(w, rng, f, pool, ev.promo, band)) || bestOpponent(w, rng, f, pool, ev.promo, new Set());
@@ -884,6 +895,8 @@ export function wantsOffer(w: World, f: Fighter, ev: MMAEvent): boolean {
   if (fc?.weightAsk && fc.weightAsk.outcome === undefined) return false;
   // A Contender Series week accepted: nothing else around it.
   if (ev.promo !== "dwcs" && tryoutHold(w, f, ev.day)) return false;
+  // ONE's five series: Friday Fights for those on its deal, the other four for the main roster.
+  if (ev.series && !homeNightOn(w, f, ev) && !offeredOn(w, f, ev)) return false;
   return true;
 }
 
@@ -919,14 +932,14 @@ export function offerFight(w: World, rng: Rng, ev: MMAEvent, f: Fighter, opp?: F
   if (!o) {
     // Whoever the fighter turned down lately is off the table: the offer is somebody else.
     const passed = passedOn(w, f, ev.promo);
-    const pool = rosterOf(w, ev.promo, d).filter((x) => x.id !== f.id && !x.ctrl && !passed.has(x.id) && readyFor(w, x, ev, { shortNotice }));
+    const pool = rosterOf(w, ev.promo, d).filter((x) => x.id !== f.id && !x.ctrl && !passed.has(x.id) && readyFor(w, x, ev, { shortNotice }) && (!ev.series || onSeries(w, x, { series: ev.series === "inner" ? "fightnight" : ev.series })));
     const champ = ps.champs[d];
     // Belt holders aren't ordinary opponents: they fight for their belts. Nor is the contender
     // named for the belt, or a champion promised one on arrival: they're waiting for it.
     const free = pool.filter((x) => x.id !== champ && x.id !== ps.interim[d] && !(champ && x.id === ps.contender[d]) && !waitingForTitle(w, x));
     // The named contender's main event at home, when the belt can't be fought for there: the night
     // goes on against a ranked opponent, if the fighter wants it (a no costs nothing, and the shot waits).
-    const belts = ev.promo !== "ufc" || ev.kind === "numbered";
+    const belts = beltCard(ev);
     const night = homeNightOn(w, f, ev);
     const holder = champ ? w.fighters[champ] : undefined;
     const apart = night && !!holder && champ !== f.id && ps.interim[d] !== f.id && ps.contender[d] === f.id && !(belts && !holder.ctrl && !passed.has(holder.id) && !teammates(f, holder) && readyFor(w, holder, ev));
@@ -1692,11 +1705,11 @@ function fillGapsNow(w: World, rng: Rng): void {
     const days = ev.day - w.day;
     if (days < 7) continue;
     if (days > MAX_LEAD) break;
-    if (days > PROMOTIONS[ev.promo].lead) continue;
+    if (days > leadOf(ev)) continue;
     if (ev.promo === "dwcs" || ev.promo === "rtu" || CHAMP_PROMOS.has(ev.promo)) continue;
-    const size = ev.kind === "numbered" ? 13 : PROMOTIONS[ev.promo].cardSize;
+    const size = cardSizeOf(ev);
     const live = ev.bouts.filter((b) => w.bouts[b].status !== "cancelled").length;
-    if (live < size - 1 && rng.chance(0.35)) {
+    if (live < size - (ev.series ? 0 : 1) && rng.chance(0.35)) {
       fillCard(w, rng, ev, size);
       orderCard(w, ev);
     }

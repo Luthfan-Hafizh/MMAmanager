@@ -8,6 +8,8 @@ import { clamp } from "../core/util";
 import { dayOf } from "../core/time";
 import { countryOf } from "../data/countries";
 import { DIVISIONS, typicalWalk, type DivisionId } from "../data/divisions";
+import { heavyEffects, heavyWalk } from "../data/body";
+import HEAVYWEIGHTS from "../data/heavyweights.json";
 import { levelOf, type PromoId } from "../data/promotions";
 import { ARTS, type BaseArt } from "../data/styles";
 import type { TechId } from "../data/techniques";
@@ -411,6 +413,21 @@ function withProven(drawn: Partial<Record<TechId, number>>, proven: Partial<Reco
   return tech;
 }
 
+/**
+ * What a real heavyweight walks at: from the last weigh-in where it's known (the scale reads a
+ * little under the walking weight, and whoever comes in at the limit has a few pounds to cut to
+ * be there), else a draw of its own, a little over the world's usual. The same every time.
+ */
+export function realHeavyWalk(rf: Pick<RealFighter, "id" | "ht">, seed: number): number {
+  const rng = new Rng(hashString(`${rf.id}:lb`) ^ seed);
+  const at = (HEAVYWEIGHTS as Record<string, number>)[rf.id];
+  if (at === undefined) return heavyWalk(rf.ht, rng.normal(0, 1), 247, 11);
+  return at >= 264 ? at + rng.int(3, 9) : Math.round(at * 1.006);
+}
+
+/** How much of what the pounds do (data/body.ts) is on top of a real heavyweight's own numbers, which show some of it already. */
+export const REAL_HEAVY = 0.7;
+
 export function realFighter(rf: RealFighter, ctx: RealContext, seed: number): Fighter {
   const rng = new Rng(hashString(rf.id) ^ seed);
   const s = rf.s;
@@ -428,6 +445,8 @@ export function realFighter(rf: RealFighter, ctx: RealContext, seed: number): Fi
   // The PFL's fighters take the UFC's shape before the level is set (leagueBalance).
   const a = rawAttrs(rf, () => rng.normal(0, 0.55));
   if (rf.p === "pfl" && ctx.balance) for (const k of ATTRS) a[k] += ctx.balance[k] ?? 0;
+  const heavy = rf.d === "HW" ? realHeavyWalk(rf, seed) : 0;
+  if (heavy) for (const [k, v] of Object.entries(heavyEffects(heavy - typicalWalk("HW"))) as [AttrKey, number][]) a[k] += v * REAL_HEAVY;
   for (const k of ATTRS) a[k] = clamp(a[k], 1, 20);
 
   // Quality on the day of the snapshot, from where the fighter stands.
@@ -498,7 +517,8 @@ export function realFighter(rf: RealFighter, ctx: RealContext, seed: number): Fi
     reach: rf.rc || rf.ht,
     ...(rf.er ? { reachGuess: true } : {}),
     stance,
-    walk: Math.round(typicalWalk(rf.d) + rng.normal(0, def0.limit * 0.02) + (build === "stocky" ? 3 : 0)),
+    // Drawn at heavyweight too, so the rest of the fighter comes out as it always has.
+    walk: ((drawn) => heavy || Math.round(typicalWalk(rf.d) + drawn + (build === "stocky" ? 3 : 0)))(rng.normal(0, def0.limit * 0.02)),
     attrs: a,
     hid: {
       pot,

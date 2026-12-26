@@ -32,7 +32,6 @@ function NoFight({ w }: { w: World }) {
   const ev = next ? w.events[next.ev] : undefined;
   return (
     <Stage
-      size="md"
       eyebrow={<span>Fight night</span>}
       title="No fight tonight"
       say={next ? undefined : "The page opens on the day of a fight: the walkout, the fight itself, and what comes after it."}

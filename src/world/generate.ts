@@ -11,7 +11,7 @@ import { makeName, makeNickname } from "../data/names";
 import { ARTS, COUNTRY_ARTS, DEFAULT_ARTS, type BaseArt } from "../data/styles";
 import { TECH_IDS, TECHNIQUES, type TechId } from "../data/techniques";
 import { ATTRS, ovrOf, type AttrKey } from "../model/attributes";
-import { bodyEffects, type Build } from "../data/body";
+import { bodyEffects, heavyWalk, type Build } from "../data/body";
 import { grantStyleTech, pickStyles } from "./fightstyle";
 import { learnMoves } from "./knowhow";
 import { rollClock } from "./bodyclock";
@@ -116,7 +116,8 @@ export function generateFighter(rng: Rng, o: GenOptions): Fighter {
   const height = o.height ?? rolled;
   const reach = o.reach ?? Math.round(clamp(height + ape, height - 5, height + 9));
   const stance: Stance = rng.chance(0.07) ? "switch" : rng.chance(0.22) ? "southpaw" : "orthodox";
-  const rolledWalk = Math.round(typicalWalk(o.div) + rng.normal(0, def.limit * 0.025));
+  const drawn = rng.normal(0, def.limit * 0.025);
+  const rolledWalk = o.div === "HW" ? heavyWalk(height, drawn / (def.limit * 0.025)) : Math.round(typicalWalk(o.div) + drawn);
   const walk = o.walk ?? rolledWalk;
 
   // Attributes: level, background, a personal profile, and the body.

@@ -23,6 +23,7 @@ import { adjustRapport } from "./promoter";
 import { plural, withA, chanceOf } from "../core/util";
 import { piLine } from "./rehab";
 import { tripMoved } from "./trip";
+import { beltCard, sameLevel } from "../world/oneseries";
 
 /** "Torn ACL" in a sentence: "torn ACL". */
 export function lc(name: string): string {
@@ -282,7 +283,7 @@ function laterDate(w: World, b: Bout, heal: number): MMAEvent | undefined {
   const day = w.events[b.ev]?.day ?? w.day;
   return w.upcoming
     .map((id) => w.events[id])
-    .filter((e) => e && e.promo === b.promo && e.status !== "done" && e.id !== b.ev && e.day > day && e.day >= heal + 21 && e.day <= Math.max(heal + 70, day + 120) && !(isTitle(b) && b.promo === "ufc" && e.kind !== "numbered"))
+    .filter((e) => e && e.promo === b.promo && e.status !== "done" && e.id !== b.ev && e.day > day && e.day >= heal + 21 && e.day <= Math.max(heal + 70, day + 120) && !(isTitle(b) && !beltCard(e)) && sameLevel(w.events[b.ev], e))
     .sort((x, y) => x.day - y.day)[0];
 }
 

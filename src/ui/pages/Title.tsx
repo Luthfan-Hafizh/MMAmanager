@@ -206,7 +206,7 @@ export function Title() {
     <ul className="ts-links">
       <li><a href="#/help"><b>How to play</b><span>The essentials in two minutes, before your first fight</span></a></li>
       <li><a href="#/editor"><b>Editor</b><span>{own}</span></a></li>
-      <li><button onClick={openNews}><b>What's new in {VERSION}</b><span>A new look, people who talk back, an offer argued at a table</span></button></li>
+      <li><button onClick={openNews}><b>What's new in {VERSION}</b><span>A manager's desk in three colours, heavyweights at their own weight, ONE's five series</span></button></li>
     </ul>
   );
 
@@ -246,8 +246,7 @@ export function Title() {
 
       <main id="main">
         <section className="band ts-stage">
-          <Cage />
-          <div className="wrap">{saves === null ? <p className="eyebrow">Looking for your careers…</p> : last ? stage(last) : opening}</div>
+          <div className="wrap"><Cage />{saves === null ? <p className="eyebrow">Looking for your careers…</p> : last ? stage(last) : opening}</div>
         </section>
         <input ref={file} type="file" accept=".json,.gz,application/json" hidden onChange={(e) => e.target.files?.[0] && void onImport(e.target.files[0])} />
         <div className="wrap page-body">

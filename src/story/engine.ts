@@ -132,6 +132,8 @@ function opened(w: World, f: Fighter, p: Person, s: Scene, talk: Talk): void {
   delete s.until;
   s.log = [];
   const c = ctxOf(w, f, p, s, true);
+  // The fight it's about stays the one it's about, whatever happens to it before the last word.
+  if (c.bout) s.d = { ...s.d, bout: c.bout.id };
   const place = talk.place ? words(talk.place, c) : "";
   if (place) s.log.push({ by: "scene", text: tidyText(place) });
   s.log.push(...vowLines(w, c));
@@ -150,7 +152,17 @@ export function sit(w: World, id: string): Scene | null {
     finish(w, s);
     return null;
   }
-  if (s.until !== undefined) opened(w, f, p, s, talk);
+  if (s.until !== undefined) {
+    // What they came about went the same day (the fight fell through): there's nothing to sit down for.
+    if (!talk.arc && talk.when(ctxOf(w, f, p, s, false)) <= 0) {
+      const t = talksOf(w);
+      t.open = t.open.filter((x) => x !== s);
+      delete t.seen[`${f.id}/${talk.id}`];
+      touch(w);
+      return null;
+    }
+    opened(w, f, p, s, talk);
+  }
   return s;
 }
 

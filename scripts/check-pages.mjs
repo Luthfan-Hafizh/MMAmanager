@@ -9,7 +9,7 @@
 // later rule undoes: that is how the phone's inbox once lost its one-column layout.
 //
 //   node scripts/check-pages.mjs                  the layout, light (about a minute)
-//   node scripts/check-pages.mjs --night          the night theme too
+//   node scripts/check-pages.mjs --night          the night and the gym scheme too (--night gym: only that one)
 //   node scripts/check-pages.mjs --cb             in the colour-blind palette
 //   node scripts/check-pages.mjs --plain          without the web typeface, as a first visit starts and some networks stay
 //   node scripts/check-pages.mjs --shots          a picture of every page, light and night, compared
@@ -57,7 +57,9 @@ const SIZES = [
   { id: "medium", w: 1024, h: 768, mobile: false },
   { id: "phone", w: 375, h: 812, mobile: true },
 ].filter((s) => !opt("size") || opt("size").split(",").includes(s.id));
-const THEMES = SHOTS || flag("night") ? ["light", "dark"] : ["light"];
+/** Day, and with --night the other two schemes as well (--night dark or --night gym for one of them). */
+const NIGHT = opt("night");
+const THEMES = NIGHT === "dark" || NIGHT === "gym" ? [NIGHT] : flag("night") ? ["light", "dark", "gym"] : SHOTS ? ["light", "dark"] : ["light"];
 /** The colour-blind palette instead of the usual one. */
 const CB = flag("cb");
 
@@ -337,24 +339,31 @@ function firstAnswer() {
   const who = document.querySelector("#main .needs-you")?.getBoundingClientRect();
   return { button: b ? Math.round(b.bottom) : null, waits: who ? Math.round(who.top) : null, foot: Math.round(foot) };
 }
-/** The bar's six places and the row under them, whole: none cut, none under the date or Continue. */
+/** The menu on the left and the bar on top, whole: no entry cut, none left over, and the page's name clear of what stands on the right. */
 function bars() {
   const out = [];
   const box = (e) => e.getBoundingClientRect();
   const shown = (e) => { const r = box(e); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; };
-  const nav = document.querySelector(".places");
-  const right = [...document.querySelectorAll(".bar-date, .bar-find, .bar-go")].filter(shown).map((e) => box(e).left);
-  const end = Math.min(innerWidth, ...right);
-  if (nav && shown(nav)) for (const a of nav.querySelectorAll(".place")) {
-    const last = Math.max(...[...a.children].filter(shown).map((e) => box(e).right));
-    if (last > end + 1) out.push(`${a.innerText.split("\n")[0]} runs ${Math.round(last - end)} px under what stands on the right`);
-    for (const e of a.children) if (shown(e) && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow === "ellipsis" && e.tagName !== "SMALL") out.push(`${e.textContent} is cut short`);
+  const cut = (e) => shown(e) && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== "visible";
+  const side = document.querySelector(".side");
+  if (side && shown(side)) {
+    const nav = side.querySelector(".side-nav");
+    const own = side.querySelector(".side-own");
+    if (nav.scrollHeight > nav.clientHeight + 1) out.push(`the menu needs ${nav.scrollHeight} px and has ${nav.clientHeight}`);
+    for (const a of side.querySelectorAll("a")) {
+      if (!shown(a)) continue;
+      if (box(a).right > box(side).right + 1) out.push(`${a.innerText.split("\n")[0]} runs out of the menu`);
+      for (const e of [a, ...a.children]) if (cut(e)) out.push(`${e.textContent} is cut short in the menu`);
+    }
+    if (own && box(own).bottom > innerHeight + 1) out.push("Guide and Settings run off the screen");
   }
-  const row = document.querySelector(".sub-pages");
-  const own = document.querySelector(".sub-own");
-  if (row && shown(row) && innerWidth > 900) {
-    if (row.scrollWidth > row.clientWidth + 1) out.push(`the pages of "${row.getAttribute("aria-label")}" need ${row.scrollWidth} px and have ${row.clientWidth}`);
-    if (own && shown(own) && box(own).right > innerWidth + 1) out.push("Guide and Settings run off the screen");
+  const here = document.querySelector(".bar-here");
+  if (here && shown(here)) {
+    const right = [...document.querySelectorAll(".bar-top > :not(.bar-here)")].filter(shown).map((e) => box(e).left);
+    const end = Math.min(innerWidth, ...right);
+    for (const e of here.children) if (shown(e) && box(e).right > end + 1) out.push(`${e.textContent.slice(0, 40)} runs ${Math.round(box(e).right - end)} px under what stands on the right`);
+    const name = here.firstElementChild;
+    if (name && cut(name)) out.push(`the page's name is cut short: ${name.textContent}`);
   }
   return out;
 }
@@ -487,7 +496,7 @@ try {
   };
   /** This run's share of a list of pages. */
   const mine = (list) => list.filter((_, i) => i % PARTS === PART - 1);
-  const named = (world, p, s, theme) => `${world} #/${p} (${s.id}${theme === "dark" ? ", night" : ""})`;
+  const named = (world, p, s, theme) => `${world} #/${p} (${s.id}${theme === "light" ? "" : `, ${theme === "gym" ? "gym" : "night"}`})`;
   /** The two bars of the menu hold every name at any width a computer's window has, on a page of each place. */
   const menuFits = async (list) => {
     const firsts = [...new Map(list.map((p) => [p.split(/[/?]/)[0], p])).values()];

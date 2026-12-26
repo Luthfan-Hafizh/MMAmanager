@@ -1,8 +1,8 @@
-// Drawn pieces of the look: the stage every page opens with, accuracy donuts, the body-target figure.
+// Drawn pieces of the look: the header every page opens with, accuracy donuts, the body-target figure.
 
 import { useEffect, useRef, type ReactNode } from "react";
 
-/** One giant figure at the stage's right: a rank, a count. */
+/** One figure at the header's right: a rank, a count. */
 export function Mark({ children, gold, label, sub }: { children: ReactNode; gold?: boolean; label?: ReactNode; sub?: ReactNode }) {
   return (
     <div className={`mark${gold ? " gold" : ""}`}>
@@ -14,53 +14,46 @@ export function Mark({ children, gold, label, sub }: { children: ReactNode; gold
 }
 
 /**
- * The stage: the dark top of every page, which opens with the page's answer (the fight, the rank, the
- * balance) rather than its name. `size`: a title that is a sentence or a long name, a step smaller.
- * `corners`: a fight's stage, closed by the red and the blue. With tabs, the stage slides up under the
- * bar as the page scrolls and its tabs stay, to go to another part from anywhere.
+ * A page's header: a slim panel that opens with the page's answer (the fight, the rank, the balance)
+ * rather than its name; the bar above says that. `corners`: a fight's header, lit by the red corner
+ * and the blue. Its tabs hang from the bar, over it, and stay while the page scrolls.
  */
-export function Band({ eyebrow, title, first, sub, right, children, tabs, size, corners, className, head, plain }: { eyebrow?: ReactNode; title: ReactNode; first?: ReactNode; sub?: ReactNode; right?: ReactNode; children?: ReactNode; tabs?: ReactNode; size?: "md" | "sm" | "xs"; corners?: boolean; className?: string; /** What stands as the title, as a bill does; the title itself is only read out then. */ head?: ReactNode; plain?: boolean }) {
-  const ref = useRef<HTMLElement>(null);
+export function Band({ eyebrow, title, first, sub, right, children, tabs, corners, className, head, plain }: { eyebrow?: ReactNode; title: ReactNode; first?: ReactNode; sub?: ReactNode; right?: ReactNode; children?: ReactNode; tabs?: ReactNode; corners?: boolean; className?: string; /** What stands as the title, as a bill does; the title itself is only read out then. */ head?: ReactNode; plain?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
   const hasTabs = !!tabs;
+  // What else sticks on the page (a table's head, its filters) goes under the tabs.
   useEffect(() => {
-    const el = ref.current;
-    const row = el?.querySelector<HTMLElement>(":scope > .wrap .tabs");
-    if (!el || !row || !hasTabs) return;
-    // How far the band goes up before it stops: all of it but the tabs.
-    // And what stays: what else sticks on the page (a table's head, its filters) goes under it.
+    const row = ref.current;
+    if (!row || !hasTabs) return;
     const root = document.documentElement.style;
-    const set = () => {
-      el.style.setProperty("--band-up", `${Math.max(0, el.offsetHeight - row.offsetHeight)}px`);
-      root.setProperty("--band-tabs", `${row.offsetHeight}px`);
-    };
+    const set = () => root.setProperty("--band-tabs", `${row.offsetHeight}px`);
     set();
     const ro = new ResizeObserver(set);
-    ro.observe(el);
     ro.observe(row);
     return () => {
       ro.disconnect();
       root.removeProperty("--band-tabs");
     };
   }, [hasTabs]);
+  const main = (
+    <div className="band-main">
+      {eyebrow && <div className="eyebrow">{eyebrow}</div>}
+      <h1 className={plain ? "ec-title" : undefined}>
+        {first && <span className="first">{first}</span>}
+        {title}
+      </h1>
+      {head}
+      {sub && <div className="sub">{sub}</div>}
+      {children}
+    </div>
+  );
   return (
-    <section ref={ref} className={`band${size ? ` band-${size}` : ""}${tabs ? " has-tabs" : ""}${corners ? " corners" : ""}${className ? ` ${className}` : ""}`}>
-      <div className="wrap">
-        <div className={right ? "band-grid" : undefined}>
-          <div>
-            {eyebrow && <div className="eyebrow">{eyebrow}</div>}
-            <h1 className={plain ? "ec-title" : undefined}>
-              {first && <span className="first">{first}</span>}
-              {title}
-            </h1>
-            {head}
-            {sub && <div className="sub">{sub}</div>}
-            {children}
-          </div>
-          {right && <div>{right}</div>}
-        </div>
-        {tabs}
-      </div>
-    </section>
+    <>
+      {tabs && <div className="st-foot" ref={ref}>{tabs}</div>}
+      <section className={`band${corners ? " corners" : ""}${className ? ` ${className}` : ""}`}>
+        <div className="wrap">{right ? <div className="band-grid">{main}<div className="band-side">{right}</div></div> : main}</div>
+      </section>
+    </>
   );
 }
 
@@ -77,7 +70,7 @@ export function Donut({ value, size = 96, color = "var(--red)" }: { value: numbe
   );
 }
 
-/** A stage's row of figures: a number and what it is. */
+/** A header's row of figures: a number and what it is. */
 export function Figs({ children }: { children: ReactNode }) {
   return <div className="figs">{children}</div>;
 }

@@ -21,6 +21,9 @@ import { Bracket, BracketName, bracketNote, BracketRow } from "../world/bracket"
 import { NeedsBoard, postedNeeds } from "../pitch";
 import { Link, useVisit } from "../router";
 import { NextUp, Stage } from "../stage";
+import { ONE_SERIES, SERIES_ORDER } from "../../data/series";
+import { onSeries, seriesAYear } from "../../world/oneseries";
+import { wayUp } from "../../career/onepath";
 
 const TIERS: Tier[] = ["major", "league", "tryout", "regional", "local", "amateur"];
 
@@ -107,7 +110,7 @@ function PromoTile({ w, d, mine, manager }: { w: World; d: PromoDef; mine?: Figh
   return (
     <Link to={`/promotions/${d.id}`} className={`pm-t${mine ? " mine" : ""}`} style={{ "--c": d.color } as React.CSSProperties}>
       <h3>{d.name}</h3>
-      <p className="pm-n">{d.eventsPerYear ? <>{d.tier === "tryout" ? "By invitation" : `${promoRoster(w, d.id).length.toLocaleString("en-US")} fighters`}, {d.eventsPerYear} events a year</> : "Each country's best amateur at every weight"}</p>
+      <p className="pm-n">{d.eventsPerYear ? <>{d.tier === "tryout" ? "By invitation" : `${promoRoster(w, d.id).length.toLocaleString("en-US")} fighters`}, {cardsAYear(d.id)} events a year</> : "Each country's best amateur at every weight"}</p>
       <p>{purses(d) ? `${purses(d)} to show` : d.eventsPerYear ? regionName(d) : "Once a year, over a few days"}{purses(d) && d.region !== "global" ? <span>{regionName(d)}</span> : null}</p>
       <p className="pm-next">{next ? <>{shortEvent(next)}, {fmtDate(next.day, { year: false })}</> : d.tier === "tryout" ? "Back next summer" : "Nothing on the calendar"}</p>
       {mine && <em>{manager ? listText(mine.slice(0, 3).map((f) => f.surname)) + (mine.length > 3 ? ` and ${mine.length - 3} more` : "") : "Your promotion"}</em>}
@@ -135,13 +138,13 @@ export function PromotionPage({ id }: { id: string }) {
       <Stage
         className="pm-stage"
         eyebrow={<><span className="tag">{TIER_NAME[p.tier]}</span><span>{regionName(p)}</span></>}
-        first={p.short !== p.name ? p.short : undefined}
+        first={p.name.startsWith(p.short) ? undefined : p.short}
         title={p.name}
         say={WHAT[p.tier]}
         figs={
           <>
             {p.tier !== "tryout" && <Fig n={roster.length} k="Fighters" />}
-            <Fig n={p.eventsPerYear} k="Events a year" />
+            <Fig n={cardsAYear(p.id)} k="Events a year" />
             {p.showLow > 0 && <Fig n={money(p.showHigh)} k={p.showLow === p.showHigh ? "To show, and to win" : `Top show money, from ${money(p.showLow)}`} />}
             <Fig n={p.roundSec === 180 ? "3 × 3" : "3 × 5"} k={p.roundSec !== 180 && p.tier !== "tryout" ? "Rounds, titles 5\u00a0×\u00a05" : "Rounds"} />
             {p.rankSize > 0 && <Fig n={`Top ${p.rankSize}`} k={small < p.rankSize ? `Ranked, ${small} at some weights` : "Ranked at every weight"} />}
@@ -181,6 +184,7 @@ export function PromotionPage({ id }: { id: string }) {
             </ul>
           </Panel>
         )}
+        {p.id === "one" && <FiveSeries w={w} />}
         <GpBrackets w={w} promo={p.id} />
         <div className="pm-two">
           <Panel title="Coming up" flush>
@@ -194,6 +198,32 @@ export function PromotionPage({ id }: { id: string }) {
     </>
   );
 }
+
+/** ONE's five series from the top down: what each is for, how often, the next one, and which of them is the player's. */
+function FiveSeries({ w }: { w: World }) {
+  const mine = w.career.fighters.map((id) => w.fighters[id]).filter((f) => f?.promo === "one" && f.status === "active");
+  return (
+    <Panel title="Five series" hint="From the numbered nights down to every Friday. A newcomer starts at the bottom, and wins the way up">
+      <ol className="pm-series">
+        {SERIES_ORDER.map((id) => {
+          const s = ONE_SERIES[id];
+          const next = upcomingOf(w, "one").find((e) => e.series === id);
+          const here = mine.filter((f) => (id === "friday") === !!f.contract?.friday && onSeries(w, f, { series: id }));
+          return (
+            <li key={id} className={here.length ? "mine" : undefined}>
+              <div><b>{s.tier}</b><h3>{id === "numbered" ? (next?.name ?? s.name) : s.name}</h3></div>
+              <p>{s.what}{here.length > 0 && <em> {w.career.mode === "manager" ? `${listText(here.slice(0, 3).map((f) => f.surname))} ${here.length === 1 ? "is" : "are"} on these.` : "These are your cards."}</em>}{here.length === 1 && wayUp(w, here[0]) ? ` ${wayUp(w, here[0])}` : ""}</p>
+              <p className="pm-sr">{s.often}<span>{next ? <Link to={`/event/${next.id}`}>{next.name}, {fmtDate(next.day, { year: false })}</Link> : "None on the calendar"}</span></p>
+            </li>
+          );
+        })}
+      </ol>
+    </Panel>
+  );
+}
+
+/** The cards a promotion runs in a year: ONE's are its five series together. */
+const cardsAYear = (id: PromoId): number => (id === "one" ? SERIES_ORDER.reduce((n, s) => n + seriesAYear(s), 0) : PROMOTIONS[id].eventsPerYear);
 
 function EventLine({ w, e }: { w: World; e: MMAEvent }) {
   const t = ymd(e.day);

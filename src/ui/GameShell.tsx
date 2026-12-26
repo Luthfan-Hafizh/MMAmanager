@@ -1,13 +1,13 @@
-// The game's frame, loaded once a career is open (ui/App.tsx): the bar with the six places of a career
-// (ui/places.tsx), each saying how it stands, the date and Continue; under it the pages of the place
-// you're in. Ctrl+K jumps to any page, option or fighter. On a phone the places are a bar at the foot,
-// with Continue in the middle and every page one tap away under Menu.
+// The game's frame, loaded once a career is open (ui/App.tsx): the menu down the left side with every
+// page of a career in it (ui/places.tsx), and the bar on top: the page's name, where you stand, the
+// money, the date and Continue. Ctrl+K jumps to any page, option or fighter. On a phone four places are
+// a bar at the foot, with Continue in the middle and every page one tap away under Menu.
 
 import { SoundToggle } from "./Sound";
 import { pushMusic } from "../state/sound";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { fmtDate, DOW, ymd } from "../core/time";
-import { plainName } from "../core/util";
+import { money, plainName } from "../core/util";
 import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS, type PromoId, namesOf } from "../data/promotions";
 import { blocking } from "../career/inbox";
@@ -246,30 +246,60 @@ function FullButton({ words }: { words?: boolean }) {
   );
 }
 
-/** The bar on top: the six places, the date, Continue. */
-function TopBar({ w, list, here, onJump }: { w: World; list: Place[]; here?: Place; onJump: () => void }) {
-  const t = ymd(w.day);
-  const week = Math.floor((w.day - w.start) / 7) + 1;
+/** The menu down the side: every page of the career, grouped as the places are, with what waits beside it. */
+function SideMenu({ list, at, tab }: { list: Place[]; at: string; tab: string }) {
   return (
-    <header className="bar-top">
-      <Link to="/home" className="bar-logo" aria-label="MMA Manager: today"><Logo /></Link>
-      <nav className="places" aria-label="Main">
+    <aside className="side">
+      <Link to="/home" className="side-logo" aria-label="MMA Manager: today"><Logo /><span>MMA Manager</span></Link>
+      <nav className="side-nav" aria-label="Main">
         {list.map((p) => (
-          <Link key={p.id} to={p.to} className={`place${p === here ? " on" : ""}`} aria-current={p === here ? "page" : undefined}>
-            <b>{p.label}</b>
-            <small className={p.hot ? "hot" : ""}>{p.line}</small>
-          </Link>
+          <div key={p.id} className="side-g">
+            {p.pages.map((x) => {
+              const is = pageOn(x, at, tab);
+              // Today has its own count: what needs you. Unread mail only says how much there is.
+              const n = x.count ?? (x === p.pages[0] ? p.count : undefined);
+              return (
+                <Link key={x.to} to={x.to} className={is ? "on" : ""} aria-current={is ? "page" : undefined} title={x.label}>
+                  {x.icon()}
+                  <span>{x.label}</span>
+                  {!!n && <i className={x.quiet ? "quiet" : undefined} aria-label={`${n} waiting`}>{n}</i>}
+                </Link>
+              );
+            })}
+          </div>
         ))}
       </nav>
-      <div className="bar-here">
-        <b>{here?.label ?? "MMA Manager"}</b>
-        {here && <small>{here.line}</small>}
+      <div className="side-own">
+        {OWN_PAGES.map((p) => <Link key={p.to} to={p.to} className={at === p.to.slice(1) ? "on" : ""} title={p.label}><span>{p.label}</span></Link>)}
+        <SoundToggle settingsHref="#/settings" />
+        <FullButton />
       </div>
-      <div className="bar-date" title={`Week ${week} of the career`}>
+    </aside>
+  );
+}
+
+/** The bar on top: the page's name, where you stand, the money, the date, Continue. */
+function TopBar({ w, title, list, here, onJump }: { w: World; title: string; list: Place[]; here?: Place; onJump: () => void }) {
+  const t = ymd(w.day);
+  const week = Math.floor((w.day - w.start) / 7) + 1;
+  const who = list.find((p) => p.id === "fighter");
+  const fight = list.find((p) => p.id === "fight");
+  const me = w.career.mode === "fighter" ? w.fighters[w.career.fighters[0] ?? ""] : undefined;
+  return (
+    <header className="bar-top">
+      <div className="bar-here">
+        <b>{title}</b>
+        <small>
+          {who && <Link to={who.to}>{me ? `${fullName(me)}, ${who.line}` : `${w.career.agency?.name ?? w.career.name}, ${who.line.toLowerCase()}`}</Link>}
+          {fight?.line && fight !== here && <Link to={fight.to} className={fight.hot ? "hot" : undefined}>{fight.line}</Link>}
+        </small>
+      </div>
+      <button className="bar-find" onClick={onJump} aria-label="Search for a page or a fighter" title="Search for a page, an option or a fighter (Ctrl+K)"><Icons.search /><span>Search</span><kbd>Ctrl K</kbd></button>
+      <Link to="/finances" className="bar-fact"><b>{money(w.career.money)}</b><small>In the bank</small></Link>
+      <div className="bar-fact bar-date" title={`Week ${week} of the career`}>
         <b>{DOW[t.dow]} {fmtDate(w.day, { year: false })}</b>
         <small>{t.y} · week {week}</small>
       </div>
-      <button className="bar-find" onClick={onJump} aria-label="Search for a page or a fighter"><Icons.search /></button>
       <div className="bar-go">
         <Boundary quiet where="the Skip menu"><SkipMenu /></Boundary>
         <Boundary quiet where="the Continue button"><ContinueButton /></Boundary>
@@ -278,41 +308,29 @@ function TopBar({ w, list, here, onJump }: { w: World; list: Place[]; here?: Pla
   );
 }
 
-/** The pages of the place you're in, and what belongs to the game itself. */
-function SubRow({ here, at, tab, onJump }: { here?: Place; at: string; tab: string; onJump: () => void }) {
+/** On a phone, the pages of the place you're in: a row under the bar. */
+function SubRow({ here, at, tab }: { here?: Place; at: string; tab: string }) {
   const row = useRef<HTMLElement>(null);
   const on = here?.pages.find((p) => pageOn(p, at, tab))?.to;
-  // The guide and the settings have no place of their own: the row there leads back to the last one.
-  const last = useRef<{ to: string; label: string } | null>(null);
-  if (here) last.current = { to: window.location.hash.slice(1) || "/home", label: here.pages.find((p) => p.to === on)?.label ?? here.label };
-  // On a phone the row scrolls: the page you're on is brought into view, without moving the page.
+  // The row scrolls: the page you're on is brought into view, without moving the page.
   useEffect(() => {
     const el = row.current;
     const it = el?.querySelector<HTMLElement>(".on");
     if (el && it && el.scrollWidth > el.clientWidth) el.scrollTo({ left: Math.max(0, it.offsetLeft - (el.clientWidth - it.offsetWidth) / 2), behavior: "instant" as ScrollBehavior });
   }, [on]);
   return (
-    <div className={`subrow${here ? "" : " alone"}`}>
-      <div className="sub-in">
-        <nav className="sub-pages" aria-label={here?.label ?? "Pages"} ref={row}>
-          {!here && last.current && <Link to={last.current.to} className="sub-back">← Back to {last.current.label}</Link>}
-          {(here?.pages ?? OWN_PAGES).map((p) => {
-            const is = pageOn(p, at, tab);
-            return (
-              <Link key={p.to} to={p.to} className={[is ? "on" : "", here ? "" : "sub-lone"].filter(Boolean).join(" ")} aria-current={is ? "page" : undefined}>
-                {p.label}
-                {!!p.count && <i>{p.count}</i>}
-              </Link>
-            );
-          })}
-        </nav>
-        <div className="sub-own">
-          <button onClick={onJump} title="Search for a page, an option or a fighter (Ctrl+K)"><Icons.search /><span className="hide-mid">Search</span></button>
-          {OWN_PAGES.map((p) => <Link key={p.to} to={p.to} className={at === p.to.slice(1) ? "on" : ""}>{p.label}</Link>)}
-          <SoundToggle settingsHref="#/settings" />
-          <FullButton />
-        </div>
-      </div>
+    <div className="subrow">
+      <nav className="sub-pages" aria-label={here?.label ?? "Pages"} ref={row}>
+        {(here?.pages ?? OWN_PAGES).map((p) => {
+          const is = pageOn(p, at, tab);
+          return (
+            <Link key={p.to} to={p.to} className={is ? "on" : ""} aria-current={is ? "page" : undefined}>
+              {p.label}
+              {!!p.count && <i>{p.count}</i>}
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 }
@@ -357,12 +375,12 @@ function MenuSheet({ list, at, tab, open, onJump }: { list: Place[]; at: string;
           <small>{p.label} · {p.line}</small>
           <ul>
             {p.pages.map((x) => (
-              <li key={x.to}><Link to={x.to} className={pageOn(x, at, tab) ? "on" : ""}>{x.label}{!!x.count && <i>{x.count}</i>}</Link></li>
+              <li key={x.to}><Link to={x.to} className={pageOn(x, at, tab) ? "on" : ""}>{x.icon()}{x.label}{!!x.count && <i>{x.count}</i>}</Link></li>
             ))}
           </ul>
         </div>
       ))}
-      <div className="menu-own on-dark">
+      <div className="menu-own">
         {OWN_PAGES.map((p) => <Link key={p.to} to={p.to} className="btn sm">{p.label}</Link>)}
         <FullButton words />
         <SoundToggle settingsHref="#/settings" />
@@ -521,14 +539,17 @@ export function Shell() {
   return (
     <div className="app">
       <a className="skip" href="#main">Skip to content</a>
-      <TopBar w={w} list={list} here={here} onJump={find} />
-      <SubRow here={here} at={at} tab={tab} onJump={find} />
-      <main id="main" key={route.parts[0] ?? "home"}>
-        {here?.id === "world" && <Boundary quiet where="the latest results"><ScoreStrip w={w} /></Boundary>}
-        <Boundary where={`the page ${route.path}`}>
-          <Suspense fallback={<Loading />}>{page.el}</Suspense>
-        </Boundary>
-      </main>
+      <SideMenu list={list} at={at} tab={tab} />
+      <div className="app-main">
+        <TopBar w={w} title={here?.id === "fight" ? here.pages.find((p) => pageOn(p, at, tab))?.label ?? page.title : page.title} list={list} here={here} onJump={find} />
+        <SubRow here={here} at={at} tab={tab} />
+        <main id="main" key={route.parts[0] ?? "home"}>
+          {["events", "news"].includes(at) && <Boundary quiet where="the latest results"><ScoreStrip w={w} /></Boundary>}
+          <Boundary where={`the page ${route.path}`}>
+            <Suspense fallback={<Loading />}>{page.el}</Suspense>
+          </Boundary>
+        </main>
+      </div>
       <TabBar list={list} here={here} open={open} onMenu={() => setOpen(!open)} />
       <MenuSheet list={list} at={at} tab={tab} open={open} onJump={find} />
       {jump && <Jump w={w} onClose={() => setJump(false)} />}

@@ -5,8 +5,8 @@
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
-/** Between two columns, and between two sections in one. */
-const GAP = 36;
+/** Between two columns, and between two panels in one (--gap in css/base.css). */
+const GAP = 12;
 
 /**
  * The column of each section, by their heights: the first ones on top of a column each, from the

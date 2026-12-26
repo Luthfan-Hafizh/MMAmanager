@@ -3,9 +3,10 @@
 
 import { wordsFor } from "../../career/clientwords";
 import { askFirst, askMove, canAsk, canMove, frameRange, moveAfterFight, moveCase, moveDivision, moveOutlook, sizeAt, STAY_OFF, walkRange } from "../../career/moves";
-import { awayText, boutLimit, cutWord, noCut, weightText } from "../../career/shortnotice";
+import { awayText, boutLimit, cutWord, limitText, noCut, weightText } from "../../career/shortnotice";
 import { ageAt, fmtDate } from "../../core/time";
 import { lowerStart, plural, WithA } from "../../core/util";
+import { heavyTrade } from "../../data/body";
 import { DIVISIONS, neighbourDivisions, type DivisionId } from "../../data/divisions";
 import { PROMOTIONS, the, The } from "../../data/promotions";
 import type { Fighter, World } from "../../model/types";
@@ -29,11 +30,11 @@ export function bodyStage({ w, f }: Trained): StageText {
   const [from, to] = primeWindow(f);
   const age = Math.floor(ageAt(f.birth, w.day));
   return {
-    eyebrow: <><span>{d.name}, {d.limit} lb</span>{f.injury && f.injury.until > w.day && <span className="tag red">Out: {f.injury.name}</span>}</>,
+    eyebrow: <><span>{d.name}, {limitText(f.div)}</span>{f.injury && f.injury.until > w.day && <span className="tag red">Out: {f.injury.name}</span>}</>,
     first: "Walking around at",
     title: <>{f.walk} lb</>,
     who: "The scale",
-    say: `${cut > 0 ? `${WithA(`${cut.toFixed(1)}%`)} cut to ${d.limit}: ${cutWord(cut).text === "normal" ? "a normal one" : cutWord(cut).text === "easy" ? "an easy one" : "a hard one"}, with ${lb(f.walk - d.limit)} lb to lose for the scale.` : "Nothing to cut: under the limit already."} ${age < from ? `The prime is ${plural(from - age, "year")} away.` : age <= to ? "The prime is now." : "The prime is behind."}`,
+    say: `${cut > 0 ? `${WithA(`${cut.toFixed(1)}%`)} cut to ${d.limit}: ${cutWord(cut).text === "normal" ? "a normal one" : cutWord(cut).text === "easy" ? "an easy one" : "a hard one"}, with ${lb(f.walk - d.limit)} lb to lose for the scale.` : f.div === "HW" ? "Nothing to cut: a heavyweight fights at what the scale says." : "Nothing to cut: under the limit already."} ${age < from ? `The prime is ${plural(from - age, "year")} away.` : age <= to ? "The prime is now." : "The prime is behind."}`,
     figs: (
       <>
         <Fig n={f.fatigue} k="Fatigue" tone={f.fatigue > 70 ? "bad" : undefined} />
@@ -57,6 +58,10 @@ function WeightLine({ w, f }: { w: World; f: Fighter }) {
   const hi = Math.max(max, f.walk, frame.hi) + 1;
   const at = (x: number) => `${((Math.max(lo, Math.min(hi, x)) - lo) / (hi - lo)) * 100}%`;
   const say = wordsFor(w, f);
+  // A heavyweight can be anything in the class: what the weight does is what there is to choose.
+  const heavy = f.div === "HW";
+  const months = Math.max(1, Math.round(Math.abs(target - f.walk) / (target > f.walk ? 1.5 : 2.5)));
+  const trade = heavy && target !== f.walk ? heavyTrade(target - f.walk) : "";
   return (
     <div className="wgt">
       <div className="wgt-line" aria-hidden="true">
@@ -71,7 +76,7 @@ function WeightLine({ w, f }: { w: World; f: Fighter }) {
         <b>{target} lb</b>
       </label>
       <p>
-        {target > f.walk ? `${plural(Math.max(1, Math.round((target - f.walk) / 1.5)), "month")} of bulking, about 1.5 lb a month and a little strength with it.` : target < f.walk ? `${plural(Math.max(1, Math.round((f.walk - target) / 2.5)), "month")} of slimming down, about 2.5 lb a month: a lighter cut, and a move down comes closer.` : "Holding the weight. Bulking adds about 1.5 lb a month and a little strength; slimming down takes off about 2.5 lb a month and makes the cut easier."}{" "}
+        {heavy && target !== f.walk ? `${plural(months, "month")} to ${target} lb${target > d.limit ? `, with ${lb(target - d.limit)} lb to cut for the scale` : ""}.${trade ? ` It brings ${trade}.` : ""}` : heavy ? "Holding the weight. A heavyweight can be anything from 206 lb up: lighter is quicker feet and a deeper tank, heavier is strength, power and a better chin. Only past 265 is there a cut." : target > f.walk ? `${plural(Math.max(1, Math.round((target - f.walk) / 1.5)), "month")} of bulking, about 1.5 lb a month and a little strength with it.` : target < f.walk ? `${plural(Math.max(1, Math.round((f.walk - target) / 2.5)), "month")} of slimming down, about 2.5 lb a month: a lighter cut, and a move down comes closer.` : "Holding the weight. Bulking adds about 1.5 lb a month and a little strength; slimming down takes off about 2.5 lb a month and makes the cut easier."}{" "}
         {target > frame.hi ? <b className="warn">Past {frame.hi} lb the weight comes on slowly and costs speed and cardio.</b> : target < frame.lo ? <b className="warn">Under {frame.lo} lb the body is drying out: strength, chin and recovery pay.</b> : "Inside the frame, neither costs anything extra."}
         {sizeAt(f, f.div).kind === "small" && <b className="warn"> {say(`Small for ${d.name.toLowerCase()} at ${f.walk} lb: bigger opponents have the edge in strength and power.`)}</b>}
       </p>

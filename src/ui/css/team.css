@@ -2,25 +2,26 @@
    white, then the ones the gym does or nobody does, with the best the market would add. */
 
 .tm { list-style: none; margin: 0; padding: 0; }
-.tm > li { display: grid; grid-template-columns: 62px minmax(0, 1fr) minmax(0, 1.2fr) auto; align-items: center; gap: 4px 24px; padding: 14px 0; border-bottom: 1px solid var(--line); }
-.tm > li.own { padding: 18px 20px 20px; margin-bottom: 10px; border-bottom: 0; background: var(--sheet); }
-.tm-now { font-stretch: 62%; font-weight: 850; font-size: 34px; line-height: 0.9; color: var(--ink-3); }
+.tm > li { display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1.2fr) auto; align-items: center; gap: 4px 14px; padding: 7px 0 8px; border-top: 1px solid var(--line); }
+.tm > li:first-child { border-top: 0; }
+.tm > li.own { padding: 11px 14px 12px; margin-bottom: 7px; border-top: 0; border-radius: var(--r-sm); background: var(--sheet-2); }
+.tm-now { font-weight: 700; font-size: 14px; line-height: 1.35; color: var(--ink-3); }
 .own .tm-now { color: var(--ink); }
-.tm-role h4 { font-stretch: 110%; font-weight: 800; font-size: 17px; line-height: 1.2; letter-spacing: -0.01em; }
-.tm-role p, .tm-who p { margin: 2px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
-.tm-who { display: flex; align-items: center; gap: 13px; min-width: 0; }
+.tm-role h4 { font-weight: 700; font-size: 14px; line-height: 1.2; letter-spacing: -0.01em; }
+.tm-role p, .tm-who p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-3); }
+.tm-who { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .tm-who.none { display: block; }
-.tm-who b { font-size: 15px; font-weight: 600; }
-.tm-who:not(.none) b { font-stretch: 62%; font-weight: 850; font-size: 24px; line-height: 1; }
+.tm-who b { font-size: 14px; font-weight: 600; }
+.tm-who:not(.none) b { font-weight: 700; font-size: 15px; line-height: 1.35; }
 .tm-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; max-width: 330px; }
-.tm-more { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 34px; align-items: start; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.tm-more { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 20px; align-items: start; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .tm-more > p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
 .tm-more > p b { color: var(--ink); }
 .tm-nums { display: grid; gap: 7px; }
 .tm-nums > p { margin: 0; font-size: 14px; color: var(--ink-2); }
 .tm-nums > p.bad { color: var(--loss-ink); }
-.tm-num { display: grid; grid-template-columns: 9.4em minmax(0, 1fr) 3.4em; align-items: center; gap: 10px; font-size: 14px; color: var(--ink-2); }
-.tm-num i { position: relative; height: 5px; background: var(--sheet-3); }
+.tm-num { display: grid; grid-template-columns: 9.4em minmax(0, 1fr) 3.4em; align-items: center; gap: 7px; font-size: 14px; color: var(--ink-2); }
+.tm-num i { position: relative; height: 5px; border-radius: 3px; background: var(--sheet-3); }
 .tm-num i b { position: absolute; inset: 0 auto 0 0; background: var(--gold); }
 .tm-num i b.hi { background: var(--win); }
 .tm-num i b.lo { background: var(--a-weak); }
@@ -29,13 +30,13 @@
 .tm-why { list-style: none; display: grid; gap: 4px; margin: 0; padding: 0; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
 .tm-why li { display: grid; grid-template-columns: 2.1em minmax(0, 1fr); }
 .tm-why b { font-variant-numeric: tabular-nums; }
-.tm-note { max-width: 92ch; margin: 16px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink-3); }
-.st-next .tm-nums { margin-top: 13px; }
+.tm-note { max-width: 92ch; margin: 11px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink-3); }
+.st-next .tm-nums { margin-top: 9px; }
 /* The market over the page. */
-.tm-say { display: grid; gap: 7px; margin-bottom: 14px; font-size: 15px; line-height: 1.45; }
+.tm-say { display: grid; gap: 7px; margin-bottom: 10px; font-size: 14px; line-height: 1.45; }
 .tm-say p { margin: 0; }
-.tm-row-who { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; }
-.tm-row-who > b { font-size: 15px; font-weight: 600; }
+.tm-row-who { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; }
+.tm-row-who > b { font-size: 14px; font-weight: 600; }
 .tm-who .flag, .tm-row-who .flag { margin-right: 4px; }
 .tm-row-who p { flex: 1 1 100%; margin: 0; font-size: 14px; font-weight: 400; color: var(--ink-2); }
 .tm-n { font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -49,10 +50,10 @@
   .tm-more { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
-  .tm > li, .tm > li.own { grid-template-columns: 44px minmax(0, 1fr); gap: 4px 14px; }
-  .tm > li.own { padding: 16px 14px 18px; }
-  .tm-now { align-self: start; padding-top: 2px; font-size: 28px; }
+  .tm > li, .tm > li.own { grid-template-columns: 44px minmax(0, 1fr); gap: 4px 10px; }
+  .tm > li.own { padding: 11px 10px 12px; }
+  .tm-now { align-self: start; padding-top: 2px; font-size: 20px; }
   .tm-who, .tm > li.own .tm-who { grid-column: 2; grid-row: auto; }
-  .tm-acts, .tm > li.own .tm-acts { grid-column: 2; grid-row: auto; justify-content: flex-start; max-width: none; margin-top: 8px; }
+  .tm-acts, .tm > li.own .tm-acts { grid-column: 2; grid-row: auto; justify-content: flex-start; max-width: none; margin-top: 7px; }
   .tm-more { grid-template-columns: minmax(0, 1fr); }
 }

@@ -16,7 +16,7 @@ import { amRecordText, fOvr, rankLabel, recordText } from "../world/core";
 import { upcomingOf } from "../world/calendar";
 import { getState } from "../state/store";
 import { Icons } from "./icons";
-import { fightTab, FIGHT_TABS } from "./fighttab";
+import { fightTab, FIGHT_TABS, type FightTab } from "./fighttab";
 import { wantsWord } from "../story/people";
 
 /** A page the menus can open. */
@@ -30,6 +30,8 @@ export interface PlacePage {
   also?: string[];
   /** Something new there. */
   count?: number;
+  /** The count is only for your information: nobody waits for an answer. */
+  quiet?: boolean;
   /** For a page that is one part of an address (the fight's four steps): whether it's the one open. */
   tab?: string;
 }
@@ -92,6 +94,9 @@ function worldLine(w: World): string {
   return `${name} · ${days <= 0 ? "today" : days < 7 ? DOW[t.dow] : `${days} days`}`;
 }
 
+/** The fight's four steps in the menu. */
+const STEP_ICON: Record<FightTab, () => ReactNode> = { camp: Icons.camp, opponent: Icons.target, plan: Icons.plan, week: Icons.scale };
+
 let cache: { w: World; v: number; list: Place[] } | null = null;
 
 /** The places as they stand now; worked out once for each change of the world. */
@@ -119,7 +124,7 @@ function build(w: World): Place[] {
   const night = fightNight(w);
   // The fight's four steps are the pages of its place; with no fight there is one page.
   const base = one || !ahead.length ? "/fight" : `/fight/${ahead[0].f.id}`;
-  const steps: PlacePage[] = ahead.length && !night ? FIGHT_TABS.map((t) => ({ to: `${base}?tab=${t.id}`, label: t.label, icon: Icons.glove, tab: t.id, keys: t.keys })) : [{ to: "/fight", label: "Next fight", icon: Icons.glove, keys: "next fight plan opponent camp scout weight cut scale" }];
+  const steps: PlacePage[] = ahead.length && !night ? FIGHT_TABS.map((t) => ({ to: `${base}?tab=${t.id}`, label: t.label, icon: STEP_ICON[t.id], tab: t.id, keys: t.keys })) : [{ to: "/fight", label: "Next fight", icon: Icons.glove, keys: "next fight plan opponent camp scout weight cut scale" }];
   const training: PlacePage = { to: "/training", label: "Training", icon: Icons.training, keys: "gym camp week drill technique rehab injury" };
   const team: PlacePage = { to: "/team", label: "Team", icon: Icons.users, keys: "coach staff nutritionist hire people scout trust corner" };
   // The gloves are off and nothing else picked yet: no camp, no team, nobody to talk to.
@@ -135,7 +140,7 @@ function build(w: World): Place[] {
       count: needs || undefined,
       pages: [
         { to: "/home", label: "Today", icon: Icons.home, keys: "home dashboard overview", also: ["away"] },
-        { to: "/inbox", label: "Messages", icon: Icons.inbox, count: mail || undefined, keys: "inbox messages decisions mail" },
+        { to: "/inbox", label: "Messages", icon: Icons.inbox, count: mail || undefined, quiet: true, keys: "inbox messages decisions mail" },
       ],
     },
     {
@@ -177,7 +182,7 @@ function build(w: World): Place[] {
       hot: words > 0,
       count: words || undefined,
       pages: [
-        { to: "/talk", label: "People", icon: Icons.users, keys: "talk conversation coach manager matchmaker partner family", count: words || undefined },
+        { to: "/talk", label: "People", icon: Icons.chat, keys: "talk conversation coach manager matchmaker partner family", count: words || undefined },
         { to: "/media", label: "Press and rivals", icon: Icons.mic, keys: "media press hype interview callout rivals social" },
       ],
     },
@@ -190,8 +195,8 @@ function build(w: World): Place[] {
       hot: offers > 0 || w.career.money < 0,
       pages: [
         ...(over ? [] : [{ to: "/contracts", label: "Contracts", icon: Icons.contract, keys: "business deal offer sign manager standing orders", count: offers || undefined }]),
-        { to: "/finances", label: "Money", icon: Icons.money, keys: "business finances bank purse sponsor tax cash loan budget jobs" },
-        { to: "/promoter", label: w.career.promoter ? "Your promotion" : "Own a promotion", icon: Icons.building, keys: "promoter own promotion tickets buy owner" },
+        { to: "/finances", label: "Money", icon: Icons.bank, keys: "business finances bank purse sponsor tax cash loan budget jobs" },
+        { to: "/promoter", label: w.career.promoter ? "Your promotion" : "Own a promotion", icon: Icons.briefcase, keys: "promoter own promotion tickets buy owner" },
       ],
     },
     {
@@ -202,10 +207,10 @@ function build(w: World): Place[] {
       line: told(w, "the next card", () => worldLine(w), "The sport"),
       pages: [
         { to: "/events", label: "Events", icon: Icons.calendar, keys: "schedule cards results", also: ["event"] },
-        { to: "/rankings", label: "Rankings", icon: Icons.trophy, keys: "top 15 champions divisions p4p" },
+        { to: "/rankings", label: "Rankings", icon: Icons.ranks, keys: "top 15 champions divisions p4p" },
         { to: "/news", label: "News", icon: Icons.news, keys: "headlines results" },
-        { to: "/fighters", label: "Athletes", icon: Icons.search, keys: "fighters search roster" },
-        { to: "/compare", label: "Compare", icon: Icons.scale, keys: "versus head to head" },
+        { to: "/fighters", label: "Athletes", icon: Icons.users, keys: "fighters search roster" },
+        { to: "/compare", label: "Compare", icon: Icons.versus, keys: "versus head to head" },
         { to: "/promotions", label: "Promotions", icon: Icons.building, keys: "ufc pfl mvp one ladder" },
         { to: "/titles", label: "Titles", icon: Icons.belt, keys: "title history champions belts lineage bmf" },
         { to: "/amateur", label: "Amateur", icon: Icons.medal, keys: "immaf circuit gamma medals championships" },

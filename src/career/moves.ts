@@ -8,10 +8,10 @@ import { ageAt, fmtDate, ymd } from "../core/time";
 import { akin, countryOf, REGIONS } from "../data/countries";
 import { DIVISIONS, ladderOf, neighbourDivisions, typicalWalk, type DivisionId } from "../data/divisions";
 import { PROMOTIONS, type PromoId, the, The } from "../data/promotions";
-import { ovrOf } from "../model/attributes";
+import { ovrOf, type AttrKey } from "../model/attributes";
 import type { Fighter, Gym, MMAEvent, World } from "../model/types";
 import { boutLimit } from "./shortnotice";
-import { DRAG, frameFit, payFrame, shortFor, sizeAt, TOO_SHORT, walkRange as bodyWalkRange } from "../data/body";
+import { DRAG, frameFit, heavyEffects, payFrame, shortFor, sizeAt, TOO_SHORT, walkRange as bodyWalkRange } from "../data/body";
 import { addNews, beltsOf, coachOf, fullName, gymMembers, gymPlace, isChampion, isControlled, isInterim, offeredFight, rankIn, rankOf, rosterOf, touch, withRng, touchRoster } from "../world/core";
 import { currentReign } from "../world/belts";
 import { vacate, vacateOne } from "../world/titles";
@@ -1170,9 +1170,16 @@ export function walkMonthly(w: World): void {
     const under = d < 0 && f.walk <= fr.lo;
     // The nutritionist's Planning: the walking weight moves where it should, sooner.
     const step = (d > 0 ? (age > 33 ? 1 : 1.5) * (over ? 0.35 : 1) : 2.5 * (under ? 0.5 : 1)) * (1 + (staffNum(w, f, "nutrition", 1) - 10) * 0.04);
+    const was = f.walk;
     f.walk = Math.round((f.walk + clamp(d, -step, step)) * 10) / 10;
-    // Bulking adds a little strength; slimming down costs a little.
-    f.attrs.strength = clamp(f.attrs.strength + (d > 0 ? (over ? 0.02 : 0.05) : under ? -0.08 : -0.04), 1, 20);
+    if (f.div === "HW") {
+      // A heavyweight is whatever the weight makes of them: quicker and fitter on the way down,
+      // stronger and heavier-handed on the way up, the same pounds either way (data/body.ts).
+      for (const [k, v] of Object.entries(heavyEffects(f.walk - was)) as [AttrKey, number][]) f.attrs[k] = clamp(f.attrs[k] + v, 1, 20);
+    } else {
+      // Bulking adds a little strength; slimming down costs a little.
+      f.attrs.strength = clamp(f.attrs.strength + (d > 0 ? (over ? 0.02 : 0.05) : under ? -0.08 : -0.04), 1, 20);
+    }
     if (over) {
       f.attrs.speed = clamp(f.attrs.speed - 0.04, 1, 20);
       f.attrs.cardio = clamp(f.attrs.cardio - 0.04, 1, 20);
@@ -1184,9 +1191,11 @@ export function walkMonthly(w: World): void {
   }
 }
 
+/** The walking weights the player can aim for: a heavyweight anywhere in the class, everyone else over the limit. */
 export function walkRange(div: DivisionId): [number, number] {
+  if (div === "HW") return bodyWalkRange(div);
   const limit = DIVISIONS[div].limit;
-  return [Math.round(limit * 1.02), Math.round(limit * (div === "HW" ? 1.05 : 1.2))];
+  return [Math.round(limit * 1.02), Math.round(limit * 1.2)];
 }
 
 export { money };

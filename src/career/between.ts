@@ -5,7 +5,6 @@
 import type { Fighter, MMAEvent, World } from "../model/types";
 import { fmtDate } from "../core/time";
 import { countWord, plural } from "../core/util";
-import { PROMOTIONS } from "../data/promotions";
 import { availableFrom, rankOf, resultFor, rosterOf, signedFight } from "../world/core";
 import { cardFrom, MIN_CAMP_DAYS, pairCost } from "../world/matchmaking";
 import { headToHead } from "../world/odds";
@@ -14,6 +13,7 @@ import { upcomingOf } from "../world/calendar";
 import { calloutFor } from "./fightweek";
 import { passedOn } from "./promoter";
 import { waitingForTitle } from "./standing";
+import { cardSizeOf, leadOf, offeredOn } from "../world/oneseries";
 
 export interface Likely {
   o: Fighter;
@@ -108,13 +108,13 @@ export interface Door {
 export function nextDoors(w: World, f: Fighter, n = 5): Door[] {
   const promo = f.promo;
   if (!promo || f.status !== "active") return [];
-  const p = PROMOTIONS[promo];
   const from = cardFrom(w, f, promo);
-  return upcomingOf(w, promo, n).map((ev) => {
+  // At ONE, the cards of the series this fighter is on.
+  return upcomingOf(w, promo).filter((ev) => !ev.series || offeredOn(w, f, ev)).slice(0, n).map((ev) => {
     const days = ev.day - w.day;
     const made = ev.bouts.filter((id) => w.bouts[id]?.status !== "cancelled").length;
-    const size = ev.kind === "numbered" ? 13 : p.cardSize;
-    const due = ev.day - p.lead;
+    const size = cardSizeOf(ev);
+    const due = ev.day - leadOf(ev);
     if (from.day > ev.day) {
       const why = from.why === "injury" ? "The injury and a camp come first" : from.why === "suspension" ? "The suspension and a camp come first" : "Too soon after your last one";
       return { ev, made, size, open: false, say: why };

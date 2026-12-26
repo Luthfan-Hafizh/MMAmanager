@@ -49,10 +49,10 @@ export function neighbourDivisions(d: DivisionId): { down?: DivisionId; up?: Div
   return { down: l[i - 1], up: l[i + 1] };
 }
 
-/** Typical walking weight: about 10-14% over the limit for the men, less at heavyweight. */
+/** Typical walking weight: about 10-14% over the limit for the men. Heavyweights mostly walk under theirs (data/body.ts). */
 export function typicalWalk(d: DivisionId): number {
   const def = DIVISIONS[d];
-  if (d === "HW") return 248;
+  if (d === "HW") return 245;
   const pct = def.sex === "F" ? 0.11 : 0.125;
   return Math.round(def.limit * (1 + pct));
 }

@@ -151,9 +151,26 @@ export function helpers() {
       const now = m.S.getState().world;
       if (now?.seed !== 777 || (who && now.career.fighters[0] !== who)) await window.__make.ufc(who);
       const w = m.S.getState().world;
-      for (let i = 0; i < 260 && !m.A.fightNight(w); i++) {
-        for (const x of [...w.inbox]) if (x.needs && !x.done) m.X.answer(w, x.id, x.kind === "offer" ? "accept" : (x.actions?.find((y) => y.primary) ?? x.actions?.[0] ?? { id: "ok" }).id);
-        m.A.advanceDay(w);
+      // A fight that goes past the first rounds, so every step of a night can be looked at: one that
+      // would be over sooner (by the dice it will be watched with, state/live.ts) goes in the books and
+      // the next one is waited for.
+      const [{ boutRng }, { fightInputFor }, { simulate }] = await Promise.all([import("/src/sim/advance.ts"), import("/src/world/results.ts"), import("/src/engine/sim.ts")]);
+      const ahead = () => m.A.fightNight(w)?.bouts.map((id) => w.bouts[id]).find((x) => x.status === "booked" && (w.fighters[x.a]?.ctrl || w.fighters[x.b]?.ctrl));
+      const lasts = (x) => {
+        const rng = boutRng(w, x);
+        const input = fightInputFor(w, x, rng, rng.int(1, 2 ** 31 - 1), true);
+        // Your corner says nothing until it's asked, as when the fight is watched.
+        input.aiCorner = w.fighters[x.a]?.ctrl ? [false, true] : [true, false];
+        return simulate(input).round >= 3;
+      };
+      for (let k = 0; k < 6; k++) {
+        for (let i = 0; i < 260 && !m.A.fightNight(w); i++) {
+          for (const x of [...w.inbox]) if (x.needs && !x.done) m.X.answer(w, x.id, x.kind === "offer" ? "accept" : (x.actions?.find((y) => y.primary) ?? x.actions?.[0] ?? { id: "ok" }).id);
+          m.A.advanceDay(w);
+        }
+        const x = ahead();
+        if (!x || lasts(x) || k === 5) break;
+        for (const y of m.A.openFightNight(w, m.A.fightNight(w))) m.A.resolvePlayerBout(w, y, m.A.quickSim(w, y));
       }
       m.S.changed();
       return w.day;
@@ -399,9 +416,16 @@ export function helpers() {
       return this.now();
     },
   };
+  /** "light" (Day), "dark" (Night) or "gym". */
+  const skin = (theme) => {
+    const root = document.documentElement.dataset;
+    if (theme === "light" || !theme) delete root.theme;
+    else root.theme = "dark";
+    if (theme === "gym") root.skin = "gym";
+    else delete root.skin;
+  };
   window.__theme = (theme) => {
-    if (theme === "dark") document.documentElement.dataset.theme = "dark";
-    else delete document.documentElement.dataset.theme;
+    skin(theme);
     scrollTo(0, 0);
     return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(document.documentElement.scrollHeight))));
   };
@@ -456,8 +480,7 @@ export function helpers() {
   };
   /** To a page, and until it has settled. */
   window.__to = async (path, theme) => {
-    if (theme === "dark") document.documentElement.dataset.theme = "dark";
-    else delete document.documentElement.dataset.theme;
+    skin(theme);
     sessionStorage.clear();
     await window.__turn("#/help");
     if (path.startsWith("new/")) await begin(path);

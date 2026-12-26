@@ -72,7 +72,6 @@ export function Training({ id }: { id?: string }) {
       <Stage
         {...s}
         className="tr"
-        size="md"
         eyebrow={<><FighterSwitch w={w} id={fid} base="/training" tail={tab === "week" ? "" : `?tab=${tab}`} />{s.eyebrow}</>}
         tabs={<Tabs<TrainTab> value={tab} onChange={open} tabs={TABS} />}
       />

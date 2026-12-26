@@ -51,7 +51,7 @@ export function bigFight(w: World, b: Bout): boolean {
   const ev = w.events[b.ev];
   const belt = b.kind === "title" || b.kind === "interim" || b.kind === "vacant" || b.kind === "bmf";
   if (tier === "major") return belt || (ev?.kind === "numbered" && b.order === 0);
-  if (tier === "league") return belt || b.order === 0;
+  if (tier === "league") return belt || (b.order === 0 && ev?.series !== "friday" && ev?.series !== "inner");
   if (tier === "regional") return b.kind === "title" || b.kind === "vacant";
   return false;
 }

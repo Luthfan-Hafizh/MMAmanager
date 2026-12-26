@@ -209,7 +209,7 @@ function Result({ w, b, r, own, onOwn, watched, onTold, onDone, more }: {
               : `A draw: ${methodPhrase(r.method, r.detail)}`}
           </h1>
           <Bill
-            max={112}
+            max={64}
             lost={told && r.winner ? (r.winner === "a" ? "b" : "a") : undefined}
             a={{ first: nameLines(A).first, last: nameLines(A).last, line: told ? line(A) : " " }}
             b={{ first: nameLines(B).first, last: `${nameLines(B).last}${billNo(w, b)}`, line: told ? line(B) : " " }}

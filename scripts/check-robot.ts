@@ -338,7 +338,8 @@ function rules(w: World): void {
     if (ev.status === "done") continue;
     if (ev.day < day) say("a card left behind its day", `${at} ${ev.name} of ${fmtDate(ev.day)}${after}`);
     const k = `${ev.promo}:${ev.day}`;
-    if (days.has(k) && !ev.champ && !ev.rtu) say("two cards of a promotion on a day", `${at} ${days.get(k)} and ${ev.name}, ${fmtDate(ev.day)}`);
+    // (The Inner Circle is ONE's late show on the night of Friday Fights.)
+    if (days.has(k) && !ev.champ && !ev.rtu && ev.series !== "inner") say("two cards of a promotion on a day", `${at} ${days.get(k)} and ${ev.name}, ${fmtDate(ev.day)}`);
     days.set(k, ev.name);
     for (const id of ev.bouts) if (!w.bouts[id]) say("a card with a fight that isn't there", `${at} ${ev.name} ${id}${after}`);
   }

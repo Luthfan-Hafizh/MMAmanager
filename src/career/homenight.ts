@@ -18,6 +18,7 @@ import { defenceGap, offerFight, orderCard, wantsOffer } from "../world/matchmak
 import { fansIn } from "./fans";
 import { notify } from "./inbox";
 import { adjustRapport, rapport } from "./promoter";
+import { onSeries } from "../world/oneseries";
 
 export interface HomePlace {
   city: string;
@@ -107,7 +108,7 @@ export function homeCard(w: World, f: Fighter, place: HomePlace): { ev: MMAEvent
   const kind = promo !== "ufc" ? null : holder(w, f) ? "numbered" : "fightnight";
   const list = w.upcoming
     .map((id) => w.events[id])
-    .filter((e): e is MMAEvent => !!e && e.promo === promo && e.status === "planned" && e.day >= from && e.day <= w.day + 230 && !e.rtu && !e.champ && !e.home && (!kind || e.kind === kind) && !e.bouts.some((id) => w.bouts[id]?.headline || w.bouts[id]?.kind === "title"));
+    .filter((e): e is MMAEvent => !!e && e.promo === promo && e.status === "planned" && e.day >= from && e.day <= w.day + 230 && !e.rtu && !e.champ && !e.home && (!e.series || e.series === "numbered" || (e.country === place.country && onSeries(w, f, e))) && (!kind || e.kind === kind) && !e.bouts.some((id) => w.bouts[id]?.headline || w.bouts[id]?.kind === "title"));
   const there = list.filter((e) => e.country === place.country);
   const same = there.find((e) => e.city === place.city) ?? there[0];
   if (same) return { ev: same, there: true };

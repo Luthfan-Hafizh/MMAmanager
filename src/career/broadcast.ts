@@ -86,6 +86,12 @@ export function boothIntro(w: World, b: Bout): { who: string; text: string }[] {
   const sig = (f: Fighter) => w.career.fc[f.id]?.signature;
   const sg = sig(A) ?? sig(B);
   if (sg) facts.push(`And remember the ${sg.name}: if it lands, it's over.`);
+  // Two heavyweights can be fifty pounds apart: speed against size is the story of the fight.
+  const lb = b.div === "HW" && !b.limit ? (b.weighIn ? b.weighIn.a - b.weighIn.b : A.walk - B.walk) : 0;
+  if (Math.abs(lb) >= 18) {
+    const [big, light] = lb > 0 ? [A, B] : [B, A];
+    facts.push(`${light.surname} gives away ${Math.round(Math.abs(lb))} pounds tonight. ${light.surname} is the quicker one, and the longer it goes the better that is. ${big.surname} only needs to land.`);
+  }
   if (A.div !== b.div || B.div !== b.div) facts.push(`A weight class apart, too: ${DIVISIONS[b.div].name.toLowerCase()} for this one.`);
   if (ev?.special === "stadium") facts.push(`Look at this crowd. A stadium. Nobody here will forget tonight.`);
   if (!facts.length) facts.push(`${PROMOTIONS[b.promo].short} matchmaking at its best: a fight where both have a clear way to win.`);

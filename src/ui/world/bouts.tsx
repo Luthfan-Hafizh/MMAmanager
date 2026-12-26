@@ -98,7 +98,7 @@ export function BoutItem({ w, b, opened }: { w: World; b: Bout; /** Open from th
       >
         <div className="ec-k">
           <button type="button" aria-expanded={open} onClick={flip}>{stakeLabel(b, true) ?? DIVISIONS[b.div].name}</button>
-          <span>{b.limit ? `${b.limit} lb catchweight, ` : ""}{b.rounds} rounds{b.roundSec !== 300 ? ` of ${b.roundSec / 60} min` : ""}{b.shortNotice && !r ? ", short notice" : ""}{b.pending ? ", offered" : ""}</span>
+          <span>{b.limit ? `${b.limit} lb catchweight, ` : b.div === "HW" && b.weighIn ? `${Math.round(b.weighIn.a)} v ${Math.round(b.weighIn.b)} lb, ` : ""}{b.rounds} rounds{b.roundSec !== 300 ? ` of ${b.roundSec / 60} min` : ""}{b.shortNotice && !r ? ", short notice" : ""}{b.pending ? ", offered" : ""}</span>
           {story && <span className="story-tag" title={seriesLine(w, b) ?? undefined}>{story}</span>}
           {mine && <span className="mini-tag red">{w.career.mode === "manager" ? "Your client" : "You"}</span>}
         </div>

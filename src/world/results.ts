@@ -55,6 +55,9 @@ import { boothAfterEvent } from "../career/booth";
 import { weightChoice, weightMisses } from "../career/moves";
 import { theirTrip } from "../career/trip";
 import { seriesOf } from "../career/rivals";
+import { ONE_SERIES } from "../data/series";
+import { fridayContracts } from "./oneseries";
+import { wonMainRoster } from "../career/onepath";
 
 export { ringRust } from "./core";
 
@@ -563,7 +566,10 @@ export function applyResult(w: World, rng: Rng, b: Bout, o: FightOutcome): void 
     const snLoss = b.shortNotice && b.sub === loser.id ? 0.4 : 1;
     // A showman's win plays bigger: the crowd remembers the taunts.
     const show = fightStyle(winner).s === "showman" ? 1.35 : 1;
-    winner.pop = clamp(winner.pop + tierPop * (finish ? 2.6 : 1.3) * (title ? 2 : 1) * snWin * show * (1 - winner.pop / 130), 0, 100);
+    // Which of ONE's five series it was on: a numbered card is seen by more people than Friday Fights.
+    const series = w.events[b.ev]?.series;
+    const seen = tierPop * (series ? ONE_SERIES[series].stage : 1);
+    winner.pop = clamp(winner.pop + seen * (finish ? 2.6 : 1.3) * (title ? 2 : 1) * snWin * show * (1 - winner.pop / 130), 0, 100);
     loser.pop = clamp(loser.pop - tierPop * 0.9 * snLoss, 0, 100);
   }
 
@@ -998,6 +1004,7 @@ const AFTER: [name: string, work: (w: World, rng: Rng, ev: MMAEvent, done: Bout[
   ["the special card", (w, _rng, ev) => specialResults(w, ev)],
   ["your promotion's night", (w, _rng, ev) => promoterAfterEvent(w, ev)],
   ["the championship's brackets", champResults],
+  ["ONE's main-roster contracts", (w, _rng, ev, done) => fridayContracts(w, ev, done, (b) => cleanFinish(b.res!.method, b.res!.detail), (f, b) => wonMainRoster(w, f, b, ev))],
   ["closing the card", (w, _rng, ev) => markDone(w, ev)],
   // No rankings at the local shows, but a run of wins still earns the next title shot.
   ["the next contenders", (w, _rng, ev) => { if (!ranked(ev) && PROMOTIONS[ev.promo].tier === "local") nameContenders(w, ev.promo); }],

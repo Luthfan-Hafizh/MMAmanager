@@ -15,6 +15,7 @@ import { fullName, rankOf, recordText, rosterOf, teammates, withRng } from "../w
 import { bookedAt, metRecently, offerFight, orderCard, readyFor } from "../world/matchmaking";
 import { passedOn } from "./promoter";
 import { waitingForTitle } from "./standing";
+import { beltCard, onSeries } from "../world/oneseries";
 
 export interface FirstFight {
   opp: Fighter;
@@ -45,8 +46,8 @@ export function firstFight(w: World, f: Fighter, to: DivisionId, band: [number, 
   const usable = (x: Fighter) => x.id !== f.id && !x.ctrl && x.status === "active" && !teammates(f, x) && !passed.has(x.id) && !opts.not?.includes(x.id) && !metRecently(w, f, x, 300);
   const cards = w.upcoming
     .map((id) => w.events[id])
-    .filter((e): e is MMAEvent => !!e && e.promo === promo && e.status !== "done" && e.day - w.day >= SOON && e.day - w.day <= FAR && e.kind !== "tournament" && !e.rtu && !e.champ && e.bouts.length < 15 && readyFor(w, f, e));
-  const cardFor = (x: Fighter, belt = false) => cards.find((e) => (!belt || promo !== "ufc" || e.kind === "numbered") && readyFor(w, x, e)) ?? null;
+    .filter((e): e is MMAEvent => !!e && e.promo === promo && e.status !== "done" && e.day - w.day >= SOON && e.day - w.day <= FAR && e.kind !== "tournament" && !e.rtu && !e.champ && e.bouts.length < 15 && onSeries(w, f, e) && readyFor(w, f, e));
+  const cardFor = (x: Fighter, belt = false) => cards.find((e) => (!belt || beltCard(e)) && readyFor(w, x, e)) ?? null;
   const holder = ps.champs[to] ? w.fighters[ps.champs[to]!] : null;
 
   // A star who gives up a belt to move: the champion there, or the empty title, unless somebody is already named for it.

@@ -27,7 +27,7 @@ export function clausesOf(o: ContractOffer): string[] {
 }
 
 /** What kind of offer it is: the UFC's approach, an answer to a rival, one that's come back. */
-export const kindOf = (o: ContractOffer): string => (o.approach ? "An approach" : o.matches ? `Matches ${the(o.matches)}` : o.renewal ? "A new deal" : o.trial ? "One fight" : o.last ? "Back with an offer" : "An offer");
+export const kindOf = (o: ContractOffer): string => (o.approach ? "An approach" : o.matches ? `Matches ${the(o.matches)}` : o.renewal ? "A new deal" : o.trial ? "One fight" : o.friday ? "Friday Fights" : o.last ? "Back with an offer" : "An offer");
 
 /** Everything in an offer, with what each part means. */
 export function offerFacts(w: World, f: Fighter, o: ContractOffer): Fact[] {

@@ -31,6 +31,7 @@ export interface PaperTerms {
   outClause?: boolean;
   matchRight?: boolean;
   trial?: boolean;
+  friday?: boolean;
   /** Signed now, starting when the current deal is done. */
   later?: boolean;
 }
@@ -65,6 +66,7 @@ function clauses(w: World, f: Fighter, t: PaperTerms): { h: string; p: string }[
   });
   if (t.signBonus) out.push({ h: "Signing bonus", p: `On signing, the Promotion pays the Fighter ${money(t.signBonus, { exact: true })}, not to be repaid.` });
   if (t.trial) out.push({ h: "One bout to prove it", p: "This agreement covers a single bout. Should the Fighter win it, the Promotion's full multi-bout agreement follows on its standard terms; a loss ends the relationship." });
+  if (t.friday) out.push({ h: "ONE Friday Fights", p: "The Fighter's bouts under this agreement take place on ONE Friday Fights at Lumpinee Stadium, Bangkok. On the results there the Promotion may replace this agreement with a main-roster agreement of four bouts, worth no less than US$100,000 in show and win money together." });
   if (t.champClause) out.push({ h: "Champion's clause", p: "Should the Fighter hold a championship of the Promotion when this agreement would end, it extends automatically, one bout at a time, for as long as the title is held." });
   if (t.rematch) out.push({ h: "Immediate rematch", p: "Should the Fighter lose a championship of the Promotion, the Fighter's next bout is the rematch for that title." });
   if (t.headline) out.push({ h: "Headliner bonus", p: `The Promotion pays the Fighter ${money(t.headline)} for every card the Fighter headlines, on top of the purse.` });

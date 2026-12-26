@@ -105,7 +105,7 @@ export function Media({ id }: { id?: string }) {
   return (
     <>
       <Stage
-        eyebrow={many ? <FighterSwitch w={w} id={f.id} base="/media" /> : "Press and rivals"}
+        eyebrow={many ? <FighterSwitch w={w} id={f.id} base="/media" /> : undefined}
         first={many ? `Following ${f.surname}` : "Following you"}
         title={compact(followers(f.pop))}
         say={wordsFor(w, f)(loud(w, f, opp, hype))}

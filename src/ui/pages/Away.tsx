@@ -78,7 +78,7 @@ export function Away({ id }: { id?: string }) {
   if (!m || !a)
     return (
       <>
-        <Band size="md" title="Nothing skipped" sub="Skip ahead from the menu beside Continue, and what happened is told here." />
+        <Band title="Nothing skipped" sub="Skip ahead from the menu beside Continue, and what happened is told here." />
         <div className="wrap page-body"><Link to="/" className="btn">Back to today</Link></div>
       </>
     );

@@ -293,6 +293,12 @@ const EDGE_KEYS: AttrKey[] = ["boxing", "kicks", "power", "chin", "speed", "card
 /** The size gap, when there's one to tell: the pounds, and the height and reach of whoever is up at a weight on a short frame. */
 function sizeText(f: Fighter, opp: Fighter, b: Bout): { text: string; bad: boolean } | null {
   const gap = sizeGap(f, opp, b.div, boutLimit(b));
+  // Two heavyweights can be fifty pounds apart: what it's worth is in both men's numbers already.
+  const over = Math.round(f.walk - opp.walk);
+  if (gap === undefined && b.div === "HW" && !b.limit && Math.abs(over) >= 12) {
+    const [big, light] = over > 0 ? [f.surname, opp.surname] : [opp.surname, f.surname];
+    return { bad: false, text: `${big} is about ${Math.abs(over)} lb heavier: stronger on the fence and on top, with the harder hands. ${light} is the quicker one, with more left in the late rounds.` };
+  }
   if (gap === undefined || (Math.abs(gap) < 0.25 && Math.abs(f.walk - opp.walk) < 6)) return null;
   const small = gap < 0 ? f : opp;
   const big = gap < 0 ? opp : f;
@@ -552,7 +558,7 @@ export function OpponentTab(p: FightTabProps) {
   const sheet = reportNow(w, f, b);
   return (
     <>
-      <Stage size="sm" {...opponentStage({ ...p, sheet, num })} />
+      <Stage {...opponentStage({ ...p, sheet, num })} />
       <div className="wrap page-body stack">
         <Flow min={420} max={2}>
           {sheet && <GuideMark at="report"><Report w={w} f={f} opp={opp} b={b} plan={camp.plan} rep={sheet} /></GuideMark>}

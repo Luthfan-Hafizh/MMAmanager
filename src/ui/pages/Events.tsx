@@ -6,12 +6,14 @@ import { useMemo } from "react";
 import { DOW, fmtDate, MONTHS, MONTHS_LONG, yearOf, ymd } from "../../core/time";
 import { plural } from "../../core/util";
 import { PROMOTIONS, TIER_NAME, type PromoId, type Tier } from "../../data/promotions";
+import { ONE_SERIES } from "../../data/series";
 import { roundShort } from "../../engine/sim";
 import type { Bout, MMAEvent, World } from "../../model/types";
 import { cardStanding } from "../../world/amateur";
 import { isBeltFight, stakeLabel } from "../../world/belts";
 import { fullName, nameLines } from "../../world/core";
 import { booksYear, moneyline, oddsOf } from "../../world/odds";
+import { bigCard, leadOf } from "../../world/oneseries";
 import { specialLabel } from "../../world/specialcards";
 import { billNo, billing } from "../../world/stories";
 import { useWorld } from "../../state/store";
@@ -56,7 +58,7 @@ export function Events({ promo }: { promo?: string }) {
   const pages = months.slice(at, at + ((months[at]?.[1] ?? 9) < 4 ? 2 : 1)).map(([k]) => ({ k, list: list.filter((e) => monthOf(e.day) === k) }));
   // The stage: your own fight if one is on the calendar, else the first card that's made; the last big one on "Results".
   const made = list.filter((e) => onCard(w, e).length > 0);
-  const lead = tab === "upcoming" ? made.find((e) => onCard(w, e).some((b) => ownFight(w, b))) ?? made[0] : made.find((e) => e.kind === "numbered" && w.day - e.day < 35) ?? made[0];
+  const lead = tab === "upcoming" ? made.find((e) => onCard(w, e).some((b) => ownFight(w, b))) ?? made[0] : made.find((e) => bigCard(e) && w.day - e.day < 35) ?? made[0];
   const then = made.filter((e) => e !== lead).slice(0, 3);
   return (
     <>
@@ -128,7 +130,8 @@ function EventsStage({ w, promo, lead, then, past }: { w: World; promo?: PromoId
         <div className="ex-top">
           <div>
             <Bill
-              max={96}
+              max={42}
+              min={24}
               lost={r?.winner ? (r.winner === "a" ? "b" : "a") : undefined}
               a={{ first: nameLines(A).first, last: nameLines(A).last, line: line(b.a, "a") }}
               b={{ first: nameLines(B).first, last: `${nameLines(B).last}${billNo(w, b)}`, line: line(b.b, "b") }}
@@ -189,13 +192,12 @@ function BooksLine({ w }: { w: World }) {
 
 function EventRow({ w, e }: { w: World; e: MMAEvent }) {
   const t = ymd(e.day);
-  const p = PROMOTIONS[e.promo];
   const list = onCard(w, e);
   const main = list[0];
   const mine = list.find((b) => ownFight(w, b));
   const done = e.status === "done";
   const stake = main ? stakeLabel(main) : null;
-  const more = p.lead / 7;
+  const more = leadOf(e) / 7;
   // What else is worth coming for: the belts first, then the rest from the top of the card.
   const rest = main ? [...list.slice(1).filter((b) => isBeltFight(b)), ...list.slice(1).filter((b) => !isBeltFight(b))].slice(0, 3) : [];
   return (
@@ -216,7 +218,7 @@ function EventRow({ w, e }: { w: World; e: MMAEvent }) {
         </span>
         <span className="ex-w">
           <span>{e.venue}</span>
-          <small>{e.city}{specialLabel(e) ? ` · ${specialLabel(e)}` : ""}</small>
+          <small>{e.city}{specialLabel(e) ? ` · ${specialLabel(e)}` : e.series ? ` · ${ONE_SERIES[e.series].tier.toLowerCase()}` : ""}</small>
         </span>
         <span className="ex-c">{main ? plural(list.length, "fight") : ""}<small>{done || !main || e.status !== "planned" ? "" : "more to come"}</small></span>
       </Link>

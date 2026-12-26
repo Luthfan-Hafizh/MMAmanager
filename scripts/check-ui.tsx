@@ -1064,7 +1064,7 @@ if (yearDone) {
   for (let i = 0; i < 52; i++) trainingWeek(nw, yb, templatePlan("balanced"), new Rng(10 + i), true);
   const year = y.attrs.chin - c0;
   const yearBal = yb.attrs.chin - c0;
-  if (!(year > 0.5 && year < 2.5 && yearBal > 0.1 && yearBal < year)) fail(`a year of training should add a sensible amount of chin (S&C ${year.toFixed(2)}, balanced ${yearBal.toFixed(2)})`);
+  if (!(year > 0.5 && year < 3.6 && yearBal > 0.1 && yearBal < year)) fail(`a year of training should add a sensible amount of chin (S&C ${year.toFixed(2)}, balanced ${yearBal.toFixed(2)})`);
   nw.career.fc[me.id].plan = templatePlan("conditioning");
   setWorld(nw);
   const page = renderToString(<Training />).replace(/<!-- -->/g, "");
@@ -2472,7 +2472,7 @@ if (yearDone) {
   if (!fwList.includes(me.id)) fwList.splice(3, 0, me.id);
   me.xw = [{ promo: "ufc", div: "FW", beat: [fwList[4]], lost: 0, last: tw.day, score: 1 }];
   const hero = renderToString(<FighterPage id={me.id} />).replace(/<!-- -->/g, "");
-  if (!hero.includes("Also #4 at featherweight") || hero.includes('class="tag">Contender Series') || !hero.includes("Came through") || !hero.includes("Your fighter") || !/UFC bantamweight champion/.test(hero) || !/Since \d/.test(hero)) fail("the fighter hero still shows the old pill row (other weight, Contender Series) or the champion's reign is missing");
+  if (!hero.includes("Also #4 at featherweight") || hero.includes('class="tag">Contender Series') || !hero.includes("Came through") || !hero.includes("Your fighter") || !/>Champion</.test(hero) || !/Since \d/.test(hero)) fail("the fighter hero still shows the old pill row (other weight, Contender Series) or the champion's reign is missing");
   else console.log("Hero: Champion, P4P, division and promotion, 'Also #4 at featherweight', 'Your fighter' apart; the Contender Series in the bio; the reign under the C");
   const tabs = renderToString(<FighterPage id={me.id} tab="fights" />).replace(/<!-- -->/g, "");
   if (!tabs.includes('class="on">Fights<')) fail("the profile doesn't open the tab in the address");

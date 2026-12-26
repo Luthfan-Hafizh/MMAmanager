@@ -1,11 +1,19 @@
-// Day or Night. The website starts in Day; the installed app and the PC game start in Night,
-// as games do. Either way the player's own choice in Settings wins once made. And the colours:
-// the usual green and red, or a palette that reads the same for colour-blind eyes.
+// The game's three colour schemes (ui/css/base.css): Night, a slate room; Gym, warm charcoal in a
+// wine-red frame; and Day. It starts in Night, as games do, and the player's own choice in Settings
+// wins once made. And the colours: the usual green and red, or a palette that reads the same for
+// colour-blind eyes.
 
-import { installed } from "./app";
+const KEY = "mmam:skin";
+/** Up to 5.0 there were two, "light" and "dark": who had picked Day keeps it. */
+const OLD = "mmam:theme";
+export type Skin = "night" | "gym" | "day";
 
-const KEY = "mmam:theme";
-export type Theme = "light" | "dark";
+/** Each scheme as Settings names it, with the colour of its frame for the window's own edge. */
+export const SKINS: { v: Skin; name: string; say: string; frame: string }[] = [
+  { v: "night", name: "Night", say: "Slate blue all over: no black, no white, easy on the eyes for an evening.", frame: "#111726" },
+  { v: "gym", name: "Gym", say: "Warm charcoal in a wine-red frame, with the headings in sand.", frame: "#2a1417" },
+  { v: "day", name: "Day", say: "Light panels on blue-grey, for a bright room.", frame: "#25334c" },
+];
 
 const COLOURS = "mmam:colours";
 export type Colours = "usual" | "cb";
@@ -32,26 +40,31 @@ export function setColours(c: Colours): void {
   showColours(c);
 }
 
-export function theme(): Theme {
+export function skin(): Skin {
   try {
-    const t = localStorage.getItem(KEY);
-    if (t === "light" || t === "dark") return t;
+    const s = localStorage.getItem(KEY);
+    if (SKINS.some((x) => x.v === s)) return s as Skin;
+    if (localStorage.getItem(OLD) === "light") return "day";
   } catch {
     /* private mode */
   }
-  return installed() ? "dark" : "light";
+  return "night";
 }
 
-export function showTheme(t: Theme): void {
-  if (t === "light") delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = t;
+export function showSkin(s: Skin): void {
+  const root = document.documentElement.dataset;
+  if (s === "day") delete root.theme;
+  else root.theme = "dark";
+  if (s === "gym") root.skin = "gym";
+  else delete root.skin;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", SKINS.find((x) => x.v === s)!.frame);
 }
 
-export function setTheme(t: Theme): void {
+export function setSkin(s: Skin): void {
   try {
-    localStorage.setItem(KEY, t);
+    localStorage.setItem(KEY, s);
   } catch {
     /* private mode: this session only */
   }
-  showTheme(t);
+  showSkin(s);
 }

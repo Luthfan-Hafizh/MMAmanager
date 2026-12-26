@@ -175,6 +175,47 @@ console.log(`  SLpM ~3.8-4.2, accuracy ~46-48%, TD/15 ~1.5, TD accuracy ~38-42%,
 const fp = (v: number) => `${((v / all.n) * 100).toFixed(1)}%`;
 console.log(`Fouls: ${fp(all.fouled)} of fights see one, a point taken in ${fp(all.pts)}; no contests ${fp(all.nc)}, disqualifications ${fp(all.dq)}, technical decisions ${fp(all.tech)} (UFC: roughly 10-15%, 2%, 0.5%, 0.2%, 0.2%)`);
 console.log(`Time ${((Date.now() - t0) / all.n).toFixed(2)} ms a fight`);
+
+// Heavyweights come in at their own weight (data/body.ts): the light one is quicker and lasts, the
+// heavy one is stronger and hits harder, and at the same overall neither is the better one.
+{
+  const M = quick ? 1200 : 3000;
+  let far = 0;
+  const lines: string[] = [];
+  for (const [lo, hi] of [[212, 264], [228, 252]]) {
+    const r = new Rng(77);
+    let light = 0;
+    let heavy = 0;
+    let koL = 0;
+    let koH = 0;
+    for (let i = 0; i < M; i++) {
+      const ovr = 62 + r.int(0, 22);
+      const one = (walk: number, id: string) => generateFighter(r, { id, div: "HW", ovr, age: 24 + r.int(0, 11), day: 9000, walk, height: 75 + r.int(-2, 2) });
+      const a = one(lo, "a");
+      const b = one(hi, "b");
+      const swap = i % 2 === 1;
+      const o = simulate({ a: swap ? b : a, b: swap ? a : b, rounds: 3, roundSec: 300, div: "HW", seed: (i * 7919 + 13) >>> 0, log: false, tier: 5 });
+      if (!o.winner) continue;
+      const ko = o.method === "KO" || o.method === "TKO";
+      if ((o.winner === "a") !== swap) {
+        light++;
+        if (ko) koL++;
+      } else {
+        heavy++;
+        if (ko) koH++;
+      }
+    }
+    const share = light / (light + heavy);
+    lines.push(`${lo} beats ${hi} ${(100 * share).toFixed(1)}% of the time (${koL} knockouts against ${koH})`);
+    // Four standard errors with the quick run's fights, five with the long one's.
+    if (Math.abs(share - 0.5) > (quick ? 0.06 : 0.045)) far++;
+  }
+  console.log(`Heavyweights of the same overall: ${lines.join("; ")}`);
+  if (far) {
+    console.log("FAIL a heavyweight's own weight makes him better or worse than his overall");
+    process.exit(1);
+  }
+}
 for (const [what, n] of odd) console.log(`FAIL ${what}, in ${n} of a round's numbers`);
 if (odd.size) process.exit(1);
 if (quick && failures > 0) {

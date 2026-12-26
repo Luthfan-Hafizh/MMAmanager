@@ -19,12 +19,11 @@ import { isChampion, isDoubleChamp, nameLines, nickLine, otherRanks, p4pRank, ra
 import { fightStyle } from "../../world/fightstyle";
 import { goatRank, legacyText } from "../../world/legacy";
 import { landOf } from "../../data/countries";
-import { Fig, Mark } from "../art";
+import { Fig, Figs } from "../art";
 import { Flag } from "../components";
 import { focusPanel } from "../findable";
 import { go, Link } from "../router";
 import { shortStyle } from "../stylematch";
-import { emOf } from "../screen";
 import { Stage } from "../stage";
 import { LegacyFigs } from "./legacy";
 import { everyFight, runOf } from "./record";
@@ -145,7 +144,7 @@ export function FighterStage({ w, f, tab, tabs }: { w: World; f: Fighter; tab: F
   const belt = heldBelt(w, f);
   const medal = bestMedal(f);
   const where = f.status === "retired" ? "Retired" : f.promo ? PROMOTIONS[f.promo].short : "Free agent";
-  const legacy = `Legacy ${Math.round(f.legacy ?? 0)}${goatRank(w, f) ? `, #${goatRank(w, f)} all-time` : ""}`;
+  const goat = goatRank(w, f);
   const a = answer(w, f, tab, hist);
   const lines = nameLines(f);
   return (
@@ -161,6 +160,7 @@ export function FighterStage({ w, f, tab, tabs }: { w: World; f: Fighter; tab: F
           {amRankLabel(w, f) && !amChampion(w, f) && <Link to={`/amateur/rankings/${f.promo}`} className="tag">{amRankLabel(w, f)}</Link>}
           {medal && medal.kind !== "other" && <span className={`tag${medal.color === "gold" ? " gold" : ""}`} title={(f.medals ?? []).map(medalTitle).join(", ")}>{medalTitle(medal)}</span>}
           <span>{div.name} · {where}</span>
+          {belt && <span>{reignLine(belt.reign, belt.interim)}</span>}
           {others.map((x) => (
             <span key={x.div} title="After a win at that weight">{rank ? "Also" : "Ranked"} #{x.rank} at {DIVISIONS[x.div].name.toLowerCase()}</span>
           ))}
@@ -173,25 +173,15 @@ export function FighterStage({ w, f, tab, tabs }: { w: World; f: Fighter; tab: F
           {f.ctrl && <span className="mine">{w.career.mode === "manager" ? "Your client" : "Your fighter"}</span>}
         </>
       }
-      first={<><Flag code={f.country} /> {f.nick ? nickLine(f.fam ? "" : f.first, f.nick, f.nickAt) : lines.first}</>}
-      title={<span className="fp-name" style={{ "--n": Math.max(2.4, emOf(lines.last) + 0.03).toFixed(2) } as React.CSSProperties}>{lines.last}</span>}
+      first={<><Flag code={f.country} />{f.nick ? nickLine(f.fam ? "" : f.first, f.nick, f.nickAt) : lines.first}</>}
+      title={lines.last}
       right={
-        <Mark
-          gold={champ}
-          label={rank === "C" ? `${PROMOTIONS[f.promo!].short} ${div.name.toLowerCase()} champion` : rank === "IC" ? "Interim champion" : rank ? `${div.name} rank` : alt ? `${DIVISIONS[alt.div].name} rank` : "Overall rating"}
-          sub={
-            belt ? (
-              <>
-                <div>{reignLine(belt.reign, belt.interim)}</div>
-                <div>Overall {o} · {legacy}</div>
-              </>
-            ) : (
-              `${rank || alt ? `Overall ${o} · ` : ""}${legacy}`
-            )
-          }
-        >
-          {rank === "C" ? "C" : rank || (alt ? `#${alt.rank}` : o)}
-        </Mark>
+        // Where the fighter stands, whatever the tab: the belt or the rank, the rating, the legacy.
+        <Figs>
+          {(rank || alt) && <Fig n={rank === "C" ? "C" : rank || `#${alt!.rank}`} tone={champ ? "gold" : undefined} k={rank === "C" ? `${PROMOTIONS[f.promo!].short} champion` : rank === "IC" ? "Interim champion" : `${DIVISIONS[rank ? f.div : alt!.div].name} rank`} />}
+          <Fig n={o} k="Overall" />
+          <Fig n={Math.round(f.legacy ?? 0)} k={goat ? `Legacy, #${goat} all-time` : "Legacy"} />
+        </Figs>
       }
       {...a}
       acts={<Acts w={w} f={f} tab={tab} />}

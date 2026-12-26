@@ -79,7 +79,7 @@ function breaker() {
       w.promos.ufc.ranks = null;
       location.hash = "#/rankings/ufc";
       const said = !!(await until(() => document.querySelector(".fault h2")));
-      const menu = !!document.querySelector(".places a, .tabbar a");
+      const menu = !!document.querySelector(".side a, .tabbar a");
       w.promos.ufc.ranks = ranks;
       button(/^Try again$/)?.click();
       const back = !!(await until(() => !document.querySelector(".fault") && document.querySelector("main table, main .rk, main .band h1, main h1")));
@@ -212,7 +212,7 @@ try {
   await br.run("location.hash = '#/training'");
   await wait(600);
   await br.cdp("Page.reload", {});
-  for (let k = 0; k < 150 && !(await br.run("!!document.querySelector('.places')").catch(() => false)); k++) await wait(100);
+  for (let k = 0; k < 150 && !(await br.run("!!document.querySelector('.side')").catch(() => false)); k++) await wait(100);
   await br.run(`(${helpers})()`);
   await br.run(`(${breaker})()`);
   const again = await br.run(`(async () => { const S = await import("/src/state/store.ts"); const w = S.getState().world; const f = w?.fighters[w.career.fighters[0]]; return { open: f ? f.first + " " + f.surname : "nobody", at: location.hash }; })()`);

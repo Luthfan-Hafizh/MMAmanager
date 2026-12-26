@@ -172,22 +172,20 @@ export function Inbox({ id }: { id?: string }) {
   const still = first ? undefined : invitations(w)[0];
   return (
     <>
-      <section className="band band-line">
-        <div className="wrap">
-          <h1>{waiting.length ? `${countWord(waiting.length)} ${waiting.length === 1 ? "answer" : "answers"} wanted` : unread ? `${unread} to read` : "All read"}</h1>
-          <p>{first ? <>{firstBy !== undefined ? `The first runs out ${deadlineText(w, firstBy).replace(/^by /, "on ")}` : "The days wait for it"}: <Link to={`/inbox/${first.id}`} className="link">{first.subject}</Link></> : still ? <>Nothing has to be answered. Open until {deadlineText(w, still.by!).replace(/^by /, "").replace("today", "tonight")}: <Link to={still.to!} className="link">{still.title}</Link></> : "Nobody waits for an answer."}</p>
-          <div className="band-line-r">
-            <Seg value={filter} onChange={choose} options={[{ v: "all", label: "All" }, { v: "unread", label: "Unread" }, ...(past ? [{ v: "past" as const, label: `Earlier careers (${past})` }] : [])]} />
-            {unread > 0 && <button className="btn sm ghost" onClick={markAll}>Mark all read</button>}
-          </div>
-        </div>
-      </section>
       {signing && w.fighters[signing.o.fighter] && (
         <SignDialog w={w} f={w.fighters[signing.o.fighter]} offer={signing.o} sign={() => answer(w, signing.msg, "sign") ?? ""} onClose={() => { setSigning(null); changed(); }} />
       )}
       <div className="wrap msgs">
         {!(narrow && cur) && (
           <nav className="msgs-list" data-keep="inbox" aria-label="Messages">
+            <header className="msgs-h">
+              <h1>{waiting.length ? `${countWord(waiting.length)} ${waiting.length === 1 ? "answer" : "answers"} wanted` : unread ? `${unread} to read` : "All read"}</h1>
+              <p>{first ? <>{firstBy !== undefined ? `The first runs out ${deadlineText(w, firstBy).replace(/^by /, "on ")}` : "The days wait for it"}: <Link to={`/inbox/${first.id}`} className="link">{first.subject}</Link></> : still ? <>Nothing has to be answered. Open until {deadlineText(w, still.by!).replace(/^by /, "").replace("today", "tonight")}: <Link to={still.to!} className="link">{still.title}</Link></> : "Nobody waits for an answer."}</p>
+              <div className="msgs-tools">
+                <Seg value={filter} onChange={choose} options={[{ v: "all", label: "All" }, { v: "unread", label: "Unread" }, ...(past ? [{ v: "past" as const, label: `Earlier careers (${past})` }] : [])]} />
+                {unread > 0 && <button className="btn sm ghost" onClick={markAll}>Mark all read</button>}
+              </div>
+            </header>
             {wait.length > 0 && <h2>Wants an answer <b>{wait.length}</b></h2>}
             {wait.map(row)}
             {wait.length > 0 && rest.length > 0 && <h2>To read</h2>}
@@ -201,7 +199,7 @@ export function Inbox({ id }: { id?: string }) {
           </nav>
         )}
         {(!narrow || cur) && (
-          <article className={`mr${cur && big(cur) ? " staged" : ""}`} key={cur?.id ?? "none"}>
+          <article className="mr" key={cur?.id ?? "none"}>
             {narrow && <Link to="/inbox" className="textlink mr-back">All messages</Link>}
             {cur ? <Reading w={w} m={cur} open={open?.id === cur.id ? open.what : null} setOpen={(what) => setOpen(what ? { id: cur.id, what } : null)} act={act} pick={pick} nextUp={nextUp} /> : <Empty title="No messages">What people write to you is read here.</Empty>}
           </article>
@@ -242,8 +240,8 @@ function Reading({ w, m, open, setOpen, act, pick, nextUp }: { w: World; m: Mess
   const why = m.data?.why && <p className="mr-why"><b>Why now</b> {String(m.data.why)}</p>;
   return (
     <>
-      <header className={`mr-h${stage ? ` on-dark${m.kind === "title" ? " gold" : ""}` : ""}`}>
-        <Oct initials={v.initials} color={v.color} size={stage ? "lg" : undefined} />
+      <header className={`mr-h${stage && m.kind === "title" ? " gold" : ""}`}>
+        <Oct initials={v.initials} color={v.color} />
         <div>
           <p className="mr-who">
             <b>{v.name}</b>

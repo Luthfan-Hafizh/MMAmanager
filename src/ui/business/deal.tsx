@@ -18,6 +18,7 @@ import { confirmBox, Panel } from "../components";
 import { PaperDialog } from "../contractpaper";
 import { fightPage } from "../fighttab";
 import { Link } from "../router";
+import { wayUp } from "../../career/onepath";
 
 /** The deal's fights as boxes in a row: fought, booked, still to come. */
 function Run({ w, f }: { w: World; f: Fighter }) {
@@ -84,6 +85,7 @@ export function DealPanel({ w, f }: { w: World; f: Fighter }) {
     ["After each win", `${money(c.escal)} more`],
     ["Champion's clause", c.champClause ? say("While you hold a belt, a finished deal runs on a fight at a time") : "None: a champion can leave when it's done"],
     ...(c.matchRight ? [["Right to match", say(`${The(f.promo)} can match any other promotion's offer and keep you`)] as [string, string]] : []),
+    ...(c.friday ? [["Friday Fights", wayUp(w, f) ?? "Every week at Lumpinee: the main roster's contract is won there"] as [string, string]] : []),
     ...(c.trial ? [["One-fight deal", c.stepIn ? "Taken on short notice: the contract is talked over after the fight. Win and the full deal follows; lose, and it depends on how it went" : "Win it and the full deal follows; lose it and it's over"] as [string, string]] : []),
     ...(c.rematch ? [["Rematch clause", "A belt that's lost is fought for again in the next fight"] as [string, string]] : []),
     ...(c.headline ? [["Headliner bonus", `${money(c.headline)} for every main event`] as [string, string]] : []),

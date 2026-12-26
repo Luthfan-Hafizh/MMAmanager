@@ -42,6 +42,7 @@ import { scheduleBoxing } from "./brand";
 import { surpriseOk, surpriseSent } from "./surprise";
 import { farewellSet } from "./farewell";
 import { moraleBump, teamTrust } from "./trust";
+import { bigCard, staysPut } from "../world/oneseries";
 
 /** Life events that look to a next fight: none once the farewell is set. */
 const FAREWELL_SKIP = new Set(["aicallout", "cageside", "champface"]);
@@ -158,7 +159,7 @@ function cagesideEvent(w: World, f: Fighter): { ev: MMAEvent; title?: Bout } | n
     const bouts = ev.bouts.map((x) => w.bouts[x]).filter((b) => b && b.status === "booked" && !b.pending);
     if (bouts.some((b) => b.a === f.id || b.b === f.id)) continue;
     const title = bouts.find((b) => b.div === f.div && (b.kind === "title" || b.kind === "vacant"));
-    if (title || ev.kind === "numbered") return { ev, title };
+    if (title || bigCard(ev)) return { ev, title };
   }
   return null;
 }
@@ -213,7 +214,7 @@ function homeEvent(w: World, c: Ctx): MMAEvent | null {
   for (const id of w.upcoming) {
     const ev = w.events[id];
     // A real card stays where it really is.
-    if (!ev || ev.promo !== c.f.promo || ev.status !== "planned" || ev.kind === "fightnight" || ev.real) continue;
+    if (!ev || ev.promo !== c.f.promo || ev.status !== "planned" || ev.kind === "fightnight" || ev.real || staysPut(ev)) continue;
     const d = ev.day - w.day;
     if (d >= 90 && d <= 220 && ev.country !== c.f.country) return ev;
   }

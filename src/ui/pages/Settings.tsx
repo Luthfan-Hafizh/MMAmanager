@@ -12,7 +12,7 @@ import { exportWorld, listBackups, listCopies, listSaves, MAX_COPIES } from "../
 import { canFull, setStartFull, startFull, toggleFull, useFull } from "../../state/screen";
 import { useSound } from "../../state/sound";
 import { changed, openEditor, save, setWorld, toast, useWorld } from "../../state/store";
-import { colours, setColours, setTheme, theme, type Colours, type Theme } from "../../state/theme";
+import { colours, setColours, setSkin, skin, SKINS, type Colours, type Skin } from "../../state/theme";
 import { EXPORTS } from "../../world/export";
 import { Fig } from "../art";
 import { OptRow, Panel, radioKeys, Seg, Tabs } from "../components";
@@ -61,7 +61,7 @@ export function Settings() {
   const w = useWorld();
   const asked = useRoute().query.get("tab");
   const tab = TABS.find((x) => x.id === asked)?.id ?? "play";
-  const [shade, setShade] = useState<Theme>(theme);
+  const [shade, setShade] = useState<Skin>(skin);
   const [tint, setTint] = useState<Colours>(colours);
   const [pace, setPace] = useState<Pace>(talkPace);
   const [opening, setOpening] = useState(startFull);
@@ -102,8 +102,8 @@ export function Settings() {
       : tab === "look"
         ? {
             first: "The game looks like",
-            title: shade === "dark" ? "Night" : "Day",
-            say: shade === "dark" ? "Dark all over, and easier on the eyes in a dark room." : "Light paper under a dark stage, like the sport's own pages.",
+            title: SKINS.find((x) => x.v === shade)!.name,
+            say: SKINS.find((x) => x.v === shade)!.say,
             figs: <><Fig n={sound.on ? `${Math.round(sound.master * 100)}%` : "Off"} k="Sound" /><Fig n={full ? "Full screen" : "A window"} k="Shown in" />{padConnected() && <Fig n="Connected" k="A controller" />}</>,
           }
         : tab === "saves"
@@ -123,7 +123,6 @@ export function Settings() {
   return (
     <>
       <Stage
-        eyebrow="Settings"
         {...stage}
         tabs={<Tabs tabs={TABS} value={tab} onChange={(t) => go(`/settings?tab=${t}`, { keepScroll: true })} />}
         right={
@@ -157,11 +156,11 @@ export function Settings() {
         {tab === "look" && (
           <div className="grid">
             <div className="c6 stack">
-              <Panel title="Day or night">
-                <Looks name="Day or night" value={shade} onPick={(t) => { setShade(t); setTheme(t); }} list={[{ v: "light", label: "Day", look: PAGE, className: "day" }, { v: "dark", label: "Night", look: PAGE, className: "night" }]} />
+              <Panel title="Colour scheme">
+                <Looks name="Colour scheme" value={shade} onPick={(t) => { setShade(t); setSkin(t); }} list={SKINS.map((x) => ({ v: x.v, label: x.name, look: PAGE, className: `sk-${x.v}` }))} />
               </Panel>
               <Panel title="Colours" hint="What good and bad look like">
-                <Looks name="Colours" value={tint} onPick={(c) => { setTint(c); setColours(c); }} list={[{ v: "usual", label: "Green and red", look: PAIR, className: `pair ${shade}` }, { v: "cb", label: "Blue and orange, for colour-blind eyes", look: PAIR, className: `pair cb ${shade}` }]} />
+                <Looks name="Colours" value={tint} onPick={(c) => { setTint(c); setColours(c); }} list={[{ v: "usual", label: "Green and red", look: PAIR, className: `pair ${shade === "day" ? "light" : "dark"}` }, { v: "cb", label: "Blue and orange, for colour-blind eyes", look: PAIR, className: `pair cb ${shade === "day" ? "light" : "dark"}` }]} />
               </Panel>
               <Panel title="Display and controls">
                 <div className="opt-list">

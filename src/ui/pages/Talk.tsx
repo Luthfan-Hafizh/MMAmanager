@@ -12,11 +12,19 @@ import { fullName, recordText } from "../../world/core";
 import { aboutOf, begin, chapterOf, openScenes, openVows, peopleOf, personOf, reply, sceneById, sit, taleOf, talkers, teaser, topicsFor } from "../../story/engine";
 import { standingLine } from "../../story/standing";
 import type { Person, Scene, SceneLine } from "../../story/types";
-import { changed, useWorld } from "../../state/store";
+import { changed, useWorld, toast } from "../../state/store";
 import { go, Link, useRoute } from "../router";
 import { Empty, Panel } from "../components";
 import { Band } from "../art";
 import { forPage, MoodBar, Oct, SceneName, SceneStage, SoFar, Transcript, type Choice } from "../scene";
+
+/** Sit down with somebody who came to you; or hear that what they came about has settled itself since. */
+function sitDown(w: World, id: string): void {
+  const there = sit(w, id);
+  changed();
+  if (there) go(`/talk/${id}`);
+  else toast("That's settled itself since: there's nothing left to talk about.");
+}
 
 const MOOD_NAME: Record<Person["who"], string> = { coach: "Trust", staff: "Trust", manager: "Trust", partner: "Trust", kid: "Trust", client: "Trust in you", matchmaker: "Terms", family: "Between you", reporter: "How they write you", rival: "Between you", agent: "Between you" };
 
@@ -51,10 +59,10 @@ export function TalkBeat({ w, s, quiet }: { w: World; s: Scene; /** Not the firs
       <div>
         <p className="beat-who"><b>{p.name}</b> {ch ? `${ch.title}, part ${ch.n}` : aboutOf(w, s)}</p>
         {first && <p className="beat-say">{first}</p>}
-        <div className="row">
-          <button className={`btn${quiet ? "" : " primary"}`} onClick={() => { sit(w, s.id); changed(); go(`/talk/${s.id}`); }}>Sit down</button>
-          {s.until !== undefined && <span className="small dim">They'll wait {s.until <= w.day ? "until tonight" : s.until === w.day + 1 ? "until tomorrow" : `until ${fmtDate(s.until, { year: false, dow: true })}`}</span>}
-        </div>
+        {s.until !== undefined && <p className="beat-facts">They'll wait {s.until <= w.day ? "until tonight" : s.until === w.day + 1 ? "until tomorrow" : `until ${fmtDate(s.until, { year: false, dow: true })}`}</p>}
+      </div>
+      <div className="row beat-acts">
+        <button className={`btn${quiet ? "" : " primary"}`} onClick={() => sitDown(w, s.id)}>Sit down</button>
       </div>
     </article>
   );
@@ -92,7 +100,6 @@ function People({ w, mine }: { w: World; mine: Fighter[] }) {
       <Band
         eyebrow={agency ? "Your clients and the people who book them" : "The people in your career"}
         title={titleOf(who)}
-        size="md"
         right={who.length ? <div className="stage-octs">{[...new Map(who.map((p) => [p.key, p])).values()].slice(0, 4).map((p) => <Oct key={p.key} initials={p.initials} color={p.color} size="lg" />)}</div> : undefined}
         sub={waiting.length ? "They have their own reasons, and they remember what you say. Nothing waits on it: the days go on either way." : mine.length ? "Go to somebody yourself. They answer, they remember it, and how they stand with you is worth something every week." : "There's nobody here until you have a fighter."}
       />
@@ -244,7 +251,7 @@ function PersonView({ w, f, p, many }: { w: World; f: Fighter; p: Person; many: 
               <div className="tk-open">
                 <p className="tk-set">{p.call} wants a word{chapterOf(wants) ? `: ${chapterOf(wants)!.title}, part ${chapterOf(wants)!.n}` : ""}.</p>
                 <p className="tk-say">{teaser(w, wants)}</p>
-                <button className="btn primary lg" onClick={() => { sit(w, wants.id); changed(); go(`/talk/${wants.id}`); }}>Sit down</button>
+                <button className="btn primary lg" onClick={() => sitDown(w, wants.id)}>Sit down</button>
               </div>
             ) : !said.length ? (
               <p className="tk-ask">{list.length ? "What do you want to talk about?" : wait}</p>
@@ -352,7 +359,7 @@ function SceneView({ w, s }: { w: World; s: Scene }) {
         foot={
           s.done ? (
             <div className="tk-end">
-              {next && np && <button className="btn primary lg" onClick={() => { sit(w, next.id); changed(); go(`/talk/${next.id}`); }}>{np.call} wants a word too</button>}
+              {next && np && <button className="btn primary lg" onClick={() => sitDown(w, next.id)}>{np.call} wants a word too</button>}
               <Link to="/talk" className={`btn lg${next ? "" : " primary"}`}>{live.current ? "Leave it there" : "Your people"}</Link>
               <Link to="/home" className="textlink">Today</Link>
             </div>

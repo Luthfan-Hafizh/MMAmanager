@@ -24,8 +24,8 @@ export function Beat({ v, about, by, soon, say, facts, tone, children }: { v: Vo
         <p className="beat-who"><b>{v.name}</b> {about}{by && <i className={soon ? "soon" : undefined}>{by}</i>}</p>
         {say && <p className="beat-say">{say}</p>}
         {facts && <p className="beat-facts">{facts}</p>}
-        {children && <div className="row beat-acts">{children}</div>}
       </div>
+      {children && <div className="row beat-acts">{children}</div>}
     </article>
   );
 }

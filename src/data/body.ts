@@ -58,32 +58,85 @@ export const BUILDS: Record<Build, BuildDef> = {
   },
 };
 
-/** The walking weights a fighter can carry at this division (lb). Heavyweights walk under the limit. */
+/**
+ * Heavyweight has a limit and no weight: anything over the light heavyweights' 205 is one, and
+ * nobody has to be near the top. The real ones whose articles give a weigh-in run from 224 to 265
+ * (data/heavyweights.json); on the smaller shows they get lighter. Past 265 there is a cut to make,
+ * like everybody else's.
+ */
+export const HEAVY_RANGE: [number, number] = [206, 285];
+
+/**
+ * What ten pounds more does to a heavyweight, and ten fewer the other way round: the light ones are
+ * quick and don't tire, the heavy ones are strong, hit hard and are harder to move. Neither side is
+ * the better one: at the same overall they win about as often as each other, as the real ones do
+ * (scripts/check-engine.ts).
+ */
+export const HEAVY_TEN: Partial<Record<AttrKey, number>> = {
+  strength: 0.6, power: 0.25, chin: 0.1, toughness: 0.1, clinchControl: 0.15, topControl: 0.15,
+  speed: -0.5, footwork: -0.35, cardio: -0.5, recovery: -0.2, workRate: -0.15,
+};
+
+/** What a heavyweight's body does to the attributes when it is this many pounds heavier (or lighter, under nothing). */
+export function heavyEffects(lb: number): Partial<Record<AttrKey, number>> {
+  return Object.fromEntries((Object.entries(HEAVY_TEN) as [AttrKey, number][]).map(([k, v]) => [k, (v * lb) / 10]));
+}
+
+const HEAVY_WORDS: [AttrKey, string][] = [["speed", "speed"], ["cardio", "cardio"], ["footwork", "footwork"], ["strength", "strength"], ["power", "power"], ["chin", "chin"]];
+
+/** What so many pounds more (or fewer) do to a heavyweight, in words: "speed +0.9, cardio +0.9 and footwork +0.7, for strength −1.2, power −0.6 and chin −0.3". */
+export function heavyTrade(lb: number): string {
+  const e = heavyEffects(lb);
+  const list = (up: boolean) => {
+    const l = HEAVY_WORDS.filter(([k]) => (up ? e[k]! >= 0.05 : e[k]! <= -0.05)).map(([k, n]) => `${n} ${up ? "+" : "−"}${Math.abs(e[k]!).toFixed(1)}`);
+    return l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l[l.length - 1]}` : (l[0] ?? "");
+  };
+  const [up, down] = [list(true), list(false)];
+  return up && down ? `${up}, for ${down}` : "";
+}
+
+/**
+ * A heavyweight's walking weight from one normal draw: around `mean`, a little more for the tall ones.
+ * As drawn for the world's own (243, 14): one in ten under 225, about as many at 260 and over, and one
+ * in twenty who has to cut to make 265.
+ */
+export function heavyWalk(height: number, z: number, mean = 243, sd = 14): number {
+  return Math.round(clamp(mean + (height - DIVISIONS.HW.height) * 2 + z * sd, HEAVY_RANGE[0] + 1, HEAVY_RANGE[1] - 1));
+}
+
+/** Pounds a build sits over or under the division's usual walking weight: more of them at heavyweight, where nothing has to come off. */
+export function buildPounds(d: DivisionId, build: Build): number {
+  if (d === "HW") return { lean: -18, athletic: 0, muscular: 14, stocky: 12 }[build];
+  return BUILDS[build].walk * DIVISIONS[d].limit;
+}
+
+/** The walking weights a fighter can carry at this division (lb). */
 export function walkRange(d: DivisionId): [number, number] {
   const def = DIVISIONS[d];
-  if (d === "HW") return [def.limit - 45, def.limit];
+  if (d === "HW") return HEAVY_RANGE;
   return def.sex === "F" ? [Math.round(def.limit * 1.03), Math.round(def.limit * 1.17)] : [Math.round(def.limit * 1.04), Math.round(def.limit * 1.19)];
 }
 
 /** Where a build walks around at this division. */
 export function defaultWalk(d: DivisionId, build: Build): number {
   const [lo, hi] = walkRange(d);
-  return Math.round(Math.min(hi, Math.max(lo, typicalWalk(d) + BUILDS[build].walk * DIVISIONS[d].limit)));
+  return Math.round(Math.min(hi, Math.max(lo, typicalWalk(d) + buildPounds(d, build))));
 }
 
 /**
  * The attribute points the body moves, before the overall is set: what the
  * generator applies, and what the creation screen shows. Taller means more
  * footwork and less strength; every pound over the division's usual walking
- * weight is strength on the night; a build moves its own points.
+ * weight is strength on the night (at heavyweight it is a whole kind of fighter,
+ * heavyEffects); a build moves its own points.
  */
 export function bodyEffects(d: DivisionId, height: number, walk: number, build?: Build): Partial<Record<AttrKey, number>> {
   const def = DIVISIONS[d];
   const tall = (height - def.height) / 3;
-  const e: Partial<Record<AttrKey, number>> = {
-    strength: -tall * 0.6 + (walk - typicalWalk(d)) / (def.limit * 0.03),
-    footwork: tall * 0.3,
-  };
+  const over = walk - typicalWalk(d);
+  const e: Partial<Record<AttrKey, number>> = d === "HW" ? heavyEffects(over) : { strength: over / (def.limit * 0.03) };
+  e.strength = (e.strength ?? 0) - tall * 0.6;
+  e.footwork = (e.footwork ?? 0) + tall * 0.3;
   if (build) for (const [k, v] of Object.entries(BUILDS[build].mods) as [AttrKey, number][]) e[k] = (e[k] ?? 0) + v;
   return e;
 }
@@ -154,7 +207,8 @@ export function payFrame(a: Record<AttrKey, number>, drag: number, small: number
 export function sizeAt(f: { walk: number; frame?: number }, d: DivisionId, walk = f.walk): { kind: "small" | "fine" | "big"; give: number } {
   const [lo, hi] = walkRange(d);
   const mid = (lo + hi) / 2;
-  if (d === "HW") return { kind: "fine", give: Math.round(mid - walk) };
+  // Nobody is the wrong size for heavyweight: the pounds are in the attributes (HEAVY_TEN).
+  if (d === "HW") return { kind: "fine", give: Math.round(typicalWalk(d) - walk) };
   if (walk < lo || (f.frame !== undefined && f.frame < lo && walk < lo + (hi - lo) * 0.3)) return { kind: "small", give: Math.round(mid - walk) };
   if (walk > hi) return { kind: "big", give: Math.round(mid - walk) };
   return { kind: "fine", give: Math.round(mid - walk) };

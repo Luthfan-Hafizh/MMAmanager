@@ -9,6 +9,7 @@ import { oddsOf } from "../../world/odds";
 import { isHeadline } from "../headline";
 import { Link } from "../router";
 import { useWidth } from "../screen";
+import { onSeries } from "../../world/oneseries";
 
 const fights = (w: World, e: MMAEvent) => e.bouts.map((id) => w.bouts[id]).filter((b): b is Bout => !!b && b.status !== "cancelled");
 
@@ -19,7 +20,7 @@ function cards(w: World): { last?: MMAEvent; next?: MMAEvent; news: News[] } {
   let last: MMAEvent | undefined;
   for (const e of Object.values(w.events)) if (e.status === "done" && mine(e) && w.day - e.day < 45 && (!last || e.day > last.day || (e.day === last.day && own.has(e.promo)))) last = e;
   const next = [...new Set(["ufc" as const, ...own])]
-    .flatMap((p) => upcomingOf(w, p, 3))
+    .flatMap((p) => upcomingOf(w, p).filter((e) => !e.series || w.career.fighters.some((id) => w.fighters[id]?.promo === e.promo && onSeries(w, w.fighters[id], e))).slice(0, 3))
     .filter((e) => fights(w, e).length > 0)
     .sort((a, b) => a.day - b.day)[0];
   const news = w.news.filter((n) => ["title", "upset", "signing", "retire"].includes(n.kind) && n.ev !== last?.id && w.day - n.day < 30 && isHeadline(w, n)).slice(0, 3);

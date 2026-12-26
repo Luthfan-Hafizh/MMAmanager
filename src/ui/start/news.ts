@@ -1,6 +1,9 @@
 /** What changed in this version, for the title screen: a line each. */
 export const WHATS_NEW: { h: string; t: string }[] = [
-  { h: "A new look, every page", t: "A page opens with its answer and one next step. Six places on top, each saying how it stands." },
+  { h: "A manager's desk", t: "Every page is one click away in the menu on the left, and everything stands in calm panels: no black, no white." },
+  { h: "Three colour schemes", t: "Night in slate blue, Gym in warm charcoal, Day in light grey. Pick one in Settings, under Look and sound." },
+  { h: "Heavyweights at their own weight", t: "Anything from 206 to 265 lb: the light ones are quicker and last longer, the heavy ones hit harder." },
+  { h: "ONE's five series", t: "Numbered nights, Fight Night, SAMURAI in Japan, The Inner Circle, and Friday Fights to win your way up." },
   { h: "A career starts with a talk", t: "Walk into a gym and answer a coach: what you say makes the fighter, and the coach remembers it." },
   { h: "People who talk back", t: "Your coach, your family, a rival, a client: you answer in words, and they remember what you said." },
   { h: "The negotiating table", t: "Offers are argued out: reasons, a bluff, a clause for a clause, standing up to leave." },

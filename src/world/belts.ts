@@ -134,11 +134,11 @@ export function beltKindFor(w: World, promo: PromoId, div: DivisionId, a: string
   return "eliminator";
 }
 
-/** The rounds a fight is made for: five for a belt and for a Grand Prix final, and for the main event on the biggest stages. */
+/** The rounds a fight is made for: five for a belt and for a Grand Prix final, and for the main event on the biggest stages. ONE's main events go three unless there's a belt on them. */
 export function boutRounds(b: Bout, top: boolean): number {
   if (b.tw?.three) return 3;
   if (b.gp?.round === 2) return 5;
-  return roundsFor(PROMOTIONS[b.promo], isBeltFight(b), top && b.status !== "cancelled" && !(b.rtu && b.promo === "ufc"));
+  return roundsFor(PROMOTIONS[b.promo], isBeltFight(b), top && b.promo !== "one" && b.status !== "cancelled" && !(b.rtu && b.promo === "ufc"));
 }
 
 /** Bring a booked fight's stakes up to date with who holds the belts now. True if anything changed. */

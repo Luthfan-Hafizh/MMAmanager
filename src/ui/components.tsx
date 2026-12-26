@@ -1,6 +1,6 @@
 // Shared interface pieces.
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { flagUrl, countryOf } from "../data/countries";
 import { PROMOTIONS, type PromoId } from "../data/promotions";
@@ -132,6 +132,41 @@ export function Panel({ title, hint, acts, children, flush, className, jump, kee
       )}
       {!fold.folded && <div className={`panel-b${flush ? " flush" : ""}`}>{children}</div>}
     </section>
+  );
+}
+
+/**
+ * A page's two columns, and one panel that goes under whichever of them ends first, before anything
+ * is drawn, so neither leaves a hole beside the other. `float` is told whether it stands in the wide one.
+ */
+export function Columns({ main, side, float, className }: { main: ReactNode; side: ReactNode; float: (wide: boolean) => ReactNode; className?: string }) {
+  const a = useRef<HTMLDivElement>(null);
+  const b = useRef<HTMLElement>(null);
+  const [wide, setWide] = useState(false);
+  useLayoutEffect(() => {
+    const l = a.current;
+    const r = b.current;
+    if (!l || !r) return;
+    const tall = (el: HTMLElement) => [...el.children].reduce((n, x) => n + (x.classList.contains("col-float") ? 0 : (x as HTMLElement).offsetHeight + 12), 0);
+    const place = () => {
+      // One column (a phone): where it's written.
+      if (l.offsetTop !== r.offsetTop) return;
+      const extra = (l.querySelector<HTMLElement>(":scope > .col-float") ?? r.querySelector<HTMLElement>(":scope > .col-float"))?.offsetHeight ?? 0;
+      const [x, y] = [tall(l), tall(r)];
+      setWide(Math.abs(x + extra - y) < Math.abs(y + extra - x));
+    };
+    place();
+    const ro = new ResizeObserver(() => requestAnimationFrame(place));
+    ro.observe(l);
+    ro.observe(r);
+    return () => ro.disconnect();
+  });
+  const box = <div className="col-float">{float(wide)}</div>;
+  return (
+    <div className={`wrap page-body${className ? ` ${className}` : ""}`}>
+      <div className="stack" ref={a}>{main}{wide && box}</div>
+      <aside className="stack" ref={b}>{side}{!wide && box}</aside>
+    </div>
   );
 }
 

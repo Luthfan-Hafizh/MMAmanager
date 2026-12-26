@@ -7,7 +7,8 @@ import { nextDow, ymd, dayOf } from "../core/time";
 import { PROMOTIONS, PROMO_IDS, VENUES, type PromoId, RTU_DIVS, brandOn } from "../data/promotions";
 import { FIELD_LEAD, champPlans, planKey, roundName } from "./champdates";
 import type { MMAEvent, World } from "../model/types";
-import { nextId } from "./core";
+import { nextId, rankOf } from "./core";
+import { fridayLevel, oneCards, seriesName } from "./oneseries";
 import { type DivisionId } from "../data/divisions";
 
 const HORIZON = 200;
@@ -121,6 +122,11 @@ export function ensureSchedule(w: World, rng: Rng): void {
       added = scheduleRtu(w) || added;
       continue;
     }
+    // ONE's five series, from its own calendar (world/oneseries.ts).
+    if (id === "one") {
+      added = scheduleOne(w) || added;
+      continue;
+    }
     // The amateur championships, IMMAF's and GAMMA's, from one plan (world/champdates.ts).
     if (id === "immaf") {
       added = scheduleChamps(w) || added;
@@ -170,6 +176,44 @@ function createEvent(w: World, rng: Rng, id: PromoId, day: number): MMAEvent {
     return addEvent(w, { promo: id, name: `${p.short} Open ${number}`, day, city, country, venue: venueFor(rng, city, id, false), kind: "amateur", number });
   }
   return addEvent(w, { promo: id, name: `${brandOn(id, day).cards ?? p.short} ${number}`, day, city, country, venue: venueFor(rng, city, id, false), kind: "standard", number });
+}
+
+/** Where ONE's calendar has been put on the world's to. */
+const ONE_TO = "one:to";
+
+/**
+ * ONE's next cards, by the calendar (world/oneseries.ts). A save from before the five series has its
+ * numbered cards still without fights taken off, and the series begin four weeks on, so nobody booked
+ * loses a fight and the first cards have time to be made.
+ */
+function scheduleOne(w: World): boolean {
+  const ps = w.promos.one;
+  let from = ps.cityCount[ONE_TO];
+  if (from === undefined) {
+    const old = w.upcoming.filter((id) => w.events[id]?.promo === "one" && !w.events[id].series);
+    for (const id of old) {
+      if (w.events[id].bouts.length || w.events[id].home) continue;
+      delete w.events[id];
+      w.upcoming.splice(w.upcoming.indexOf(id), 1);
+    }
+    from = w.day + (old.length || w.day > w.start ? 27 : 1);
+    // Its roster was all one: those not up to the main roster yet go on Friday Fights, or there'd be nobody for it.
+    for (const f of Object.values(w.fighters)) {
+      if (f.promo !== "one" || f.status !== "active" || f.ctrl || !f.contract || f.contract.friday) continue;
+      if (fridayLevel(f) && rankOf(w, f) === null && ps.champs[f.div] !== f.id && ps.interim[f.div] !== f.id) f.contract.friday = true;
+    }
+  }
+  const to = w.day + HORIZON;
+  if (from >= to) return false;
+  ps.cityCount[ONE_TO] = to;
+  // A night of the old kind that already has its fights keeps the day.
+  const taken = new Set(w.upcoming.map((id) => w.events[id]).filter((e) => e.promo === "one" && !e.series).map((e) => e.day));
+  const cards = oneCards(from + 1, to).filter((c) => !taken.has(c.day));
+  for (const c of cards) {
+    const number = c.n ?? ps.counter++;
+    addEvent(w, { promo: "one", name: seriesName(c.series, number), day: c.day, city: c.city, country: c.country, venue: c.venue, kind: "standard", number, series: c.series });
+  }
+  return cards.length > 0;
 }
 
 /** The Contender Series: ten Tuesday nights from the first week of August. */
@@ -312,6 +356,6 @@ export function cardSection(ev: MMAEvent, index: number): "Main card" | "Prelims
     if (index < 9) return "Prelims";
     return "Early prelims";
   }
-  const main = ev.kind === "fightnight" ? 6 : ev.kind === "tryout" || ev.kind === "tournament" ? n : 5;
+  const main = ev.kind === "fightnight" || (ev.series && ev.series !== "numbered") ? 6 : ev.kind === "tryout" || ev.kind === "tournament" ? n : 5;
   return index < main ? "Main card" : "Prelims";
 }

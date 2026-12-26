@@ -5,7 +5,7 @@ import { useState, type CSSProperties } from "react";
 import { attrRange, fogWidth } from "../../career/intel";
 import { fansByPlace, fansWord } from "../../career/fans";
 import { compact, followers, heatOf } from "../../career/rivals";
-import { awayText, classLimit, weightText } from "../../career/shortnotice";
+import { awayText, classLimit, noCut, weightText } from "../../career/shortnotice";
 import { amateurBout } from "../../career/weighin";
 import { challengeOnMats, matsVenue, xsummary } from "../../career/xsport";
 import { ageAt, ageYears, clock, fmtDate, yearOf } from "../../core/time";
@@ -187,7 +187,7 @@ function Facts({ w, f }: { w: World; f: Fighter }) {
       ? ["Reach", <>About {f.reach}" <span className="dim">no published figure</span></>, `No source gives a figure for ${fullName(f)}: the game uses the usual reach for the height at ${DIVISIONS[f.div].name.toLowerCase()}`]
       : ["Reach", `${f.reach}" (${Math.round(f.reach * 2.54)} cm), ${ape === 0 ? "same as the height" : `${Math.abs(ape)}" ${ape > 0 ? "over" : "under"} the height`}`],
     ["Stance", `${f.stance.replace(/^./, (c) => c.toUpperCase())}`, f.stance === "switch" ? "Picks the stance for each opponent, and changes it mid-fight" : undefined],
-    ["Walks around at", `${Math.round(f.walk)} lb, fights at ${classLimit(f.promo, f.div)}`],
+    ["Walks around at", f.div === "HW" && noCut(f, classLimit(f.promo, f.div)) ? `${Math.round(f.walk)} lb, and fights at it` : `${Math.round(f.walk)} lb, fights at ${classLimit(f.promo, f.div)}`],
   ];
   if (f.build) rows.push(["Build", `${BUILDS[f.build].name}: ${BUILDS[f.build].sub.toLowerCase()}`]);
   rows.push(["Background", <>{ARTS[f.base].name}{f.pedigree ? <span className="dim"> {pedigreeText(f.pedigree)}</span> : null}</>]);
@@ -294,7 +294,7 @@ export function Overview({ f }: { f: Fighter }) {
       {f.ctrl && w.career.mode === "manager" && <ChapterPanel w={w} f={f} />}
       {f.ctrl && f.status === "active" && !f.amateur && (rank === "C" || rank === "IC") && <ReignPanel w={w} f={f} />}
       <AttrPanel w={w} f={f} />
-      <Flow min={430} max={2}>
+      <Flow min={360} max={3}>
         <Panel title="How the fights end" jump="Record" acts={<Link to={`/fighter/${f.id}/fights`} className="textlink">Every fight</Link>}>
           <Ends f={f} />
         </Panel>

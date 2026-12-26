@@ -444,7 +444,7 @@ export function Team({ id }: { id?: string }) {
   const best = useMemo(() => (fighter && f && fc ? bestHire(w, f, currentWeek(w, f, fc.plan).week) : null), [w, f, fc, fighter, fc?.plan, w.day, w.stamp, w.career.staffMarket, w.career.money]);
   if (!fighter || !f || !fc)
     return (
-      <Band eyebrow="Team" title="Each client has their own" sub="A client trains with the gym's coaches; the agency's own agents and analysts work for all of them.">
+      <Band title="Each client has their own" sub="A client trains with the gym's coaches; the agency's own agents and analysts work for all of them.">
         <div className="row" style={{ marginTop: 22 }}><Link to="/agency" className="btn primary">The agency</Link><Link to="/training" className="btn">Training</Link></div>
       </Band>
     );
@@ -461,7 +461,7 @@ export function Team({ id }: { id?: string }) {
   const shares = `Of each purse, ${listText([`${cuts.gym}% goes to the gym`, cuts.head ? `${cuts.head}% to your head coach` : "", cuts.manager ? `${cuts.manager}% to your manager` : ""].filter(Boolean))}.`;
   return (
     <>
-      <Stage {...teamStage(w, f, best, find)} size="md" />
+      <Stage {...teamStage(w, f, best, find)} />
       <div className="wrap page-body">
         <div className="stack">
           <Panel title="Your own people" hint={`${own.length ? "Then the jobs the gym or nobody does" : none ? "Who does each job now" : "Nobody yet: who does each job now, and what the market would add"}${none ? `. ${none}` : ""}`}>

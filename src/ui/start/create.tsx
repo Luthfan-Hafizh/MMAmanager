@@ -7,7 +7,7 @@ import { DIFFICULTY_NAMES, type Difficulty } from "../../career/difficulty";
 import { artProfile, ART_LEAN, bodyWalk, chosenStyle, inches, leavesOpen, openWords, previewOf, START, startPromo, stylesLine, TALENT, townOf, withAge, withArt, withDivision, withHeight, withSex } from "../../career/made";
 import { frameText as frameLine } from "../../career/moves";
 import { lowerStart, heightText, withA } from "../../core/util";
-import { apeBand, bodyEffects, BUILD_IDS, BUILDS, cutDifficulty, walkRange, type Build } from "../../data/body";
+import { apeBand, bodyEffects, BUILD_IDS, buildPounds, BUILDS, cutDifficulty, walkRange, type Build } from "../../data/body";
 import { COUNTRY_LIST, REGIONS, countryOf } from "../../data/countries";
 import { DIVISIONS, DIVISION_IDS, typicalWalk } from "../../data/divisions";
 import { FIGHT_STYLES, KIND_NAMES, STYLE_KINDS, styleFit, stylesForArt, type StyleKind } from "../../data/fightstyles";
@@ -123,7 +123,7 @@ export function CreateForm({ cf, setCf, onBack, onNext, part = 0, setPart = () =
 // ---------- the stage ----------
 
 function StageLine({ cf, m, part }: { cf: CreatedFighter; m: Made; part: number }): ReactNode {
-  if (part === 1) return m.cut.lb === 0 ? `No cut: fights at ${m.walk} lb, giving size away to those who cut.` : `Cuts ${m.cut.lb} lb (${Math.round(m.cut.pct * 100)}%) to make ${m.d.limit}: ${m.cut.label === "brutal" ? "a brutal cut" : `${m.cut.label === "easy" ? "an" : "a"} ${m.cut.label} cut`}.`;
+  if (part === 1) return cf.div === "HW" && m.cut.lb === 0 ? `Fights at ${m.walk} lb: a heavyweight can be anything up to ${m.d.limit}. ${m.walk < 235 ? "Light for one: quick feet and a deep tank against bigger, stronger men." : m.walk > 255 ? "One of the big ones: strength and power, and slower for it." : "About the middle of the class."}` : m.cut.lb === 0 ? `No cut: fights at ${m.walk} lb, giving size away to those who cut.` : `Cuts ${m.cut.lb} lb (${Math.round(m.cut.pct * 100)}%) to make ${m.d.limit}: ${m.cut.label === "brutal" ? "a brutal cut" : `${m.cut.label === "easy" ? "an" : "a"} ${m.cut.label} cut`}.`;
   if (part === 2) {
     const open = leavesOpen(cf.art);
     return <>{ARTS[cf.art].desc} {open.length ? <em title={`Hunted by: ${open.map((k) => huntersText(k, 2)).join("; ")}`}>It leaves {openWords(open)}.</em> : "It leaves nothing wide open."}</>;
@@ -244,7 +244,7 @@ function Body({ cf, setCf, m, attrs }: { cf: CreatedFighter; setCf: (c: CreatedF
   const { d, build, walk } = m;
   const [lo, hi] = walkRange(cf.div);
   // A new build carries its usual walking weight with it.
-  const setBuild = (b: Build) => setCf({ ...cf, build: b, walk: clamp(walk + Math.round((BUILDS[b].walk - BUILDS[build].walk) * d.limit), lo, hi) });
+  const setBuild = (b: Build) => setCf({ ...cf, build: b, walk: clamp(walk + Math.round(buildPounds(cf.div, b) - buildPounds(cf.div, build)), lo, hi) });
   const edge = cf.reach - d.reach;
   // Inside, long arms get jammed; a striking style built for close range folds them (at full mastery).
   const inside = FIGHT_STYLES[m.picks[0]];
@@ -272,7 +272,7 @@ function Body({ cf, setCf, m, attrs }: { cf: CreatedFighter; setCf: (c: CreatedF
               <Range value={cf.reach} min={cf.height - 5} max={cf.height + 9} step={0.5} label="Reach" text={inches(cf.reach)} onChange={(v) => setCf({ ...cf, reach: v })} />
               <small>{m.band.note}</small>
             </div>
-            <div className="mk-sl" title="Heavier is stronger on fight night; a harder cut drains the gas tank and the chin and makes missing weight likelier.">
+            <div className="mk-sl" title={cf.div === "HW" ? "Lighter is quicker and fitter, heavier is stronger and hits harder. Only past 265 is there a cut to make." : "Heavier is stronger on fight night; a harder cut drains the gas tank and the chin and makes missing weight likelier."}>
               <span className="mk-lv">Walking weight<b>{walk} lb</b></span>
               <Range value={walk} min={lo} max={hi} label="Walking weight" text={`${walk} pounds`} onChange={(v) => setCf({ ...cf, walk: v })} />
               <small>{frameLine(cf.height, walk, cf.div, build, cf.age, cf.reach)}</small>

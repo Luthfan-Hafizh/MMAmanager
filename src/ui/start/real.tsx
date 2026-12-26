@@ -72,6 +72,7 @@ export function RealPicker({ roster, seed, value, onPick, crumbs, out, onBack, o
         figs={p ? <><Fig n={recordOf(p)} k="Record" /><Fig n={ovr(p.f.attrs)} k="Overall" /><Fig n={p.rf.a} k="Years old" /></> : undefined}
       />
       <div className="wrap page-body mk-body">
+        <section className="panel">
         <div className="mk-find">
           <Seg value={from} onChange={setFrom} options={[{ v: "ufc", label: "UFC" }, { v: "pfl", label: "PFL" }, ...(scene.length ? [{ v: "regional" as const, label: scene.map((x) => PROMOTIONS[x].short).join(", ") }] : [])]} />
           <select className="input" value={div} aria-label="Weight class" onChange={(e) => setDiv(e.target.value as DivisionId | "all")}>
@@ -99,6 +100,7 @@ export function RealPicker({ roster, seed, value, onPick, crumbs, out, onBack, o
         </table>
         {rows.length === 0 && <p className="mk-none">Nobody fits all of that. Try another weight class, or everybody.</p>}
         {rows.length > 300 && <p className="mk-none">The first 300 of {rows.length}. A weight class or a name finds the rest.</p>}
+        </section>
       </div>
       <MakeFoot who={p ? p.rf.n : "Nobody picked yet"} say={p ? `${placeOf(p)}, ${DIVISIONS[p.rf.d].name.toLowerCase()}, ${PROMOTIONS[p.rf.p].short}` : `${rows.length} on this list`} back={{ go: onBack }} next={{ label: "Start career", go: onStart }} missing={p ? null : { text: "Pick a fighter from the list" }} busy={busy} />
     </div>

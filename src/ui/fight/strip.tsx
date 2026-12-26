@@ -11,7 +11,7 @@ import { isBeltFight, stakeFor } from "../../world/belts";
 import { nameLines } from "../../world/core";
 import { moneyline, oddsOf } from "../../world/odds";
 import { billNo, seriesLine, storyLabel } from "../../world/stories";
-import { awayText, boutLimit } from "../../career/shortnotice";
+import { awayText, boutLimit, limitText } from "../../career/shortnotice";
 import { Link } from "../router";
 
 export function FightStrip({ w, f, opp, b }: { w: World; f: Fighter; opp: Fighter; b: Bout }) {
@@ -41,7 +41,7 @@ export function FightStrip({ w, f, opp, b }: { w: World; f: Fighter; opp: Fighte
           {corner(f, "a")}
           <div className="fs-m">
             <b>{days <= 0 ? "Tonight" : days}</b>
-            <span>{days <= 0 ? ev?.city : <>{days === 1 ? "day to go" : "days to go"}<br />{fmtDate(b.day, { dow: true, year: false })}</>}</span>
+            <span>{days <= 0 ? ev?.city : `${days === 1 ? "day to go" : "days to go"}, ${fmtDate(b.day, { dow: true, year: false })}`}</span>
           </div>
           {corner(opp, "b")}
         </div>
@@ -56,7 +56,7 @@ export function FightStrip({ w, f, opp, b }: { w: World; f: Fighter; opp: Fighte
             {stake && <span className={`tag ${b.kind === "bmf" ? "bmf" : "gold"}`}>{stake}</span>}
             {b.farewell === f.id ? <span className="tag gold">Farewell fight</span> : story ? <span className="tag">{story}</span> : null}
             {ev && <><Link to={`/event/${ev.id}`} className="link">{ev.name}</Link>{billNo(w, b)} · {ev.venue}, {ev.city} · </>}
-            {b.rounds} × {b.roundSec / 60} min · {b.limit ? `${b.limit} lb catchweight` : `${DIVISIONS[b.div].name}, ${boutLimit(b)} lb${away ? `, ${away}` : ""}`}
+            {b.rounds} × {b.roundSec / 60} min · {b.limit ? `${b.limit} lb catchweight` : `${DIVISIONS[b.div].name}, ${limitText(b.div, boutLimit(b))}${away ? `, ${away}` : ""}`}
             {b.shortNotice && b.sub === f.id ? ` · stepped in on ${b.notice !== undefined ? noticeText(b.notice) : "short notice"}` : b.shortNotice ? " · new opponent on short notice" : ""}
             {series && <> · {series}</>}
           </p>

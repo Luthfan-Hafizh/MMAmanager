@@ -111,13 +111,15 @@ export function FightStage({ w, f, b, note }: { w: World; f: Fighter; b: Bout; n
   return (
     <section className="band corners td" aria-label="Next fight">
       <div className="wrap td-in">
-        {days <= 0 ? <Count n="Tonight" unit={ev?.city} long /> : <Count n={days} unit={days === 1 ? <>day<br />to go</> : <>days<br />to go</>} />}
+        {days <= 0 ? <Count n="Tonight" unit={ev?.city} long /> : <Count n={days} unit={days === 1 ? "day to go" : "days to go"} />}
         <div className="td-fight">
           <Bill
             a={{ first: nameLines(f).first, last: nameLines(f).last, line: line(me, true) }}
             b={{ first: nameLines(opp).first, last: nameLines(opp).last, line: line(them) }}
             mid={<><span className={isBeltFight(b) ? "gold" : ""}>{stake ?? "vs"}</span>{stake && <small>{b.rounds} rounds</small>}{!stake && <small>{b.rounds} rounds</small>}</>}
             wrap={(s, name) => <Link to={`/fighter/${s === "a" ? f.id : opp.id}`}>{name}</Link>}
+            max={42}
+            min={24}
           />
           {road && <Road stops={road} />}
           <div className="td-foot">
@@ -180,7 +182,7 @@ export function TodayStage({ w, f }: { w: World; f: Fighter }) {
   return (
     <section className="band td quiet">
       <div className="wrap td-in">
-        {q.count !== undefined ? <Count n={q.count} unit={q.count === 1 ? <>day<br />left</> : <>days<br />left</>} /> : null}
+        {q.count !== undefined ? <Count n={q.count} unit={q.count === 1 ? "day left" : "days left"} /> : null}
         <div className="td-fight">
           <h1><span className="first">{n.first} {n.last}</span>{q.title}</h1>
           <p className="sub">{q.sub}</p>
@@ -249,7 +251,7 @@ export function ShapePanel({ w, f }: { w: World; f: Fighter }) {
         {row("Fatigue", f.fatigue, f.fatigue > 70 ? "bad" : f.fatigue > 55 ? "warn" : "good", f.fatigue > 70 ? `${fatigueLabel(f.fatigue).text}: growth slows, injuries come` : f.fatigue > 55 ? "tired: growth slows a little" : moved ? `${moved > 0 ? "+" : "−"}${Math.abs(moved)} over the week` : undefined)}
         {row("Sharpness", f.sharp, "")}
         {row("Morale", f.morale, f.morale < 35 ? "bad" : "", mood ? `${mood.d > 0 ? "+" : "−"}${Math.abs(mood.d)}, ${lowerStart(mood.why)}` : undefined)}
-        <div className="shape-r plain"><span>Walking weight<em>{over > 0 ? `${over} lb over` : over < 0 ? `${-over} lb under` : "on"} the {limit} limit</em></span><b>{f.walk}</b></div>
+        <div className="shape-r plain"><span>Walking weight<em>{f.div === "HW" && over <= 0 ? "a heavyweight, and fights at it" : over > 0 ? `${over} lb over` : over < 0 ? `${-over} lb under` : "on"}{f.div === "HW" && over <= 0 ? "" : ` the ${limit} limit`}</em></span><b>{f.walk}</b></div>
         {r && <div className={`shape-r plain words${short ? " is-bad" : ""}`}><span>On the night<em>{short ? `${weeksText(short)} short of fit` : "as the camp stands"}</em></span><b>{short ? "Hurt" : prepText(r.night)}</b></div>}
         {f.injury && f.injury.until > w.day && <InjuryCard w={w} f={f} />}
         {f.susp > w.day && f.booked && <div className="notice warn small">{f.suspWhy ? `Suspended for ${f.suspWhy}` : "Medical suspension"} until {fmtDate(f.susp)}</div>}

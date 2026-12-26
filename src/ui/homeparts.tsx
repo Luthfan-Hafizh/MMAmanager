@@ -29,6 +29,7 @@ import { skipGuide } from "./guide";
 import { NeedBeat } from "./beat";
 import { TalkBeat } from "./pages/Talk";
 import { dayLine } from "./today";
+import { onSeries } from "../world/oneseries";
 
 // ---------- who waits for you ----------
 
@@ -245,8 +246,10 @@ export function DivisionTop({ w, f }: { w: World; f: Fighter }) {
 /** The next cards: your promotion's, and the UFC's between them. `wide`: in the main column, two abreast. */
 export function ComingCards({ w, promos, wide }: { w: World; promos: string[]; wide?: boolean }) {
   const seen = new Set<string>();
+  const ours = w.career.fighters.map((id) => w.fighters[id]).filter((f): f is Fighter => !!f);
   const list = [...new Set([...promos, "ufc"])]
-    .flatMap((p) => upcomingOf(w, p as never, 4))
+    // At ONE, the series your fighters are on: Friday Fights every week would push everything else off.
+    .flatMap((p) => upcomingOf(w, p as never).filter((e) => !e.series || ours.some((f) => f.promo === e.promo && onSeries(w, f, e))).slice(0, 4))
     .filter((e) => !seen.has(e.id) && seen.add(e.id))
     .sort((a, b) => a.day - b.day)
     .slice(0, wide ? 6 : 5);

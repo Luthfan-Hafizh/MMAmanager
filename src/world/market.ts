@@ -21,6 +21,8 @@ import { jobSecurity } from "./jobsecurity";
 import { amRankOf, bestMedal } from "./amateur";
 import { heldByChamp } from "./championships";
 import { elitePedigree, prospectValue, rollPedigree, straightToRegional } from "./pedigree";
+import { fridayLevel } from "./oneseries";
+import { FRIDAY_SHARE } from "../data/series";
 
 export function release(w: World, f: Fighter, why: string, text?: string): void {
   if (f.ctrl) return;
@@ -397,8 +399,10 @@ function signings(w: World, rng: Rng): void {
       const want = rosterTarget(promo, d);
       let need = Math.min(want - have, want - have > 6 ? 3 : 2);
       if (need <= 0) continue;
-      const cands = candidatesFor(w, promo, d);
-      cands.sort((a, b) => candidateScore(w, b) - candidateScore(w, a));
+      // ONE keeps Friday Fights full of newcomers: with too few on it, they're who it signs first.
+      const friday = promo === "one" && rosterOf(w, promo, d).filter((f) => f.contract?.friday).length < Math.round(want * FRIDAY_SHARE);
+      const cands = candidatesFor(w, promo, d, friday);
+      cands.sort((a, b) => (friday ? Number(fridayLevel(b)) - Number(fridayLevel(a)) : 0) || candidateScore(w, b) - candidateScore(w, a));
       if (p.tier === "regional" && shortOfContenders(w, promo, d, want)) {
         // A contender already on hand (from its local show, or a free agent) first, then one from elsewhere.
         const own = cands.find((f) => isContender(w, f));
@@ -473,7 +477,8 @@ export function stays(w: World, f: Fighter, when = String(w.day)): boolean {
   return (hashString(`${f.id}:${when}`) % 1000) / 1000 >= leaves;
 }
 
-function candidatesFor(w: World, promo: PromoId, d: DivisionId): Fighter[] {
+/** `friday`: ONE is looking for newcomers for Friday Fights, a level lower and from the local shows too. */
+function candidatesFor(w: World, promo: PromoId, d: DivisionId, friday = false): Fighter[] {
   const p = PROMOTIONS[promo];
   const out: Fighter[] = [];
   const consider = (f: Fighter) => {
@@ -492,12 +497,12 @@ function candidatesFor(w: World, promo: PromoId, d: DivisionId): Fighter[] {
       // Free agents: a winning record, or a proven veteran of real quality.
       if (!f.promo && !((o >= 68 && signable(f, 6, 2)) || (o >= 72 && signable(f, 5, 1.3)))) return;
     } else if (promo === "pfl" || promo === "one") {
-      if (o < 62 || age > 36) return;
+      if (o < (friday ? 56 : 62) || age > (friday && o < 62 ? 31 : 36)) return;
       if (!callsFrom(promo, f)) return;
       if (f.promo === "pfl" || f.promo === "one") return;
       if (f.promo === "ufc") return;
-      if (f.promo && PROMOTIONS[f.promo].tier === "regional" && !(isChampion(w, f) || (f.streak >= 3 && signable(f, 4, 1.3)))) return;
-      if (!f.promo && !signable(f, 5, 1.5)) return;
+      if (f.promo && (friday || PROMOTIONS[f.promo].tier === "regional") && !(isChampion(w, f) || (f.streak >= (friday ? 1 : 3) && signable(f, 4, 1.3)))) return;
+      if (!f.promo && !signable(f, friday ? 4 : 5, friday ? 1.3 : 1.5)) return;
     } else if (p.tier === "regional") {
       if (o < 55 || age > 36 || holdsOut(w, f)) return;
       if (f.promo && TIER_RANK[PROMOTIONS[f.promo].tier] >= TIER_RANK.regional) return;
@@ -515,7 +520,7 @@ function candidatesFor(w: World, promo: PromoId, d: DivisionId): Fighter[] {
   if (promo === "ufc") {
     for (const id of PROMO_IDS) if (PROMOTIONS[id].tier === "regional" || id === "pfl" || id === "one") for (const f of rosterOf(w, id, d)) consider(f);
   } else if (promo === "pfl" || promo === "one") {
-    for (const id of PROMO_IDS) if (PROMOTIONS[id].tier === "regional") for (const f of rosterOf(w, id, d)) consider(f);
+    for (const id of PROMO_IDS) if (PROMOTIONS[id].tier === "regional" || (friday && PROMOTIONS[id].tier === "local")) for (const f of rosterOf(w, id, d)) consider(f);
   } else if (p.tier === "regional") {
     const local = promoFor(p.region as RegionId, "local");
     if (local) for (const f of rosterOf(w, local.id, d)) consider(f);

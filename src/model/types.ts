@@ -11,6 +11,7 @@ import type { FightPlan } from "../engine/plan";
 import type { GpBracket } from "../world/grandprix";
 import type { WorldRules } from "../world/history";
 import type { FighterStyle, StyleId } from "../data/fightstyles";
+import type { SeriesId } from "../data/series";
 
 export type Stance = "orthodox" | "southpaw" | "switch";
 export type Attrs = Record<AttrKey, number>;
@@ -137,6 +138,8 @@ export interface Contract {
    * over after the fight, and a loss that made a fight of it still gets a deal (career/offers.ts endTrial).
    */
   stepIn?: boolean;
+  /** ONE's deal for Friday Fights: the main roster's contract is won there (world/oneseries.ts). */
+  friday?: boolean;
 }
 
 export interface Injury {
@@ -584,6 +587,8 @@ export interface MMAEvent {
   real?: boolean;
   /** Taken to a fighter's home, with them in the main event (career/homenight.ts): nothing else moves it. */
   home?: string;
+  /** Which of ONE's five series the card is in (data/series.ts). */
+  series?: SeriesId;
 }
 
 /** The amateur championships: a circuit's own, IMMAF's world championships, GAMMA's. */
@@ -861,6 +866,8 @@ export interface ContractOffer {
   matches?: PromoId;
   /** A one-fight deal from a pitch: win and the full deal follows. */
   trial?: boolean;
+  /** ONE's deal for Friday Fights (world/oneseries.ts). */
+  friday?: boolean;
   /** Made in a bidding war the agency started. */
   auction?: boolean;
   /** The promotion keeps a right to match another's offer (career/offers.ts). */
@@ -1638,6 +1645,8 @@ export interface World {
   amRankV?: number;
   /** The Fight IQ styles were given to the real fighters known for them (1). */
   iqv?: number;
+  /** The heavyweights were given weights of their own (1): before, they all walked near 248 lb (world/heavies.ts). */
+  hwv?: number;
   /** Everyone's techniques brought up to their level (world/knowhow.ts), once. */
   khv?: number;
   /** The archiving rules the old bouts were trimmed by (1: lines, ranks and leanings off ordinary fights after two years). */

@@ -67,7 +67,8 @@ export function Compare({ a, b }: { a?: string; b?: string }) {
             <>
               <h1 className="sr-only">{fullName(A)} against {fullName(B)}</h1>
               <Bill
-                max={104}
+                max={42}
+                min={24}
                 a={{ first: nameLines(A).first, last: nameLines(A).last, line: <>{standing(w, A)} · <b>{recordText(A)}</b></> }}
                 b={{ first: nameLines(B).first, last: nameLines(B).last, line: <>{standing(w, B)} · <b>{recordText(B)}</b></> }}
                 mid={<><span>vs</span><small>{Math.round(ovr(A.attrs))} and {Math.round(ovr(B.attrs))} overall</small></>}

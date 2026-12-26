@@ -424,8 +424,11 @@ export function* advanceDaySteps(w: World): Steps<Stop[]> {
     for (const ev of eventsOn(w, w.day)) {
       if (ev.status === "done") continue;
       // A card that never came together isn't held with nobody on it: it comes off the calendar.
-      if (!ev.bouts.length) {
+      // Nor is one of ONE's nights whose only MMA fell through: the rest of that card isn't the game's.
+      const off = !!ev.series && ev.bouts.every((id) => w.bouts[id]?.status === "cancelled" && !w.fighters[w.bouts[id].a]?.ctrl && !w.fighters[w.bouts[id].b]?.ctrl);
+      if (!ev.bouts.length || off) {
         w.upcoming = w.upcoming.filter((id) => id !== ev.id);
+        for (const id of ev.bouts) delete w.bouts[id];
         delete w.events[ev.id];
         continue;
       }

@@ -22,7 +22,7 @@ import { exportWorld } from "../../state/persist";
 import { changed, toast, useWorld } from "../../state/store";
 import { Band, Mark } from "../art";
 import { ChapterPanel } from "../chapter";
-import { Empty, FighterLink, Form, Loading, Ovr, Panel, RankBadge, rowLink } from "../components";
+import { Columns, Empty, FighterLink, Form, Loading, Ovr, Panel, RankBadge, rowLink } from "../components";
 import { FollowPanel } from "../followpanel";
 import { ComingCards, DivisionTop, storiesFor, talksWaiting, TopStories, Waiting, WeekCard } from "../homeparts";
 import { go, Link } from "../router";
@@ -39,29 +39,30 @@ export function Home() {
   // The fight tonight has the stage, with its button: it isn't said again under it.
   const needs = needsYou(w).filter((n) => n.kind !== "fight");
   const tonight = !!fightNight(w);
-  // A quiet day leaves the main column short: the coming cards go there.
-  const quiet = needs.length + talksWaiting(w).length + invitations(w).length < 2;
-  const cards = <ComingCards w={w} promos={f.promo ? [f.promo] : []} wide={quiet} />;
   return (
     <>
       <TodayStage w={w} f={f} />
-      <div className="wrap page-body today">
-        <div className="stack">
-          {(!tonight || needs.length + talksWaiting(w).length + invitations(w).length > 0) && <Waiting w={w} needs={needs} />}
-          <Notes w={w} />
-          <WeekCard w={w} f={f} />
-          <TopStories w={w} items={storiesFor(w)} />
-          {quiet && cards}
-        </div>
-        <aside className="stack">
-          <YouPanel w={w} f={f} />
-          <ShapePanel w={w} f={f} />
-          <ChapterPanel w={w} f={f} home />
-          <DivisionTop w={w} f={f} />
-          {!quiet && cards}
-          <FollowPanel w={w} />
-        </aside>
-      </div>
+      <Columns
+        className="today"
+        main={
+          <>
+            {(!tonight || needs.length + talksWaiting(w).length + invitations(w).length > 0) && <Waiting w={w} needs={needs} />}
+            <Notes w={w} />
+            <WeekCard w={w} f={f} />
+            <TopStories w={w} items={storiesFor(w)} />
+          </>
+        }
+        side={
+          <>
+            <YouPanel w={w} f={f} />
+            <ShapePanel w={w} f={f} />
+            <ChapterPanel w={w} f={f} home />
+            <DivisionTop w={w} f={f} />
+            <FollowPanel w={w} />
+          </>
+        }
+        float={(wide) => <ComingCards w={w} promos={f.promo ? [f.promo] : []} wide={wide} />}
+      />
     </>
   );
 }
@@ -103,7 +104,6 @@ function AgencyToday({ w }: { w: World }) {
       ) : (
         <Band
           className="quiet"
-          size="md"
           eyebrow={a.name}
           title={!clients.length ? "An agency is its clients" : "Nobody has a fight"}
           sub={!clients.length ? "Find a fighter who needs somebody, and pitch. The first signature is the hardest." : free ? `${free === 1 ? "One client is" : `${free} clients are`} fit and free. Offers come when the next cards are made, sooner if you ring the matchmakers.` : "Your clients are hurt, suspended, or thinking over an offer."}

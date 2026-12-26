@@ -19,6 +19,7 @@ import { acceptFight } from "../career/offers";
 import { ledger } from "../career/money";
 import { heldByRtu } from "./roadtoufc";
 import { chronicle } from "./history";
+import { bigCard } from "./oneseries";
 
 export interface GpBracket {
   id: string;
@@ -108,10 +109,11 @@ function nightFor(w: World, promo: PromoId, from: number, to: number, final: boo
   let bestScore = -Infinity;
   for (const id of w.upcoming) {
     const e = w.events[id];
-    if (!e || e.promo !== promo || e.status !== "planned" || e.rtu || e.champ) continue;
+    // ONE's brackets are fought on its bigger cards, not on Friday Fights or the members' late show.
+    if (!e || e.promo !== promo || e.status !== "planned" || e.rtu || e.champ || e.series === "friday" || e.series === "inner") continue;
     if (e.day < from) continue;
     if (e.day > to) break;
-    const s = (final && e.kind === "numbered" ? 20 : 0) + (e.kind === "numbered" ? 4 : 0) - (e.day - from) / 30;
+    const s = (final && bigCard(e) ? 20 : 0) + (bigCard(e) ? 4 : 0) - (e.day - from) / 30;
     if (s > bestScore) {
       best = e;
       bestScore = s;

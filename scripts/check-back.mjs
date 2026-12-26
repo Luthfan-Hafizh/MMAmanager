@@ -113,7 +113,7 @@ function tester() {
       const links = all("a[href^='#/']").filter((e) => first(e.getAttribute("href")) !== first(here) && (!to || to.test(e.getAttribute("href"))) && e.getClientRects().length);
       const a = links.sort((p, q) => Math.abs(p.getBoundingClientRect().top - mid) - Math.abs(q.getBoundingClientRect().top - mid))[0]
         // A page without one is left by the menu.
-        ?? (to ? null : [...document.querySelectorAll(".places a, .tabbar a")].find((e) => first(e.getAttribute("href")) !== first(here) && e.checkVisibility()));
+        ?? (to ? null : [...document.querySelectorAll(".side a, .tabbar a")].find((e) => first(e.getAttribute("href")) !== first(here) && e.checkVisibility()));
       if (!a) return { no: "no link to leave by" };
       a.click();
       if (!(await until(() => location.hash !== here && first(location.hash) !== first(here)))) return { no: "the link didn't turn the page" };

@@ -158,7 +158,7 @@ export const PROMOTIONS: Record<PromoId, PromoDef> = {
   one: D({
     id: "one", name: "ONE Championship", short: "ONE", tier: "league", region: "global", prestige: 66,
     eventsPerYear: 20, cardSize: 11, lead: 63, gap: 110, divisions: ["FLY", "BW", "FW", "LW", "WW", "MW", "LHW", "HW", "WSW", "WFLY"], rosterPerDiv: 18, rankSize: 5, roundSec: 300,
-    showLow: 8000, showHigh: 350000, firstNumber: 175, naming: "numbered",
+    showLow: 8000, showHigh: 350000, firstNumber: 174, naming: "numbered",
     cities: ["Bangkok, TH", "Bangkok, TH", "Bangkok, TH", "Singapore, SG", "Singapore, SG", "Manila, PH", "Jakarta, ID", "Tokyo, JP", "Kuala Lumpur, MY", "Lusail, QA", "Denver, US", "Seoul, KR"],
     day: 5, color: "#3a7bd5",
   }),
@@ -239,7 +239,7 @@ export function rosterTarget(promo: PromoId, d: DivisionId): number {
   const p = PROMOTIONS[promo];
   if (promo === "ufc") return Math.round(DIVISIONS[d].ufc * UFC_FILL);
   if (promo === "pfl") return DIVISIONS[d].sex === "F" ? 14 : 22;
-  if (promo === "one") return DIVISIONS[d].sex === "F" ? 12 : 18;
+  if (promo === "one") return DIVISIONS[d].sex === "F" ? 14 : 22;
   return Math.round(p.rosterPerDiv * (DIVISIONS[d].sex === "F" ? 0.6 : 1));
 }
 

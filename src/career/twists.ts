@@ -52,6 +52,7 @@ import { dropClient } from "./agency";
 import { tripMoved } from "./trip";
 import { cutOf } from "./share";
 import { youOr } from "./clientwords";
+import { beltCard, onSeries, sameLevel, staysPut } from "../world/oneseries";
 
 type Side = "a" | "b";
 const otherSide = (s: Side): Side => (s === "a" ? "b" : "a");
@@ -688,7 +689,7 @@ const WEEK: WeekDef[] = [
     // E12: a storm moves the card.
     id: "storm",
     days: [5, 8],
-    weight: (w, c) => (c.ev.real || c.ev.kind === "tournament" || c.ev.kind === "amateur" || c.ev.special || c.ev.home ? 0 : 0.5),
+    weight: (w, c) => (c.ev.real || c.ev.kind === "tournament" || c.ev.kind === "amateur" || c.ev.special || c.ev.home || staysPut(c.ev) ? 0 : 0.5),
     make: (w, rng, c) => {
       const to = stormMove(w, rng, c.ev);
       if (!to) return null;
@@ -942,7 +943,7 @@ const WEEK: WeekDef[] = [
 function laterCard(w: World, c: WeekCtx): MMAEvent | undefined {
   return w.upcoming
     .map((id) => w.events[id])
-    .filter((e): e is MMAEvent => !!e && e.promo === c.b.promo && e.status !== "done" && e.id !== c.ev.id && e.day - c.ev.day >= 14 && e.day - c.ev.day <= 56 && !e.rtu && !e.champ && e.kind !== "tournament")
+    .filter((e): e is MMAEvent => !!e && e.promo === c.b.promo && e.status !== "done" && e.id !== c.ev.id && e.day - c.ev.day >= 14 && e.day - c.ev.day <= 56 && !e.rtu && !e.champ && e.kind !== "tournament" && sameLevel(c.ev, e) && (!isBeltFight(c.b) || beltCard(e)))
     .sort((a, b) => a.day - b.day)[0];
 }
 
@@ -1795,10 +1796,10 @@ function lifeCtx(w: World, f: Fighter, fc: FighterCareer): LifeCtx {
 /** The promised fight, offered now: the next fitting card of the fighter's promotion five weeks to five months out (a numbered UFC card for the UFC). */
 function offerNamed(w: World, rng: Rng, f: Fighter, opp: Fighter): boolean {
   if (!f.promo || f.booked || opp.booked || opp.promo !== f.promo) return false;
-  const pref = (e: MMAEvent) => (f.promo === "ufc" && e.kind !== "numbered" ? 1 : 0);
+  const pref = (e: MMAEvent) => (beltCard(e) ? 0 : 1);
   const ev = w.upcoming
     .map((id) => w.events[id])
-    .filter((e): e is MMAEvent => !!e && e.promo === f.promo && e.status !== "done" && e.day - w.day >= 35 && e.day - w.day <= 150 && e.kind !== "tournament" && !e.rtu && !e.champ)
+    .filter((e): e is MMAEvent => !!e && e.promo === f.promo && e.status !== "done" && e.day - w.day >= 35 && e.day - w.day <= 150 && e.kind !== "tournament" && !e.rtu && !e.champ && onSeries(w, f, e))
     .sort((a, b) => pref(a) - pref(b) || a.day - b.day)[0];
   return !!ev && !!offerFight(w, rng, ev, f, opp);
 }

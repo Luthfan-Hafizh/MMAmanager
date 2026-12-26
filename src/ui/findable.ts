@@ -68,7 +68,7 @@ export const FINDABLE: Findable[] = [
   { label: "Hall of fame and records", to: "/legacy", keys: "hall of fame records legacy all time" },
   { label: "Saves", to: "/settings?tab=saves", panel: ["Saves"], keys: "save load backup export import file slot" },
   { label: "Data editor", to: "/settings?tab=saves", panel: ["Editor"], keys: "edit editor database data pack mod change fighters" },
-  { label: "Day or night", to: "/settings?tab=look", panel: ["Day or night"], keys: "night mode dark theme light appearance colours colour blind" },
+  { label: "Colour scheme", to: "/settings?tab=look", panel: ["Colour scheme"], keys: "day night gym mode dark theme light skin appearance colours colour blind" },
   { label: "Display and controls", to: "/settings?tab=look", panel: ["Display and controls"], keys: "full screen window keyboard shortcuts controller gamepad" },
   { label: "Difficulty", to: "/settings?tab=play", panel: ["Difficulty"], keys: "difficulty easy normal hard very hard help odds" },
   { label: "Media days, surprises, conversations", to: "/settings?tab=play", panel: ["How this career plays"], keys: "media day face-off team answers unexpected twists chaos calm talk pace speed text" },

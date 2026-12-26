@@ -122,6 +122,7 @@ export function Fighters() {
         }
       />
       <div className="wrap page-body al">
+      <section className="panel">
       <StickyTools>
         <select className="input" aria-label="Weight class" value={div} onChange={(e) => setDiv(e.target.value as DivisionId | "all")}>
           <option value="all">All weight classes</option>
@@ -157,6 +158,7 @@ export function Fighters() {
         {rows.length ? (
           <Table key={list.id} keep={`fighters:${list.id}`} cols={cols} rows={rows} rowKey={(f) => f.id} onRow={(f) => go(`/fighter/${f.id}`)} highlight={(f) => !!f.ctrl} initial={{ key: list.sort }} page={50} stick />
         ) : <Empty title="Nobody fits">{filtered ? "Take a filter away, or search another name." : "This list is empty today."}</Empty>}
+      </section>
       </div>
     </>
   );

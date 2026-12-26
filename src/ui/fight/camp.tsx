@@ -176,7 +176,6 @@ function Curves({ weeks }: { weeks: WeekCell[] }) {
           </g>
         ))}
       </svg>
-      <span className="cp-lim">Fatigue: too tired above this</span>
       {lines.map((l) => l.pt.map((p) => p && <i key={`${l.k}${p.i}`} className={`${l.k}${p.next ? " next" : ""}`} style={{ left: `${((p.i + 0.5) / n) * 100}%`, top: `${100 - p.v}%` }} title={`${l.k === "fatigue" ? "Fatigue" : "Sharpness"} after week ${weeks[p.i].n}: ${p.v}`} />))}
     </div>
   );
@@ -189,7 +188,7 @@ function CampBoard({ w, f, line }: { w: World; f: Fighter; line: CampLine }) {
   const weeks = line.weeks;
   const tone = (v: number | null) => (v === null ? undefined : v > 60 ? "bad" : v > 45 ? "warn" : undefined);
   const key = (
-    <span className="cp-key"><span className="fatigue">Fatigue</span><span className="sharp">Sharpness</span></span>
+    <span className="cp-key"><span className="fatigue">Fatigue</span><span className="sharp">Sharpness</span><span className="lim" title="Fatigue over this line slows the growth and brings injuries">Too tired</span></span>
   );
   return (
     <Panel
@@ -218,7 +217,7 @@ function CampBoard({ w, f, line }: { w: World; f: Fighter; line: CampLine }) {
           ))}
         </ol>
       ) : (
-        <table className="cp-board" style={{ minWidth: 120 + weeks.length * 84 }}>
+        <div className="cp-roll"><table className="cp-board" style={{ minWidth: 96 + weeks.length * 56 }}>
           <thead>
             <tr className="ph">
               <td />
@@ -239,7 +238,7 @@ function CampBoard({ w, f, line }: { w: World; f: Fighter; line: CampLine }) {
             <tr><th scope="row">Sparring</th>{weeks.map((c) => <td key={c.n} className={c.state}><span className="cp-dots" aria-hidden="true">{Array.from({ length: Math.min(c.spar ?? 0, 6) }, (_, i) => <i key={i} />)}</span>{spar(c)}</td>)}</tr>
             <tr><th scope="row">What comes</th>{weeks.map((c) => <td key={c.n} className={c.state}>{c.arrives.map((a) => <span key={a} className={a.startsWith("Hurt") ? "ow" : "ev"}>{a}</span>)}</td>)}</tr>
           </tbody>
-        </table>
+        </table></div>
       )}
     </Panel>
   );
@@ -257,7 +256,7 @@ function Row({ title, note, cells, children }: { title: ReactNode; note: ReactNo
         {cells.map((c) => (
           <button key={c.name} type="button" role="radio" aria-checked={c.on} className={c.on ? "on" : undefined} disabled={!!c.off} title={c.off} onClick={c.pick}>
             <b>{c.name}{c.tag && <em>{c.tag}</em>}</b>
-            <span className="p">{c.off ?? c.price}</span>
+            <span className={`p${(c.off ?? c.price).length <= 12 ? " short" : ""}`}>{c.off ?? c.price}</span>
             {!c.off && <span className={c.tone}>{c.does}</span>}
           </button>
         ))}
@@ -536,10 +535,10 @@ function ReadyPanel({ r, hurt }: { r: Ready; hurt?: string }) {
       <ul className="cp-parts">
         {r.parts.map((p) => (
           <li key={p.k}>
-            <span className="cp-bar" aria-hidden="true"><i className={p.night < 0 ? "neg" : "pos"} style={{ width: wide(p.night) }} /></span>
-            <p><b className={toneOf(p.night)}>{pts(p.night)}</b>{Math.round(p.now * 100) !== Math.round(p.night * 100) && <span>{pts(p.now)} today</span>}</p>
             <h4>{p.name}</h4>
-            <p>{p.note}</p>
+            <span className="cp-bar" aria-hidden="true"><i className={p.night < 0 ? "neg" : "pos"} style={{ width: wide(p.night) }} /></span>
+            <p className="cp-n"><b className={toneOf(p.night)}>{pts(p.night)}</b></p>
+            <p className="cp-why">{Math.round(p.now * 100) !== Math.round(p.night * 100) ? `${pts(p.now)} today. ` : ""}{capital(p.note)}</p>
           </li>
         ))}
       </ul>
@@ -619,13 +618,17 @@ export function CampTab(p: FightTabProps) {
   const rest = p.first ? warnings : warnings.slice(1);
   return (
     <>
-      <Stage size="sm" {...campStage({ ...p, line, r, warnings, onTape, win })} />
-      <div className="wrap page-body stack">
-        <CampBoard w={w} f={f} line={line} />
-        <CampChoices w={w} f={f} b={b} camp={camp} r={r} />
-        <ReadyPanel r={r} hurt={f.injury && f.injury.until > b.day ? f.injury.name : undefined} />
-        <TeamVoices w={w} f={f} list={rest} onTape={onTape} />
-        <CornerPanel w={w} f={f} b={b} />
+      <Stage {...campStage({ ...p, line, r, warnings, onTape, win })} />
+      <div className="wrap page-body cp-page">
+        <div className="stack">
+          <CampBoard w={w} f={f} line={line} />
+          <CampChoices w={w} f={f} b={b} camp={camp} r={r} />
+        </div>
+        <aside className="stack">
+          <ReadyPanel r={r} hurt={f.injury && f.injury.until > b.day ? f.injury.name : undefined} />
+          <TeamVoices w={w} f={f} list={rest} onTape={onTape} />
+          <CornerPanel w={w} f={f} b={b} />
+        </aside>
       </div>
     </>
   );

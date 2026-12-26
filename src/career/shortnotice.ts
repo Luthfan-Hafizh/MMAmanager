@@ -36,9 +36,14 @@ export function classLimit(promo: PromoId | null | undefined, div: DivisionId): 
   return promo === "one" ? ONE_LIMIT[div] : DIVISIONS[div].limit;
 }
 
-/** The weight a bout is at, as a card reads it: "Heavyweight, 265 lb", or "160 lb catchweight". */
+/** The weight a bout is at, as a card reads it: "Lightweight, 155 lb", "Heavyweight, up to 265 lb", or "160 lb catchweight". */
 export function weightText(b: Pick<Bout, "div" | "limit"> & { promo?: PromoId }): string {
-  return b.limit ? `${b.limit} lb catchweight` : `${DIVISIONS[b.div].name}, ${boutLimit(b)} lb`;
+  return b.limit ? `${b.limit} lb catchweight` : `${DIVISIONS[b.div].name}, ${limitText(b.div, boutLimit(b))}`;
+}
+
+/** A division's limit as it reads: "155 lb", and "up to 265 lb" at heavyweight, where few are near it. */
+export function limitText(div: DivisionId, limit = DIVISIONS[div].limit): string {
+  return div === "HW" ? `up to ${limit} lb` : `${limit} lb`;
 }
 
 /** A fight away from the fighter's own division: "a division up", "a division down", "2 divisions up". Empty at their own. */
@@ -207,6 +212,8 @@ export function findCall(w: World, ev: MMAEvent, b: Bout, stay: Fighter, days: n
     // The level, and whose roster.
     let debut: PromoId | undefined;
     const o = ovrOf(f.attrs);
+    // The main roster doesn't step down to Friday Fights; somebody from Friday Fights can step up.
+    if (ev.series === "friday" && f.promo === "one" && !f.contract?.friday) continue;
     if (f.promo !== ev.promo) {
       const mine = f.promo ? TIER_RANK[PROMOTIONS[f.promo].tier] : 1;
       const theirs = TIER_RANK[p.tier];
@@ -214,7 +221,7 @@ export function findCall(w: World, ev: MMAEvent, b: Bout, stay: Fighter, days: n
       if (f.promo && (PROMOTIONS[f.promo].tier === "major" || PROMOTIONS[f.promo].tier === "league") && f.contract && f.contract.left > 0) continue;
       if (theirs <= mine || theirs - mine > (listed ? 4 : 3) || title) continue;
       if (ev.promo === "ufc" && (o < 64 || f.rec.w < 5 || f.rec.w < f.rec.l * 2)) continue;
-      if ((ev.promo === "pfl" || ev.promo === "one") && (o < 60 || f.rec.w < 4 || f.rec.w < f.rec.l * 1.5)) continue;
+      if ((ev.promo === "pfl" || ev.promo === "one") && (o < (ev.series === "friday" ? 55 : 60) || f.rec.w < 4 || f.rec.w < f.rec.l * 1.5)) continue;
       if (p.tier === "regional" && (o < 52 || f.rec.w < 2)) continue;
       // Regional and local shows call fighters from their own region (a free agent's is where they train).
       if ((p.tier === "regional" || p.tier === "local") && p.region !== "global" && p.region !== (f.promo ? PROMOTIONS[f.promo].region : sceneOf(w, f))) continue;

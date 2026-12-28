@@ -24,4 +24,6 @@ export async function continueOn(): Promise<void> {
   if (!stop) return;
   if (stop.kind === "fight") go("/fightnight");
   else if ((stop.kind === "decision" || stop.kind === "message") && stop.ref) go(`/inbox/${stop.ref}`);
+  // A week went by and nothing stopped it: an old message or a talk that's over makes way for the new day.
+  else if (stop.kind === "week" && /^#\/(inbox\/|talk\/|media\/session\/|away\/)/.test(window.location.hash)) go("/");
 }

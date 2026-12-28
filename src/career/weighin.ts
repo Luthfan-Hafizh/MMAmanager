@@ -6,6 +6,7 @@
 // the fight and their money, hold out for a bigger share, or refuse it and
 // collect the show money. Then the face-off, in front of the cameras.
 
+import { habitOf } from "./habits";
 import { nutritionOf } from "./staff";
 import type { Rng } from "../core/rng";
 import { clamp, money, plural, chanceOf } from "../core/util";
@@ -208,7 +209,7 @@ function faceoffDecision(w: World, rng: Rng, b: Bout, f: Fighter, opp: Fighter, 
   const heat = heatOf(w, f.id, opp.id);
   const drain = w.career.fc[f.id]?.campCut ?? 0.15;
   const ev = w.events[b.ev];
-  if (w.career.teamMedia) {
+  if (habitOf(w, "faceoff") === "team") {
     // The team keeps it simple: a stare-down, or a handshake to cool real bad blood in a hot head.
     const move = heat >= 50 && f.pers.temperament < 10 ? "respect" : "stare";
     const text = faceoff(w, rng, b, f, opp, side, move);

@@ -43,14 +43,14 @@ export function NeedBeat({ w, n, first }: { w: World; n: Need; first: boolean })
   const cls = `btn${first ? " primary" : ""}`;
   if (n.kind === "guide")
     return (
-      <Beat v={{ name: n.from, initials: "?", color: "#33363f" }} about="" by={by} soon={days !== null && days <= 1} say={n.title} facts={n.line}>
+      <Beat v={{ name: n.from, initials: "?", color: "var(--p-matchmaker)" }} about="" by={by} soon={days !== null && days <= 1} say={n.title} facts={n.line}>
         <button className={cls} onClick={() => showGuide(guideNow(w))}>{n.label}</button>
         <button className="textlink" onClick={() => skipGuide(w)}>Skip the guide</button>
       </Beat>
     );
   if (n.kind === "fight")
     return (
-      <Beat v={{ name: "Fight night", initials: "!", color: "#c30f1c" }} about={n.line} say={n.title} tone="fight">
+      <Beat v={{ name: "Fight night", initials: "!", color: "var(--go)" }} about={n.line} say={n.title} tone="fight">
         <Link to={n.to ?? "/fightnight"} className="btn primary">{n.label}</Link>
       </Beat>
     );

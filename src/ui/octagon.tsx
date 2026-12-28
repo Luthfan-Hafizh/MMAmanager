@@ -145,7 +145,7 @@ function move(e: Fx, now: Now, body: (SVGGElement | null)[], ring: (SVGCircleEle
  * place: where the line on screen left the fight (the engine's now if none); n: the lines on screen,
  * for the drift; listen: the sounds as they play (useFightSound), for the moves.
  */
-export function Octagon({ sim, label, place, n, listen, children }: { sim: FightSim; label: string; place?: Place; n?: number; listen?: (fn: (e: Fx) => void) => () => void; /** What they are doing there, under where it is. */ children?: ReactNode }) {
+export function Octagon({ sim, label, place, n, listen, marks, children }: { sim: FightSim; /** Whose dot is whose: the two surnames (their first letters, or the corners' when they're the same). */ marks?: [string, string]; label: string; place?: Place; n?: number; listen?: (fn: (e: Fx) => void) => () => void; /** What they are doing there, under where it is. */ children?: ReactNode }) {
   const at = place ?? sim.whereNow();
   const lines = n ?? sim.log.length;
   // The angle the pair faces drifts a little with every new line, and turns more on the feet.
@@ -179,7 +179,7 @@ export function Octagon({ sim, label, place, n, listen, children }: { sim: Fight
         <g className="oc-b" ref={(el) => void (body.current[i] = el)}>
           {under ? <ellipse rx="11" ry="7" transform={`rotate(${(s.ang * 180) / Math.PI})`} /> : <circle r="9" />}
           <circle className="oc-ring" r="10" ref={(el) => void (ring.current[i] = el)} />
-          <text y="3.5" textAnchor="middle">{i === 0 ? "R" : "B"}</text>
+          <text y="3.5" textAnchor="middle">{marks && marks[0][0] !== marks[1][0] ? marks[i][0] : i === 0 ? "R" : "B"}</text>
         </g>
       </g>
     );

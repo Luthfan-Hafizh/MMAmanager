@@ -1,13 +1,14 @@
 // The amateur championships: the year's calendar as a row of dates, and the picked championship's
 // brackets, one weight at a time.
 
+import { useMemo } from "react";
 import { fmtDate, MONTHS, ymd, yearOf } from "../../core/time";
 import { DIVISIONS } from "../../data/divisions";
 import { PROMOTIONS, type PromoId } from "../../data/promotions";
 import type { AmBracket, ChampKind, MMAEvent, World } from "../../model/types";
 import { FIELD_LEAD } from "../../world/champdates";
-import { bracketsOf, champTitle } from "../../world/championships";
-import { fullName } from "../../world/core";
+import { bracketsOf, champTitle, likelyField } from "../../world/championships";
+import { amRecordText, fullName } from "../../world/core";
 import { Empty, Flag, Seg } from "../components";
 import { go, Link, useVisit } from "../router";
 import { Bracket, BracketName, BracketRow } from "../world/bracket";
@@ -116,9 +117,7 @@ export function Championships({ w, list, pick }: { w: World; list: ChampGroup[];
         })}
       />
       {!cur ? (
-        <Empty title="The brackets come with the field">
-          {pick.kind === "continental" ? "The circuit's top four at every weight, from the rankings on the day the field is named." : "Each country's best-ranked amateur at every weight, the eight best of them in each bracket."}
-        </Empty>
+        <Likely w={w} pick={pick} />
       ) : (
         <>
           <div className="am-pick">
@@ -128,6 +127,29 @@ export function Championships({ w, list, pick }: { w: World; list: ChampGroup[];
           <View w={w} t={cur} />
         </>
       )}
+    </>
+  );
+}
+
+/** Before the field is named: who would be in it today, weight by weight. */
+function Likely({ w, pick }: { w: World; pick: ChampGroup }) {
+  const ev = pick.ev;
+  const rule = pick.kind === "continental" ? "The circuit's top four at every weight" : "Each country's best-ranked amateur, the eight best of them in each bracket";
+  const cols = useMemo(() => (ev ? PROMOTIONS[pick.circuit ?? "immaf"].divisions.map((d) => ({ d, list: likelyField(w, ev, d) })).filter((x) => x.list.length > 1) : []), [w, w.day, ev, pick]);
+  if (!ev || !cols.length) return <Empty title="The brackets come with the field">{rule}, from the rankings on the day the field is named.</Empty>;
+  return (
+    <>
+      <p className="am-today"><b>If the field were named today</b> {rule}. The rankings can still move until {fmtDate(Math.max(ev.day - FIELD_LEAD[pick.kind], w.day), { year: false })}.</p>
+      <div className="rn-grid">
+        {cols.map(({ d, list }) => (
+          <article key={d} className="rn-col am-c">
+            <p className="rn-k">{DIVISIONS[d].name}</p>
+            <ol className="rn-list am-l">
+              {list.map((f, i) => <li key={f.id} className={f.ctrl ? "me" : undefined}><Link to={`/fighter/${f.id}`}><b>{i + 1}</b><Flag code={f.country} /><span>{fullName(f)}</span><small>{amRecordText(f)}</small></Link></li>)}
+            </ol>
+          </article>
+        ))}
+      </div>
     </>
   );
 }

@@ -300,7 +300,7 @@ export function helpers() {
     const ksw = Object.values(w.events).filter((e) => e.promo === "ksw" && e.status !== "done" && e.bouts.length > 5).sort((x, y) => x.day - y.day)[0];
     const star = Object.values(w.fighters).filter((x) => x.promo === "ksw" && x.real && x.status === "active").sort((x, y) => y.pop - x.pop)[0];
     const ways = ["week", "styles", "body", "gym"];
-    const list = ["home", "inbox", need && `inbox/${need.id}`, "contracts", "finances", "media", "talk", "away"];
+    const list = ["home", "inbox", need && `inbox/${need.id}`, "calendar", "contracts", "finances", "media", "talk", "away"];
     if (w.career.mode === "manager") {
       // The client with a fight booked says the most.
       const x = w.career.fighters.find((id) => w.fighters[id].booked && w.bouts[w.fighters[id].booked]?.status === "booked") ?? me;
@@ -319,8 +319,9 @@ export function helpers() {
   };
   const button = (re) => [...document.querySelectorAll("button")].find((b) => re.test(b.textContent.trim()) && !b.disabled);
   const rest = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Six seconds; longer only while the page itself says it's still loading (a computer with a lot to do).
   const until = async (f, ms = 6000) => {
-    for (let t = 0; t < ms; t += 40) {
+    for (let t = 0; t < ms || (t < 30000 && /Loading…\s*$/.test(document.getElementById("root")?.innerText ?? "")); t += 40) {
       const v = f();
       if (v) return v;
       await rest(40);
@@ -337,10 +338,10 @@ export function helpers() {
       (await until(() => button(/^Skip to the bell$/)))?.click();
       await until(() => bell() || end());
     };
-    if (step === "card") return (await window.__to("fightnight", "light")) && !!(await until(() => button(/^Watch live$/)));
+    if (step === "card") return (await window.__to("fightnight")) && !!(await until(() => button(/^Watch live$/)));
     // Asked for a later step first: into the cage before it.
     if (step !== "books" && !document.querySelector(".kb, .nt-end")) {
-      await window.__to("fightnight", "light");
+      await window.__to("fightnight");
       (await until(() => button(/^(Watch live|Back to the fight)$/)))?.click();
       if (!(await until(() => document.querySelector(".kb")))) return false;
     }
@@ -380,8 +381,8 @@ export function helpers() {
       return !!(await until(() => document.querySelector(".fr-rds")));
     }
     // The same night opened again later, from the books instead of the cage.
-    await window.__to("home", "light");
-    return (await window.__to("fightnight", "light")) && !!(await until(() => document.querySelector(".fr-rds")));
+    await window.__to("home");
+    return (await window.__to("fightnight")) && !!(await until(() => document.querySelector(".fr-rds")));
   };
   /** The guided first camp: where it stands, a control by its name, a button pressed, and the days until its next step. */
   window.__guide = {
@@ -417,12 +418,12 @@ export function helpers() {
     },
   };
   /** "light" (Day), "dark" (Night) or "gym". */
+  /** One of the game's schemes (state/theme.ts); the one it opens in when none is named. */
   const skin = (theme) => {
     const root = document.documentElement.dataset;
-    if (theme === "light" || !theme) delete root.theme;
+    root.skin = theme || "charcoal";
+    if (theme === "day") delete root.theme;
     else root.theme = "dark";
-    if (theme === "gym") root.skin = "gym";
-    else delete root.skin;
   };
   window.__theme = (theme) => {
     skin(theme);

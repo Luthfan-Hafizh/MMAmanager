@@ -7,7 +7,7 @@ import { COUNTRY_LIST, REGIONS, countryOf } from "../../data/countries";
 import type { Sex } from "../../data/divisions";
 import type { CreatedFighter } from "../../world/create";
 import { Seg } from "../components";
-import { Oct, SceneName, SceneStage, SoFar, Transcript } from "../scene";
+import { Oct, SceneName, SceneStage, SideBox, SoFar, Transcript } from "../scene";
 import { MakeBar, type Crumb } from "./frame";
 
 const SHORT = ["age", "scale", "before", "hit", "nick"];
@@ -25,12 +25,12 @@ export function Door({ seed, crumbs, out, onDone, onHand }: { seed: number; crum
       <SceneStage
         who={
           <>
-            <Oct initials="HC" size="lg" />
+            <Oct initials="HC" color="var(--p-coach)" size="lg" />
             <p className="tk-role">At the gym door</p>
             <SceneName name="The head coach" />
-            <p className="tk-stand">Every answer fills in your card. All of it can be changed before the first day.</p>
           </>
         }
+        side={<SideBox title="How this works"><p className="tk-stand">Every answer fills in your card. All of it can be changed before the first day.</p></SideBox>}
         far={<SoFar title="Your card" facts={doorCard(d)} none="Nothing on it yet." />}
       >
         <Transcript

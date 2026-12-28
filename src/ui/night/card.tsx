@@ -40,7 +40,7 @@ export function fightTitle(w: World, ev: MMAEvent, b: Bout): string {
   return stake ?? (b.order === 0 ? "The main event" : b.order === 1 ? "The co-main event" : cardSection(ev, b.order) === "Main card" ? "On the main card" : cardSection(ev, b.order) === "Prelims" ? "On the prelims" : "On the early prelims");
 }
 
-const MIC = "#55407a";
+const MIC = "var(--p-reporter)";
 
 /** A mark on the fighter's own corner: the bill keeps the corners as the commission set them. */
 const who = (w: World) => (w.career.mode === "manager" ? "your client" : "you");

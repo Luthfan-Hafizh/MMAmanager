@@ -67,7 +67,7 @@
 /* ---------- every session ---------- */
 .tsess td:first-child { font-size: 14px; }
 .tsess-c { display: inline-block; width: 4px; height: 16px; margin-right: 8px; border-radius: 2px; vertical-align: -3px; }
-.tsess-n { display: inline-grid; place-items: center; min-width: 21px; height: 21px; border-radius: 4px; background: var(--go); color: var(--on-go); font-size: 13px; }
+.tsess-n { display: inline-grid; place-items: center; min-width: 21px; height: 21px; border-radius: 4px; background: var(--pick); color: var(--on-pick); font-size: 13px; }
 .tsess tr.off td { color: var(--ink-3); }
 .tsess tr.off td b { font-weight: 600; }
 @media (max-width: 640px) {
@@ -111,21 +111,21 @@
 .sp-title { margin-bottom: 6px; font-weight: 700; font-size: 14px; line-height: 1.2; }
 /* The families, how many styles each has, and a tick on the one the pick is in. */
 .sp-fams { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 9px; }
-.sp-fam { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 4px 11px; border: 1px solid var(--line-2); border-radius: 7px; background: none; color: var(--ink-2); font-weight: 600; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.sp-fam { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 4px 11px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink-2); font-weight: 600; font-size: 13px; white-space: nowrap; cursor: pointer; }
 .sp-fam:hover { background: var(--sheet-2); color: var(--ink); }
-.sp-fam.on { border-color: var(--go); background: var(--go); color: var(--on-go); }
+.sp-fam.on { border-color: transparent; background: var(--pick); color: var(--on-pick); }
 .sp-fam i { font-style: normal; font-weight: 500; font-size: 13px; opacity: 0.72; }
 .sp-fam.sp-has::before { content: "\2713"; margin-right: -2px; font-size: 13px; font-weight: 850; line-height: 1; color: var(--red-ink); }
 .sp-fam.on.sp-has::before { color: inherit; }
 .sp-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); gap: 7px; }
-.sp-tile { display: flex; flex-direction: column; gap: 0; min-width: 0; padding: 7px 10px 8px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--sheet-2); color: var(--ink); text-align: left; cursor: pointer; transition: border-color 0.15s, background-color 0.15s; }
+.sp-tile { display: flex; flex-direction: column; gap: 0; min-width: 0; padding: 7px 10px 8px; border: 0; border-radius: var(--r-sm); background: var(--sheet-2); color: var(--ink); text-align: left; cursor: pointer; transition: border-color 0.15s, background-color 0.15s; }
 .sp-tile:hover { border-color: var(--ink-3); background: var(--sheet-3); }
 .sp-tile > b { font-weight: 600; font-size: 14px; line-height: 1.2; }
 .sp-tile > span { font-size: 13px; line-height: 1.35; color: var(--ink-3); }
 .sp-tile > i { display: flex; align-items: center; justify-content: space-between; gap: 7px; margin-top: auto; padding-top: 5px; font-style: normal; font-size: 13px; line-height: 1; color: var(--ink-3); }
 .sp-tile > i em { font-style: normal; font-weight: 600; color: var(--win-ink); white-space: nowrap; }
 .sp-tile > i em.is-now { color: var(--red-ink); } .sp-tile > i em.is-known { color: var(--ink-2); }
-.sp-tile.on { border-color: var(--go); background: var(--go-soft); box-shadow: inset 0 0 0 1px var(--go); }
+.sp-tile.on { border-color: transparent; background: var(--sheet-3); box-shadow: inset 3px 0 0 var(--go); }
 .sp-dots { display: inline-flex; gap: 3px; }
 .sp-dots s { width: 7px; height: 7px; border-radius: 50%; background: var(--line-2); }
 .sp-dots s.on { background: var(--win); }
@@ -186,9 +186,9 @@
 /* The tiles fill every row, the last one with the list of all the others beside them. */
 .tp-drill, .tp-drill > div { display: flex; flex-wrap: wrap; gap: 7px; }
 .tp-drill > div { display: contents; }
-.tp-dt { flex: 1 1 205px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; padding: 7px 11px 8px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--sheet-2); text-align: left; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.tp-dt { flex: 1 1 205px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; padding: 7px 11px 8px; border: 0; border-radius: var(--r-sm); background: var(--sheet-2); text-align: left; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
 .tp-dt:hover { border-color: var(--ink-3); background: var(--sheet-3); }
-.tp-dt.on { border-color: var(--go); background: var(--go-soft); box-shadow: inset 0 0 0 1px var(--go); }
+.tp-dt.on { border-color: transparent; background: var(--sheet-3); box-shadow: inset 3px 0 0 var(--go); }
 .tp-dt b { font-weight: 600; font-size: 14px; line-height: 1.35; }
 .tp-dt span { font-size: 13px; line-height: 1.45; color: var(--ink-2); }
 .tp-dt em { font-style: normal; font-weight: 600; font-size: 13px; color: var(--gold-ink); }

@@ -15,16 +15,16 @@ export interface Voice {
   color: string;
 }
 
-const SUIT = "#33363f";
-const MIC = "#55407a";
-const CARE = "#0c6b62";
-const MONEY = "#1c5a41";
-const HOME = "#86560f";
-const STAFF = "#6b3f22";
-const COACH = "#8d1d27";
+const SUIT = "var(--p-matchmaker)";
+const MIC = "var(--p-reporter)";
+const CARE = "var(--p-kid)";
+const MONEY = "var(--p-manager)";
+const HOME = "var(--p-family)";
+const STAFF = "var(--p-staff)";
+const COACH = "var(--p-coach)";
 
 /** The colour of a voice nobody in the people's list has, by what it's about. */
-const TONE: Record<(typeof MSG_TONE)[Message["kind"]], string> = { gold: "#7d5a12", red: COACH, green: MONEY, blue: "#27406f", amber: HOME };
+const TONE: Record<(typeof MSG_TONE)[Message["kind"]], string> = { gold: "var(--gold)", red: COACH, green: MONEY, blue: "var(--p-desk)", amber: HOME };
 
 const BY: [RegExp, string][] = [
   [/matchmaker|promoter|office$|events$|rankings$|contender series|road to ufc|^ufc|^pfl|^mvp|promotion/i, SUIT],

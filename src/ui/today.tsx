@@ -1,5 +1,5 @@
-// Today's stage and its rail (docs/plans/version-5-ui.md): the one thing this day is about, as large as
-// it is. A fight booked: the days left, the two names, the road to the night. None: why not, and the
+// Today's stage and the panels about you (docs/plans/version-6.md): the one thing this day is about, as
+// large as it is. A fight booked: the days left, the two names, the road to the night. None: why not, and the
 // one thing to do about it. Beside what waits: who you are right now, in numbers.
 
 import type { ReactNode } from "react";
@@ -27,9 +27,9 @@ import { heldBelt, isBeltFight, reignLine, stakeFor } from "../world/belts";
 import { firstName, formOf, fullName, isDoubleChamp, nameLines, otherRanks, p4pRank, rankLabel } from "../world/core";
 import { changed, toast } from "../state/store";
 import { InjuryCard } from "./advice";
-import { Mark } from "./art";
+import { CageLines, Mark } from "./art";
 import { Bill } from "./bill";
-import { Form, Panel, Spark } from "./components";
+import { Flag, Form, Panel, Spark } from "./components";
 import { fightPage } from "./fighttab";
 import { Link } from "./router";
 
@@ -107,19 +107,22 @@ export function FightStage({ w, f, b, note }: { w: World; f: Fighter; b: Bout; n
   const hurt = hurtFor(w, f, b);
   const road = roadOf(w, f, b);
   const stake = stakeFor(w, b, f.id) ?? (b.farewell === f.id ? "Farewell fight" : b.order === 0 ? "Main event" : b.order === 1 ? "Co-main event" : null);
-  const line = (x: typeof me, you?: boolean) => `${x.rank ? `${x.rank} · ` : ""}${x.rec}${x.am ? " amateur" : ""}${you ? (w.career.mode === "manager" ? " · your client" : " · you") : ""}`;
+  const line = (x: typeof me) => `${x.rank ? `${x.rank} · ` : ""}${x.rec}${x.am ? " amateur" : ""}`;
+  // What the bookmakers' line makes of it, as a chance to win.
+  const win = b.odds === undefined ? null : Math.round((b.a === f.id ? b.odds : 1 - b.odds) * 100);
   return (
     <section className="band corners td" aria-label="Next fight">
       <div className="wrap td-in">
+        <CageLines />
         {days <= 0 ? <Count n="Tonight" unit={ev?.city} long /> : <Count n={days} unit={days === 1 ? "day to go" : "days to go"} />}
         <div className="td-fight">
           <Bill
-            a={{ first: nameLines(f).first, last: nameLines(f).last, line: line(me, true) }}
-            b={{ first: nameLines(opp).first, last: nameLines(opp).last, line: line(them) }}
-            mid={<><span className={isBeltFight(b) ? "gold" : ""}>{stake ?? "vs"}</span>{stake && <small>{b.rounds} rounds</small>}{!stake && <small>{b.rounds} rounds</small>}</>}
+            a={{ first: nameLines(f).first, last: nameLines(f).last, line: <><Flag code={f.country} /> {line(me)}{win !== null && <> · <b>{win}% to win</b></>}</> }}
+            b={{ first: nameLines(opp).first, last: nameLines(opp).last, line: <>{line(them)} <Flag code={opp.country} /></> }}
+            mid={<><span className={isBeltFight(b) ? "gold" : ""}>{stake ?? "vs"}</span><small>{b.rounds} rounds · {DIVISIONS[b.div].name.toLowerCase()}</small></>}
             wrap={(s, name) => <Link to={`/fighter/${s === "a" ? f.id : opp.id}`}>{name}</Link>}
-            max={42}
-            min={24}
+            max={64}
+            min={28}
           />
           {road && <Road stops={road} />}
           <div className="td-foot">
@@ -182,6 +185,7 @@ export function TodayStage({ w, f }: { w: World; f: Fighter }) {
   return (
     <section className="band td quiet">
       <div className="wrap td-in">
+        <CageLines />
         {q.count !== undefined ? <Count n={q.count} unit={q.count === 1 ? "day left" : "days left"} /> : null}
         <div className="td-fight">
           <h1><span className="first">{n.first} {n.last}</span>{q.title}</h1>
@@ -251,7 +255,7 @@ export function ShapePanel({ w, f }: { w: World; f: Fighter }) {
         {row("Fatigue", f.fatigue, f.fatigue > 70 ? "bad" : f.fatigue > 55 ? "warn" : "good", f.fatigue > 70 ? `${fatigueLabel(f.fatigue).text}: growth slows, injuries come` : f.fatigue > 55 ? "tired: growth slows a little" : moved ? `${moved > 0 ? "+" : "−"}${Math.abs(moved)} over the week` : undefined)}
         {row("Sharpness", f.sharp, "")}
         {row("Morale", f.morale, f.morale < 35 ? "bad" : "", mood ? `${mood.d > 0 ? "+" : "−"}${Math.abs(mood.d)}, ${lowerStart(mood.why)}` : undefined)}
-        <div className="shape-r plain"><span>Walking weight<em>{f.div === "HW" && over <= 0 ? "a heavyweight, and fights at it" : over > 0 ? `${over} lb over` : over < 0 ? `${-over} lb under` : "on"}{f.div === "HW" && over <= 0 ? "" : ` the ${limit} limit`}</em></span><b>{f.walk}</b></div>
+        <div className="shape-r plain"><span>Weight<em>{f.div === "HW" && over <= 0 ? "a heavyweight, and fights at it" : over > 0 ? `${over} lb over` : over < 0 ? `${-over} lb under` : "on"}{f.div === "HW" && over <= 0 ? "" : ` the ${limit} limit`}</em></span><b>{f.walk}</b></div>
         {r && <div className={`shape-r plain words${short ? " is-bad" : ""}`}><span>On the night<em>{short ? `${weeksText(short)} short of fit` : "as the camp stands"}</em></span><b>{short ? "Hurt" : prepText(r.night)}</b></div>}
         {f.injury && f.injury.until > w.day && <InjuryCard w={w} f={f} />}
         {f.susp > w.day && f.booked && <div className="notice warn small">{f.suspWhy ? `Suspended for ${f.suspWhy}` : "Medical suspension"} until {fmtDate(f.susp)}</div>}

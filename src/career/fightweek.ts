@@ -2,13 +2,14 @@
 // the money that follows, and how both fighters arrive on the night. After a
 // win, the microphone: call someone out, or ask for the title shot.
 
+import { habitOf } from "./habits";
 import { cleanFinish } from "../engine/sim";
 import type { Rng } from "../core/rng";
 import { chanceOf, clamp, money, withA } from "../core/util";
 import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS } from "../data/promotions";
 import type { Bout, Fighter, World } from "../model/types";
-import { addNews, fullName, rankOf, isChampion, touch, withRng } from "../world/core";
+import { addNews, fullName, rankOf, isChampion, rosterOf, touch, withRng } from "../world/core";
 import { rtuLabel } from "../world/roadtoufc";
 import { billNo } from "../world/stories";
 import { notify, closeMessages } from "./inbox";
@@ -78,7 +79,7 @@ export function fightWeekDaily(w: World, rng: Rng): void {
         : oppTone === "confident"
           ? `${opp.surname} says it won't go the distance.`
           : `${opp.surname} has been respectful all week.`;
-    if (w.career.teamMedia) {
+    if (habitOf(w, "media") === "team") {
       // The team takes the questions: calm for most, a prediction from a fighter who likes the cameras.
       const tone: Tone = f.pers.controversy >= 13 ? "confident" : "respect";
       const text = answerMedia(w, b, f, tone);
@@ -176,9 +177,14 @@ export function calloutTargets(w: World, f: Fighter): Fighter[] {
     for (const id of ranks.slice(-4)) add(id);
   }
   if (!out.length) {
-    // No rankings here: the best of the division on a run.
-    const pool = Object.values(w.fighters).filter((x) => x.promo === f.promo && x.div === f.div && x.id !== f.id && x.status === "active" && x.streak >= 1);
-    pool.sort((a, b) => b.elo - a.elo);
+    // No rankings here: whoever is on a run a step above. The champion's name is for somebody with a run of
+    // their own: one win and a shout at the champion gets you laughed at.
+    const run = f.streak >= 3;
+    const belt = ps.champs[f.div];
+    const pool = rosterOf(w, f.promo, f.div).filter((x) => x.id !== f.id && x.streak >= 1 && (run || x.id !== belt));
+    const want = f.elo + (run ? 90 : 35);
+    pool.sort((a, b) => Math.abs(a.elo - want) - Math.abs(b.elo - want) || (a.id < b.id ? -1 : 1));
+    if (run) add(belt);
     for (const x of pool.slice(0, 3)) add(x.id);
   }
   return out.slice(0, 3);

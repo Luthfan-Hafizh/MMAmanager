@@ -1,5 +1,6 @@
-// Today (docs/plans/version-5-ui.md): the stage says what this day is about, "Waiting for you" is
-// everybody who wants something, and beside them is who you are and the shape you're in. An agency's
+// Today (docs/plans/version-6.md): the stage says what this day is about, "For you" is everybody who
+// wants something and "Since" what the days brought; beside them the week, the division, the shape
+// you're in and the goal. An agency's
 // Today is its clients'; after the last fight it's the doors that open next.
 
 import { lazy, Suspense, useState, type ReactNode } from "react";
@@ -22,9 +23,9 @@ import { exportWorld } from "../../state/persist";
 import { changed, toast, useWorld } from "../../state/store";
 import { Band, Mark } from "../art";
 import { ChapterPanel } from "../chapter";
-import { Columns, Empty, FighterLink, Form, Loading, Ovr, Panel, RankBadge, rowLink } from "../components";
+import { Empty, FighterLink, Form, Loading, Ovr, Panel, RankBadge, rowLink, Thirds } from "../components";
 import { FollowPanel } from "../followpanel";
-import { ComingCards, DivisionTop, storiesFor, talksWaiting, TopStories, Waiting, WeekCard } from "../homeparts";
+import { ComingCards, DivisionTop, SincePanel, storiesFor, talksWaiting, TopStories, Waiting, WeekCard } from "../homeparts";
 import { go, Link } from "../router";
 import { FightStage, ShapePanel, TodayStage, YouPanel } from "../today";
 
@@ -42,26 +43,29 @@ export function Home() {
   return (
     <>
       <TodayStage w={w} f={f} />
-      <Columns
-        className="today"
-        main={
+      <Thirds
+        className="tdg"
+        cols={[
           <>
             {(!tonight || needs.length + talksWaiting(w).length + invitations(w).length > 0) && <Waiting w={w} needs={needs} />}
             <Notes w={w} />
-            <WeekCard w={w} f={f} />
-            <TopStories w={w} items={storiesFor(w)} />
-          </>
-        }
-        side={
+            <SincePanel w={w} />
+          </>,
           <>
-            <YouPanel w={w} f={f} />
+            <WeekCard w={w} f={f} />
+            <DivisionTop w={w} f={f} />
+          </>,
+          <>
             <ShapePanel w={w} f={f} />
             <ChapterPanel w={w} f={f} home />
-            <DivisionTop w={w} f={f} />
-            <FollowPanel w={w} />
-          </>
-        }
-        float={(wide) => <ComingCards w={w} promos={f.promo ? [f.promo] : []} wide={wide} />}
+          </>,
+        ]}
+        floats={[
+          { key: "news", el: <TopStories w={w} items={storiesFor(w)} narrow /> },
+          { key: "cards", el: <ComingCards w={w} promos={f.promo ? [f.promo] : []} /> },
+          { key: "you", el: <YouPanel w={w} f={f} /> },
+          { key: "follow", el: <FollowPanel w={w} /> },
+        ]}
       />
     </>
   );
@@ -119,6 +123,7 @@ function AgencyToday({ w }: { w: World }) {
         <div className="stack">
           <Waiting w={w} needs={needs} />
           <Notes w={w} />
+          <SincePanel w={w} />
           <Panel title="The stable" hint={free ? `${free} fit and without a fight` : undefined} acts={<Link to="/scouting" className="textlink">Sign fighters</Link>}>
             {clients.length === 0 ? (
               <Empty title="No clients yet">The fighters you sign are listed here, with what each of them is doing.</Empty>

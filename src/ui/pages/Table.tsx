@@ -20,14 +20,14 @@ import { clausesOf, OfferNotes, OffersTable } from "../business/offers";
 import { confirmBox, Empty, Panel } from "../components";
 import { SignDialog } from "../contractpaper";
 import { go, Link } from "../router";
-import { forPage, MoodBar, Oct, SceneName, SceneStage, Transcript, type Choice } from "../scene";
+import { forPage, MoodBar, Oct, SceneName, SceneStage, SideBox, Transcript, type Choice } from "../scene";
 
 /** One line of the paper: the number, and what it was when you sat down. */
 function Line({ k, v, was, big }: { k: string; v: string; was?: string; big?: boolean }) {
   const moved = was !== undefined && was !== v;
   return (
     <div className={`tk-fact${big ? "" : " words"}${moved ? " good" : ""}`}>
-      {big ? <><b>{v}</b><span>{k}{moved && <em>was {was}</em>}</span></> : <><span>{k}</span><b>{v}</b>{moved && <em>was {was}</em>}</>}
+      {big ? <><span>{k}{moved && <em>was {was}</em>}</span><b>{v}</b></> : <><span>{k}</span><b>{v}</b>{moved && <em>was {was}</em>}</>}
     </div>
   );
 }
@@ -38,15 +38,14 @@ function PaperNow({ o }: { o: ContractOffer }) {
   // Walked away from, or taken back: it's only what could have been.
   const off = o.status !== "open" && o.status !== "accepted";
   return (
-    <div className={`tk-facts bd-paper${off ? " is-off" : ""}`}>
-      <div className="label">{off ? "What was on the paper" : o.status === "accepted" ? "The deal, signed" : "On the paper now"}</div>
+    <SideBox title={off ? "What was on the paper" : o.status === "accepted" ? "The deal, signed" : "On the paper now"} className={`tk-facts bd-paper${off ? " is-off" : ""}`}>
       <Line big k={o.win ? "To show" : "A fight, win or lose"} v={money(o.show)} was={money(from.show)} />
       {o.win > 0 && <Line big k="To win, on top" v={money(o.win)} was={money(from.win)} />}
       <Line big k={o.fights === 1 ? "Fight" : "Fights"} v={String(o.fights)} was={String(from.fights)} />
       <Line k="A fight, all in" v={`About ${money(perFight(o.show, o.win))}`} />
       {o.signBonus > 0 && <Line k="The day it's signed" v={money(o.signBonus)} />}
       {extras.length > 0 && <Line k="Clauses" v={capital(extras.join(", "))} />}
-    </div>
+    </SideBox>
   );
 }
 
@@ -157,21 +156,17 @@ export function DealTable({ oid }: { oid: string }) {
   return (
     <>
       <SceneStage
+        light="office"
         who={
           <>
-            <Oct initials={initialsOf(p.short)} color="#33363f" size="lg" />
+            <Oct initials={initialsOf(p.short)} color="var(--p-matchmaker)" size="lg" />
             <p className="tk-role">{The(o.promo)} matchmaker, across the table{many ? `, about ${fullName(f)}` : ""}</p>
             <SceneName name={p.short} />
             <MoodBar label="Their patience" word={pat.word} v={pat.v} />
             <MoodBar label={w.career.mode === "manager" ? "Between them" : "Between you"} word={`${rapportLabel(rap)} terms`} v={rap} />
-            {read && (
-              <div className="tk-mem">
-                <div className="label">{adv.name}, quietly</div>
-                <p>{read.headline}</p>
-              </div>
-            )}
           </>
         }
+        side={read && <SideBox title={`${adv.name}, quietly`}><p className="tk-stand">{read.headline}</p></SideBox>}
         far={<PaperNow o={o} />}
       >
         <Transcript

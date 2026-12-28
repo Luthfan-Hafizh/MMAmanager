@@ -45,18 +45,18 @@ export interface SessionDef {
  * novice's head, whose fights ended early one way or the other. What a session gives in all is the same.
  */
 export const SESSIONS: Record<SessionId, SessionDef> = {
-  boxing: { id: "boxing", name: "Boxing", short: "BOX", area: "striking", attrs: { boxing: 0.85, strikeDef: 0.6, counters: 0.45, footwork: 0.35, power: 0.2, workRate: 0.2, speed: 0.15, discipline: 0.15 }, load: 6, risk: 1, sharp: 1, color: "#e5484d" },
-  kickboxing: { id: "kickboxing", name: "Kickboxing", short: "KBX", area: "striking", attrs: { kicks: 0.85, footwork: 0.4, boxing: 0.3, strikeDef: 0.25, power: 0.2, toughness: 0.15, workRate: 0.15, clinchStrikes: 0.1 }, load: 7, risk: 1.2, sharp: 1, color: "#f76b15" },
-  muaythai: { id: "muaythai", name: "Muay Thai & clinch", short: "MT", area: "striking", attrs: { clinchStrikes: 0.85, kicks: 0.5, clinchControl: 0.45, toughness: 0.2, aggression: 0.15, composure: 0.15 }, load: 7, risk: 1.3, sharp: 1, color: "#ffb224" },
-  wrestling: { id: "wrestling", name: "Wrestling", short: "WRS", area: "wrestling", attrs: { takedowns: 0.85, tdd: 0.8, topControl: 0.6, clinchControl: 0.5, scrambles: 0.3, strength: 0.2, groundStrikes: 0.2, cardio: 0.15, heart: 0.15 }, load: 8, risk: 1.4, sharp: 0.8, color: "#3e63dd" },
-  bjj: { id: "bjj", name: "Jiu-jitsu", short: "BJJ", area: "grappling", attrs: { subs: 0.85, subDef: 0.8, bottomGame: 0.7, passing: 0.65, scrambles: 0.3, topControl: 0.25, composure: 0.15 }, load: 6, risk: 1.1, sharp: 0.6, color: "#8e4ec6" },
-  sparring: { id: "sparring", name: "MMA sparring", short: "SPR", area: "head", attrs: { fightIQ: 0.55, composure: 0.55, groundStrikes: 0.35, discipline: 0.3, aggression: 0.25, workRate: 0.25, clinchStrikes: 0.2, scrambles: 0.15, tdd: 0.15, heart: 0.15 }, load: 9, risk: 2.4, sharp: 3, color: "#d6409f" },
-  drilling: { id: "drilling", name: "Technique drilling", short: "DRL", area: "head", attrs: { fightIQ: 0.15 }, load: 4, risk: 0.5, sharp: 0.5, color: "#12a594" },
-  strength: { id: "strength", name: "Strength", short: "STR", area: "sc", attrs: { strength: 0.85, chin: 0.65, power: 0.45, toughness: 0.4 }, load: 7, risk: 0.9, sharp: 0, color: "#978365", how: { chin: "neck work" } },
-  conditioning: { id: "conditioning", name: "Conditioning", short: "CON", area: "sc", attrs: { cardio: 0.85, recovery: 0.6, workRate: 0.4, speed: 0.15, heart: 0.1 }, load: 8, risk: 0.8, sharp: 0.5, color: "#30a46c" },
-  film: { id: "film", name: "Film study", short: "FLM", area: "head", attrs: { fightIQ: 0.9, discipline: 0.4, counters: 0.25, composure: 0.25 }, load: 1, risk: 0, sharp: 0, color: "#0090ff" },
-  recovery: { id: "recovery", name: "Recovery", short: "REC", area: "sc", attrs: {}, load: -8, risk: -0.4, sharp: 0, color: "#6b7280" },
-  rest: { id: "rest", name: "Rest", short: "OFF", area: "head", attrs: {}, load: -12, risk: -0.8, sharp: -0.4, color: "#3f4651" },
+  boxing: { id: "boxing", name: "Boxing", short: "BOX", area: "striking", attrs: { boxing: 0.85, strikeDef: 0.6, counters: 0.45, footwork: 0.35, power: 0.2, workRate: 0.2, speed: 0.15, discipline: 0.15 }, load: 6, risk: 1, sharp: 1, color: "var(--k-strike)" },
+  kickboxing: { id: "kickboxing", name: "Kickboxing", short: "KBX", area: "striking", attrs: { kicks: 0.85, footwork: 0.4, boxing: 0.3, strikeDef: 0.25, power: 0.2, toughness: 0.15, workRate: 0.15, clinchStrikes: 0.1 }, load: 7, risk: 1.2, sharp: 1, color: "var(--k-strike)" },
+  muaythai: { id: "muaythai", name: "Muay Thai & clinch", short: "MT", area: "striking", attrs: { clinchStrikes: 0.85, kicks: 0.5, clinchControl: 0.45, toughness: 0.2, aggression: 0.15, composure: 0.15 }, load: 7, risk: 1.3, sharp: 1, color: "var(--k-strike)" },
+  wrestling: { id: "wrestling", name: "Wrestling", short: "WRS", area: "wrestling", attrs: { takedowns: 0.85, tdd: 0.8, topControl: 0.6, clinchControl: 0.5, scrambles: 0.3, strength: 0.2, groundStrikes: 0.2, cardio: 0.15, heart: 0.15 }, load: 8, risk: 1.4, sharp: 0.8, color: "var(--k-wrestle)" },
+  bjj: { id: "bjj", name: "Jiu-jitsu", short: "BJJ", area: "grappling", attrs: { subs: 0.85, subDef: 0.8, bottomGame: 0.7, passing: 0.65, scrambles: 0.3, topControl: 0.25, composure: 0.15 }, load: 6, risk: 1.1, sharp: 0.6, color: "var(--k-grapple)" },
+  sparring: { id: "sparring", name: "MMA sparring", short: "SPR", area: "head", attrs: { fightIQ: 0.55, composure: 0.55, groundStrikes: 0.35, discipline: 0.3, aggression: 0.25, workRate: 0.25, clinchStrikes: 0.2, scrambles: 0.15, tdd: 0.15, heart: 0.15 }, load: 9, risk: 2.4, sharp: 3, color: "var(--k-mix)" },
+  drilling: { id: "drilling", name: "Technique drilling", short: "DRL", area: "head", attrs: { fightIQ: 0.15 }, load: 4, risk: 0.5, sharp: 0.5, color: "var(--k-drill)" },
+  strength: { id: "strength", name: "Strength", short: "STR", area: "sc", attrs: { strength: 0.85, chin: 0.65, power: 0.45, toughness: 0.4 }, load: 7, risk: 0.9, sharp: 0, color: "var(--k-body)", how: { chin: "neck work" } },
+  conditioning: { id: "conditioning", name: "Conditioning", short: "CON", area: "sc", attrs: { cardio: 0.85, recovery: 0.6, workRate: 0.4, speed: 0.15, heart: 0.1 }, load: 8, risk: 0.8, sharp: 0.5, color: "var(--k-body)" },
+  film: { id: "film", name: "Film study", short: "FLM", area: "head", attrs: { fightIQ: 0.9, discipline: 0.4, counters: 0.25, composure: 0.25 }, load: 1, risk: 0, sharp: 0, color: "var(--k-mind)" },
+  recovery: { id: "recovery", name: "Recovery", short: "REC", area: "sc", attrs: {}, load: -8, risk: -0.4, sharp: 0, color: "var(--k-rest)" },
+  rest: { id: "rest", name: "Rest", short: "OFF", area: "head", attrs: {}, load: -12, risk: -0.8, sharp: -0.4, color: "var(--k-rest)" },
 };
 
 export const SESSION_IDS = Object.keys(SESSIONS) as SessionId[];

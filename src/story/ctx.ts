@@ -2,7 +2,7 @@
 // its line under "So far", with its number: nothing a talk does is hidden.
 
 import type { Bout, Fact, Fighter, World } from "../model/types";
-import { Rng } from "../core/rng";
+import { hashString, Rng } from "../core/rng";
 import { clamp, money } from "../core/util";
 import { PROMOTIONS, the } from "../data/promotions";
 import { addLegacy, addNews, ageOf, firstName, isChampion, lastBout, rankOf, signedFight } from "../world/core";
@@ -60,6 +60,36 @@ function bump(s: Scene, k: string, d: number, digits = 0, goodUp = true): void {
  * The context of a scene as things stand now. `live`: an answer is being given, so the effects work;
  * otherwise they do nothing (looking at what could be said changes nothing in the world).
  */
+/** How many of the ways used lately are kept. */
+const SAID = 220;
+/** A scene's place in the order they were made. */
+const noOf = (s: Scene): number => (/^t[0-9a-z]+$/.test(s.id) ? parseInt(s.id.slice(1), 36) : Infinity);
+
+/**
+ * One of the ways to say it, and not one of the last ones used: the way a person who has said something
+ * before says it again. The same one each time this scene is read (only scenes before it count).
+ */
+function another<T>(w: World, s: Scene, rng: Rng, list: T[], live: boolean): T {
+  const no = noOf(s);
+  const key = (x: T) => hashString(`${s.talk}:${typeof x === "string" ? x : JSON.stringify(x)}`);
+  const said = w.career.talks?.said ?? [];
+  const at = list.map((x) => {
+    const k = key(x);
+    let last = -1;
+    said.forEach(([h, n], i) => { if (h === k && n < no) last = i; });
+    return last;
+  });
+  const fresh = list.filter((_, i) => at[i] < 0);
+  // Everything has been said: the one longest ago comes round again.
+  const oldest = Math.min(...at);
+  const x = rng.pick(fresh.length ? fresh : list.filter((_, i) => at[i] === oldest));
+  if (live && Number.isFinite(no) && list.length > 1) {
+    const t = talksOf(w);
+    t.said = [...(t.said ?? []).filter(([h, n]) => !(h === key(x) && n === no)), [key(x), no] as [number, number]].slice(-SAID);
+  }
+  return x;
+}
+
 export function ctxOf(w: World, f: Fighter, p: Person, s: Scene, live: boolean): Ctx {
   const fc = w.career.fc[f.id];
   const st = live ? keep(w, f, p) : { mem: p.mem, mood: p.mood, last: p.last };
@@ -101,7 +131,7 @@ export function ctxOf(w: World, f: Fighter, p: Person, s: Scene, live: boolean):
     injured: !!f.injury && f.injury.until > w.day,
     arc: arcId ? arcOf(w, f, arcId) : undefined,
     rng,
-    one: (list) => rng.pick(list),
+    one: (list) => another(w, s, rng, list, live),
     mem: (tag) => st.mem.find((m) => m.tag === tag),
     get: (k) => s.d?.[k] ?? (arcId ? arcOf(w, f, arcId)?.d[k] : undefined),
     set: (k, v) => void (s.d = { ...s.d, [k]: v }),

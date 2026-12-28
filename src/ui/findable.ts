@@ -22,6 +22,7 @@ export interface Findable {
 }
 
 export const FINDABLE: Findable[] = [
+  { label: "Who answers what", to: "/settings", panel: ["Who answers what"], keys: "always same answer from now on automatic delegate responsibilities media day face-off microphone tickets team skip ask" },
   { label: "Own a promotion", to: "/promoter", panel: ["Buy a promotion"], keys: "buy a promotion promoter owner run shows events tickets", when: (w) => !w.career.promoter },
   { label: "Book a main event", to: "/promoter", panel: ["Book a main event"], keys: "promoter headline card book fight own promotion", when: (w) => !!w.career.promoter },
   { label: "Ticket prices", to: "/promoter", panel: ["Ticket prices"], keys: "promoter gate crowd own promotion", when: (w) => !!w.career.promoter },

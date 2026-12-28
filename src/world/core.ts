@@ -195,6 +195,28 @@ function index(w: World): Index {
   return ix;
 }
 
+/** A list of the original's index as a copy of the world sees it: its own stand-ins, made when they're asked for. */
+class Seen extends Map<string, Fighter[]> {
+  constructor(private from: Map<string, Fighter[]>, private own: (f: Fighter) => Fighter) {
+    super();
+  }
+  override get(k: string): Fighter[] | undefined {
+    const had = super.get(k);
+    if (had || super.has(k)) return had;
+    const l = this.from.get(k)?.map(this.own);
+    if (l) this.set(k, l);
+    return l;
+  }
+}
+
+/** A copy of the world (core/overlay.ts) knows who is where from the original's index, instead of counting everybody again. */
+export function shareIndex(w: World, copy: World): void {
+  const ix = index(w);
+  const own = (f: Fighter) => copy.fighters[f.id] ?? f;
+  let free: Fighter[] | undefined;
+  cache.set(copy, { stamp: copy.rstamp ?? 0, roster: new Seen(ix.roster, own), get free() { return (free ??= ix.free.map(own)); }, byGym: new Seen(ix.byGym, own), at: new Map(ix.at) });
+}
+
 /**
  * Everyone still active, in the order they came into the world. After ten years half the world has
  * retired: what only looks at the active ones walks this.

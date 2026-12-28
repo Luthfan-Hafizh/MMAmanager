@@ -8,16 +8,16 @@
 // answer needs scrolling. First it reads the stylesheets for a small-screen rule that a
 // later rule undoes: that is how the phone's inbox once lost its one-column layout.
 //
-//   node scripts/check-pages.mjs                  the layout, light (about a minute)
-//   node scripts/check-pages.mjs --night          the night and the gym scheme too (--night gym: only that one)
+//   node scripts/check-pages.mjs                  the layout, in Charcoal (about a minute)
+//   node scripts/check-pages.mjs --skin all       every scheme (--skin day, --skin gym,deep: only those)
 //   node scripts/check-pages.mjs --cb             in the colour-blind palette
 //   node scripts/check-pages.mjs --plain          without the web typeface, as a first visit starts and some networks stay
-//   node scripts/check-pages.mjs --shots          a picture of every page, light and night, compared
-//                                                 with the last ones accepted; a report to open
+//   node scripts/check-pages.mjs --shots          a picture of every page, compared with the last ones
+//                                                 accepted; a report to open
 //   node scripts/check-pages.mjs --accept         the last pictures become the ones to compare with
 //   node scripts/check-pages.mjs --only home,fight   only the pages whose address starts so
 //   node scripts/check-pages.mjs --in ufc,agency     only these of the careers (start, guide, ufc, talks, year, night,
-//                                                    amateur, agency)
+//                                                    amateur, agency, saved: the title with a career)
 //   node scripts/check-pages.mjs --part 1/2          the first half of each career's pages (two runs at once)
 //   node scripts/check-pages.mjs --json out.json     the problems as data
 //   node scripts/check-pages.mjs --size medium       only this of the screens (laptop, medium, phone)
@@ -57,9 +57,9 @@ const SIZES = [
   { id: "medium", w: 1024, h: 768, mobile: false },
   { id: "phone", w: 375, h: 812, mobile: true },
 ].filter((s) => !opt("size") || opt("size").split(",").includes(s.id));
-/** Day, and with --night the other two schemes as well (--night dark or --night gym for one of them). */
-const NIGHT = opt("night");
-const THEMES = NIGHT === "dark" || NIGHT === "gym" ? [NIGHT] : flag("night") ? ["light", "dark", "gym"] : SHOTS ? ["light", "dark"] : ["light"];
+/** Night, the scheme the game opens in; with --skin another one, some of them, or all (state/theme.ts). */
+const SKINS = ["charcoal", "night", "deep", "volt", "gym", "day"];
+const THEMES = opt("skin") === "all" ? SKINS : opt("skin") ? SKINS.filter((x) => opt("skin").split(",").includes(x)) : ["charcoal"];
 /** The colour-blind palette instead of the usual one. */
 const CB = flag("cb");
 
@@ -128,7 +128,8 @@ if (!exe) {
 
 /** What a reader would trip over on the page as it stands. */
 function audit() {
-  const W = innerWidth;
+  // The screen's own width: a phone stretches innerWidth to whatever sticks out, and shows the page smaller.
+  const W = Math.min(innerWidth, window.__w ?? innerWidth);
   const out = [];
   const styles = new Map();
   const cs = (e) => { let s = styles.get(e); if (!s) styles.set(e, (s = getComputedStyle(e))); return s; };
@@ -168,6 +169,12 @@ function audit() {
     const stack = [];
     for (let a = e; a; a = a.parentElement) {
       const s = cs(a);
+      // A plate with a cut corner is its colour drawn as a gradient (css/parts.css).
+      const plate = /^linear-gradient\(225deg, rgba\(0, 0, 0, 0\) [\d.]+px, ((?:rgb|color)[^)]*\)) [\d.]+px\)$/.exec(s.backgroundImage)?.[1];
+      if (plate) {
+        const c = rgba(plate);
+        if (c) { stack.push(c); if (c[3] >= 1) break; continue; }
+      }
       // A stage's soft light over its own colour: near enough that colour. Any other picture: no telling.
       if (s.backgroundImage !== "none" && !s.webkitBackgroundClip?.includes("text") && (/url\(/.test(s.backgroundImage) || !(rgba(s.backgroundColor)?.[3] >= 1))) return null;
       if (Number(s.opacity) < 1 || s.mixBlendMode !== "normal") return null;
@@ -225,7 +232,8 @@ function audit() {
     else if (free && rects.some((x) => x.right > W + 1 || x.left < -1)) say("off", e, text);
     // A button or a heading that ends in an ellipsis says too little.
     const btn = e.closest("button, .btn, th");
-    if (btn && cs(e).textOverflow === "ellipsis" && e.scrollWidth > e.clientWidth + 1) say("short", e, text);
+    // (Words kept for a screen reader alone, in a box a pixel wide, aren't shown short: the phone's Continue.)
+    if (btn && e.clientWidth > 1 && cs(e).textOverflow === "ellipsis" && e.scrollWidth > e.clientWidth + 1) say("short", e, text);
     if (rects.length > 3 && rects.reduce((n, r) => n + r.width, 0) / rects.length < 16) say("squeezed", e, text);
     // A symbol that only decorates (the stars not earned) is hidden from a screen reader and may be pale.
     if (e.closest("[aria-hidden=true]") && !/[\p{L}\p{N}]/u.test(text)) continue;
@@ -468,7 +476,10 @@ try {
   /** Without movement, as a rule: a page is looked at when it stands still. */
   const still = (on) => br.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: on ? "reduce" : "no-preference" }] });
   await still(true);
-  const size = (s) => br.cdp("Emulation.setDeviceMetricsOverride", { width: s.w, height: s.h, deviceScaleFactor: 1, mobile: s.mobile });
+  const size = async (s) => {
+    await br.cdp("Emulation.setDeviceMetricsOverride", { width: s.w, height: s.h, deviceScaleFactor: 1, mobile: s.mobile });
+    await br.run(`void (window.__w = ${s.w})`).catch(() => undefined);
+  };
   await size(SIZES[0]);
   if (flag("plain")) {
     await br.cdp("Network.enable");
@@ -496,12 +507,12 @@ try {
   };
   /** This run's share of a list of pages. */
   const mine = (list) => list.filter((_, i) => i % PARTS === PART - 1);
-  const named = (world, p, s, theme) => `${world} #/${p} (${s.id}${theme === "light" ? "" : `, ${theme === "gym" ? "gym" : "night"}`})`;
+  const named = (world, p, s, theme) => `${world} #/${p} (${s.id}${theme === "charcoal" ? "" : `, ${theme}`})`;
   /** The two bars of the menu hold every name at any width a computer's window has, on a page of each place. */
   const menuFits = async (list) => {
     const firsts = [...new Map(list.map((p) => [p.split(/[/?]/)[0], p])).values()];
     for (const p of firsts) {
-      await br.run(`__to(${JSON.stringify(p)}, "light")`);
+      await br.run(`__to(${JSON.stringify(p)})`);
       for (const w of [901, 1024, 1181, 1261, 1366, 1720]) {
         await size({ ...SIZES[0], w });
         for (const text of await br.run(`(${bars})()`)) found.push({ kind: "menu", page: here, at: ".bar-top", text: `at ${w} px, ${text}` });
@@ -521,7 +532,7 @@ try {
           // On a phone the stage comes first: who waits has to show under it, the answer a thumb's move away.
           const r = await br.run(`(${firstAnswer})()`);
           if (r.button === null ? r.waits === null : s.id === "phone" ? Math.min(r.button, r.waits ?? 1e9) > r.foot : r.button > r.foot) found.push({ kind: "band", page: here, at: ".needs-you", text: `the first button ends at ${r.button}, who waits starts at ${r.waits}, the screen ends at ${r.foot}` });
-          if (s.id === "laptop" && theme === "light") await menuFits(list);
+          if (s.id === "laptop" && theme === THEMES[0]) await menuFits(list);
         }
       }
     }
@@ -546,7 +557,7 @@ try {
         }
       }
       await size(SIZES[0]);
-      await br.run(`__theme("light")`);
+      await br.run(`__theme()`);
     }
     console.log(`  night: the ${seen.join(", the ")}`);
     if (seen.length < 4) found.push({ kind: "error", page: "night #/fightnight", at: "", text: `only ${seen.length} steps of a watched fight came up: ${seen.join(", ")}` });
@@ -565,7 +576,7 @@ try {
         }
       }
       await size(SIZES[0]);
-      await br.run(`__theme("light")`);
+      await br.run(`__theme()`);
     };
     const now = () => br.run("__guide.now()");
     const press = async (re, where) => { if (!(await br.run(`__guide.press(${JSON.stringify(re)}, ${JSON.stringify(where ?? "")})`))) miss(`no button "${re}"`); };
@@ -641,6 +652,12 @@ try {
     const list = mine(await br.run("__pages()"));
     console.log(`  ${world}: day ${day}, ${list.length} pages`);
     if (!IN || IN.includes(world)) await walk(world, list);
+  }
+  // The title once there's a career to go on with: a long name, the largest words in the game.
+  if ((!IN || IN.includes("saved")) && PART === PARTS) {
+    await br.run(`(async () => { await __make.ufc(); const S = await import("/src/state/store.ts"); const w = S.getState().world; const f = w.fighters[w.career.fighters[0]]; f.first = "Maximiliano"; f.surname = "Wolfeschlegelstein"; f.nick = undefined; await S.save(); S.setWorld(null); location.hash = "#/"; })()`);
+    await wait(900);
+    await walk("saved", [""]);
   }
 } finally {
   await br.close();

@@ -73,7 +73,7 @@ export const STAFF: Talk[] = [
     when: (c) => (isCoach(c) && !c.injured && c.f.fatigue < 60 && c.days > 9 ? 24 : 0),
     nodes: {
       start: {
-        say: (c) => [`Your ${attrName(behind(c))} annoys me. It's nearly good.`, "Give me an hour on Thursdays, just the two of us. Four Thursdays."],
+        say: (c) => [`You know what annoys me? Your ${attrName(behind(c))}. So nearly good.`, "Give me an hour on Thursdays, just the two of us. Four Thursdays."],
         replies: [
           r("firm", "Four Thursdays.", "yes", (c) => { c.grow(behind(c), 0.15, cap(attrName(behind(c)))); c.tired(4); c.trust(4, "Four Thursdays"); }, { hint: (c) => `${cap(attrName(behind(c)))} up a little, fatigue +4` }),
           r("honest", "I haven't got a Thursday left in me.", "no", (c) => c.trust(1, "Honest about being tired")),
@@ -166,7 +166,7 @@ export const STAFF: Talk[] = [
           : is(c, "sc") ? [c.f.fatigue >= 55 ? "You're running on the smell of petrol. I'd like that to stop." : c.f.fatigue >= 30 ? "Loaded, not broken. That's where I want you in the middle of a block." : "Fresh. Suspiciously fresh. What are you hiding?"]
           : is(c, "scout") ? [c.opp ? `${c.opp.surname}'s on my screen most nights. I know more about that person than about my neighbours.` : "Nobody to watch. I've started scouting the pigeons."]
           : is(c, "pr") ? [`You're at about ${Math.round(c.f.pop)} out of a hundred, if I had to put a number on how many people would stop you in a supermarket.`]
-          : [`Honestly? Your ${attrName(behind(c))} is where it's slowest. Everything else moves when I push it.`],
+          : [`Honestly? The slow part is your ${attrName(behind(c))}. Everything else moves when I push it.`],
         replies: [
           r("warm", "And you? How are you?", "you", (c) => c.trust(4, "Asked how they were")),
           r("firm", "Tell me what you need from me.", "need", (c) => c.trust(3, "Asked what they needed")),

@@ -12,15 +12,17 @@ import { useWorld } from "../../state/store";
 import { AWARD_NAME, awardsOf } from "../../world/awards";
 import { medalTitle } from "../../world/amateur";
 import { arcOf, rankArc } from "../../world/arc";
-import { recordStanding } from "../../world/legacy";
+import { isChampion, fullName } from "../../world/core";
+import { goatList, HOF_LEGACY, legacyWorth, recordStanding } from "../../world/legacy";
 import { reignOver } from "../../world/titles";
 import { Fig } from "../art";
 import { LineChart } from "../charts";
-import { Panel } from "../components";
+import { Flag, Panel } from "../components";
 import { Flow } from "../flow";
 import { WhyList } from "../legacywhy";
 import { RankOverTime } from "../rankchart";
 import { Link } from "../router";
+import { divWord } from "../world/divs";
 import { dayFrom } from "./record";
 
 interface Reigned {
@@ -166,6 +168,46 @@ export function hasLegacy(w: World, f: Fighter): boolean {
   return Math.round(f.legacy ?? 0) >= 5 || !!f.medals?.length || awardsOf(w, f.id).length > 0 || PROMO_IDS.some((id) => w.promos[id].reigns.some((r) => r.fighter === f.id)) || (arcOf(f).length >= 3 && !!w.career.fc[f.id]);
 }
 
+/** Where the career places among the greatest: the names either side of it, or how far off the list is. */
+function Around({ w, f }: { w: World; f: Fighter }) {
+  const list = goatList(w, 30);
+  const at = list.findIndex((x) => x.id === f.id);
+  const mine = Math.round(f.legacy ?? 0);
+  const last = list[list.length - 1];
+  if (!last) return null;
+  const from = at < 0 ? list.length - 4 : Math.max(0, Math.min(at - 2, list.length - 5));
+  const rows = list.slice(Math.max(0, from), Math.max(0, from) + (at < 0 ? 4 : 5));
+  return (
+    <Panel title="Among the greatest" hint={at >= 0 ? `Number ${at + 1} of all time` : `${Math.max(1, Math.round(last.legacy ?? 0) - mine + 1)} short of the list`} acts={<Link to="/legacy" className="textlink">All-time list</Link>}>
+      <ol className="lg-rows hf-line fp-around">
+        {rows.map((x) => <li key={x.id} className={x.id === f.id ? "me" : undefined}><b>{list.indexOf(x) + 1}</b><Flag code={x.country} /><Link to={`/fighter/${x.id}`}>{fullName(x)}</Link><small>{divWord(x.div)}</small><em>{Math.round(x.legacy ?? 0)}</em></li>)}
+        {at < 0 && <li className="me"><b>–</b><Flag code={f.country} /><Link to={`/fighter/${f.id}`}>{fullName(f)}</Link><small>{divWord(f.div)}</small><em>{mine}</em></li>}
+      </ol>
+    </Panel>
+  );
+}
+
+/** The Hall of Fame's mark, and what the next ones are worth on the way to it. */
+function Worth({ w, f }: { w: World; f: Fighter }) {
+  const list = legacyWorth(f, isChampion(w, f)).slice(0, 6);
+  if (f.status !== "active" || !list.length) return null;
+  const n = Math.round(f.legacy ?? 0);
+  const most = list[0].pts;
+  return (
+    <Panel title="What the next ones are worth" hint={n >= HOF_LEGACY ? "A Hall of Fame career already" : `${HOF_LEGACY - n} more to the Hall of Fame's ${HOF_LEGACY}`}>
+      <ul className="why-list">
+        {list.map((x) => (
+          <li key={x.k}>
+            <span>{x.k}</span>
+            <b className="num">+{x.pts >= 1 ? Math.round(x.pts * 10) / 10 : x.pts.toFixed(1)}</b>
+            <div className="heat"><i style={{ width: `${Math.max(2, (x.pts / most) * 100)}%` }} /></div>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 export function Legacy({ f }: { f: Fighter }) {
   const w = useWorld();
   const hist = useHistory(f.id, f.real, w.start);
@@ -175,9 +217,11 @@ export function Legacy({ f }: { f: Fighter }) {
   return (
     <Flow min={400} max={2}>
       {belts.length > 0 && <Belts rows={belts} />}
-      <Panel title="What it's made of" acts={<Link to="/legacy" className="textlink">All-time list</Link>}>
+      <Panel title="What it's made of">
         {Math.round(f.legacy ?? 0) > 0 ? <WhyList w={w} f={f} /> : <p className="small dim">Nothing yet at {age}. Belts, defences, wins over the best and time at the top of the pound-for-pound list all count.</p>}
       </Panel>
+      <Worth w={w} f={f} />
+      <Around w={w} f={f} />
       <RankPanel w={w} f={f} />
       <OverallPanel f={f} />
       <Awards w={w} f={f} />

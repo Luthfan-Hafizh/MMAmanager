@@ -3,7 +3,7 @@
 
 import { TECH_IDS, techIs, TECHNIQUES, type TechGroup, type TechId } from "../data/techniques";
 import { ATTR_INFO, type AttrKey } from "../model/attributes";
-import type { Bout, Fighter, TrainingPlan, World } from "../model/types";
+import type { Bout, Fact, Fighter, TrainingPlan, World } from "../model/types";
 import { notify } from "./inbox";
 import { attrRange, fogWidth } from "./intel";
 import { techWeek } from "./training";
@@ -187,9 +187,13 @@ const GROUP_IDS = (g: TechGroup) => TECH_IDS.filter((t) => TECHNIQUES[t].group =
  * fought with (the takedowns landed, the leg kicks, the time on top) a little. Only moves
  * already in the game; a loss still teaches, a little less. Said in one message.
  */
-export function techAfterFight(w: World, f: Fighter, b: Bout): void {
+/**
+ * What the fight taught. A move that went up a level is a message of its own; the rest is a line on
+ * the coach's word about the fight (career/afterfight.ts), and comes back from here.
+ */
+export function techAfterFight(w: World, f: Fighter, b: Bout): Fact[] {
   const r = b.res;
-  if (!r || !w.career.fc[f.id] || (r.method !== "KO" && r.method !== "TKO" && r.method !== "SUB" && r.method !== "DEC")) return;
+  if (!r || !w.career.fc[f.id] || (r.method !== "KO" && r.method !== "TKO" && r.method !== "SUB" && r.method !== "DEC")) return [];
   const mind = mindAfterFight(w, f, b);
   const i = b.a === f.id ? 0 : 1;
   const me = r.stats?.[i];
@@ -217,7 +221,7 @@ export function techAfterFight(w: World, f: Fighter, b: Bout): void {
     if (me.subA >= 2) add(best(f, GROUP_IDS("Submissions")), 0.12, `${me.subA} submission attempts`);
   }
   if (them && them.tdA >= 4 && them.tdL <= 1) add(best(f, ["sprawl"]), 0.15, `${them.tdA - them.tdL} of ${plural(them.tdA, "takedown")} stopped`);
-  if (!gains.size && !mind.length) return;
+  if (!gains.size && !mind.length) return [];
   const facts: { k: string; v: string; tone?: "good" }[] = [];
   const ups: string[] = [];
   for (const [t, g] of gains) {
@@ -231,15 +235,15 @@ export function techAfterFight(w: World, f: Fighter, b: Bout): void {
   // The head: said once it adds up to something.
   const head = mind.filter((x) => x.d >= 0.05);
   if (head.length) facts.push({ k: "The head", v: `${listText(head.map((x) => `${lowerStart(ATTR_INFO[x.k].name)} +${x.d.toFixed(1)}`))}: what only the cage teaches`, tone: "good" });
-  if (!facts.length) return;
+  if (!facts.length) return [];
+  if (!ups.length) return [{ k: "Learned", v: facts.map((x) => (x.k === "The head" ? x.v.split(":")[0] : `${x.k} ${x.v.split(" ")[0]}`)).join(", "), tone: "good" }];
   notify(w, {
     kind: "training",
     fighter: f.id,
     from: "Head coach",
-    subject: ups.length ? `${ups[0]}, from the fight` : "What the fight taught",
-    body: gains.size
-      ? `You learned in there: a move that works under the lights grows faster than any drill. ${ups.length ? `${ups.join("; ")}. ` : ""}It shows in the gym from this week.`
-      : `You learned in there. ${b.res!.round > 1 ? "Minutes under the lights teach what no sparring partner can" : "It was short, but the walk and the bell teach what no sparring partner can"}: staying calm, and sticking to the plan.`,
+    subject: `${ups[0]}, from the fight`,
+    body: `You learned in there: a move that works under the lights grows faster than any drill. ${ups.length > 1 ? `${ups.join("; ")}. ` : ""}It shows in the gym from this week.`,
     facts,
   });
+  return [];
 }

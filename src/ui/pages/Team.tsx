@@ -15,7 +15,7 @@ import { fireStaff, hirePerson, oneOnOne, STAFF_ROLES, wageOf } from "../../care
 import { coachQuality } from "../../career/training";
 import { cap, heOf, moraleWord, trustOf, trustWord, unpaidStands } from "../../career/trust";
 import { yearOf } from "../../core/time";
-import { countWord, listText, lowerStart, money, plural, withA } from "../../core/util";
+import { countWord, listText, lowerStart, money, plural, withA, WithA } from "../../core/util";
 import { DIVISIONS } from "../../data/divisions";
 import type { Fighter, StaffMember, TeamRole, TrustNote, World } from "../../model/types";
 import { changed, toast, useWorld } from "../../state/store";
@@ -319,7 +319,7 @@ function Role({ w, f, role, onFind, said }: { w: World; f: Fighter; role: TeamRo
       </div>
       {mine ? (
         <div className="tm-who">
-          <Oct initials={`${p.first[0] ?? ""}${p.last[0] ?? ""}`.toUpperCase()} color="#6b3f22" />
+          <Oct initials={`${p.first[0] ?? ""}${p.last[0] ?? ""}`.toUpperCase()} color="var(--p-staff)" />
           <div>
             <b>{staffName(p)}</b>
             <p><Flag code={p.country} /> {yearOf(w.day) - p.born}, {manner(p)}; {specOf(p)}</p>
@@ -405,7 +405,7 @@ function teamStage(w: World, f: Fighter, best: BestHire | null, find: (r: TeamRo
     return {
       ...base,
       first: "What would help most",
-      title: withA(shortRole(best.role)).replace(/^a/, "A"),
+      title: WithA(lowerStart(shortRole(best.role))),
       who: best.role === "head" ? undefined : voiceOf(w, "Head coach").name,
       say: whyHire(w, f, best),
       right: (

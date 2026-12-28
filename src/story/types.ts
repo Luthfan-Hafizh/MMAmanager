@@ -30,6 +30,8 @@ export interface SceneReply {
   hint?: string;
   go: string;
   i: number;
+  /** It can go two ways: the chance of the good one, and what each is. */
+  risk?: { p: number; good: string; bad: string };
 }
 
 export interface Scene {
@@ -49,6 +51,8 @@ export interface Scene {
   facts: Fact[];
   /** They came to you. */
   theirs?: boolean;
+  /** What the last answer did to how they stand with you, and how many answers there have been. */
+  moved?: { d: number; n: number };
   /** The day it ended, and the line that sums it up. */
   done?: number;
   sum?: string;
@@ -67,8 +71,9 @@ export interface Memo {
 export interface PersonState {
   /** 0-100, 50 to start; for those the game keeps a number for already (trust, terms), that one is used. */
   mood?: number;
-  /** The day you last spoke. */
+  /** The day you last spoke, and how many things you've talked about on it. */
   last?: number;
+  n?: number;
   mem: Memo[];
   /** Someone the story made: the kid, the sister. */
   name?: string;
@@ -90,6 +95,24 @@ export interface Vow {
   d?: Record<string, string | number>;
 }
 export type VowKind = "rest" | "light" | "diet" | "fight" | "home" | "calm" | "work" | "study";
+
+/** Something a person would like of you, said once and seen on their card. Done, they stand closer; let go, a little further off. */
+export interface Want {
+  id: string;
+  who: string;
+  fighter: string;
+  day: number;
+  due: number;
+  /** What they'd like, as they'd put it, and what does it. */
+  text: string;
+  how: string;
+  /** Where it's done. */
+  to?: string;
+  state: "open" | "done" | "gone";
+  /** The day it ended. */
+  end?: number;
+  d?: Record<string, string | number>;
+}
 
 /** A story line under way: several chapters over weeks and months. */
 export interface ArcState {
@@ -123,6 +146,12 @@ export interface Talks {
   next: number;
   /** Who the story cast: the partner, the reporter. */
   cast: Record<string, string>;
+  /** The ways of saying things used lately, so the next one is another: a mark for each, and the scene it was in. */
+  said?: [number, number][];
+  /** What people want of you now, and the last ones that ended (story/wants.ts). */
+  wants?: Want[];
+  /** Nobody asks for something new before this day. */
+  wantAt?: number;
 }
 
 /** Someone in the career's life, as the pages show them. */
@@ -238,6 +267,8 @@ export interface Reply {
   /** The next node, or "end". */
   go: string | ((c: Ctx) => string);
   do?: (c: Ctx) => void;
+  /** It may not land: the chance that it does (0-1), what each way is in a few words, and where the bad one goes. */
+  risk?: { p: number | ((c: Ctx) => number); good: string; bad: string; go: string; do?: (c: Ctx) => void };
 }
 
 export interface Node {

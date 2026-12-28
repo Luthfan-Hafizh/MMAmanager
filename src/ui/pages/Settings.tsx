@@ -2,28 +2,29 @@
 // the saves, and the game itself. The stage answers for the open one; saving and leaving stand beside
 // it on all four.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { DIFFICULTY_DESC, DIFFICULTY_NAMES, difficultyOf, type Difficulty } from "../../career/difficulty";
+import { HABITS, habitOf } from "../../career/habits";
 import { TWIST_RATES } from "../../career/twists";
 import { fmtDate, fmtLong } from "../../core/time";
 import { plural } from "../../core/util";
 import { desktop } from "../../state/desktop";
 import { exportWorld, listBackups, listCopies, listSaves, MAX_COPIES } from "../../state/persist";
-import { canFull, setStartFull, startFull, toggleFull, useFull } from "../../state/screen";
+import { useFull } from "../../state/screen";
 import { useSound } from "../../state/sound";
 import { changed, openEditor, save, setWorld, toast, useWorld } from "../../state/store";
-import { colours, setColours, setSkin, skin, SKINS, type Colours, type Skin } from "../../state/theme";
+import { skin, SKINS, type Skin } from "../../state/theme";
 import { EXPORTS } from "../../world/export";
 import { Fig } from "../art";
-import { OptRow, Panel, radioKeys, Seg, Tabs } from "../components";
-import { openControls, padConnected } from "../controls";
+import { OptRow, Panel, Seg, Tabs } from "../components";
+import { padConnected } from "../controls";
 import { downloadText } from "../download";
 import { FaultsPanel } from "../fault";
 import { go, useRoute } from "../router";
-import { setTalkPace, talkPace, type Pace } from "../scene";
 import { DifficultyTable } from "../settings/difficulty";
+import { WhoAnswers } from "../settings/answers";
+import { LookPanels } from "../settings/look";
 import { SavesPanel } from "../Saves";
-import { SoundPanel } from "../Sound";
 import { NextUp, Stage, type StageText } from "../stage";
 import { UpdatePanel } from "../Update";
 
@@ -40,35 +41,15 @@ const ago = (t: number) => {
   return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${plural(Math.round(s / 86400), "day")} ago`;
 };
 
-/** One of two or three looks, each drawn as it is. */
-function Looks<T extends string>({ name, value, list, onPick }: { name: string; value: T; list: { v: T; label: string; look: ReactNode; className?: string }[]; onPick: (v: T) => void }) {
-  return (
-    <div className="lk" role="radiogroup" aria-label={name} onKeyDown={(e) => radioKeys(e, list.map((x) => x.v), onPick)}>
-      {list.map((x) => (
-        <button key={x.v} type="button" role="radio" aria-checked={value === x.v} tabIndex={value === x.v ? 0 : -1} className={`${value === x.v ? "on" : ""}`} onClick={() => onPick(x.v)}>
-          <span className={`lk-p ${x.className ?? ""}`} aria-hidden="true">{x.look}</span>
-          <b>{x.label}</b>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-const PAGE = <><i /><u>Aa</u><s /><s /><em /></>;
-const PAIR = <><span>+4.2</span><span>−1.8</span></>;
-
 export function Settings() {
   const w = useWorld();
   const asked = useRoute().query.get("tab");
   const tab = TABS.find((x) => x.id === asked)?.id ?? "play";
   const [shade, setShade] = useState<Skin>(skin);
-  const [tint, setTint] = useState<Colours>(colours);
-  const [pace, setPace] = useState<Pace>(talkPace);
-  const [opening, setOpening] = useState(startFull);
   const full = useFull();
   const sound = useSound();
-  const media = !!w.career.teamMedia;
   const twists = w.career.twists ?? "normal";
+  const given = HABITS.filter((h) => habitOf(w, h.id)).length;
   const diff = difficultyOf(w);
   // The save on disk: when it was written, and what's kept beside it.
   const [kept, setKept] = useState<{ at: number; copies: number; backups: number } | null>(null);
@@ -97,7 +78,7 @@ export function Settings() {
           first: "This career plays on",
           title: DIFFICULTY_NAMES[diff],
           say: DIFFICULTY_DESC[diff],
-          figs: <><Fig n={media ? "The team" : "You"} k={media ? "Takes the questions" : "Take the questions"} /><Fig n={TWIST_RATES.find((x) => x.v === twists)!.label} k="The unexpected" /></>,
+          figs: <><Fig n={String(given)} k={given === 1 ? "Question answered for you" : "Questions answered for you"} /><Fig n={TWIST_RATES.find((x) => x.v === twists)!.label} k="The unexpected" /></>,
         }
       : tab === "look"
         ? {
@@ -134,58 +115,30 @@ export function Settings() {
       <div className="wrap page-body">
         {tab === "play" && (
           <div className="stack">
-            <Panel title="Difficulty" hint="Change it at any time: it counts from the next fight camp. The starting money and talent stay as they were">
-              <div className="df-pick"><Seg value={diff} onChange={(v: Difficulty) => { w.career.difficulty = v; changed(); toast(`Difficulty: ${DIFFICULTY_NAMES[v]}.`, "good"); }} options={(Object.keys(DIFFICULTY_NAMES) as Difficulty[]).map((v) => ({ v, label: DIFFICULTY_NAMES[v] }))} /></div>
-              <DifficultyTable now={diff} />
-            </Panel>
-            <Panel title="How this career plays">
-              <div className="opt-list">
-                <OptRow label="Media days and face-offs" help={media ? "The team takes the questions and the stare-downs, Continue never stops for them, and a message says how it went." : "Media day and the face-off each stop Continue with a decision: what to say, how to face the opponent."}>
-                  <Seg value={media ? "team" : "me"} onChange={(v) => { w.career.teamMedia = v === "team"; changed(); toast(v === "team" ? "The team answers media days and face-offs now." : "Media days and face-offs wait for you again.", "good"); }} options={[{ v: "me", label: "I answer" }, { v: "team", label: "The team answers" }]} />
-                </OptRow>
-                <OptRow label="The unexpected" help={<>{TWIST_RATES.find((x) => x.v === twists)!.what} Fire alarms, storms and call-outs in fight week, and the years between: every one is a decision.</>}>
-                  <Seg value={twists} onChange={(v: "calm" | "normal" | "chaos") => { w.career.twists = v === "normal" ? undefined : v; changed(); toast(`The unexpected: ${TWIST_RATES.find((x) => x.v === v)!.label}.`, "good"); }} options={TWIST_RATES.map((x) => ({ v: x.v, label: x.label }))} />
-                </OptRow>
-                <OptRow label="Conversations" help={pace === "said" ? "People speak a line at a time, as they would. A click or Space brings the next one at once." : "Everything somebody says is there at once, and you answer."}>
-                  <Seg value={pace} onChange={(v) => { setPace(v); setTalkPace(v); }} options={[{ v: "said", label: "Line by line" }, { v: "atonce", label: "All at once" }]} />
-                </OptRow>
+            <div className="grid">
+              <div className="c7">
+                <Panel title="Who answers what" hint="The questions that come back every camp">
+                  <WhoAnswers />
+                </Panel>
               </div>
+              <div className="c5 stack">
+                <Panel title="Difficulty" hint="Any time: it counts from the next camp">
+                  <div className="set-pick"><Seg value={diff} onChange={(v: Difficulty) => { w.career.difficulty = v; changed(); toast(`Difficulty: ${DIFFICULTY_NAMES[v]}.`, "good"); }} options={(Object.keys(DIFFICULTY_NAMES) as Difficulty[]).map((v) => ({ v, label: DIFFICULTY_NAMES[v] }))} /></div>
+                  <p>{DIFFICULTY_DESC[diff]}</p>
+                </Panel>
+                <Panel title="The unexpected" hint="Fire alarms, storms, call-outs">
+                  <div className="set-pick"><Seg value={twists} onChange={(v: "calm" | "normal" | "chaos") => { w.career.twists = v === "normal" ? undefined : v; changed(); toast(`The unexpected: ${TWIST_RATES.find((x) => x.v === v)!.label}.`, "good"); }} options={TWIST_RATES.map((x) => ({ v: x.v, label: x.label }))} /></div>
+                  <p>{TWIST_RATES.find((x) => x.v === twists)!.what} Every one of them is a decision.</p>
+                </Panel>
+              </div>
+            </div>
+            <Panel title="What the difficulty changes" hint="The starting money and talent stay as they were">
+              <DifficultyTable now={diff} />
             </Panel>
           </div>
         )}
         {tab === "look" && (
-          <div className="grid">
-            <div className="c6 stack">
-              <Panel title="Colour scheme">
-                <Looks name="Colour scheme" value={shade} onPick={(t) => { setShade(t); setSkin(t); }} list={SKINS.map((x) => ({ v: x.v, label: x.name, look: PAGE, className: `sk-${x.v}` }))} />
-              </Panel>
-              <Panel title="Colours" hint="What good and bad look like">
-                <Looks name="Colours" value={tint} onPick={(c) => { setTint(c); setColours(c); }} list={[{ v: "usual", label: "Green and red", look: PAIR, className: `pair ${shade === "day" ? "light" : "dark"}` }, { v: "cb", label: "Blue and orange, for colour-blind eyes", look: PAIR, className: `pair cb ${shade === "day" ? "light" : "dark"}` }]} />
-              </Panel>
-              <Panel title="Display and controls">
-                <div className="opt-list">
-                  {canFull() && (
-                    <>
-                      <OptRow label="The game opens" help={desktop() ? "The whole monitor, or a window you can size and move." : "The whole monitor, like a game on Steam. While it's on, hold Esc to leave it."}>
-                        <Seg value={opening ? "full" : "window"} onChange={(v) => { setOpening(v === "full"); setStartFull(v === "full"); }} options={[{ v: "full", label: "In full screen" }, { v: "window", label: "In a window" }]} />
-                      </OptRow>
-                      <OptRow label="Full screen" help={desktop() ? "Alt+Enter or F11 switches it any time." : "Alt+Enter switches it any time."}>
-                        <button className="btn" onClick={() => void toggleFull()}>{full ? "Leave full screen" : "Go full screen now"}</button>
-                      </OptRow>
-                    </>
-                  )}
-                  <OptRow label="Keyboard and controller" help={<>The whole game plays from the keyboard or a controller (Xbox, PlayStation and most others): plug one in and press a button.{padConnected() ? <> <b>A controller is connected.</b></> : null}</>}>
-                    <button className="btn" onClick={openControls}>Show the controls <kbd className="kbd-s">?</kbd></button>
-                  </OptRow>
-                </div>
-              </Panel>
-            </div>
-            <div className="c6">
-              <Panel title="Sound" hint="Made by the game, nothing to download">
-                <SoundPanel />
-              </Panel>
-            </div>
-          </div>
+          <LookPanels onSkin={setShade} />
         )}
         {tab === "saves" && (
           <div className="grid">
@@ -230,7 +183,7 @@ export function Settings() {
             <div className="c7">
               <Panel title="About the game">
                 <div className="prose">
-                  <p>MMA Manager is a rebuild from zero, reworked for its fifth version. The real UFC roster, rankings and official statistics come from UFC.com: the official roster of 1 October 2026, brought up to 30 November 2026 with the rankings and the profiles of everyone who has fought or signed since, and Wikipedia's results and roster. The PFL's roster is of 15 November 2026. KSW's champions, rankings and fighters, and the fighter in the LFA, come from Wikipedia's articles, English and Polish, as of 30 November 2026; the rest of the regional scene is the game's own. This career began on {fmtLong(w.start)}; everything after its first day is simulated.</p>
+                  <p>MMA Manager is a rebuild from zero, reworked twice since, for version 5 and again for version 6. The real UFC roster, rankings and official statistics come from UFC.com: the official roster of 1 October 2026, brought up to 30 November 2026 with the rankings and the profiles of everyone who has fought or signed since, and Wikipedia's results and roster. The PFL's roster is of 15 November 2026. KSW's champions, rankings and fighters, and the fighter in the LFA, come from Wikipedia's articles, English and Polish, as of 30 November 2026; the rest of the regional scene is the game's own. This career began on {fmtLong(w.start)}; everything after its first day is simulated.</p>
                   <p>The engine is calibrated to the UFC: about a third of fights end by KO or TKO, one in six by submission and half go to the judges, with every weight class at its own rate: heavyweights and light heavyweights finish far more often than the women's flyweights. Pay follows the 2026 numbers: $12,000 to show and $12,000 to win for a UFC newcomer, $100,000 Fight and Performance of the Night bonuses and $25,000 for every finish.</p>
                   <p className="small dim">An unofficial fan game, not affiliated with or endorsed by any promotion named.</p>
                 </div>

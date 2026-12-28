@@ -7,15 +7,16 @@
 import type { Fighter, World } from "../model/types";
 import { Rng } from "../core/rng";
 import { fmtDate } from "../core/time";
-import { tidyText } from "../core/util";
+import { clamp, tidyText } from "../core/util";
 import { touch } from "../world/core";
 import { moraleShift } from "../career/trust";
 import { homeWeek } from "./standing";
-import type { Arc, Ctx, Node, Person, Scene, SceneLine, SceneReply, Talk, Vow } from "./types";
+import type { Arc, Ctx, Node, Person, Scene, SceneLine, SceneReply, Talk, Vow, Who } from "./types";
 import { arcOf, peekTalks, talksOf } from "./state";
 import { keep, peopleOf, personOf } from "./people";
 import { ctxOf } from "./ctx";
 import { TALKS, ARCS } from "./book";
+import { wantsDaily } from "./wants";
 
 export { peopleOf, personOf, wantsWord } from "./people";
 
@@ -23,6 +24,8 @@ export { peopleOf, personOf, wantsWord } from "./people";
 const PAST = 40;
 /** Days before the same person has time for you again. */
 export const AGAIN = 5;
+/** How many things there's time for when you sit down with somebody. */
+const TIME: Record<Who, number> = { coach: 3, partner: 3, family: 3, client: 3, manager: 2, matchmaker: 2, staff: 2, kid: 2, reporter: 1, rival: 1, agent: 1 };
 
 const talkOf = (id: string): Talk | undefined => TALKS.find((t) => t.id === id);
 const words = <T>(v: T | ((c: Ctx) => T), c: Ctx): T => (typeof v === "function" ? (v as (c: Ctx) => T)(c) : v);
@@ -35,7 +38,19 @@ export function sceneById(w: World, id: string): Scene | undefined {
 /** The talks waiting or under way, the ones who came to you first. */
 export function openScenes(w: World): Scene[] {
   // Nothing waits for somebody who has retired, or who left the books.
-  return peekTalks(w)?.open.filter((s) => w.fighters[s.fighter]?.status === "active") ?? [];
+  return peekTalks(w)?.open.filter((s) => w.fighters[s.fighter]?.status === "active" && stands(w, s)) ?? [];
+}
+
+/**
+ * Whether what somebody came about still stands. The fight they'd talk of may have fallen through since
+ * the morning: they're not at the door any more, whatever the next morning's round finds (dropStale).
+ */
+function stands(w: World, s: Scene): boolean {
+  if (s.until === undefined || s.done !== undefined) return true;
+  const f = w.fighters[s.fighter];
+  const talk = talkOf(s.talk);
+  const p = f && talk ? personOf(w, f, s.who) : null;
+  return !!f && !!talk && !!p && (!!talk.arc || talk.when(ctxOf(w, f, p, s, false)) > 0);
 }
 
 /** The fighter a career's talks are about: the player's own (an agency has one for each client). */
@@ -71,7 +86,8 @@ function repliesOf(node: Node, c: Ctx): SceneReply[] {
     .filter(({ r }) => !r.if || r.if(c))
     .map(({ r, i }) => {
       const hint = r.hint === undefined ? undefined : words(r.hint, c);
-      return { text: tidyText(words(r.t, c)), tone: r.tone, ...(hint ? { hint } : {}), go: words(r.go, c), i };
+      const risk = r.risk ? { p: clamp(words(r.risk.p, c), 0.05, 0.95), good: r.risk.good, bad: r.risk.bad } : undefined;
+      return { text: tidyText(words(r.t, c)), tone: r.tone, ...(hint ? { hint } : {}), go: words(r.go, c), i, ...(risk ? { risk } : {}) };
     });
 }
 
@@ -127,6 +143,7 @@ export function begin(w: World, f: Fighter, who: string, talkId: string): Scene 
 function opened(w: World, f: Fighter, p: Person, s: Scene, talk: Talk): void {
   const t = talksOf(w);
   const st = keep(w, f, p);
+  st.n = st.last === w.day ? (st.n ?? 1) + 1 : 1;
   st.last = w.day;
   t.seen[`${f.id}/${talk.id}`] = w.day;
   delete s.until;
@@ -185,8 +202,46 @@ export function reply(w: World, id: string, i: number): Scene | null {
   const list = node ? (typeof node.replies === "function" ? node.replies(ctxOf(w, f, p, s, false)) : node.replies ?? []) : [];
   // The text may have changed with an update since this was asked: then only where it led counts.
   const def = list[i] && words(list[i].go, ctxOf(w, f, p, s, false)) === r.go ? list[i] : undefined;
-  def?.do?.(ctxOf(w, f, p, s, true));
-  enter(w, f, p, s, talk, r.go);
+  // One that may not land: the dice are the scene's own, so a reload doesn't throw them again.
+  const missed = !!r.risk && !!def?.risk && new Rng(`${w.seed}:${s.id}:${s.node}:${s.log.length}:risk`).next() >= r.risk.p;
+  const before = p.mood;
+  (missed ? def?.risk?.do : def?.do)?.(ctxOf(w, f, p, s, true));
+  enter(w, f, p, s, talk, missed ? def!.risk!.go : r.go);
+  const now = personOf(w, f, s.who);
+  s.moved = { d: (now?.mood ?? before) - before, n: (s.moved?.n ?? 0) + 1 };
+  touch(w);
+  return s;
+}
+
+/** What somebody makes of it when you say nothing at all. */
+const HUSH: Record<Who, string[]> = {
+  coach: ["> Coach waits. Then stops waiting.", "When you've got something to say, you know where I am."],
+  staff: ["> A nod, slowly, and something gets written down."],
+  manager: ["> The pen goes back in the pocket.", "I'll put that down as a maybe."],
+  matchmaker: ["I've got nine other calls. Ring me when you've found the words."],
+  partner: ["> A bit of tape comes off a wrist, very slowly.", "Right. Well. Good talk."],
+  family: ["> The line hums for a while.", "I'm going to go. I've got something on the stove."],
+  reporter: ["\"No comment.\" It'll look lovely on the page."],
+  rival: ["> Nobody looks away first. Then somebody opens a door, and it's over."],
+  kid: ["> A nod, as if you'd said something wise."],
+  client: ["OK. You're busy. I get it."],
+  agent: ["> The coffee gets finished in silence."],
+};
+
+/** Say nothing, and let the silence do it: the talk ends there. */
+export function hush(w: World, id: string): Scene | null {
+  const s = talksOf(w).open.find((x) => x.id === id);
+  if (!s || s.done || s.until !== undefined) return null;
+  const f = w.fighters[s.fighter];
+  const p = f ? personOf(w, f, s.who) : null;
+  s.log.push({ by: "you", text: "(You say nothing.)" });
+  if (f && p) {
+    const before = p.mood;
+    ctxOf(w, f, p, s, true).trust(p.who === "rival" ? 0 : -2, "You said nothing");
+    s.log.push(...HUSH[p.who].map(lineOf));
+    s.moved = { d: (personOf(w, f, s.who)?.mood ?? before) - before, n: (s.moved?.n ?? 0) + 1 };
+  }
+  finish(w, s);
   touch(w);
   return s;
 }
@@ -223,14 +278,17 @@ export interface Topic {
   about: string;
 }
 
-/** What there is to talk about with someone now, and why not when there's nothing. */
-export function topicsFor(w: World, f: Fighter, p: Person): { topics: Topic[]; wait?: string } {
+/** What there is to talk about with someone now, how much time there is for it, and why not when there's nothing. */
+export function topicsFor(w: World, f: Fighter, p: Person): { topics: Topic[]; left: number; of: number; wait?: string } {
   const st = w.career.talks?.people[`${f.id}/${p.key}`];
-  if (st?.last !== undefined && w.day - st.last < AGAIN) return { topics: [], wait: st.last === w.day ? "You've just spoken." : `You spoke on ${fmtDate(st.last, { year: false })}. Give it a few days.` };
+  const of = TIME[p.who];
+  const left = st?.last === w.day ? Math.max(0, of - (st.n ?? 1)) : of;
+  if (st?.last !== undefined && st.last !== w.day && w.day - st.last < AGAIN) return { topics: [], left: 0, of, wait: `You spoke on ${fmtDate(st.last, { year: false })}. Give it a few days.` };
+  if (!left) return { topics: [], left, of, wait: of > 1 ? "That's enough for one day." : "You've just spoken." };
   const probe = { id: "probe", talk: "", who: p.key, fighter: f.id, day: w.day, node: "start", log: [], replies: [], facts: [] } as Scene;
   const c = ctxOf(w, f, p, probe, false);
   const topics = TALKS.filter((t) => t.who === p.who && !t.theirs && !t.arc && ready(w, f, t) && t.when(c) > 0).map((t) => ({ id: t.id, about: words(t.about, c) }));
-  return { topics, ...(topics.length ? {} : { wait: "Nothing new to say for now." }) };
+  return { topics, left, of, ...(topics.length ? {} : { wait: "Nothing new to say for now." }) };
 }
 
 /** Long enough since the last time. */
@@ -247,6 +305,7 @@ export function talksDaily(w: World): void {
   const mine = talkers(w);
   dropStale(w);
   for (const f of mine) vowsDaily(w, f);
+  wantsDaily(w, mine);
   if (!mine.length) return;
   // Nobody knocks on a fight night, or the day before it.
   const near = mine.some((f) => f.booked && w.bouts[f.booked] && !w.bouts[f.booked].pending && w.bouts[f.booked].day - w.day <= 1);

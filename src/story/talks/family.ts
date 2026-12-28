@@ -20,12 +20,25 @@ export const FAMILY: Talk[] = [
     every: 75,
     waits: 6,
     place: kitchen,
-    when: (c) => (weekday(c.w) === 6 ? 34 : 0),
+    // It rings on a Sunday, and it can be rung back for days after.
+    cast: (c) => c.set("rang", 1),
+    when: (c) => (weekday(c.w) === 6 || c.get("rang") ? 34 : 0),
     missed: (c) => { c.trust(-3, "Didn't pick up on Sunday"); c.remember("You didn't pick up on Sunday.", "nopick", -1); },
     nodes: {
       start: {
         say: (c) => [
-          c.mem("nopick") ? "You picked up. I had a whole speech ready for your voicemail." : c.one(["You sound tired. Is it real tired or gym tired?", "I'm calling so that you know what day it is.", "Mum says hello. She's also asking if you're eating, so say yes."]),
+          c.mem("nopick") ? "You picked up. I had a whole speech ready for your voicemail." : c.one([
+            "You sound tired. Is it real tired or gym tired?",
+            "I'm calling so that you know what day it is.",
+            "Mum says hello. She's also asking if you're eating, so say yes.",
+            "Nothing's wrong. Why does everybody think something's wrong when I ring?",
+            "I've got eleven minutes before the oven goes. Talk.",
+            "The neighbour asked what you do. I said logistics. Don't laugh, it was easier.",
+            "It's Sunday, so I'm ringing. That's the whole reason.",
+            "You're on speaker. Don't say anything rude.",
+            "I dreamt you'd lost a tooth. Have you lost a tooth?",
+            "I'm sitting in the car outside the shop. I didn't want to go in yet. How are you?",
+          ]),
           c.mem("home") && c.w.day - c.mem("home")!.day < 200 ? "They still talk about your visit. The neighbours got the long version." : "",
         ],
         do: (c) => c.forget("nopick"),

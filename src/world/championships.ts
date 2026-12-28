@@ -182,6 +182,23 @@ function newBracket(year: number, kind: ChampKind, circuit: PromoId | undefined,
   };
 }
 
+/** The field at a weight if it were named today (nothing is): the circuit's top four, or the best of eight countries. */
+export function likelyField(w: World, ev: MMAEvent, d: DivisionId): Fighter[] {
+  const c = ev.champ;
+  if (!c) return [];
+  if (c.kind === "continental" && c.circuit)
+    return (w.amRanks?.[c.circuit]?.[d] ?? []).map((id) => w.fighters[id]).filter((f): f is Fighter => !!f && eligible(w, f, ev.day)).slice(0, 4);
+  const fed = c.kind === "gamma" ? "gamma" : "immaf";
+  const best = new Map<string, { f: Fighter; s: number }>();
+  for (const circuit of CIRCUITS) for (const f of rosterOf(w, circuit, d)) {
+    if (committed(w, f, c.year, fed) || !eligible(w, f, ev.day) || (c.kind === "worlds" && ageAt(f.birth, ev.day) < 21)) continue;
+    const s = amScore(w, f);
+    const cur = best.get(f.country);
+    if (!cur || s > cur.s) best.set(f.country, { f, s });
+  }
+  return [...best.values()].sort((a, b) => b.s - a.s).slice(0, 8).map((x) => x.f);
+}
+
 /** Name the fields about two months before the first round, from the rankings as they stand that day. */
 function nameFields(w: World, rng: Rng, ev: MMAEvent): void {
   const c = ev.champ!;

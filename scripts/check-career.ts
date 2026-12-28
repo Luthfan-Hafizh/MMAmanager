@@ -44,7 +44,8 @@ import { inThreads, jobsFrom, reply, threadPart } from "./pool";
 import { positiveTest } from "../src/world/testing";
 import { specialResults } from "../src/world/specialcards";
 import { bankMonthly, brokeUntil, cantChoose, cantPay, overdraft, PLAN_FEE, PLAN_MONTHS } from "../src/career/bank";
-import { advanceFor, grindMonthly, takeLoan } from "../src/career/grind";
+import { advanceFor, grindMonthly, nearHome, takeLoan } from "../src/career/grind";
+import { habitFor, habitOf, setHabit, type HabitId } from "../src/career/habits";
 import { answer, autoAnswer, closeInvitations } from "../src/career/actions";
 import { campLine, campWarnings } from "../src/career/campline";
 import { blocking, lastDay, notify } from "../src/career/inbox";
@@ -66,7 +67,11 @@ import { aiWeightMonthly, askMove, canAsk, canMove, moveDivision, moveOutlook, s
 import { bestFly, chooseFly, FLY_DAYS, lagAfter, tripOf, tripPrep, type Trip } from "../src/career/trip";
 import { askHome, canAskHome, homePlace, mayHeadline } from "../src/career/homenight";
 import { amChampion, amPlace, amRankLabel, updateAmRanks } from "../src/world/amateur";
-import { fullName, nameLines, offeredFight, rankOf, signedFight, withRng, touchRoster } from "../src/world/core";
+import { fullName, isChampion, nameLines, offeredFight, rankOf, signedFight, withRng, touchRoster } from "../src/world/core";
+import { calloutTargets } from "../src/career/fightweek";
+import { TALKS } from "../src/story/book";
+import { ctxOf } from "../src/story/ctx";
+import { aboutOf, bring, openScenes, teaser } from "../src/story/engine";
 import { cancelBout, homeNightOf, makeBout, offerFight, readyFor, wantsOffer } from "../src/world/matchmaking";
 import { p4pOf, tidyRankings, updateRankings } from "../src/world/rankings";
 import { applyResult, fightInputFor, stripAtScale } from "../src/world/results";
@@ -152,6 +157,84 @@ function free(w: World): void {
   f.fatigue = 0;
   (f as { susp?: number }).susp = 0;
 }
+
+part("A small show: a purse that pays, tickets near home only, a beginner first, and the same answers from now on", () => {
+  const start = (seed: number, country: string, div: string) =>
+    createWorld(roster, { name: "Career", seed, mode: "fighter", difficulty: "normal", created: { first: "New", surname: "Comer", sex: "M", country, div, age: 21, height: 70, reach: 71, stance: "orthodox", art: "boxing", talent: "prospect", start: "debut" } } as never);
+  // Whom a debutant is offered, in five places: a beginner, or somebody who has lost as often as won.
+  const first: string[] = [];
+  for (const [k, [country, div]] of [["US", "WW"], ["PL", "LHW"], ["JP", "FW"], ["BR", "LW"], ["AU", "MW"]].entries()) {
+    const w = start(70 + k, country, div);
+    const f = mine(w);
+    until(w, () => w.career.fightOffers.some((o) => o.status === "open"), 60, "decline:camp");
+    const o = w.career.fightOffers.find((x) => x.status === "open") ?? w.career.fightOffers[0];
+    const x = o && w.fighters[o.opp];
+    if (!x) { ok(`a debutant in ${country} is offered a fight`, false); continue; }
+    const n = x.rec.w + x.rec.l + x.rec.d;
+    first.push(`${x.rec.w}-${x.rec.l}`);
+    ok(`a debutant's first opponent in ${country} is no veteran`, n <= 6 || x.rec.w <= (x.rec.l + 1) * 1.4 + 1, `${x.rec.w}-${x.rec.l}`);
+    ok(`one win isn't a claim on the champion in ${country}`, !calloutTargets(w, { ...f, streak: 1 } as Fighter).some((y) => isChampion(w, y)));
+  }
+  const w = start(81, "US", "WW");
+  const f = mine(w);
+  until(w, () => !!signed(w), 90);
+  const b = signed(w)!;
+  const near = nearHome(w, f, w.events[b.ev].country);
+  // The tickets are asked for once; from then on they answer themselves, and so does the rest.
+  const asks = () => w.inbox.filter((m) => habitFor(m));
+  for (let g = 0; g < 5 && !b.tix; g++) advanceDay(w);
+  ok("tickets are asked for at home and nowhere else", !!b.tix === near, `${w.events[b.ev].city}, ${w.events[b.ev].country}`);
+  const ways: [HabitId, string][] = [["tickets", "tix:skip"], ["media", "media:respect"], ["faceoff", "faceoff:respect"], ["mic", "callout:none"], ["press", "press:skip"]];
+  clear(w);
+  for (const [id, way] of ways) setHabit(w, id, way);
+  const from = w.day;
+  const wasFights = f.bouts.length;
+  let stopped = 0;
+  for (let g = 0; g < 320 && f.bouts.length < wasFights + 2; g++) {
+    stopped += blocking(w).filter((m) => habitFor(m)).length;
+    day(w);
+  }
+  advanceDay(w);
+  const given = asks().filter((m) => m.day > from && m.habit);
+  ok("two fights came with the answers given", f.bouts.length >= wasFights + 2 && given.length >= 6, `${f.bouts.length - wasFights} fights, ${given.length} answers`);
+  ok("none of them held the calendar", stopped === 0, `${stopped} times`);
+  ok("each says what was said", given.every((m) => !!m.done && !m.needs));
+  // A win pays, even on a small card (the week's training and living are another matter).
+  const purses = w.inbox.filter((m) => m.kind === "money" && m.ref && /purse/i.test(m.subject) && f.bouts.includes(m.ref) && w.bouts[m.ref]?.res?.winner === (w.bouts[m.ref].a === f.id ? "a" : "b"));
+  ok("a win on a small card leaves money", purses.length > 0 && purses.every((m) => /^Purse: \$/.test(m.subject)), purses.map((m) => m.subject).join("; "));
+  setHabit(w, "media", null);
+  ok("asked again once it's taken off the list", habitOf(w, "media") === undefined && habitOf(w, "faceoff") === "faceoff:respect");
+  // Before 6.0 one switch gave the team both; taking one back leaves the other.
+  const o = make(12, "ufc-joshua-van");
+  o.career.teamMedia = true;
+  ok("the old switch still means the team, for both", habitOf(o, "media") === "team" && habitOf(o, "faceoff") === "team");
+  setHabit(o, "faceoff", null);
+  ok("and gives one back without the other", habitOf(o, "media") === "team" && habitOf(o, "faceoff") === undefined && !o.career.teamMedia);
+  console.log(`Small shows: first opponents ${first.join(", ")}; ${given.length} answers given over two fights; ${purses.map((m) => m.subject).join(", ")}`);
+});
+
+part("A talk about a fight that falls through the same day is off the door at once", () => {
+  const w = make(23, "ufc-arman-tsarukyan");
+  const f = mine(w);
+  until(w, () => { const b = signed(w); return !!b && b.day - w.day >= 29 && b.day - w.day <= 70 && !!w.career.fc[f.id].camp; }, 200);
+  const b = signed(w);
+  if (!ok("a fight to talk about", !!b)) return;
+  // Everything that can be brought while it's on, each looked at once it's off.
+  const talks = TALKS.filter((t) => t.theirs && !t.arc);
+  let brought = 0;
+  for (const t of talks) for (const p of peopleOf(w, f, true)) {
+    if (p.who !== t.who) continue;
+    const c = ctxOf(w, f, p, { id: "probe", talk: t.id, who: p.key, fighter: f.id, day: w.day, node: "start", log: [], replies: [], facts: [] } as never, false);
+    if (t.when(c) > 0) { bring(w, f, p, t); brought++; }
+  }
+  ok("the coach has the camp to talk about", openScenes(w).some((s) => s.talk === "coach-camp"));
+  cancelBout(w, b!, "The card is off");
+  let broke = "";
+  for (const s of openScenes(w)) try { teaser(w, s); aboutOf(w, s); } catch (e) { broke = `${s.talk}: ${(e as Error).message}`; }
+  ok("what still waits can be read", !broke, broke);
+  ok("the camp's talk is off the door", !openScenes(w).some((s) => s.talk === "coach-camp"));
+  console.log(`A fight off: ${brought} talks brought, ${openScenes(w).length} still standing, all readable`);
+});
 
 part("Offers: the order says yes, the fight still comes to be signed, with one thing to ask for", () => {
   const w = make(11, "ufc-arman-tsarukyan");

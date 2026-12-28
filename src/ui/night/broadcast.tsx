@@ -13,7 +13,6 @@ import { fullName, recordText } from "../../world/core";
 import { roundVerdict, totals } from "../../world/report";
 import { WinChart } from "../charts";
 import { Panel, Seg } from "../components";
-import { BodyFig } from "../octagon";
 import { RangeLive } from "../range";
 import { StatTable } from "../report";
 import { Oct } from "../scene";
@@ -41,7 +40,6 @@ function Side({ sim, i, you }: { sim: FightSim; i: 0 | 1; you?: boolean }) {
   const off = s.ded.reduce((a, b) => a + b, 0);
   return (
     <div className={`kb-s ${i ? "b" : "a"}`}>
-      <BodyFig head={s.head} body={s.body} legs={s.legs} flip={i === 1} />
       <div className="kb-c">
         <div className="kb-n" title={fullName(s.f)}>
           <b style={{ ["--em" as string]: s.name.length }}>{s.name}</b>
@@ -267,9 +265,9 @@ export function Call({ c, roundSec, v, onChoose }: { c: CallCard; roundSec: numb
         {open ? (
           <div className="kb-call-o">
             {c.options.map((o, k) => (
-              <button key={k} type="button" className={`btn sm${o.primary ? " primary" : ""}`} onClick={() => onChoose(k)}>
+              <button key={k} type="button" className={o.primary ? "first" : undefined} onClick={() => onChoose(k)}>
                 <kbd>{k + 1}</kbd>
-                {o.label}
+                <b>{o.label}</b>
               </button>
             ))}
           </div>

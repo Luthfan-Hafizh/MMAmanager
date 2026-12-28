@@ -279,6 +279,9 @@ export function scoutWeek(w: World, f: Fighter, camp: Camp, b: Bout): void {
   if (s.you && !rep.lines.length && !rep.habits.length) return;
   // What changed since the last report: the lines the scout changed his mind on.
   const turned = before ? rep.lines.filter((l) => before.lines.find((x) => x.k === l.k)?.says !== l.says) : [];
+  // The gym's analyst with nothing new to say doesn't write to say so: the report on the Fight page is up to date.
+  // A scout you pay writes every time.
+  if (stage > 0 && !turned.length && !s.own) return;
   const subject = stage === 0 ? `First read on ${fullName(opp)}` : stage === 1 ? `Mid-camp: the report on ${opp.surname}, updated` : `The final report on ${opp.surname}`;
   const lead = s.you
     ? "What you've taken from the tape so far."

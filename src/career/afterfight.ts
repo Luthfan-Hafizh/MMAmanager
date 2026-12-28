@@ -211,7 +211,8 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
   nemesisAfterFight(w, b);
   for (const id of [b.a, b.b]) if (w.fighters[id]?.ctrl) signatureAfterFight(w, w.fighters[id], b);
   // The moves the fight was won and fought with grow (career/techniques.ts).
-  for (const id of [b.a, b.b]) if (w.fighters[id]?.ctrl) techAfterFight(w, w.fighters[id], b);
+  const learned = new Map<string, Fact[]>();
+  for (const id of [b.a, b.b]) if (w.fighters[id]?.ctrl) learned.set(id, techAfterFight(w, w.fighters[id], b));
   for (const side of ["a", "b"] as const) {
     const f = w.fighters[b[side]];
     if (!f.ctrl) continue;
@@ -286,6 +287,7 @@ export function afterFightCareer(w: World, rng: Rng, b: Bout, o: FightOutcome, c
       { k: "Control", v: clock(Math.round(mine.ctrl)) },
       ...(mine.kd || theirs.kd ? [{ k: "Knockdowns", v: theirs.kd ? `${mine.kd} scored, ${theirs.kd} suffered` : `${mine.kd}`, tone: (mine.kd > theirs.kd ? "good" : mine.kd < theirs.kd ? "bad" : undefined) as Fact["tone"] }] : []),
       ...(grade ? gradeFacts(grade, opp.sex) : []),
+      ...(learned.get(f.id) ?? []),
     ];
     const weeksOut = Math.round((f.susp - w.day) / 7);
     if (f.susp > w.day + 8) facts.push({ k: "Medical suspension", v: `To ${fmtDate(f.susp)} (${weeksOut} week${weeksOut === 1 ? "" : "s"})`, tone: f.susp - w.day > 60 ? "bad" : "warn" });
@@ -442,7 +444,7 @@ export function payControlled(w: World, b: Bout): void {
           { k: "In the bank", v: money(p.net), tone: p.net >= 0 ? ("good" as const) : ("bad" as const) },
         ]
       : [];
-    notify(w, { kind: "money", fighter: f.id, ref: b.id, from: "Accountant", subject: mine && amateur ? `The night's costs: ${money(p.fees + p.travel)}` : `Purse: ${money(mine ? p.net : p.total)}`, body, facts: facts.length ? facts : undefined, read: false });
+    notify(w, { kind: "money", fighter: f.id, ref: b.id, from: "Accountant", subject: mine && amateur ? `The night's costs: ${money(p.fees + p.travel)}` : mine && p.net < 0 ? `A purse of ${money(p.total)}, and ${money(-p.net)} of your own on top` : `Purse: ${money(mine ? p.net : p.total)}`, body, facts: facts.length ? facts : undefined, read: false });
     if (bonusCount) {
       // The bonuses are known only once the card is over, so the milestone is earned here.
       const first = grantQuiet(w, f, "bonus");

@@ -7,7 +7,9 @@
 //   - every line reads (scripts/text-rules.ts), and none is longer than a breath;
 //   - a real person is never given words: a real client or rival is told about, not quoted;
 //   - money only moves when the reply, or what was just said, names the sum;
-//   - the effects are small: this is a career in a cage, and a chat doesn't win it.
+//   - the effects are small: this is a career in a cage, and a chat doesn't win it;
+//   - what an answer says it will do (story/look.ts) is what it does, and saying so changes nothing;
+//   - an answer that can go two ways has a place to go for both.
 // Some talks wait for a bad spell: a tired body, an empty bank, a friend gone cold, fights turned down. A
 // few times in each career the world is bent that way for a moment and put back, and the chapters the
 // stories didn't get to by themselves are walked too. At the end: what was never reached, in any career. The other exchanges (a contract argued at a table, an
@@ -35,6 +37,7 @@ import { ARCS, TALKS } from "../src/story/book";
 import { arcWho, begin, bring, reply as answerScene, sceneById, sit, talkers, teaser, aboutOf } from "../src/story/engine";
 import { peopleOf, personOf } from "../src/story/people";
 import { ctxOf } from "../src/story/ctx";
+import { effectsOf, lookAhead } from "../src/story/look";
 import { arcOf, stateOf, talksOf } from "../src/story/state";
 import { standingLine } from "../src/story/standing";
 import type { Node, Person, Scene, Talk } from "../src/story/types";
@@ -94,6 +97,7 @@ else {
   for (const x of all) for (const [k, n] of Object.entries(x.walks)) walks[k] = (walks[k] ?? 0) + n;
   const texts = [...new Set(all.flatMap((x) => x.texts))];
   if (arg("texts")) writeFileSync(arg("texts")!, texts.join("\n"));
+  for (const t of TALKS) for (const [id, n] of Object.entries(t.nodes)) if (Array.isArray(n.replies)) for (const x of n.replies) if (x.risk && !t.nodes[x.risk.go]) all[0].faults.push(["a bad way that leads nowhere", `${t.id}/${id}: ${x.risk.go}`]);
   const never = TALKS.filter((t) => !walks[t.id]).map((t) => t.id);
   const missed: string[] = [];
   for (const t of TALKS) if (walks[t.id]) for (const [id, n] of Object.entries(t.nodes)) {
@@ -166,6 +170,7 @@ function play(o: Part): Out {
     if (t.length > 330) fault("a line too long to say", `${from} (${t.length}): ${t}`);
   };
 
+  let looks = 0;
   /** One way through a talk: the answers given, or as many as it takes. Returns how many replies stood at the last stop. */
   const walk = (x: World, f: Fighter, p: Person, talk: Talk, way: number[], keepIt: boolean): number[] | null => {
     const s: Scene | null = talk.theirs || talk.arc ? sit(x, bring(x, f, p, talk).id) : begin(x, f, p.key, talk.id);
@@ -218,11 +223,26 @@ function play(o: Part): Out {
       const heard = s.log.slice(-4).map((l) => l.text).join(" ");
       const go = q.go;
       if (go !== "end" && !talk.nodes[go]) fault("a reply that leads nowhere", `${talk.id}/${at} -> ${go}: ${q.text}`);
+      // One answer in nine is looked at first: what it promises has to be what it does.
+      const peek = !q.risk && looks++ % 9 === 0;
+      const before = peek ? s.facts.map((z) => ({ ...z })) : [];
+      const keep = () => JSON.stringify([x.career.talks, x.career.money, x.career.fc[f.id], f.attrs, f.morale, f.fatigue, f.pop, p.fighter?.morale, x.news.length, x.inbox.length]);
+      const still = peek ? keep() : "";
+      const fx = peek ? lookAhead(x, s.id, q.i) : [];
+      if (peek && still !== keep()) fault("looking at an answer changed something", `${talk.id}/${at}: ${q.text}`);
       answerScene(x, s.id, q.i);
-      if (go !== "end" && talk.nodes[go]) {
-        at = go;
+      if (peek) {
+        const did = effectsOf(before, s.facts).slice(0, 5);
+        const said2 = fx.filter((z) => !["Training", "Focus"].includes(z.k) || did.some((y) => y.k === z.k));
+        if (JSON.stringify(did) !== JSON.stringify(said2)) fault("an answer that does something else than it says", `${talk.id}/${at}: ${q.text}: said ${JSON.stringify(said2)}, did ${JSON.stringify(did)}`);
+      }
+      // The bad way of one that can go two ways.
+      const to = q.risk && s.node !== go ? s.node : go;
+      if (q.risk && to !== go) seen.add(`${talk.id}/${at}/${q.i}/bad`);
+      if (to !== "end" && talk.nodes[to]) {
+        at = to;
         read();
-        visit(go);
+        visit(to);
       } else read();
       const paid = Math.round(was - x.career.money);
       if (paid > 0) {

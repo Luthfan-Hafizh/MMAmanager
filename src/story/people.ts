@@ -23,19 +23,8 @@ import { REPORTERS, outletOf } from "../career/media";
 import type { Person, PersonState, Who } from "./types";
 import { MOOD_START, arcOf, peekState, peekTalks, stateOf, talksOf } from "./state";
 
-const COLOR: Record<Who, string> = {
-  coach: "#8d1d27",
-  staff: "#6b3f22",
-  manager: "#1c5a41",
-  matchmaker: "#33363f",
-  partner: "#1f5673",
-  family: "#86560f",
-  reporter: "#55407a",
-  rival: "#1f55c8",
-  kid: "#0c6b62",
-  client: "#8d1d27",
-  agent: "#4a4238",
-};
+/** A colour for each kind of person, the scheme's own (ui/css/base.css, --p-*). */
+const COLOR = Object.fromEntries((["coach", "staff", "manager", "matchmaker", "partner", "family", "reporter", "rival", "kid", "client", "agent"] as Who[]).map((x) => [x, `var(--p-${x})`])) as Record<Who, string>;
 
 const roleName = (id: TeamRole): string => STAFF_ROLES.find((r) => r.id === id)?.name ?? "On your team";
 

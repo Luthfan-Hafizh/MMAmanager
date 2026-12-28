@@ -1,6 +1,6 @@
 // The career's current chapter: the goal, how far along it is, the deadline, and the chapters closed.
 
-import { fmtDate } from "../core/time";
+import { fmtDate, fmtMonth } from "../core/time";
 import { money } from "../core/util";
 import type { Fighter, World } from "../model/types";
 import { chapterLabel, chapterProgress } from "../career/chapters";
@@ -18,12 +18,13 @@ export function ChapterPanel({ w, f, home }: { w: World; f: Fighter; home?: bool
   const p = c ? chapterProgress(w, f, c) : null;
   const left = c ? Math.max(0, Math.round((c.until - w.day) / 30.4)) : 0;
   return (
-    <Panel title="Chapter" acts={open && !home ? <Link to={`/inbox/${open.id}`} className="textlink">Pick the next goal</Link> : undefined}>
+    <Panel title="The goal" jump="The goal" acts={open && !home ? <Link to={`/inbox/${open.id}`} className="textlink">Pick the next goal</Link> : undefined}>
       {c && p ? (
         <>
-          <div className="dx" style={{ fontSize: 24 }}>{chapterLabel(c)}</div>
-          <div className="small" style={{ marginTop: 4 }}>{p.text}</div>
-          <div className="tiny dim" style={{ marginTop: 4 }}>By {fmtDate(c.until)} · {left} month{left === 1 ? "" : "s"} left · {money(c.pay)} bonus</div>
+          <div className="goal-n">{chapterLabel(c)}</div>
+          <p className="goal-t">{p.text}</p>
+          <span className="bar goal-b" title="How much of the time has gone"><i style={{ width: `${Math.round(Math.min(1, Math.max(0.02, (w.day - c.set) / Math.max(1, c.until - c.set))) * 100)}%` }} /></span>
+          <p className="goal-k">By {fmtMonth(c.until)}, {left} month{left === 1 ? "" : "s"} left · {money(c.pay)} bonus</p>
         </>
       ) : (
         <p className="small muted">{open ? "The next goal is yours to pick." : "No goal right now."}</p>

@@ -55,6 +55,11 @@ export const Icons = {
   versus: () => <I><path d="M4 7.5h11M11.5 4 15 7.5 11.5 11" /><path d="M20 16.5H9M12.5 13 9 16.5l3.5 3.5" /></I>,
   bank: () => <I><path d="M3.5 9.5 12 4.5l8.5 5h-17Z" /><path d="M6 12.5V17M10 12.5V17M14 12.5V17M18 12.5V17M4 20h16" /></I>,
   scale: () => <I><path d="M12 4v16M6 20h12M5 8h14" /><path d="M5 8 2.5 13.5a3 3 0 0 0 5 0L5 8ZM19 8l-2.5 5.5a3 3 0 0 0 5 0L19 8Z" /></I>,
+  cage: () => <I><path d="M8.3 3.5h7.4l5 5v7l-5 5H8.3l-5-5v-7l5-5Z" /><path d="M10 8h4l2 2v4l-2 2h-4l-2-2v-4l2-2Z" /></I>,
+  pin: () => <I size={16}><path d="M9 3.5h6l-1 6 3.500 3.500v1.500h-11V13L10 9.500l-1-6Z" /><path d="M12 14.500v6" /></I>,
+  skip: () => <I size={16}><path d="M5 6v12l7-6-7-6ZM12.500 6v12l7-6-7-6Z" /></I>,
+  shield: () => <I><path d="M12 3.500 5 6v5.500c0 4.300 2.800 7.300 7 9 4.200-1.700 7-4.700 7-9V6l-7-2.500Z" /><path d="m9 11.800 2.200 2.200 3.800-4" /></I>,
+  lock: () => <I><rect x="5" y="10.500" width="14" height="10" rx="2" /><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500" /></I>,
 };
 
 export function Logo({ size = 30 }: { size?: number }) {

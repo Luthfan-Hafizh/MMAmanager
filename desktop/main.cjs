@@ -85,7 +85,7 @@ function create() {
     minHeight: 600,
     fullscreen: prefs.startFull,
     show: false,
-    backgroundColor: "#181e2b",
+    backgroundColor: "#101013",
     icon: path.join(__dirname, "build", "icon.png"),
     autoHideMenuBar: true,
     webPreferences: {

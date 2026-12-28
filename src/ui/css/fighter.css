@@ -50,7 +50,7 @@
 .at-r:hover, .at-r.open { background: var(--sheet-2); box-shadow: -5px 0 0 var(--sheet-2); }
 .at-r:hover .nm, .at-r.open .nm { color: var(--ink); }
 .at-r .nm-mid { display: none; }
-@container attrg (max-width: 214px) { .at-r .dl .amt { display: none; } .at-r { grid-template-columns: minmax(0, 1fr) auto 28px 20px; } }
+@container attrg (max-width: 214px) { .at-r .dl .amt { display: none; } .at-r { grid-template-columns: minmax(0, 1fr) auto 20px 20px; gap: 0 5px; } }
 @container attrg (max-width: 188px) { .at-r .nm-full { display: none; } .at-r .nm-mid { display: inline; } .at-r { grid-template-columns: minmax(0, 1fr) auto 22px 20px; gap: 0 5px; } }
 .at-r b { grid-column: 4; grid-row: 1; font-weight: 700; font-size: 14px; line-height: 1.35; text-align: right; white-space: nowrap; }
 .at-r .dl { grid-column: 2; grid-row: 1; font-weight: 700; font-size: 12px; line-height: 1; white-space: nowrap; }
@@ -228,7 +228,7 @@
 
 /* ---------- what will be remembered ---------- */
 .fp-belts { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
-.fp-belts li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; align-items: start; padding: 8px 0 9px; border-bottom: 1px solid var(--line); }
+.fp-belts li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 8px 0 9px; border-bottom: 1px solid var(--line); }
 .fp-belts li:first-child { padding-top: 0; } .fp-belts li:last-child { border-bottom: 0; }
 .fp-belts li > div:last-child { display: grid; gap: 2px; font-size: 14px; color: var(--ink-2); }
 .fp-belts a b { font-size: 14px; font-weight: 700; color: var(--ink); }
@@ -236,6 +236,8 @@
 .fp-belt-n b { display: block; font-stretch: 62%; font-weight: 850; font-size: 28px; line-height: 0.8; }
 .fp-belt-n span { display: block; margin-top: 6px; font-size: 13px; color: var(--ink-3); }
 .fp-belts .now .fp-belt-n b { color: var(--gold-ink); }
+.fp-around .me { background: var(--red-soft); }
+.fp-around .me a { font-weight: 700; }
 .why-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .why-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 5px 10px; font-size: 14px; }
 .why-list li b { font-stretch: 62%; font-weight: 850; font-size: 17px; line-height: 1; }

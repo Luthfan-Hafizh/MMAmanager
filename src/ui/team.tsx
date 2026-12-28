@@ -88,7 +88,7 @@ export function ManagerPanel({ w, f }: { w: World; f: Fighter }) {
   return (
     <Panel title="Your manager" hint={`${m.cut}% of purses and sponsorship`} acts={<Link to="/talk/manager" className="textlink">Talk</Link>}>
       <div className="bd-m">
-        <Oct initials={initialsOf(name)} color="#1c5a41" />
+        <Oct initials={initialsOf(name)} color="var(--p-manager)" />
         <div>
           <h4>{name}</h4>
           <p>{m.person ? `${m.name}. ` : ""}{STYLE_TEXT[m.style ?? "steady"]}.</p>

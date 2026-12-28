@@ -24,6 +24,13 @@ import { voiceOf } from "../voice";
 import { AfterBell } from "./after";
 import { Call, FightWin, groundDoing, LiveStats, MiniBar, Moments, Numbers, PlayByPlay, ReadBody, Scoreboard, useBroadcastFit, type CallCard } from "./broadcast";
 import { Stool, StoolMore } from "./corner";
+import { Icons } from "../icons";
+import { go } from "../router";
+import { SoundToggle } from "../Sound";
+import { FullButton } from "../frame/side";
+import { isBeltFight, stakeFor } from "../../world/belts";
+import { DIVISIONS } from "../../data/divisions";
+import { goodNow } from "./good";
 
 type Speed = "watch" | "quick" | "fast";
 const SPEEDS: { v: Speed; label: string }[] = [
@@ -55,6 +62,30 @@ export function coachEye(w: World, b: Bout, mine: 0 | 1): number {
   // A stand-in corner, or a head coach out of sorts, sees less (career/twists.ts).
   // A head coach of your own reads it with his Tactics (career/staff.ts).
   return clamp(cornerEye(w, w.fighters[mine === 0 ? b.a : b.b]) * twistCorner(w, b, mine === 0 ? "a" : "b"), 0.1, 1);
+}
+
+/** While a fight is on, the game's menu and bar leave the room: the whole window is the broadcast. */
+function useTheatre(): void {
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.live = "";
+    return () => {
+      delete root.dataset.live;
+    };
+  }, []);
+}
+
+/** The line over the broadcast: the way out (the fight waits), and what this is. */
+function Cageside({ w, b }: { w: World; b: Bout }) {
+  const ev = w.events[b.ev];
+  const mine = w.fighters[b.a].ctrl ? b.a : b.b;
+  return (
+    <header className="kb-head">
+      <button type="button" className="btn sm" onClick={() => go("/home")} title="The fight waits where you leave it"><Icons.arrow /> Leave<span className="sm-hide">, it waits for you</span></button>
+      <p><b>{ev?.name}</b> {[isBeltFight(b) ? stakeFor(w, b, mine, true) : DIVISIONS[b.div].name, ev?.venue, ev?.city].filter(Boolean).join(" · ")}</p>
+      <span><SoundToggle settingsHref="#/settings" /><FullButton /></span>
+    </header>
+  );
 }
 
 export function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (o: FightOutcome) => void; onDone: () => void }) {
@@ -373,9 +404,11 @@ export function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (
   };
   const rounds = sim.s[0].rs.map((r, k) => [r, sim.s[1].rs[k]] as [RoundStat, RoundStat]);
   const fit = useBroadcastFit(!overNow);
+  const good = betweenNow || overNow ? [] : goodNow(sim, mine);
+  useTheatre();
   const rcards = sim.cards.map((r) => r.map(([x, y]) => `${x}-${y}`));
 
-  const coach = fighterMode ? voiceOf(w, "Head coach") : { name: "The corner", initials: "CO", color: "#8d1d27" };
+  const coach = fighterMode ? voiceOf(w, "Head coach") : { name: "The corner", initials: "CO", color: "var(--p-coach)" };
   // The question that waits first; without one, what became of the last two.
   const asked = cards.filter((c) => c.state === "open");
   const calls = asked.length ? asked.slice(0, 1) : cards.slice(0, 2);
@@ -386,6 +419,7 @@ export function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (
 
   return (
     <>
+      <Cageside w={w} b={b} />
       {fit.mini && <MiniBar sim={sim} t={shownT} rounds={rounds} onTop={() => fit.ref.current?.scrollIntoView({ behavior: "smooth", block: "start" })} />}
       <section className="band kb" aria-label="Live fight" ref={fit.ref}>
         <div className="wrap">
@@ -408,7 +442,7 @@ export function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (
             <Stool sim={sim} mine={mine} rounds={rounds} coach={coach} fighterMode={fighterMode} help={help} used={used} onUse={useNote} focus={focus} setFocus={setFocus} bell={bell} onBell={nextRound} onChange={tick} />
           ) : (
             <div className="kb-stage">
-              <Octagon sim={sim} place={place} n={shownN} listen={sound.listen} label={posText}>
+              <Octagon sim={sim} marks={[w.fighters[b.a].surname, w.fighters[b.b].surname]} place={place} n={shownN} listen={sound.listen} label={posText}>
                 {place.pos === "ground" && sim.pos === "ground" ? groundDoing(sim) : ""}
               </Octagon>
               <div className="kb-mid">
@@ -446,13 +480,13 @@ export function LiveFight({ w, b, onEnd, onDone }: { w: World; b: Bout; onEnd: (
                     {SHOUTS.filter((x) => x.group === g.id).map((x) => {
                       const on = me.shouts[g.id] === x.id;
                       return (
-                        <button key={x.id} type="button" className={on ? "on" : undefined} title={forOpponent(x.desc, opp.f.sex)} aria-pressed={on} onClick={() => (on ? clearShout(g.id) : move(x.id))}>{forOpponent(x.label, opp.f.sex)}</button>
+                        <button key={x.id} type="button" className={on ? "on" : good.includes(x.id) ? "good" : undefined} title={forOpponent(x.desc, opp.f.sex)} aria-pressed={on} onClick={() => (on ? clearShout(g.id) : move(x.id))}>{forOpponent(x.label, opp.f.sex)}</button>
                       );
                     })}
                   </div>
                 </div>
               ))}
-              <p>{fighterMode ? "What you do for the rest of the round: one from each column, at any moment. Press it again to stop." : "Shouted from the corner, for the rest of the round: one from each column. Discipline decides whether it's heard. Press it again to take it back."}</p>
+              <p>{fighterMode ? "What you do for the rest of the round: one from each column, at any moment; the bright ones suit it now. Press it again to stop." : "Shouted from the corner, for the rest of the round: one from each column; the bright ones suit it now. Discipline decides whether it's heard. Press it again to take it back."}</p>
             </div>
           )}
         </div>

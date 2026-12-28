@@ -212,6 +212,24 @@ export function legacyAfterFight(w: World, b: Bout, winner: Fighter | null, lose
   winner.bestStreak = Math.max(winner.bestStreak ?? 0, winner.streak);
 }
 
+/** What the next ones are worth to a fighter where they stand, the most first: the same points legacyAfterFight gives. */
+export function legacyWorth(f: Fighter, champ: boolean): { k: string; pts: number }[] {
+  if (!f.promo) return [];
+  const tier = PROMOTIONS[f.promo].tier;
+  const tw = TIER_W[tier];
+  const [belt, defence] = TITLE_PTS[tier];
+  const big = tier === "major" || tier === "league";
+  const out = [
+    ...(belt ? [{ k: champ ? "A belt at a second weight" : `The ${PROMOTIONS[f.promo].short} belt`, pts: belt }] : []),
+    ...(defence ? [{ k: "A title defence", pts: defence }] : []),
+    ...(big ? [{ k: "Beating a champion", pts: 5 }, { k: "Beating somebody in the top five", pts: 3 }, { k: "Beating anybody else ranked", pts: 2 }] : []),
+    { k: "A win by finish", pts: tw },
+    { k: "A win by decision", pts: 0.6 * tw },
+    ...(big ? [{ k: "A month as pound-for-pound number one", pts: 1.2 }] : []),
+  ];
+  return out.sort((a, b) => b.pts - a.pts);
+}
+
 /** Monthly: time at the top of the pound-for-pound list. */
 export function legacyMonthly(w: World): void {
   w.p4p.forEach((id, i) => {

@@ -35,7 +35,6 @@ export function DayOne() {
   const holds = (p: PromoId, d: DivisionId) => B.champs.find(([q, x]) => q === p && x === d)?.[2];
   return (
     <section className="ts-day">
-      <div className="sec-h"><h2>The real world on day one</h2><span className="hint">Monday 30 November 2026</span></div>
       <div className="ts-two">
         <Panel title="The first cards" hint="Real dates, real main events">
           <ol className="ts-cards">

@@ -220,10 +220,18 @@ export function answerScholar(w: World, m: Message, action: string): string {
 
 export const TICKET_QUOTA = 40;
 /** What an unsold ticket of the quota costs the fighter, and what one sold over it earns. */
-export const TICKET_SHORT = 25;
-export const TICKET_OVER = 5;
+export const TICKET_SHORT = 15;
+export const TICKET_OVER = 10;
+/** The most of the purse a short quota can take: a win still pays. */
+export const TICKET_CAP = 0.25;
 
-/** A local show booked: the promoter wants tickets sold. Asked once a bout, after the offer is taken; off with the fight. */
+/** A card near enough for people who know the fighter to come: in the country they live in, or the one they're from. */
+export const nearHome = (w: World, f: Fighter, country: string | undefined): boolean => !!country && (country === f.country || country === w.gyms[f.gym]?.country);
+
+/**
+ * A local show booked near home: the promoter wants tickets sold. Asked once a bout, after the offer is
+ * taken; off with the fight. Nobody is asked to sell forty tickets in a country where they know nobody.
+ */
 export function ticketsDaily(w: World): void {
   if (w.career.mode !== "fighter") return;
   for (const m of w.inbox) if (m.needs && !m.done && m.ref && m.actions?.[0]?.id === "tix:sell" && w.bouts[m.ref]?.status !== "booked") closeMessages(w, m.ref, "The fight is off");
@@ -231,16 +239,17 @@ export function ticketsDaily(w: World): void {
     const f = w.fighters[id];
     const b = f?.booked ? w.bouts[f.booked] : undefined;
     if (!f || !b || b.tix || b.pending || b.status !== "booked" || PROMOTIONS[b.promo].tier !== "local") continue;
-    b.tix = { f: f.id, quota: TICKET_QUOTA, from: w.day };
     const ev = w.events[b.ev];
-    const home = !!ev && ev.country === f.country;
+    if (!nearHome(w, f, ev?.country)) continue;
+    b.tix = { f: f.id, quota: TICKET_QUOTA, from: w.day };
+    const town = ev!.city === f.hometown;
     notify(w, {
       kind: "camp",
       fighter: f.id,
       ref: b.id,
       from: PROMOTIONS[b.promo].short,
       subject: `${TICKET_QUOTA} tickets to sell`,
-      body: `The promoter wants you to sell ${TICKET_QUOTA} tickets for ${ev?.name ?? "the show"}. Each one short of the quota comes off the purse (${money(TICKET_SHORT)} a ticket, up to half of it); each one over pays ${money(TICKET_OVER)}. Selling them takes time: a session a week goes to it until the fight.${home ? ` It's at home: friends, family and the gym buy them.` : " Away from home, they're harder to sell."}`,
+      body: `The promoter wants you to sell ${TICKET_QUOTA} tickets for ${ev?.name ?? "the show"}. Each one short of the quota comes off the purse (${money(TICKET_SHORT)} a ticket, up to a quarter of it); each one over pays ${money(TICKET_OVER)}. Selling them takes time: a session a week goes to it until the fight.${town ? " It's your own town: friends, family and the gym buy them." : " Friends and the gym buy the first ones; after that it's the name."}`,
       actions: [
         { id: "tix:sell", label: "Sell them (a session a week)", primary: true, hint: `${money(TICKET_OVER)} for each one over the quota; the weeks are a session shorter.` },
         { id: "tix:skip", label: "Train instead, take the cut", hint: "Full training weeks. A few go to friends; the rest comes off the purse." },
@@ -275,7 +284,7 @@ export function settleTickets(w: World, f: Fighter, b: Bout, purse: number): { s
   if (b.tix?.f !== f.id) return null;
   const sold = ticketsSold(w, f, b);
   const q = b.tix.quota;
-  const amount = sold >= q ? (sold - q) * TICKET_OVER : -Math.min((q - sold) * TICKET_SHORT, Math.round(purse * 0.5));
+  const amount = sold >= q ? (sold - q) * TICKET_OVER : -Math.min((q - sold) * TICKET_SHORT, Math.round(purse * TICKET_CAP));
   if (amount) ledger(w, { amount, what: sold >= q ? `Tickets: ${sold} sold, ${sold - q} over the quota` : `Tickets: ${sold} of ${q} sold, the rest off the purse`, cat: "purse", fighter: f.id });
   return { sold, amount };
 }

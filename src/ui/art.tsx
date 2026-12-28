@@ -2,6 +2,16 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 
+/** The cage from above in thin lines, behind a stage. */
+export function CageLines({ className }: { className?: string }) {
+  const at = (r: number, i: number) => [50 + r * Math.cos((Math.PI / 8) * (2 * i + 1)), 50 + r * Math.sin((Math.PI / 8) * (2 * i + 1))].map((x) => x.toFixed(2)).join(",");
+  return (
+    <svg className={`cage-l${className ? ` ${className}` : ""}`} viewBox="0 0 100 100" aria-hidden="true">
+      {[48, 44, 27].map((r) => <polygon key={r} points={Array.from({ length: 8 }, (_, i) => at(r, i)).join(" ")} />)}
+    </svg>
+  );
+}
+
 /** One figure at the header's right: a rank, a count. */
 export function Mark({ children, gold, label, sub }: { children: ReactNode; gold?: boolean; label?: ReactNode; sub?: ReactNode }) {
   return (

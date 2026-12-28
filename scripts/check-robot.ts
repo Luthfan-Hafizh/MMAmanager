@@ -41,6 +41,7 @@ import { SESSION_IDS, TEMPLATES, templatePlan } from "../src/career/training";
 import { askFirst, askMove, canAsk, canMove, gymOptions, joinGym, moveDivision } from "../src/career/moves";
 import { fireStaff, hirePerson } from "../src/career/staff";
 import { askForFight, counterOffer, fireManager, hireManager } from "../src/career/offers";
+import { HABITS, setHabit } from "../src/career/habits";
 import { OFFER_ORDERS, setOfferOrder, setTerms } from "../src/career/orders";
 import { REIGN_PLANS, setReignPlan } from "../src/career/reign";
 import { advanceFor, JOB_IDS, jobOf, livingCost, loanLimit, setJob, takeAdvance, takeLoan } from "../src/career/grind";
@@ -427,6 +428,7 @@ const MOVES: Move[] = [
   { name: "hire", can: (w) => !!w.career.staffMarket?.pool.length, run: (w, f, r) => hirePerson(w, f, r.pick(w.career.staffMarket!.pool)) },
   { name: "let go", odds: 0.4, can: (w, f) => !!w.career.fc[f.id].team && Object.keys(w.career.fc[f.id].team!).length > 0, run: (w, f, r) => fireStaff(w, f, r.pick(Object.keys(w.career.fc[f.id].team!)) as never) },
   { name: "manager", odds: 0.5, can: (w) => w.career.mode === "fighter", run: (w, f, r) => (w.career.fc[f.id].manager ? fireManager(w, f) : hireManager(w, f, r.pick([40, 60, 75, f.pop >= 30 ? 90 : 60]))) },
+  { name: "the same from now on", odds: 0.5, can: () => true, run: (w, _f, r) => { const h = r.pick(HABITS); setHabit(w, h.id, r.chance(0.65) ? r.pick(h.can).v : null); } },
   { name: "offer orders", can: () => true, run: (w, f, r) => (r.chance(0.6) ? setOfferOrder(w, f, r.pick(OFFER_ORDERS)) : setTerms(w, f, r.chance(0.5))) },
   { name: "reign plan", can: (w, f) => isChamp(w, f), run: (w, f, r) => setReignPlan(w, f, r.pick(REIGN_PLANS)) },
   { name: "think again about a fight, hurt", odds: 2, can: (w, f) => !!signedFight(w, f) && !!f.injury && f.injury.until > signedFight(w, f)!.day, run: (w, f) => { const m = withRng(w, (rng) => lookAgain(w, rng, f)); if (m?.needs) offered(m.actions!.map((a) => ({ key: a.id, text: a.label, hint: a.hint })), "at the doctor's second look", f); return m?.body; } },

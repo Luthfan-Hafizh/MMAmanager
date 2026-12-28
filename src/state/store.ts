@@ -35,6 +35,19 @@ function emit() {
   for (const l of listeners) l();
 }
 
+// The days as they pass (Continue, a skip): the strip in the bar follows them. A list of its own, so
+// the page under it isn't drawn again for every day.
+export interface Passing { from: number; day: number; skip?: boolean }
+let passing: Passing | null = null;
+const onDays = new Set<Listener>();
+function passTo(p: Passing | null): void {
+  passing = p;
+  for (const l of onDays) l();
+}
+export function usePassing(): Passing | null {
+  return useSyncExternalStore((l) => (onDays.add(l), () => onDays.delete(l)), () => passing, () => null);
+}
+
 export function subscribe(l: Listener): () => void {
   listeners.add(l);
   return () => listeners.delete(l);
@@ -267,12 +280,15 @@ export async function continueGame(max = 7): Promise<AdvanceResult | null> {
   const w = state.world;
   if (!w || state.busy) return null;
   state.busy = "Processing…";
+  passTo({ from: w.day, day: w.day });
   emit();
   let total = 0;
   let stop: AdvanceResult["stop"] = null;
   try {
-    const { advanceSteps } = await import("../sim/advance");
-    const r = await runSliced(advanceSteps(w, max));
+    const [{ advanceSteps }, { markSince }] = await Promise.all([import("../sim/advance"), import("../career/since")]);
+    markSince(w);
+    const from = w.day;
+    const r = await runSliced(advanceSteps(w, max, () => passTo({ from, day: w.day })));
     total = r.days;
     if (r.stop && r.stop.kind !== "week") stop = r.stop;
     else stop = { kind: "week", text: total >= 7 ? "A week has passed." : "" };
@@ -281,6 +297,7 @@ export async function continueGame(max = 7): Promise<AdvanceResult | null> {
   } finally {
     state.busy = null;
     state.lastStop = stop;
+    passTo(null);
     emit();
   }
   saveSoon();
@@ -301,7 +318,9 @@ export async function skipAhead(days: number, untilFight = false): Promise<{ sto
   if (!w || state.busy) return null;
   const { snapshot, summarize } = await import("../career/skip");
   const snap = snapshot(w);
+  const from = w.day;
   state.busy = "Skipping ahead…";
+  passTo({ from, day: from, skip: true });
   emit();
   let stop: AdvanceResult["stop"] = null;
   let why = untilFight ? "fight week" : `${days} days`;
@@ -313,7 +332,7 @@ export async function skipAhead(days: number, untilFight = false): Promise<{ sto
     const guide0 = guideAt();
     let left = days;
     while (left > 0) {
-      const r = await runSliced(advanceSteps(w, Math.min(7, left)));
+      const r = await runSliced(advanceSteps(w, Math.min(7, left), () => passTo({ from, day: w.day, skip: true })));
       left -= Math.max(1, r.days);
       const g = guideAt();
       if (g && g !== guide0 && !(r.stop && (r.stop.kind === "fight" || r.stop.kind === "decision" || r.stop.kind === "retired"))) {
@@ -346,6 +365,7 @@ export async function skipAhead(days: number, untilFight = false): Promise<{ sto
   } finally {
     state.busy = null;
     state.lastStop = stop;
+    passTo(null);
   }
   const summary = summarize(w, snap, why);
   emit();

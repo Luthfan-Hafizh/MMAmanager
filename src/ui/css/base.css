@@ -1,14 +1,23 @@
-/* MMA Manager 5.1: the desk (docs/plans/desk-ui.md).
-   Three rules hold it together. Everything stands in a panel on one calm floor: no black blocks, no
-   white ones. Red is you, blue is the other corner, gold is a belt. One typeface, Archivo, in four widths:
-   - a name or a big number   62% wide, weight 850, in capitals
-   - a name in a row          75% wide, weight 800
-   - every word that's read   100% wide, weight 400, 500, 600 or 700
-   - a heading                110% wide, weight 800
-   and one set of sizes: 12 marks, 13 labels and notes, 14 rows, 15 text, 17 what somebody says and
-   what opens a page, 20 headings, then 24, 28, 34, 42, 52, 64, 80 and 104 for names and numbers.
-   Lines stand 1.45 apart in text, 1.35 in rows, 1.2 and 1.1 in titles, 1 and 0.9 in capitals.
-   scripts/check-ui.tsx holds every stylesheet to these steps. */
+/* MMA Manager 6: the cage (docs/plans/version-6.md).
+   What holds it together:
+   - Six schemes, each one block of tokens below. Charcoal opens: near black and bone, with one red.
+     Night (5.1's slate blue), Deep, Volt and Gym are the other rooms to play in after dark, softer at
+     11 to 1 between a word and its panel; Day is for a bright room.
+   - A quiet base and one strong colour: --cta for where the days go next and what counts, --go for a
+     button to press (the same colour in most schemes; in Charcoal the first is red and the second bone,
+     in Night red and blue). What's chosen is --pick, a link is quiet until the pointer is on it.
+   - Red is you, blue is the other corner, gold is a belt. A topic has one colour wherever it turns up
+     (--t-*: the menu, the calendar, the messages, Today), and so has a kind of person (--p-*).
+   - The cage's shape: a panel and a button have one corner cut, a person stands in an octagon.
+   - One typeface, Archivo, in four widths:
+       a name or a big number   62% wide, weight 850, in capitals
+       a name in a row          75% wide, weight 800; a panel's name the same, in capitals
+       every word that's read   100% wide, weight 400, 500, 600 or 700
+       the game's own name      110% wide, weight 800
+     and one set of sizes: 12 marks, 13 labels and notes, 14 rows, 15 text and a panel's name, 17 what
+     opens a page, 20 headings, then 24, 28, 34, 42, 52, 64, 80 and 104 for names and numbers.
+     Lines stand 1.45 apart in text, 1.35 in rows, 1.2 and 1.1 in titles, 1 and 0.9 in capitals.
+   scripts/check-ui.tsx holds every stylesheet to these steps, and every scheme to 4.5 to 1. */
 
 /* On a first visit Archivo arrives a quarter of a second after the words (on some networks never).
    Until then the device's own Arial or Roboto stands in, made as wide as Archivo is at each of its four
@@ -21,111 +30,170 @@
 @font-face { font-family: "Archivo stand-in"; font-stretch: 100%; font-weight: 600 900; size-adjust: 95%; src: local("Arial Bold"), local("Arial-BoldMT"), local("Roboto Bold"), local("Roboto-Bold"), local("Liberation Sans Bold"); }
 @font-face { font-family: "Archivo stand-in"; font-stretch: 110%; font-weight: 600 900; size-adjust: 112%; src: local("Arial Bold"), local("Arial-BoldMT"), local("Roboto Bold"), local("Roboto-Bold"), local("Liberation Sans Bold"); }
 
+/* Charcoal: near black and bone, the room the game opens in. Bone is pressed and chosen; the one red is you, the fight and where the days go next. */
+:root, :root[data-skin="charcoal"] {
+  --frame: #0b0b0d; --frame-2: #18181c; --frame-3: #2a2a30; --frame-line: #232328; --frame-ink: #f4f1ea; --frame-ink-2: #c8c4bb; --frame-ink-3: #98948b;
+  --page: #101013; --glow: #1f1f25; --sheet: #19191d; --sheet-2: #232329; --sheet-3: #383840; --line: #2b2b31; --line-2: #50505a;
+  --ink: #f4f1ea; --ink-2: #cac6bd; --ink-3: #a19d94;
+  --head: #f4f1ea; --pick: #f4f1ea; --on-pick: #101013; --go: #f4f1ea; --go-2: #ffffff; --on-go: #101013; --go-ink: #f4f1ea; --cta: #dd1631; --cta-2: #f22b45; --on-cta: #ffffff;
+  --red: #dd1631; --red-2: #ff2d46; --on-red: #ffffff; --red-ink: #ff7280; --blue: #5b8ef0; --blue-ink: #91b5f4; --gold: #e2b04d; --gold-ink: #e6b94e; --on-gold: #1e1406; --corner-red: #dd1631; --corner-blue: #4e82e5;
+  --own-win: #3cc47a; --own-win-ink: #4fce89; --own-on-win: #121214; --own-loss: #f0605c; --own-loss-ink: #ff8582; --own-on-loss: #121214;
+  --own-a-poor: #f0605c; --own-a-weak: #f0954a; --own-a-fair: #e2c14d; --own-a-good: #9ccc65; --own-a-great: #3cc47a; --own-a-elite: #3cc9de; --own-poor-ink: #ff8582; --own-weak-ink: #f29d57; --own-fair-ink: #e2c14d; --own-good-ink: #9ccc65; --own-great-ink: #4fce89; --own-elite-ink: #4bd0e4; --own-on-poor: #121214; --own-on-weak: #121214; --own-on-fair: #121214; --own-on-good: #121214; --own-on-great: #121214; --own-on-elite: #121214; --on-dim: #121214;
+  --t-fight: #ed8485; --t-camp: #e0b364; --t-people: #b09de9; --t-money: #6ec595; --t-press: #de92c1; --t-body: #73c6d9; --t-sport: #93abd8;
+  --k-strike: #e47b79; --k-wrestle: #70a1e2; --k-grapple: #a490db; --k-mix: #cb85ad; --k-mind: #52adbf; --k-body: #c49548; --k-drill: #65b187; --k-rest: #949fb2;
+  --p-coach: #e28580; --p-staff: #cc966d; --p-manager: #69b68b; --p-matchmaker: #96a4bd; --p-partner: #5db0cb; --p-family: #c49c51; --p-reporter: #a896db; --p-rival: #75a4ea; --p-kid: #5eb5ab; --p-client: #e1848d; --p-agent: #bc9b8b; --p-desk: #8fa4c9;
+  color-scheme: dark;
+}
+/* Night: slate blue, as in 5.1. Blue is pressed, red is you and the days, a panel is named in light blue. */
+:root[data-skin="night"] {
+  --frame: #111726; --frame-2: #1f2840; --frame-3: #2c3857; --frame-line: #242d42; --frame-ink: #e7e9ef; --frame-ink-2: #bdc3cf; --frame-ink-3: #98a1b5;
+  --page: #181e2b; --glow: #222b40; --sheet: #252b3a; --sheet-2: #2f3646; --sheet-3: #404859; --line: #343b4b; --line-2: #555e70;
+  --ink: #e7e9ef; --ink-2: #bdc3cf; --ink-3: #a2a9b9;
+  --head: #b1c8f2; --pick: #35518c; --on-pick: #f3f6fc; --go: #4170cb; --go-2: #5583da; --on-go: #ffffff; --go-ink: #91b5f4; --cta: #d5303b; --cta-2: #e8464f; --on-cta: #ffffff;
+  --red: #d5303b; --red-2: #ec4b55; --on-red: #ffffff; --red-ink: #ff8f8d; --blue: #5b8ef0; --blue-ink: #91b5f4; --gold: #e2b04d; --gold-ink: #e6b94e; --on-gold: #1e1406; --corner-red: #d5303b; --corner-blue: #4e82e5;
+  --own-win: #3cc47a; --own-win-ink: #4fce89; --own-on-win: #14161b; --own-loss: #f0605c; --own-loss-ink: #ff8582; --own-on-loss: #14161b;
+  --own-a-poor: #f0605c; --own-a-weak: #f0954a; --own-a-fair: #e2c14d; --own-a-good: #9ccc65; --own-a-great: #3cc47a; --own-a-elite: #3cc9de; --own-poor-ink: #ff8582; --own-weak-ink: #f29d57; --own-fair-ink: #e2c14d; --own-good-ink: #9ccc65; --own-great-ink: #4fce89; --own-elite-ink: #4bd0e4; --own-on-poor: #14161b; --own-on-weak: #14161b; --own-on-fair: #14161b; --own-on-good: #14161b; --own-on-great: #14161b; --own-on-elite: #14161b; --on-dim: #14161b;
+  --t-fight: #ed8485; --t-camp: #e0b364; --t-people: #b09de9; --t-money: #6ec595; --t-press: #de92c1; --t-body: #73c6d9; --t-sport: #93abd8;
+  --k-strike: #e47b79; --k-wrestle: #70a1e2; --k-grapple: #a490db; --k-mix: #cb85ad; --k-mind: #52adbf; --k-body: #c49548; --k-drill: #65b187; --k-rest: #949fb2;
+  --p-coach: #e28580; --p-staff: #cc966d; --p-manager: #69b68b; --p-matchmaker: #96a4bd; --p-partner: #5db0cb; --p-family: #c49c51; --p-reporter: #a896db; --p-rival: #75a4ea; --p-kid: #5eb5ab; --p-client: #e1848d; --p-agent: #bc9b8b; --p-desk: #8fa4c9;
+  color-scheme: dark;
+}
+/* Deep: deep water, with mint for what is pressed. */
+:root[data-skin="deep"] {
+  --frame: #051926; --frame-2: #152d3c; --frame-3: #213d4e; --frame-line: #162a37; --frame-ink: #dfe7e7; --frame-ink-2: #bac2c8; --frame-ink-3: #8796a0;
+  --page: #0c212d; --glow: #1c3544; --sheet: #1a2f3c; --sheet-2: #243a49; --sheet-3: #385060; --line: #2b414f; --line-2: #506776;
+  --ink: #dfe7e7; --ink-2: #b9c2c8; --ink-3: #95a4ae;
+  --head: #dfe7e7; --pick: #3c5a6e; --on-pick: #eef3f3; --go: #52d090; --go-2: #70dea3; --on-go: #05180e; --go-ink: #81dba8; --cta: #52d090; --cta-2: #70dea3; --on-cta: #05180e;
+  --red: #df6368; --red-2: #ed7477; --on-red: #1f0b0b; --red-ink: #ee8f90; --blue: #6695da; --blue-ink: #99bdee; --gold: #d9b65e; --gold-ink: #e0c071; --on-gold: #1e1406; --corner-red: #d86165; --corner-blue: #5487d0;
+  --own-win: #6ac693; --own-win-ink: #75cd9c; --own-on-win: #0d171e; --own-loss: #df825e; --own-loss-ink: #eda382; --own-on-loss: #0d171e;
+  --own-a-poor: #e2726d; --own-a-weak: #e39c5f; --own-a-fair: #daba61; --own-a-good: #aac874; --own-a-great: #6ac693; --own-a-elite: #65c6d9; --own-poor-ink: #fe908a; --own-weak-ink: #e7a36a; --own-fair-ink: #d9bb67; --own-good-ink: #aac778; --own-great-ink: #74ca9a; --own-elite-ink: #6bc5d7; --own-on-poor: #0d171e; --own-on-weak: #0d171e; --own-on-fair: #0d171e; --own-on-good: #0d171e; --own-on-great: #0d171e; --own-on-elite: #0d171e; --on-dim: #0d171e;
+  --t-fight: #ed8485; --t-camp: #e0b364; --t-people: #b09de9; --t-money: #6ec595; --t-press: #de92c1; --t-body: #73c6d9; --t-sport: #93abd8;
+  --k-strike: #e47b79; --k-wrestle: #70a1e2; --k-grapple: #a490db; --k-mix: #cb85ad; --k-mind: #52adbf; --k-body: #c49548; --k-drill: #65b187; --k-rest: #949fb2;
+  --p-coach: #e28580; --p-staff: #cc966d; --p-manager: #69b68b; --p-matchmaker: #96a4bd; --p-partner: #5db0cb; --p-family: #c49c51; --p-reporter: #a896db; --p-rival: #75a4ea; --p-kid: #5eb5ab; --p-client: #e1848d; --p-agent: #bc9b8b; --p-desk: #8fa4c9;
+  color-scheme: dark;
+}
+/* Volt: graphite, with one electric yellow. */
+:root[data-skin="volt"] {
+  --frame: #161815; --frame-2: #292b27; --frame-3: #383a36; --frame-line: #272825; --frame-ink: #e5e6e3; --frame-ink-2: #c0c2bd; --frame-ink-3: #8f9586;
+  --page: #1e1f1c; --glow: #31322e; --sheet: #2c2d2a; --sheet-2: #373834; --sheet-3: #4c4d49; --line: #3d3e3b; --line-2: #626460;
+  --ink: #e5e6e3; --ink-2: #bec0bb; --ink-3: #9ea495;
+  --head: #e5e6e3; --pick: #555752; --on-pick: #f1f2f0; --go: #cbe256; --go-2: #dcf276; --on-go: #121604; --go-ink: #ddf18b; --cta: #cbe256; --cta-2: #dcf276; --on-cta: #121604;
+  --red: #df6368; --red-2: #ed7477; --on-red: #1f0b0b; --red-ink: #ee8f90; --blue: #6695da; --blue-ink: #99bdee; --gold: #d9b65e; --gold-ink: #e0c071; --on-gold: #1e1406; --corner-red: #d86165; --corner-blue: #5487d0;
+  --own-win: #6ac693; --own-win-ink: #75cd9c; --own-on-win: #14180e; --own-loss: #df825e; --own-loss-ink: #eda382; --own-on-loss: #14180e;
+  --own-a-poor: #e2726d; --own-a-weak: #e39c5f; --own-a-fair: #daba61; --own-a-good: #aac874; --own-a-great: #6ac693; --own-a-elite: #65c6d9; --own-poor-ink: #fe908a; --own-weak-ink: #e7a36a; --own-fair-ink: #d9bb67; --own-good-ink: #aac778; --own-great-ink: #74ca9a; --own-elite-ink: #6bc5d7; --own-on-poor: #14180e; --own-on-weak: #14180e; --own-on-fair: #14180e; --own-on-good: #14180e; --own-on-great: #14180e; --own-on-elite: #14180e; --on-dim: #14180e;
+  --t-fight: #ed8485; --t-camp: #e0b364; --t-people: #b09de9; --t-money: #6ec595; --t-press: #de92c1; --t-body: #73c6d9; --t-sport: #93abd8;
+  --k-strike: #e47b79; --k-wrestle: #70a1e2; --k-grapple: #a490db; --k-mix: #cb85ad; --k-mind: #52adbf; --k-body: #c49548; --k-drill: #65b187; --k-rest: #949fb2;
+  --p-coach: #e28580; --p-staff: #cc966d; --p-manager: #69b68b; --p-matchmaker: #96a4bd; --p-partner: #5db0cb; --p-family: #c49c51; --p-reporter: #a896db; --p-rival: #75a4ea; --p-kid: #5eb5ab; --p-client: #e1848d; --p-agent: #bc9b8b; --p-desk: #8fa4c9;
+  color-scheme: dark;
+}
+/* Gym: warm charcoal in a wine-red frame, sand for what is pressed. */
+:root[data-skin="gym"] {
+  --frame: #261415; --frame-2: #3f2224; --frame-3: #532e32; --frame-line: #3c2224; --frame-ink: #e9e5dc; --frame-ink-2: #cdbdb9; --frame-ink-3: #9f8e89;
+  --page: #221d1b; --glow: #37302e; --sheet: #312b29; --sheet-2: #3c3634; --sheet-3: #524b49; --line: #423c3a; --line-2: #686160;
+  --ink: #e9e5dc; --ink-2: #cbbbb7; --ink-3: #b09e9a;
+  --head: #e9e5dc; --pick: #5c5451; --on-pick: #f4f1ec; --go: #d9a767; --go-2: #e6b87e; --on-go: #1d1102; --go-ink: #e1b989; --cta: #d9a767; --cta-2: #e6b87e; --on-cta: #1d1102;
+  --red: #df6368; --red-2: #ed7477; --on-red: #1f0b0b; --red-ink: #ee8f90; --blue: #6695da; --blue-ink: #99bdee; --gold: #d9b65e; --gold-ink: #e0c071; --on-gold: #1e1406; --corner-red: #d86165; --corner-blue: #5487d0;
+  --own-win: #6ac693; --own-win-ink: #75cd9c; --own-on-win: #1e1310; --own-loss: #df825e; --own-loss-ink: #eda382; --own-on-loss: #1e1310;
+  --own-a-poor: #e2726d; --own-a-weak: #e39c5f; --own-a-fair: #daba61; --own-a-good: #aac874; --own-a-great: #6ac693; --own-a-elite: #65c6d9; --own-poor-ink: #fe908a; --own-weak-ink: #e7a36a; --own-fair-ink: #d9bb67; --own-good-ink: #aac778; --own-great-ink: #74ca9a; --own-elite-ink: #6bc5d7; --own-on-poor: #1e1310; --own-on-weak: #1e1310; --own-on-fair: #1e1310; --own-on-good: #1e1310; --own-on-great: #1e1310; --own-on-elite: #1e1310; --on-dim: #1e1310;
+  --t-fight: #ed8485; --t-camp: #e0b364; --t-people: #b09de9; --t-money: #6ec595; --t-press: #de92c1; --t-body: #73c6d9; --t-sport: #93abd8;
+  --k-strike: #e47b79; --k-wrestle: #70a1e2; --k-grapple: #a490db; --k-mix: #cb85ad; --k-mind: #52adbf; --k-body: #c49548; --k-drill: #65b187; --k-rest: #949fb2;
+  --p-coach: #e28580; --p-staff: #cc966d; --p-manager: #69b68b; --p-matchmaker: #96a4bd; --p-partner: #5db0cb; --p-family: #c49c51; --p-reporter: #a896db; --p-rival: #75a4ea; --p-kid: #5eb5ab; --p-client: #e1848d; --p-agent: #bc9b8b; --p-desk: #8fa4c9;
+  color-scheme: dark;
+}
+/* Day: light panels, a navy menu. */
+:root[data-skin="day"] {
+  --frame: #1a283c; --frame-2: #2b3a4f; --frame-3: #3d4d63; --frame-line: #29394e; --frame-ink: #eeebe4; --frame-ink-2: #c1c8d1; --frame-ink-3: #a4acb6;
+  --page: #e8e3dc; --glow: #f6f2ea; --sheet: #fbf9f4; --sheet-2: #f1ece4; --sheet-3: #dbd5cc; --line: #e4dfd6; --line-2: #b5afa4;
+  --ink: #1e2836; --ink-2: #455160; --ink-3: #5b6572;
+  --head: #1e2836; --pick: #3e4e64; --on-pick: #fcfaf6; --go: #c12c39; --go-2: #b0142a; --on-go: #fefcf7; --go-ink: #ba2e38; --cta: #c12c39; --cta-2: #b0142a; --on-cta: #fefcf7;
+  --red: #c12c39; --red-2: #d33e47; --on-red: #fdfcf8; --red-ink: #b12532; --blue: #336abb; --blue-ink: #2a61b1; --gold: #c79534; --gold-ink: #825b0c; --on-gold: #1e1406; --corner-red: #c12c39; --corner-blue: #2d6ac1;
+  --own-win: #258651; --own-win-ink: #156f41; --own-on-win: #ffffff; --own-loss: #c65029; --own-loss-ink: #a53d1a; --own-on-loss: #ffffff;
+  --own-a-poor: #c13c3b; --own-a-weak: #cf752d; --own-a-fair: #b88e26; --own-a-good: #6f9436; --own-a-great: #258651; --own-a-elite: #0b7f94; --own-poor-ink: #b02a2d; --own-weak-ink: #9d4700; --own-fair-ink: #835b00; --own-good-ink: #4b6e00; --own-great-ink: #027340; --own-elite-ink: #006e82; --own-on-poor: #ffffff; --own-on-weak: #1a1d24; --own-on-fair: #1a1d24; --own-on-good: #1a1d24; --own-on-great: #ffffff; --own-on-elite: #ffffff; --on-dim: #ffffff;
+  --t-fight: #b8333b; --t-camp: #8c5800; --t-people: #6e56aa; --t-money: #197243; --t-press: #a33f7e; --t-body: #016d85; --t-sport: #4d638b;
+  --k-strike: #b45151; --k-wrestle: #4776b4; --k-grapple: #7b66ad; --k-mix: #9e5b82; --k-mind: #1d8293; --k-body: #976b15; --k-drill: #38865e; --k-rest: #6b7587;
+  --p-coach: #a04643; --p-staff: #8c582e; --p-manager: #21784e; --p-matchmaker: #59677f; --p-partner: #00718d; --p-family: #855e00; --p-reporter: #6c589b; --p-rival: #3766aa; --p-kid: #01766e; --p-client: #9f4451; --p-agent: #7d5e4f; --p-desk: #52668b;
+  color-scheme: light;
+}
+
 :root {
-  /* The room: the frame (the menu and the bar), the floor, a panel, what's set into a panel, a track. */
-  --frame: #25334c;
-  --frame-2: #314161;
-  --frame-3: #40527a;
-  --frame-line: #3a4a69;
-  --frame-ink: #f0f3f8;
-  --frame-ink-2: #c5cddd;
-  --frame-ink-3: #a5b0c6;
-  --page: #dee3eb;
-  --sheet: #f9fafc;
-  --sheet-2: #e9edf2;
-  --sheet-3: #d3dae3;
-  --line: #dde2e9;
-  --line-2: #b0b8c4;
-  --ink: #1e2735;
-  --ink-2: #444d5e;
-  --ink-3: #5a6475;
-  /* A panel's name; and what's chosen or done with a press. */
-  --head: #2f4a7d;
-  --go: #2d54a0;
-  --go-2: #23448a;
-  --on-go: #fff;
-  /* Behind a key drawn on a filled button: away from the text on it. */
-  --go-key: rgba(0, 0, 0, 0.22);
-  --go-soft: rgba(45, 84, 160, 0.11);
-  --edge: 0 1px 2px rgba(30, 39, 53, 0.08), 0 0 0 1px rgba(30, 39, 53, 0.05);
-  --red: #c9222b;
-  --accent: var(--red);
-  --red-2: #d8353e;
-  /* Red words (links, names): night mode lightens them, so small ones stay readable. */
-  --red-ink: #b21823;
-  --red-soft: rgba(201, 34, 43, 0.09);
-  --gold: #c8962e;
-  --gold-soft: rgba(200, 150, 46, 0.18);
-  /* What a colour means, good or bad and the ratings' six steps: --base-* is the theme's own, or the
-     colour-blind palette's (below). */
-  --base-win: #1b8247;
-  --win: var(--base-win);
-  --win-soft: rgba(31, 143, 78, 0.13);
-  --base-loss: #c62f2f;
-  --loss: var(--base-loss);
-  --loss-soft: rgba(198, 47, 47, 0.11);
-  --blue: #2e62c9;
-  --blue-soft: rgba(46, 98, 201, 0.1);
-  --base-a-poor: #c4362f;
-  --a-poor: var(--base-a-poor);
-  --base-a-weak: #d7731c;
-  --a-weak: var(--base-a-weak);
-  --base-a-fair: #b58e07;
-  --a-fair: var(--base-a-fair);
-  --base-a-good: #5f9a2a;
-  --a-good: var(--base-a-good);
-  --base-a-great: #1b8247;
-  --a-great: var(--base-a-great);
-  --base-a-elite: #0b7f93;
-  --a-elite: var(--base-a-elite);
-  /* Words in a colour: the same hues, deep enough to read on every surface (4.5 to 1). The vivid
-     ones above are for fills, bars and edges. */
-  --gold-ink: #775308;
-  --win-ink: #126a37;
-  --loss-ink: #b32323;
-  --blue-ink: #1a4cc0;
-  --poor-ink: #b02a24;
-  --weak-ink: #964706;
-  --fair-ink: #6f5600;
-  --good-ink: #3a6515;
-  --great-ink: #126a37;
-  --elite-ink: #086272;
-  /* What's written on a colour: white, or black on the bright ones. */
-  --base-on-win: #fff;
-  --on-win: var(--base-on-win);
-  --base-on-loss: #fff;
-  --on-loss: var(--base-on-loss);
-  --on-dim: #fff;
-  --base-on-poor: #fff;
-  --on-poor: var(--base-on-poor);
-  --on-weak: #14161b;
-  --on-fair: #14161b;
-  --on-good: #14161b;
-  --base-on-great: #fff;
-  --on-great: var(--base-on-great);
-  --base-on-elite: #fff;
-  --on-elite: var(--base-on-elite);
-  --on-gold: #17110a;
-  --corner-red: #c9222b;
-  --corner-blue: #2e62c9;
-  --corner-red-ink: #b21823;
-  --corner-blue-ink: #1a4cc0;
-  --shade: rgba(20, 26, 38, 0.5);
+  /* Good and bad, and the ratings' six steps: the scheme's own, or the colour-blind palette's (below).
+     The vivid ones are for fills, bars and edges; the -ink ones are words, readable on every surface. */
+  --win: var(--cb-win, var(--own-win));
+  --win-ink: var(--cb-win-ink, var(--own-win-ink));
+  --on-win: var(--cb-on, var(--own-on-win));
+  --win-soft: color-mix(in srgb, var(--win) 15%, transparent);
+  --loss: var(--cb-loss, var(--own-loss));
+  --loss-ink: var(--cb-loss-ink, var(--own-loss-ink));
+  --on-loss: var(--cb-on, var(--own-on-loss));
+  --loss-soft: color-mix(in srgb, var(--loss) 15%, transparent);
+  --a-poor: var(--cb-poor, var(--own-a-poor));
+  --a-weak: var(--cb-weak, var(--own-a-weak));
+  --a-fair: var(--cb-fair, var(--own-a-fair));
+  --a-good: var(--cb-good, var(--own-a-good));
+  --a-great: var(--cb-great, var(--own-a-great));
+  --a-elite: var(--cb-elite, var(--own-a-elite));
+  --poor-ink: var(--cb-poor-ink, var(--own-poor-ink));
+  --weak-ink: var(--cb-weak-ink, var(--own-weak-ink));
+  --fair-ink: var(--cb-fair-ink, var(--own-fair-ink));
+  --good-ink: var(--cb-good-ink, var(--own-good-ink));
+  --great-ink: var(--cb-great-ink, var(--own-great-ink));
+  --elite-ink: var(--cb-elite-ink, var(--own-elite-ink));
+  --on-poor: var(--cb-on, var(--own-on-poor));
+  --on-weak: var(--cb-on-mid, var(--own-on-weak));
+  --on-fair: var(--cb-on-mid, var(--own-on-fair));
+  --on-good: var(--cb-on-mid, var(--own-on-good));
+  --on-great: var(--cb-on, var(--own-on-great));
+  --on-elite: var(--cb-on, var(--own-on-elite));
+  /* A colour as a tint behind words. */
+  --go-soft: color-mix(in srgb, var(--go) 14%, transparent);
+  --red-soft: color-mix(in srgb, var(--red) 15%, transparent);
+  --blue-soft: color-mix(in srgb, var(--blue) 16%, transparent);
+  --gold-soft: color-mix(in srgb, var(--gold) 16%, transparent);
+  --corner-red-ink: var(--red-ink);
+  --corner-blue-ink: var(--blue-ink);
+  /* The corners as a bar with white words on it: a shade deeper, so the words read in every scheme. */
+  --bar-red: color-mix(in srgb, var(--corner-red) 84%, #1a0508);
+  --bar-blue: color-mix(in srgb, var(--corner-blue) 84%, #0b1226);
+  --bar-mix: var(--sheet-3);
+  /* Behind a key drawn on a filled button. */
+  --accent: var(--cta);
+  --go-key: color-mix(in srgb, var(--on-go) 16%, transparent);
+  /* How spent a fighter is, and how sharp (the same two wherever the camp is drawn). */
+  --tired: var(--a-weak);
+  --keen: var(--a-elite);
+  /* A panel stands on the floor without a line or a shadow; what floats has one. */
+  --edge: 0 0 transparent;
   --shadow: none;
-  --shadow-lift: 0 2px 6px rgba(20, 26, 38, 0.14), 0 18px 48px -14px rgba(20, 26, 38, 0.4);
-  /* Panels, controls, marks: how round each is. */
-  --r: 8px;
-  --r-lg: 12px;
-  --r-sm: 6px;
-  --r-xs: 4px;
+  --shade: rgba(8, 11, 18, 0.6);
+  --shadow-lift: 0 2px 6px rgba(6, 9, 16, 0.35), 0 20px 50px -14px rgba(6, 9, 16, 0.7);
+  /* The cut corner: a panel's, a button's. */
+  --cut: 11px;
+  --cut-sm: 7px;
+  /* A line round a panel, the cut included, where the floor is too dark for the panel to stand off it
+     alone (Charcoal); the other schemes do without. */
+  --rim: transparent;
+  --rim-line: linear-gradient(var(--rim), var(--rim));
+  --paper-panel:
+    linear-gradient(225deg, transparent var(--cut), var(--rim) calc(var(--cut) + 0.3px), var(--rim) calc(var(--cut) + 1px), transparent calc(var(--cut) + 1.3px)),
+    var(--rim-line) 0 0 / calc(100% - var(--cut) * 1.414) 1px no-repeat,
+    var(--rim-line) 100% 100% / 1px calc(100% - var(--cut) * 1.414) no-repeat,
+    var(--rim-line) 0 100% / 100% 1px no-repeat,
+    var(--rim-line) 0 0 / 1px 100% no-repeat,
+    linear-gradient(225deg, transparent var(--cut), var(--sheet) calc(var(--cut) + 0.5px));
+  --octagon: polygon(29% 0, 71% 0, 100% 29%, 100% 71%, 71% 100%, 29% 100%, 0 71%, 0 29%);
+  /* Panels, controls, marks: how round what isn't cut is. */
+  --r: 4px;
+  --r-lg: 6px;
+  --r-sm: 3px;
+  --r-xs: 2px;
   --pill: 99px;
-  --field: 6px;
+  --field: 3px;
   --text: "Archivo", "Archivo stand-in", "Helvetica Neue", Arial, sans-serif;
   --max: 1680px;
-  --gutter: 14px;
+  --gutter: 18px;
   --gap: 12px;
-  --side-w: 188px;
-  --bar-h: 56px;
+  --side-w: 208px;
+  --bar-h: 66px;
   --nav-h: 0px;
   /* What stays on screen while a long page scrolls: the bar, a page's tabs (--band-tabs), a list's
      filters (--tools-h), a table's column names. */
@@ -147,188 +215,57 @@
   --band-ink: var(--ink);
   --band-ink-2: var(--ink-2);
   --band-ink-3: var(--ink-3);
-  color-scheme: light;
 }
-
-/* Night: a slate room. No black and no pure white in it: 11 to 1 between a word and its panel is
-   plenty to read by, and easy to look at for an evening. */
-:root[data-theme="dark"] {
-  --frame: #111726;
-  --frame-2: #1f2840;
-  --frame-3: #2c3857;
-  --frame-line: #242d42;
-  --frame-ink: #e7e9ef;
-  --frame-ink-2: #bdc3cf;
-  --frame-ink-3: #98a1b5;
-  --page: #181e2b;
-  --sheet: #252b3a;
-  --sheet-2: #2f3646;
-  --sheet-3: #404859;
-  --line: #343b4b;
-  --line-2: #555e70;
-  --ink: #e7e9ef;
-  --ink-2: #bdc3cf;
-  --ink-3: #9ca3b3;
-  --head: #b1c8f2;
-  --go: #4170cb;
-  --go-2: #5583da;
-  --on-go: #fff;
-  --go-soft: rgba(88, 138, 232, 0.17);
-  --edge: 0 1px 2px rgba(6, 9, 16, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.035);
-  --red: #d5303b;
-  --red-2: #ec4b55;
-  --red-ink: #ff8f8d;
-  --red-soft: rgba(236, 75, 85, 0.16);
-  --gold: #e2b04d;
-  --gold-soft: rgba(226, 176, 77, 0.17);
-  --base-win: #3cc47a;
-  --win-soft: rgba(60, 196, 122, 0.16);
-  --base-loss: #f0605c;
-  --loss-soft: rgba(240, 96, 92, 0.16);
-  --blue: #5b8ef0;
-  --blue-soft: rgba(91, 142, 240, 0.16);
-  --base-a-poor: #f0605c;
-  --base-a-weak: #f0954a;
-  --base-a-fair: #e2c14d;
-  --base-a-good: #9ccc65;
-  --base-a-great: #3cc47a;
-  --base-a-elite: #3cc9de;
-  --gold-ink: #e6b94e;
-  --win-ink: var(--cb-win-ink, #4fce89);
-  --loss-ink: var(--cb-loss-ink, #ff8582);
-  --blue-ink: var(--cb-blue, #91b5f4);
-  --poor-ink: var(--cb-loss-ink, #ff8582);
-  --weak-ink: var(--cb-weak, #f29d57);
-  --fair-ink: var(--cb-fair-ink, #e2c14d);
-  --good-ink: var(--cb-good, #9ccc65);
-  --great-ink: var(--cb-win-ink, #4fce89);
-  --elite-ink: var(--cb-elite, #4bd0e4);
-  --win: var(--cb-win, var(--base-win));
-  --loss: var(--cb-loss, var(--base-loss));
-  --a-poor: var(--cb-poor, var(--base-a-poor));
-  --a-weak: var(--cb-weak, var(--base-a-weak));
-  --a-fair: var(--cb-fair, var(--base-a-fair));
-  --a-good: var(--cb-good, var(--base-a-good));
-  --a-great: var(--cb-great, var(--base-a-great));
-  --a-elite: var(--cb-elite, var(--base-a-elite));
-  --base-on-win: #14161b;
-  --base-on-loss: #14161b;
-  --on-dim: #14161b;
-  --base-on-poor: #14161b;
-  --base-on-great: #14161b;
-  --base-on-elite: #14161b;
-  --on-win: var(--cb-on, var(--base-on-win));
-  --on-loss: var(--cb-on, var(--base-on-loss));
-  --on-poor: var(--cb-on, var(--base-on-poor));
-  --on-great: var(--cb-on, var(--base-on-great));
-  --on-elite: var(--cb-on, var(--base-on-elite));
-  --corner-red: #d5303b;
-  --corner-blue: #4e82e5;
-  --corner-red-ink: #ff8f8d;
-  --corner-blue-ink: #91b5f4;
-  --shade: rgba(8, 11, 19, 0.62);
-  --shadow-lift: 0 2px 6px rgba(6, 9, 16, 0.45), 0 20px 50px -14px rgba(6, 9, 16, 0.8);
-  color-scheme: dark;
+:root[data-skin="charcoal"] {
+  --rim: #26262c;
+  --shade: rgba(4, 4, 6, 0.66);
 }
-
-/* The gym: warm charcoal in a wine-red frame, panel names in sand. */
-:root[data-theme="dark"][data-skin="gym"] {
-  --frame: #2a1417;
-  --frame-2: #43212a;
-  --frame-3: #5a2f38;
-  --frame-line: #40232a;
-  --frame-ink: #f1e9e4;
-  --frame-ink-2: #d6c5bf;
-  --frame-ink-3: #b8a29c;
-  --page: #1e1b1b;
-  --sheet: #2c2828;
-  --sheet-2: #383433;
-  --sheet-3: #4a4544;
-  --line: #3e3938;
-  --line-2: #605b59;
-  --ink: #eae7e3;
-  --ink-2: #c6c0b9;
-  --ink-3: #a8a099;
-  --head: #e2c69b;
-  --go: #dcb274;
-  --go-2: #e8c48c;
-  --on-go: #1b1512;
-  --go-key: rgba(255, 255, 255, 0.3);
-  --go-soft: rgba(226, 184, 120, 0.15);
+:root[data-skin="day"] {
+  --bar-mix: #5b6572;
+  --shade: rgba(20, 26, 38, 0.45);
+  --shadow-lift: 0 2px 6px rgba(20, 26, 38, 0.12), 0 18px 48px -14px rgba(20, 26, 38, 0.38);
 }
 
 /* The colour-blind palette (Settings, Colours): blue for good, orange for bad, and the ratings from
-   orange through grey to blue. Any two bars, and any two words at night, stay 12.6 or more apart
-   for red-blind, green-blind and blue-blind eyes (OKLab distance, black to white = 100; the usual
-   green and red are 5 apart for the green-blind). The day's words have to be dark enough to read,
-   so they come closer, 8 at the nearest; each stands beside its own number.
-   --cb-* is the set for night. */
+   orange through grey to blue. Any two bars, and any two words in a dark scheme, stay 12.6 or more
+   apart for red-blind, green-blind and blue-blind eyes (OKLab distance, black to white = 100; the usual
+   green and red are 5 apart for the green-blind). The day's words have to be dark enough to read, so
+   they come closer, 8 at the nearest; each stands beside its own number. */
 :root[data-cb] {
-  --cb-win: #4b94eb;
-  --cb-win-ink: #6aa8f0;
-  --cb-loss: #ec6d15;
-  --cb-loss-ink: #f28540;
-  --cb-poor: #ec6d15;
-  --cb-weak: #e7b181;
-  --cb-fair: #98928a;
-  --cb-fair-ink: #aca69e;
-  --cb-good: #99bfe3;
-  --cb-great: #4b94eb;
-  --cb-elite: #caeafc;
-  --cb-blue: #a1abba;
-  --cb-on: #121212;
-  --win-soft: rgba(75, 148, 235, 0.14);
-  --loss-soft: rgba(236, 109, 21, 0.14);
+  --cb-win: #4b94eb; --cb-win-ink: #6aa8f0; --cb-loss: #ec6d15; --cb-loss-ink: #f28540; --cb-on: #121212;
+  --cb-poor: #ec6d15; --cb-weak: #e7b181; --cb-fair: #98928a; --cb-good: #99bfe3; --cb-great: #4b94eb; --cb-elite: #caeafc;
+  --cb-poor-ink: #f28540; --cb-weak-ink: #e7b181; --cb-fair-ink: #aca69e; --cb-good-ink: #99bfe3; --cb-great-ink: #6aa8f0; --cb-elite-ink: #caeafc;
   /* Blue means good here, so what's only for your information goes to slate. */
   --blue: #8e98a8;
-  --blue-soft: rgba(142, 152, 168, 0.14);
+  --blue-ink: #a7b0be;
 }
-:root[data-cb]:not([data-theme="dark"]) {
-  --win: #125ead;
-  --loss: #943600;
-  --a-poor: #943600;
-  --a-weak: #c66102;
-  --a-fair: #82817f;
-  --a-good: #3a95d7;
-  --a-great: #125ead;
-  --a-elite: #012b70;
-  --on-win: #fff;
-  --on-loss: #fff;
-  --on-poor: #fff;
-  --on-great: #fff;
-  --on-elite: #fff;
-  --win-ink: #044695;
-  --loss-ink: #82300b;
-  --poor-ink: #82300b;
-  --weak-ink: #82520c;
-  --fair-ink: #5b5852;
-  --good-ink: #005f93;
-  --great-ink: #044695;
-  --elite-ink: #102965;
-  --win-soft: rgba(18, 94, 173, 0.1);
-  --loss-soft: rgba(198, 97, 2, 0.13);
+:root[data-cb][data-skin="day"] {
+  --cb-win: #125ead; --cb-win-ink: #044695; --cb-loss: #943600; --cb-loss-ink: #82300b; --cb-on: #fff; --cb-on-mid: #14161b;
+  --cb-poor: #943600; --cb-weak: #c66102; --cb-fair: #82817f; --cb-good: #3a95d7; --cb-great: #125ead; --cb-elite: #012b70;
+  --cb-poor-ink: #82300b; --cb-weak-ink: #82520c; --cb-fair-ink: #5b5852; --cb-good-ink: #005f93; --cb-great-ink: #044695; --cb-elite-ink: #102965;
   --blue: #5d6675;
-  --blue-soft: rgba(93, 102, 117, 0.12);
   --blue-ink: #4b5463;
 }
 :root[data-cb] .rg-bar .p0, :root[data-cb] .rg-legend .p0 { background: var(--a-good); }
 
 /* ---------- ground ---------- */
+/* A cut button's colour can move (the cut is drawn with a gradient, which can't by itself). */
+@property --b { syntax: "<color>"; inherits: false; initial-value: transparent; }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 html, body, #root { min-height: 100%; }
 body {
-  margin: 0; background: var(--page); color: var(--ink);
+  margin: 0; background: radial-gradient(1200px 480px at 62% -150px, var(--glow) 0, transparent 72%) no-repeat, var(--page); color: var(--ink);
   font: 400 14px/1.45 var(--text); font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
 }
 a { color: inherit; text-decoration: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
-::selection { background: var(--go); color: var(--on-go); }
+::selection { background: var(--pick); color: var(--on-pick); }
 :focus-visible { outline: 2.5px solid var(--blue); outline-offset: 2px; }
 h1, h2, h3, h4 { margin: 0; text-wrap: balance; }
 p { margin: 0 0 10px; text-wrap: pretty; }
-kbd { display: inline-block; padding: 1px 6px; border: 1px solid currentColor; border-radius: 5px; font: 600 12px/1.45 var(--text); opacity: 0.75; white-space: nowrap; }
+kbd { display: inline-block; padding: 1px 6px; border: 1px solid currentColor; border-radius: var(--r-sm); font: 600 12px/1.45 var(--text); opacity: 0.75; white-space: nowrap; }
 
 /* Scroll bars out of sight until you scroll (state/scrollbars.ts): thin, no arrows, no track. */
 ::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
@@ -351,6 +288,9 @@ kbd { display: inline-block; padding: 1px 6px; border: 1px solid currentColor; b
 .dx, .display { text-transform: uppercase; line-height: 0.9; }
 .num { font-size: 24px; }
 .label { font-weight: 600; font-size: 13px; line-height: 1.35; color: var(--ink-3); }
+/* A name in a row, and a panel's name: the same cut of the letters, the second in capitals. */
+.nm-t { font-stretch: 75%; font-weight: 800; line-height: 1.1; }
+.cap { font-stretch: 75%; font-weight: 800; line-height: 1.2; letter-spacing: 0.035em; text-transform: uppercase; }
 .muted { color: var(--ink-2); }
 .dim { color: var(--ink-3); }
 .small { font-size: 14px; }
@@ -362,7 +302,7 @@ kbd { display: inline-block; padding: 1px 6px; border: 1px solid currentColor; b
 .prose { max-width: 68ch; }
 .prose p { color: var(--ink-2); }
 
-@media (max-width: 900px) { :root { --side-w: 0px; --gap: 10px; } }
+@media (max-width: 900px) { :root { --side-w: 0px; --gap: 10px; --gutter: 12px; --bar-h: 56px; } }
 @media (max-width: 520px) { :root { --gutter: 10px; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

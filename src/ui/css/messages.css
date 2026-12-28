@@ -3,23 +3,29 @@
 
 /* ---------- the list ---------- */
 /* Two panels, the list and the message, each as tall as the window leaves them. */
-.msgs { display: grid; grid-template-columns: 350px minmax(0, 1fr); gap: 0 var(--gap); align-items: start; padding-top: var(--gap); padding-bottom: var(--gap); }
-.msgs-list { position: sticky; top: calc(var(--stick-top) + var(--gap)); max-height: calc(100dvh - var(--stick-top) - 2 * var(--gap)); padding: 10px 10px 12px; border-radius: var(--r); background: var(--sheet); box-shadow: var(--edge); overflow-y: auto; scrollbar-width: thin; }
+.msgs { display: grid; grid-template-columns: 350px minmax(0, 1fr); gap: 0 var(--gap); align-items: start; padding-top: 2px; padding-bottom: var(--gap); }
+.msgs-list { position: sticky; top: calc(var(--stick-top) + 2px); max-height: calc(100dvh - var(--stick-top) - var(--gap) - 2px); padding: 10px 10px 12px; background: var(--paper-panel); overflow-y: auto; scrollbar-width: thin; }
 .msgs-h { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; margin: 0 6px 9px; }
-.msgs-h h1 { font-weight: 700; font-size: 17px; line-height: 1.35; }
+.msgs-h h1 { font-stretch: 75%; font-weight: 800; font-size: 20px; line-height: 1.2; }
 .msgs-h p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-3); }
 .msgs-h p .link { color: var(--ink); }
 .msgs-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: 7px; }
 .msgs-tools .btn { margin-right: -6px; }
-.msgs-list h2 { display: flex; align-items: center; gap: 6px; margin: 0 0 3px; padding: 0 6px 6px; border-bottom: 1px solid var(--line-2); font-weight: 700; font-size: 14px; color: var(--head); }
-.msgs-list h2 b { display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--red); color: #fff; font-weight: 700; font-size: 12px; }
+/* One topic at a time: its mark, in its colour. */
+.msgs-t { display: flex; justify-content: space-between; margin-top: 8px; }
+.msgs-t button { padding: 3px; border: 0; background: none; opacity: 0.75; cursor: pointer; transition: opacity 0.12s; }
+.msgs-t button:hover, .msgs-t .on { opacity: 1; }
+.msgs-t .on .tpm { background: var(--t); color: var(--on-dim); }
+.msgs-t:has(.on) button:not(.on, :hover) { opacity: 0.4; }
+.msgs-list h2 { display: flex; align-items: center; gap: 7px; margin: 0 0 3px; padding: 0 6px 6px; border-bottom: 1px solid var(--line-2); font-stretch: 75%; font-weight: 800; font-size: 14px; letter-spacing: 0.035em; text-transform: uppercase; color: var(--head); }
+.msgs-list h2 b { display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--cta); color: var(--on-cta); font-stretch: 100%; font-weight: 800; font-size: 12px; letter-spacing: 0; }
 .mi + h2 { margin-top: 14px; }
 .mi { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 0 9px; align-items: start; padding: 7px 6px 8px; border-radius: var(--r-sm); transition: background 0.12s; }
 .mi + .mi::after { content: ""; position: absolute; inset: 0 6px auto; height: 1px; background: var(--line); }
 .mi:hover { background: var(--sheet-2); }
-.mi.on { background: var(--go-soft); }
-.mi.on::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; border-radius: 2px; background: var(--go); }
-.mi .oct { width: 30px; height: 30px; margin-top: 2px; font-size: 12px; }
+.mi.on { background: var(--sheet-3); }
+.mi.on::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; background: var(--cta); }
+.mi .tpm { margin: 3px 0 0 1px; }
 .mi-b { min-width: 0; }
 .mi-b b { display: block; font-weight: 500; font-size: 14px; line-height: 1.35; }
 .mi.unread .mi-b b, .mi.asks .mi-b b { font-weight: 700; }
@@ -33,13 +39,14 @@
 /* ---------- the message ---------- */
 /* One left edge: the title, the words, the facts and the answers start on the same line, and who
    writes hangs to the left of it. */
-.mr { --in: 54px; min-width: 0; min-height: calc(100dvh - var(--stick-top) - 2 * var(--gap)); padding: 16px 20px 18px; border-radius: var(--r); background: var(--sheet); box-shadow: var(--edge); }
+.mr { --in: 62px; --t: var(--line-2); min-width: 0; min-height: calc(100dvh - var(--stick-top) - var(--gap) - 2px); padding: 20px 24px 20px; background: linear-gradient(color-mix(in srgb, var(--t) 15%, transparent), transparent 170px), var(--paper-panel); clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); }
 .mr > * { max-width: 860px; margin-left: var(--in); }
 .mr > .mr-h { margin-left: 0; max-width: none; }
 .mr > * + * { margin-top: 12px; }
-.mr-h { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 0 14px; align-items: start; }
-.mr-h .oct, .mr-h .oct.lg { width: 40px; height: 40px; font-size: 14px; }
-.mr-h h2 { margin-top: 2px; font-stretch: 75%; font-weight: 800; font-size: 24px; line-height: 1.2; letter-spacing: -0.008em; text-wrap: balance; overflow-wrap: anywhere; }
+.mr-h { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 0 16px; align-items: start; }
+.mr-h .oct, .mr-h .oct.lg { width: 46px; height: 46px; margin-top: 3px; font-size: 17px; }
+.mr-topic { display: inline-flex; align-items: center; gap: 8px; margin-right: 8px; font-weight: 600; font-size: 13px; line-height: 1.45; color: var(--ink-2); white-space: nowrap; }
+.mr-h h2 { margin-top: 2px; font-stretch: 75%; font-weight: 800; font-size: 28px; line-height: 1.1; letter-spacing: -0.004em; text-wrap: balance; overflow-wrap: anywhere; }
 .mr-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 13px; line-height: 1.45; color: var(--ink-3); }
 .mr-who b { font-weight: 700; color: var(--ink); }
 .mr-who .link { text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
@@ -65,7 +72,11 @@
 /* Under the offer's own lines there's one already. */
 .offer-view .advice { padding-top: 0; border-top: 0; }
 .offer-view .offer-tape { padding-top: 12px; border-top: 1px solid var(--line); }
-.mr-done { max-width: 70ch; padding-left: 11px; border-left: 3px solid var(--go); font-size: 14px; line-height: 1.45; color: var(--ink-2); }
+.mr-keep { display: flex; align-items: flex-start; gap: 10px; width: fit-content; padding: 8px 0; font-size: 14px; line-height: 1.35; cursor: pointer; }
+.mr-keep input { margin-top: 1px; }
+.mr-keep i { display: block; margin-top: 2px; font-style: normal; font-size: 13px; color: var(--ink-3); }
+.mr-always { font-size: 13px; line-height: 1.45; color: var(--ink-3); }
+.mr-done { max-width: 70ch; padding-left: 13px; border-left: 3px solid var(--t); font-size: 14px; line-height: 1.45; color: var(--ink-2); }
 .mr-out .tk-you { display: table; margin: 0 0 4px auto; }
 .mr-more:empty { display: none; }
 .key-hint { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border: 1.5px solid currentColor; border-radius: 10px; background: none; box-shadow: none; font: 600 12px/1 var(--text); color: inherit; opacity: 0.62; }
@@ -74,6 +85,13 @@
 .too-dear { max-width: 70ch; margin-top: 8px; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
 .too-dear b { color: var(--loss-ink); }
 
+/* A fight signed: the days to the night. */
+.mr-ahead { padding: 13px 16px 15px; background: var(--sheet-2); }
+.mr-ahead h3 { font-stretch: 75%; font-weight: 800; font-size: 14px; letter-spacing: 0.035em; text-transform: uppercase; }
+.mr-ahead ol { list-style: none; display: grid; gap: 5px; margin: 8px 0 13px; padding: 0; }
+.mr-ahead li { display: grid; grid-template-columns: 7px 90px minmax(0, 1fr); align-items: baseline; gap: 10px; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
+.mr-ahead li b { font-weight: 600; color: var(--ink); }
+
 /* The answers stay in sight under a long offer. */
 .mr-bar { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 7px 7px; padding: 10px 0; border-top: 1px solid var(--line); background: var(--sheet); }
 .mr-bar .textlink { margin-left: 7px; }
@@ -81,12 +99,12 @@
 /* ---------- answers that say what they do ---------- */
 .rps { display: grid; gap: 6px; }
 .rps-h { font-size: 14px; color: var(--ink-3); }
-.rp { display: grid; grid-template-columns: 26px minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 3px 11px; align-items: center; min-height: 46px; padding: 7px 14px 8px 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--sheet-2); color: var(--ink); text-align: left; cursor: pointer; transition: border-color 0.14s, background 0.14s, transform 0.12s; }
-.rp:hover:not(:disabled) { border-color: var(--go); background: var(--go-soft); }
+.rp { display: grid; grid-template-columns: 26px minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 3px 11px; align-items: center; min-height: 46px; padding: 9px 16px 10px 11px; border: 0; background: linear-gradient(225deg, transparent 8px, var(--b) 8.5px); --b: var(--sheet-2); color: var(--ink); text-align: left; cursor: pointer; transition: --b 0.14s, transform 0.12s; }
+.rp:hover:not(:disabled) { --b: var(--sheet-3); }
 .rp:active:not(:disabled) { transform: scale(0.995); }
 .rp:disabled { opacity: 0.55; cursor: not-allowed; }
-.rp kbd { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 1px solid var(--line-2); border-radius: 6px; background: var(--sheet); box-shadow: none; font: 600 13px/1 var(--text); color: var(--ink-2); opacity: 1; }
-.rp:hover:not(:disabled) kbd { border-color: var(--go); background: var(--go); color: var(--on-go); }
+.rp kbd { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--r-sm); background: var(--sheet-3); box-shadow: none; font: 700 13px/1 var(--text); color: var(--ink); opacity: 1; }
+.rp:hover:not(:disabled) kbd { border-color: transparent; background: var(--pick); color: var(--on-pick); }
 .rp.danger:hover:not(:disabled) kbd { border-color: var(--loss); background: var(--loss); color: var(--on-loss); }
 .rp-t { min-width: 0; }
 .rp-t b { display: block; font-weight: 700; font-size: 14px; line-height: 1.35; }
@@ -105,7 +123,7 @@
 .offer-grid .rapport { white-space: normal; }
 .offer-tape .spread { flex-wrap: wrap; }
 .sn-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 11px; padding: 8px 11px; border-radius: var(--r-sm); background: var(--sheet-2); color: var(--ink); font-weight: 500; font-size: 14px; line-height: 1.45; }
-.sn-strip b { padding: 2px 7px; border-radius: var(--r-xs); background: var(--red); color: #fff; font-weight: 700; }
+.sn-strip b { padding: 2px 7px; border-radius: var(--r-xs); background: var(--red); color: var(--on-red); font-weight: 700; }
 .sn-strip.calm b { background: var(--gold); color: var(--on-gold); }
 .sn-strip .sn-ans { margin-left: auto; color: var(--band-ink-2); }
 .sn-strip.hot .sn-ans { color: var(--red-ink); }
@@ -116,8 +134,8 @@
 .decline-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 11px; margin-bottom: 9px; }
 .decline-h b { font-weight: 700; font-size: 14px; letter-spacing: -0.01em; }
 .decline-list { display: grid; gap: 7px; }
-.decline-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "say cost" "take cost"; gap: 1px 14px; align-items: center; padding: 8px 14px 8px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--sheet-2); color: var(--ink); text-align: left; cursor: pointer; transition: border-color 0.14s, background 0.14s; }
-.decline-row:hover { border-color: var(--go); background: var(--go-soft); }
+.decline-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "say cost" "take cost"; gap: 1px 14px; align-items: center; padding: 9px 16px 9px 14px; border: 0; background: linear-gradient(225deg, transparent 8px, var(--b) 8.5px); --b: var(--sheet-2); color: var(--ink); text-align: left; cursor: pointer; transition: --b 0.14s; }
+.decline-row:hover { --b: var(--sheet-3); }
 .dr-say { grid-area: say; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .dr-say b { font-weight: 700; font-size: 15px; }
 .dr-say em { font-style: normal; font-weight: 600; font-size: 13px; color: var(--win-ink); }
@@ -156,10 +174,11 @@
   .mr-back { display: inline-flex; align-items: center; min-height: 34px; }
   .mr-back::before { content: "\2190"; margin-right: 7px; }
   /* Who writes on a line of their own, then everything on the panel's edge. */
-  .mr-h { grid-template-columns: 34px minmax(0, 1fr); gap: 6px 10px; align-items: center; }
+  .mr-h { grid-template-columns: 34px minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; }
   .mr-h > div { display: contents; }
+  .mr-topic { grid-column: 3; grid-row: 1; margin: 0; font-size: 0; }
   .mr-h :is(h2, .mr-by) { grid-column: 1 / -1; margin-top: 0; }
-  .mr-h .oct, .mr-h .oct.lg { width: 34px; height: 34px; font-size: 13px; }
+  .mr-h .oct, .mr-h .oct.lg { width: 34px; height: 34px; margin: 0; font-size: 13px; }
   .mr-h h2 { font-size: 20px; }
   .mr-by .mr-keys { display: none; }
   .mr-bar { bottom: var(--tab-h, 60px); }

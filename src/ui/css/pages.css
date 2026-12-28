@@ -39,7 +39,8 @@
 @keyframes sn-pulse { 50% { opacity: 0.55; } }
 
 /* ---------- injuries ---------- */
-.injury { background: var(--loss-soft); border-radius: var(--r); padding: 8px 10px; }
+/* (Its quiet words a step darker: the card is tinted.) */
+.injury { --ink-3: var(--ink-2); background: var(--loss-soft); border-radius: var(--r); padding: 8px 10px; }
 .injury.sev1 { background: var(--gold-soft); }
 .injury-left { text-align: right; line-height: 1; }
 .injury-left b { display: block; font-stretch: 62%; font-weight: 850; font-size: 20px; }
@@ -118,9 +119,9 @@ tr.click:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
 .pitch-log .pl-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 760px) { .pitch-log li { grid-template-columns: 52px auto minmax(0, 1fr); } .pitch-log .pl-ask, .pitch-log .pl-note { display: none; } }
 .pitch-asks { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 7px; }
-.pitch-asks .pa { border: 1px solid var(--line-2); background: var(--sheet-2); color: var(--ink-2); padding: 6px 10px; border-radius: 6px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.pitch-asks .pa { border: 0; background: var(--sheet-2); color: var(--ink-2); padding: 6px 10px; border-radius: var(--r-sm); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .pitch-asks .pa:hover { background: var(--sheet-3); color: var(--ink); }
-.pitch-asks .pa.on { background: var(--go); border-color: var(--go); color: var(--on-go); }
+.pitch-asks .pa.on { background: var(--pick); border-color: transparent; color: var(--on-pick); }
 .pitch-field { display: flex; align-items: center; gap: 7px; margin: 6px 0 4px; font-weight: 600; font-size: 13px; }
 .pitch-field .input { flex: 1; min-width: 0; }
 .pitch-why li.warn { border-left-color: var(--gold); }
@@ -174,10 +175,8 @@ tr.click:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
 .rg-k small { display: block; font-stretch: 100%; font-weight: 700; font-size: 13px; letter-spacing: 0; text-transform: none; color: var(--ink-3); margin-top: 1px; }
 .rg-k small.rg-want { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
 .rg-want i { font-style: normal; font-weight: 600; font-size: 13px; line-height: 1; padding: 3px 6px 2px; border-radius: var(--r-xs); color: #fff; }
-.rg-want i.a { background: var(--corner-red); }
-.rg-want i.b { background: var(--corner-blue); }
-/* At night the corner blue is light: the white name on it takes the day blue (5.6:1, not 3.5:1). */
-:root[data-theme="dark"] .rg-want i.b { background: #2e62c9; }
+.rg-want i.a { background: var(--bar-red); }
+.rg-want i.b { background: var(--bar-blue); }
 .rg-want span { font-size: 13px; font-weight: 600; color: var(--ink-3); }
 .rg-edge { font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-3); }
 .rg-edge.me { color: var(--win-ink); }
@@ -341,7 +340,7 @@ p.sp-ans { justify-content: flex-start; }
 .sp-opts { display: flex; flex-direction: column; gap: 6px; }
 .sp-opt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 7px; text-align: left; padding: 7px 7px; border: 1px solid var(--line); border-radius: var(--r-xs); background: transparent; color: var(--ink); cursor: pointer; font: inherit; }
 .sp-opt:hover { border-color: var(--ink-2); }
-.sp-opt.on { border-color: var(--go); background: var(--go-soft); }
+.sp-opt.on { border-color: transparent; background: var(--sheet-3); }
 .sp-opt b { font-size: 14px; }
 .sp-opt .num { font-weight: 600; }
 .sp-sub { grid-column: 1 / -1; font-size: 12px; color: var(--ink-2); }
@@ -474,7 +473,7 @@ svg.sig.writing .sig-dot { opacity: 0; animation: paper-fade 0.1s linear 1.75s f
 .snd-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .snd-foot p { margin: 0; }
 .snd-foot .btn { flex: none; white-space: nowrap; }
-.snd-switch { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 8px 0 6px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--sheet); color: var(--ink-2); cursor: pointer; font: inherit; font-weight: 600; font-size: 13px; white-space: nowrap; }
+.snd-switch { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 8px 0 6px; border: 0; border-radius: var(--r-sm); background: var(--sheet); color: var(--ink-2); cursor: pointer; font: inherit; font-weight: 600; font-size: 13px; white-space: nowrap; }
 .snd-switch i { position: relative; width: 30px; height: 18px; border-radius: 9px; background: var(--line-2); transition: background 0.15s; }
 .snd-switch i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
 .snd-switch.on { color: var(--ink); }
@@ -488,7 +487,7 @@ svg.sig.writing .sig-dot { opacity: 0; animation: paper-fade 0.1s linear 1.75s f
 }
 /* The speaker and the mixer it opens. */
 .snd-pop-wrap { position: relative; display: inline-flex; }
-.snd-toggle { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: inherit; opacity: 0.8; cursor: pointer; }
+.snd-toggle { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-sm); border: 1px solid transparent; background: transparent; color: inherit; opacity: 0.8; cursor: pointer; }
 .snd-toggle:hover, .snd-toggle.open { opacity: 1; border-color: currentColor; }
 .snd-toggle.off { opacity: 0.5; }
 .snd-pop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; width: 340px; padding: 8px; background: var(--sheet); color: var(--ink); border: 1px solid var(--line-2); border-radius: var(--r); box-shadow: var(--shadow-lift); text-align: left; letter-spacing: normal; text-transform: none; }
@@ -611,12 +610,12 @@ body.pad-mode { cursor: none; }
 .onpage-row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .onpage-row::-webkit-scrollbar { display: none; }
 .onpage-row button {
-  flex: none; border: 1px solid var(--line-2); background: var(--sheet); color: var(--ink-2);
+  flex: none; border: 0; background: var(--sheet); color: var(--ink-2);
   border-radius: 999px; padding: 5px 8px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 .onpage-row button:hover { color: var(--ink); border-color: var(--ink-3); }
-.onpage-row button.on { background: var(--go); border-color: var(--go); color: var(--on-go); }
+.onpage-row button.on { background: var(--pick); border-color: transparent; color: var(--on-pick); }
 .onpage-row button:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 [data-jump] { scroll-margin-top: calc(var(--stick-top) + 12px); }
 /* A panel the search went to (findable.ts): below the sticky bars, and marked for a moment. */
@@ -629,7 +628,7 @@ body.pad-mode { cursor: none; }
 }
 
 /* Rehab at the UFC Performance Institute, on the injury card. */
-.pi-rehab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet-2); }
+.pi-rehab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 7px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--sheet-2); }
 .pi-rehab > div { flex: 1 1 260px; }
 .pi-rehab p { margin: 2px 0 0; }
 .pi-rehab.on { display: block; border-style: dashed; }
@@ -691,7 +690,7 @@ body.pad-mode { cursor: none; }
 .peek-form { display: flex; align-items: center; gap: 7px; }
 .peek-next { display: grid; gap: 2px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.35; }
 .peek-acts { display: flex; justify-content: flex-end; gap: 6px; }
-.peek .btn.on { background: var(--go); border-color: var(--go); color: var(--on-go); }
+.peek .btn.on { background: var(--pick); border-color: transparent; color: var(--on-pick); }
 @media (hover: none) {
   a[href^="#/fighter/"] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 }
@@ -717,7 +716,7 @@ body.pad-mode { cursor: none; }
 .rt-tip b { font-size: 13px; }
 
 /* A page that couldn't be drawn (fault.tsx), and the list of what went wrong in Settings. */
-.fault { max-width: 720px; margin: 24px auto; padding: 18px 20px; border-radius: var(--r); background: var(--sheet); box-shadow: var(--edge), inset 0 3px 0 var(--red); }
+.fault { max-width: 720px; margin: 24px auto; padding: 18px 20px; background: var(--paper-panel), inset 0 3px 0 var(--red); }
 .fault h2 { margin: 0 0 7px; font-weight: 700; font-size: 17px; line-height: 1.35; }
 .fault p { margin: 0 0 8px; max-width: 60ch; }
 .fault-what { padding: 7px 8px; background: var(--sheet-2); font-size: 13px; overflow-wrap: anywhere; }

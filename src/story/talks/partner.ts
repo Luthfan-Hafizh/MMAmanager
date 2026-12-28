@@ -21,7 +21,13 @@ export const PARTNER: Talk[] = [
     when: (c) => (c.bout && c.days >= 14 && c.days <= 50 && !c.injured ? 26 : 0),
     nodes: {
       start: {
-        say: ["Yesterday. The last round.", "That stopped being sparring somewhere around the second minute. I've still got the ear."],
+        say: (c) =>
+          c.one([
+            ["Yesterday. The last round.", "That stopped being sparring somewhere around the second minute. I've still got the ear."],
+            ["Can we talk about Thursday?", "I've been hit harder, but not by somebody I give lifts to."],
+            ["I told my physio it was you. She's got a picture of you on the wall now.", "She's going to throw things at it."],
+            ["Three rounds, I'm your partner. The fourth one, I don't know who that was.", "I don't think you do either."],
+          ]),
         replies: [
           r("warm", "I lost my head. I'm sorry.", "sorry", (c) => c.trust(4, "Said sorry for the sparring")),
           r("firm", "That's the only way it helps me.", "helps", undefined, { hint: "Harder rounds; it'll cost you with them" }),
@@ -158,7 +164,7 @@ export const PARTNER: Talk[] = [
         say: "In you? Do you want the nice answer, or the one I use on Thursdays?",
         replies: [r("ask", "Thursdays.", "thu"), r("joke", "The nice one, then the other one.", "nice")],
       },
-      nice: { say: (c) => `The nice one: your ${attrName(edges(c).best)} is the reason I wear the big headgear.`, replies: [r("ask", "And the other one?", "thu", (c) => c.morale(1, "The nice answer"))] },
+      nice: { say: (c) => `The nice one: I wear the big headgear because of your ${attrName(edges(c).best)}.`, replies: [r("ask", "And the other one?", "thu", (c) => c.morale(1, "The nice answer"))] },
       thu: {
         say: (c) => { const e = edges(c); return [`Your ${attrName(e.worst)}. Every time. When I'm losing a round, that's where I go, and it works about half the time.`, c.f.attrs.discipline <= 9 ? "Also you smile just before you do something stupid." : "I shouldn't have told you that. Now you'll fix it and I'll have to think of something."]; },
         do: (c) => c.fact("What they'd attack", attrName(edges(c).worst)),

@@ -16,6 +16,7 @@ import { comebackLegend } from "../src/career/twists";
 import { lastBout } from "../src/world/core";
 import type { World } from "../src/model/types";
 import { Home } from "../src/ui/pages/Home";
+import { Calendar } from "../src/ui/pages/Calendar";
 import { Inbox } from "../src/ui/pages/Inbox";
 import { FighterPage } from "../src/ui/pages/FighterPage";
 import { fadeStart, growthMonths, yearlyDecline } from "../src/world/development";
@@ -204,6 +205,7 @@ function pages(w: World, label: string) {
   console.log(`${label}: day ${w.day}, ${w.career.fighters.length} controlled`);
   check("Home", <Home />);
   check("Inbox", <Inbox />);
+  check("Calendar", <Calendar />);
   check("Fighter", <FighterPage id={me} />);
   for (const t of ["fights", "stats", "techniques"]) check(`Fighter ${t}`, <FighterPage id={me} tab={t} />);
   check("Fighter (real)", <FighterPage id="ufc-ilia-topuria" />);
@@ -2757,7 +2759,8 @@ if (yearDone) {
 /** What a page says, line by line: the text, and what a pointer or a screen reader gets; without the words somebody says or could say, if asked. */
 const linesOf = (el: JSX.Element, quotes = true): string[] => {
   const html = renderToString(el).replace(quotes ? /<!-- -->/g : /<!-- -->|<p class="q">[^<]*<\/p>|(?<=<span class="rp-t">)<b>[^<]*<\/b>/g, "").replace(/&#x27;/g, "'").replace(/&quot;/g, "\u201d").replace(/&amp;/g, "&");
-  return [...html.matchAll(/>([^<]+)</g), ...html.matchAll(/(?:title|aria-label|placeholder)="([^"]+)"/g)].map((m) => m[1].trim());
+  // (The initials on somebody's octagon aren't words: Hydra Electrolytes is "HE".)
+  return [...html.replace(/<span class="oct[^>]*>[^<]*<\/span>/g, "").matchAll(/>([^<]+)</g), ...html.matchAll(/(?:title|aria-label|placeholder)="([^"]+)"/g)].map((m) => m[1].trim());
 };
 
 // A woman's career is told about women: her pages, the opponent's and her messages through a camp and a

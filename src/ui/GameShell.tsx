@@ -1,25 +1,19 @@
-// The game's frame, loaded once a career is open (ui/App.tsx): the menu down the left side with every
-// page of a career in it (ui/places.tsx), and the bar on top: the page's name, where you stand, the
-// money, the date and Continue. Ctrl+K jumps to any page, option or fighter. On a phone four places are
-// a bar at the foot, with Continue in the middle and every page one tap away under Menu.
+// The game's frame, loaded once a career is open (ui/App.tsx): the menu down the left side
+// (ui/frame/side.tsx) and the bar on top (ui/frame/bar.tsx): the page's name, the days ahead, the bank
+// and Continue. Ctrl+K jumps to any page, option or fighter. On a phone four places are a bar at the
+// foot, with Continue in the middle and every page one tap away under Menu.
 
 import { SoundToggle } from "./Sound";
 import { pushMusic } from "../state/sound";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import { fmtDate, DOW, ymd } from "../core/time";
-import { money, plainName } from "../core/util";
+import { plainName } from "../core/util";
 import { DIVISIONS } from "../data/divisions";
 import { PROMOTIONS, type PromoId, namesOf } from "../data/promotions";
-import { blocking } from "../career/inbox";
-import { fightNight } from "../sim/advance";
-import { decisions } from "../career/waiting";
-import { guideNow } from "../career/guide";
-import { headGuide } from "./guide";
 import { continueOn } from "./continue";
-import { getState, skipAhead, toast, useStore, useVersion } from "../state/store";
-import { underWay } from "../state/live";
-import { Icons, Logo } from "./icons";
-import { canFull, toggleFull, useFull } from "../state/screen";
+import { getState, useVersion } from "../state/store";
+import { Icons } from "./icons";
+import { ContinueButton, SkipMenu, TopBar } from "./frame/bar";
+import { FullButton, SideMenu } from "./frame/side";
 import { go, Link, useRoute } from "./router";
 import { Peek } from "./peek";
 import { findOptions, focusPanel, matchesAll } from "./findable";
@@ -59,12 +53,13 @@ const Help = lazy(() => import("./pages/Help").then((m) => ({ default: m.Help })
 const Compare = lazy(() => import("./pages/Compare").then((m) => ({ default: m.Compare })));
 const Amateur = lazy(() => import("./pages/Amateur").then((m) => ({ default: m.Amateur })));
 const Talk = lazy(() => import("./pages/Talk").then((m) => ({ default: m.Talk })));
+const Calendar = lazy(() => import("./pages/Calendar").then((m) => ({ default: m.Calendar })));
 const Away = lazy(() => import("./pages/Away").then((m) => ({ default: m.Away })));
 
 import type { World } from "../model/types";
 import { fOvr, fullName, recordText } from "../world/core";
 import { Boundary } from "./fault";
-import { needsFighter, Nobody, noFighter } from "./nobody";
+import { needsFighter, Nobody } from "./nobody";
 import { ScoreStrip } from "./world/strip";
 
 /** A page's name in the browser's tab, and the page: each draws its own stage. */
@@ -83,6 +78,8 @@ function pageFor(parts: string[]): PageDef {
       return { title: "Since you were away", el: <Away id={p1} /> };
     case "inbox":
       return { title: "Messages", el: <Inbox id={p1} /> };
+    case "calendar":
+      return { title: "Calendar", el: <Calendar /> };
     case "fighter": {
       // "/fighter/story" is your own fighter's tab: the search points there without knowing who it is.
       const tab = p1 && !w.fighters[p1] && ["story", "stats", "fights", "legacy", "techniques"].includes(p1) ? p1 : p2;
@@ -145,6 +142,18 @@ function pageFor(parts: string[]): PageDef {
   }
 }
 
+/** The pages that can be pinned: the ones every day of a career has, a promotion's rankings and pages with them. */
+const PINNED = new Set(["calendar", "training", "team", "fight", "media", "talk", "contracts", "promoter", "finances", "events", "rankings", "amateur", "news", "fighters", "promotions", "titles", "compare", "help", "legacy", "agency", "scouting"]);
+function pinOf(parts: string[], tab: string, title: string): { to: string; label: string } | undefined {
+  const [p0, p1, p2] = parts;
+  if (!PINNED.has(p0)) return undefined;
+  const promo = p1 && PROMOTIONS[p1 as PromoId]?.short;
+  if (p0 === "rankings" || p0 === "titles" || p0 === "events") return promo ? { to: `/${[p0, p1, p2].filter(Boolean).join("/")}`, label: `${promo} ${title.toLowerCase()}${p2 && p2 in DIVISIONS ? `, ${p2}` : ""}` } : { to: `/${p0}`, label: title };
+  if (p0 === "promotions") return { to: `/${[p0, p1].filter(Boolean).join("/")}`, label: title };
+  if (p0 === "fight") return { to: `/fight?tab=${tab}`, label: title };
+  return p1 && p0 !== "legacy" && p0 !== "amateur" ? undefined : { to: `/${[p0, p1].filter(Boolean).join("/")}`, label: title };
+}
+
 /** Ctrl+Space goes on from anywhere. */
 function useContinueKey(): void {
   useEffect(() => {
@@ -157,155 +166,6 @@ function useContinueKey(): void {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-}
-
-/** The one red button: on with the days, or to what has to come first (a fight night, a decision). */
-function ContinueButton() {
-  const w = getState().world!;
-  const busy = useStore((s) => s.busy);
-  const decide = decisions(w);
-  const fn = fightNight(w);
-  const onClick = () => void continueOn();
-  // A fight left mid-way waits on the fight-night screen, paused.
-  const waiting = fn ? fn.bouts.map((id) => w.bouts[id]).some((b) => (w.fighters[b.a]?.ctrl || w.fighters[b.b]?.ctrl) && underWay(w, b)) : false;
-  if (fn)
-    return (
-      <button className="go fight" onClick={onClick} title={waiting ? "Back to your fight" : fn.name}>
-        <span>{waiting ? "Back to the fight" : "Fight night"}</span>
-        <Icons.glove />
-      </button>
-    );
-  if (decide.length)
-    return (
-      <button className="go decide" onClick={onClick} title={["Waiting for your answer:", ...decide.map((m) => `· ${m.subject}`)].join("\n")}>
-        <span>Answer</span>
-        <i aria-label={`${decide.length} waiting`}>{decide.length}</i>
-      </button>
-    );
-  // The guided first camp waits for the days to pass: this is the button it's about.
-  const g = guideNow(w);
-  return (
-    <button className={`go${g && !g.to ? " gd-go" : ""}`} data-snd="continue" onClick={onClick} disabled={!!busy} title="Continue to the next event (Ctrl+Space)">
-      <span>Continue</span>
-      <Icons.arrow />
-    </button>
-  );
-}
-
-/** Skip ahead: two weeks, a month, three months, or to the next fight week, with a summary at the end. */
-function SkipMenu() {
-  const w = getState().world!;
-  const busy = useStore((s) => s.busy);
-  const ref = useRef<HTMLDetailsElement>(null);
-  if (fightNight(w) || blocking(w).length) return null;
-  const alone = noFighter(w);
-  const run = async (days: number, untilFight = false) => {
-    if (ref.current) ref.current.open = false;
-    // A guide step done on a page comes first: the skip stops before it would pass it.
-    const g = guideNow(w);
-    if (g?.to) {
-      headGuide(g);
-      go(g.to);
-      toast(`First, step ${g.n} of the guide: ${g.title.replace(/^The /, "the ")}. Skip the guide to skip past it.`, "info");
-      return;
-    }
-    const r = await skipAhead(days, untilFight);
-    if (!r) return;
-    const next = guideNow(w);
-    if (r.stop?.kind === "fight") go("/fightnight");
-    else if ((r.stop?.kind === "decision" || r.stop?.kind === "message") && r.stop.ref) go(`/inbox/${r.stop.ref}`);
-    else if (next?.to) {
-      headGuide(next);
-      go(next.to);
-    } else if (r.summary) go(`/away/${r.summary}`);
-  };
-  return (
-    <details className="skip-menu" ref={ref}>
-      <summary aria-disabled={!!busy} title="Skip ahead, with a summary of what happened">Skip</summary>
-      <div className="skip-pop">
-        {!alone && <button onClick={() => void run(120, true)}>To fight week</button>}
-        <button onClick={() => void run(14)}>Two weeks</button>
-        <button onClick={() => void run(30)}>A month</button>
-        <button onClick={() => void run(91)}>Three months</button>
-        <p className="small dim">Stops early for {alone ? "a decision" : "a fight night, a decision or a fight camp starting"}.</p>
-      </div>
-    </details>
-  );
-}
-
-/** Full screen (Alt+Enter does the same). */
-function FullButton({ words }: { words?: boolean }) {
-  const full = useFull();
-  if (!canFull()) return null;
-  const label = full ? "Leave full screen" : "Full screen";
-  return (
-    <button className={words ? "btn sm" : undefined} onClick={() => void toggleFull()} aria-label={label} title={`${label} (Alt+Enter)`}>
-      {full ? <Icons.unfull /> : <Icons.full />}
-      {words && label}
-    </button>
-  );
-}
-
-/** The menu down the side: every page of the career, grouped as the places are, with what waits beside it. */
-function SideMenu({ list, at, tab }: { list: Place[]; at: string; tab: string }) {
-  return (
-    <aside className="side">
-      <Link to="/home" className="side-logo" aria-label="MMA Manager: today"><Logo /><span>MMA Manager</span></Link>
-      <nav className="side-nav" aria-label="Main">
-        {list.map((p) => (
-          <div key={p.id} className="side-g">
-            {p.pages.map((x) => {
-              const is = pageOn(x, at, tab);
-              // Today has its own count: what needs you. Unread mail only says how much there is.
-              const n = x.count ?? (x === p.pages[0] ? p.count : undefined);
-              return (
-                <Link key={x.to} to={x.to} className={is ? "on" : ""} aria-current={is ? "page" : undefined} title={x.label}>
-                  {x.icon()}
-                  <span>{x.label}</span>
-                  {!!n && <i className={x.quiet ? "quiet" : undefined} aria-label={`${n} waiting`}>{n}</i>}
-                </Link>
-              );
-            })}
-          </div>
-        ))}
-      </nav>
-      <div className="side-own">
-        {OWN_PAGES.map((p) => <Link key={p.to} to={p.to} className={at === p.to.slice(1) ? "on" : ""} title={p.label}><span>{p.label}</span></Link>)}
-        <SoundToggle settingsHref="#/settings" />
-        <FullButton />
-      </div>
-    </aside>
-  );
-}
-
-/** The bar on top: the page's name, where you stand, the money, the date, Continue. */
-function TopBar({ w, title, list, here, onJump }: { w: World; title: string; list: Place[]; here?: Place; onJump: () => void }) {
-  const t = ymd(w.day);
-  const week = Math.floor((w.day - w.start) / 7) + 1;
-  const who = list.find((p) => p.id === "fighter");
-  const fight = list.find((p) => p.id === "fight");
-  const me = w.career.mode === "fighter" ? w.fighters[w.career.fighters[0] ?? ""] : undefined;
-  return (
-    <header className="bar-top">
-      <div className="bar-here">
-        <b>{title}</b>
-        <small>
-          {who && <Link to={who.to}>{me ? `${fullName(me)}, ${who.line}` : `${w.career.agency?.name ?? w.career.name}, ${who.line.toLowerCase()}`}</Link>}
-          {fight?.line && fight !== here && <Link to={fight.to} className={fight.hot ? "hot" : undefined}>{fight.line}</Link>}
-        </small>
-      </div>
-      <button className="bar-find" onClick={onJump} aria-label="Search for a page or a fighter" title="Search for a page, an option or a fighter (Ctrl+K)"><Icons.search /><span>Search</span><kbd>Ctrl K</kbd></button>
-      <Link to="/finances" className="bar-fact"><b>{money(w.career.money)}</b><small>In the bank</small></Link>
-      <div className="bar-fact bar-date" title={`Week ${week} of the career`}>
-        <b>{DOW[t.dow]} {fmtDate(w.day, { year: false })}</b>
-        <small>{t.y} · week {week}</small>
-      </div>
-      <div className="bar-go">
-        <Boundary quiet where="the Skip menu"><SkipMenu /></Boundary>
-        <Boundary quiet where="the Continue button"><ContinueButton /></Boundary>
-      </div>
-    </header>
-  );
 }
 
 /** On a phone, the pages of the place you're in: a row under the bar. */
@@ -372,7 +232,7 @@ function MenuSheet({ list, at, tab, open, onJump }: { list: Place[]; at: string;
       </div>
       {list.map((p) => (
         <div key={p.id} className="menu-g">
-          <small>{p.label} · {p.line}</small>
+          <small>{p.id === "today" ? "Every day" : `${p.label} · ${p.line}`}</small>
           <ul>
             {p.pages.map((x) => (
               <li key={x.to}><Link to={x.to} className={pageOn(x, at, tab) ? "on" : ""}>{x.icon()}{x.label}{!!x.count && <i>{x.count}</i>}</Link></li>
@@ -536,12 +396,13 @@ export function Shell() {
     setOpen(false);
     setJump(true);
   };
+  const title = here?.id === "fight" ? here.pages.find((p) => pageOn(p, at, tab))?.label ?? page.title : page.title;
   return (
     <div className="app">
       <a className="skip" href="#main">Skip to content</a>
-      <SideMenu list={list} at={at} tab={tab} />
+      <SideMenu w={w} list={list} at={at} tab={tab} onJump={find} />
       <div className="app-main">
-        <TopBar w={w} title={here?.id === "fight" ? here.pages.find((p) => pageOn(p, at, tab))?.label ?? page.title : page.title} list={list} here={here} onJump={find} />
+        <TopBar w={w} title={title} pin={pinOf(route.parts, tab, title)} onJump={find} />
         <SubRow here={here} at={at} tab={tab} />
         <main id="main" key={route.parts[0] ?? "home"}>
           {["events", "news"].includes(at) && <Boundary quiet where="the latest results"><ScoreStrip w={w} /></Boundary>}

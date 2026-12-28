@@ -176,8 +176,8 @@ export function FighterStage({ w, f, tab, tabs }: { w: World; f: Fighter; tab: F
       first={<><Flag code={f.country} />{f.nick ? nickLine(f.fam ? "" : f.first, f.nick, f.nickAt) : lines.first}</>}
       title={lines.last}
       right={
-        // Where the fighter stands, whatever the tab: the belt or the rank, the rating, the legacy.
-        <Figs>
+        // Where the fighter stands: the belt or the rank, the rating, the legacy. The other tabs open with figures of their own.
+        tab === "overview" && <Figs>
           {(rank || alt) && <Fig n={rank === "C" ? "C" : rank || `#${alt!.rank}`} tone={champ ? "gold" : undefined} k={rank === "C" ? `${PROMOTIONS[f.promo!].short} champion` : rank === "IC" ? "Interim champion" : `${DIVISIONS[rank ? f.div : alt!.div].name} rank`} />}
           <Fig n={o} k="Overall" />
           <Fig n={Math.round(f.legacy ?? 0)} k={goat ? `Legacy, #${goat} all-time` : "Legacy"} />

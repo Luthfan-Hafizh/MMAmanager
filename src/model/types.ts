@@ -747,6 +747,8 @@ export interface Message {
   data?: Record<string, string | number>;
   /** An event's decision once made: the choice and each change it brought (career/eventstory.ts). */
   outcome?: { pick: string; facts: Fact[] };
+  /** Answered for you, the way you always answer it (career/habits.ts). */
+  habit?: string;
 }
 
 export interface Fact {
@@ -1548,12 +1550,16 @@ export interface Career {
   ifw?: { year: number; from: number; to: number; going?: boolean; meetings: number };
   /** How often the unexpected happens (Settings): calm, normal (missing) or chaos. */
   twists?: "calm" | "normal" | "chaos";
-  /** The team answers media days and face-offs (Settings): the day runs and a note says how it went. */
+  /** Before version 6: the team answers media days and face-offs. Now one of the habits below. */
   teamMedia?: boolean;
+  /** What's answered the same way every time, by question (career/habits.ts). */
+  routine?: Record<string, string>;
   /** Fighters the player follows (career/follow.ts): their fights on Home, in News and after a skip. */
   follow?: string[];
   /** The conversations: who wants a word, what was said, what people remember (story/engine.ts). */
   talks?: import("../story/types").Talks;
+  /** Where you stood when Continue was last pressed: Today tells what's new since (career/since.ts). */
+  since?: import("../career/since").Since;
 }
 
 /** A storyline between two of the world's fighters (world/stories.ts). */

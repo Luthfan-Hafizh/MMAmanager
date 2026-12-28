@@ -71,13 +71,18 @@ export function cwaDaily(w: World): void {
       b.cwa = 0;
       continue;
     }
+    const pay = (b.a === f.id ? b.purses?.a : b.purses?.b) ?? null;
+    const purse = (pay?.show ?? f.contract?.show ?? 0) + (pay?.win ?? f.contract?.win ?? 0);
+    // What it keeps in your hands until the year's end has to be worth the fee: nobody pays $1,500 to hold on to $200.
+    if (purse * (US_HOLD - CWA_HOLD) < CWA_FEE * 2) {
+      b.cwa = 0;
+      continue;
+    }
     if (fc.cwaAlways) {
       apply(w, f, b);
       continue;
     }
     b.cwa = 0;
-    const pay = (b.a === f.id ? b.purses?.a : b.purses?.b) ?? null;
-    const purse = (pay?.show ?? f.contract?.show ?? 0) + (pay?.win ?? f.contract?.win ?? 0);
     notify(w, {
       kind: "money",
       fighter: f.id,

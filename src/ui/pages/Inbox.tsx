@@ -1,7 +1,9 @@
-// Messages (docs/plans/version-5-ui.md): who writes, what they say, and what you can answer. What wants
-// an answer stays on top of the list until it has one; every answer shows what it costs and what your
-// team makes of it, on the answer itself.
+// Messages (docs/plans/version-6.md): what it's about in its topic's colour, who writes, what they say,
+// and what you can answer. What wants an answer stays on top of the list until it has one; every answer
+// shows what it costs and what your team makes of it, on the answer itself; and once it's given, the
+// message says what comes of it.
 
+import { habitFor, habitOf, setHabit, type HabitId } from "../../career/habits";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ContractOffer, Message, World } from "../../model/types";
 import { fmtDate } from "../../core/time";
@@ -14,6 +16,7 @@ import { markOf } from "../../career/guide";
 import { openSession, sessionById } from "../../career/media";
 import { canAsk } from "../../career/snasks";
 import { deadlineOf, deadlineText, decisions, invitations } from "../../career/waiting";
+import { agenda, topicOf, TOPIC_NAMES, TOPICS, type Topic } from "../../career/agenda";
 import { fullName } from "../../world/core";
 import { changed, toast, useWorld } from "../../state/store";
 import { AdviceCard, FightOfferView } from "../advice";
@@ -26,6 +29,7 @@ import { MSG_KIND } from "../messages";
 import { go, Link, useVisit } from "../router";
 import { Oct } from "../scene";
 import { paragraphs, voiceOf } from "../voice";
+import { TopicDot, TopicMark, topicVar } from "../topics";
 import { useMedia } from "../screen";
 
 /** A big moment gets the stage: belts, results, the turns a life takes, injuries. */
@@ -53,6 +57,7 @@ export function Inbox({ id }: { id?: string }) {
   const w = useWorld();
   const narrow = useMedia(NARROW);
   const [filter, setFilter] = useVisit<"all" | "unread" | "past">("inbox.filter", "all");
+  const [topic, setTopic] = useVisit<Topic | null>("inbox.topic", null);
   // Earlier careers in this world: filed apart, under their own tab.
   const past = w.inbox.filter((m) => m.past).length;
   const [open, setOpen] = useState<Open>(null);
@@ -66,8 +71,8 @@ export function Inbox({ id }: { id?: string }) {
   // What needs you stays on top until it's answered, the one that runs out soonest first, whatever
   // the filter; the rest is for your information.
   const waiting = decisions(w);
-  const wait = filter === "past" ? [] : waiting;
-  const rest = inOrder(w.inbox.filter((m) => (filter === "past" ? !!m.past : !m.past && !waiting.includes(m) && (filter === "unread" ? !m.read || m.id === (id ?? held) || seen.includes(m.id) : true))));
+  const wait = filter === "past" ? [] : topic ? waiting.filter((m) => topicOf(m) === topic) : waiting;
+  const rest = inOrder(w.inbox.filter((m) => (filter === "past" ? !!m.past : !m.past && !waiting.includes(m) && (filter === "unread" ? !m.read || m.id === (id ?? held) || seen.includes(m.id) : true)) && (!topic || topicOf(m) === topic)));
   // On a phone nothing is open, and so nothing read, until it's chosen.
   const cur = w.inbox.find((m) => m.id === id) ?? (narrow ? undefined : w.inbox.find((m) => m.id === held) ?? wait[0] ?? rest[0]);
   useEffect(() => {
@@ -91,6 +96,8 @@ export function Inbox({ id }: { id?: string }) {
       changed();
     }
   }, [cur?.id]);
+  // "The same from now on", ticked for this message (career/habits.ts).
+  const [keep, setKeep] = useState<string | null>(null);
   const act = (a: string) => {
     if (!cur) return;
     if (cur.kind === "contract" && a === "negotiate") {
@@ -114,7 +121,14 @@ export function Inbox({ id }: { id?: string }) {
     const chosen = cur.actions?.find((x) => x.id === a);
     const no = chosen ? cantChoose(w, cur, chosen) : null;
     if (no) return toast(no, "bad");
+    const habit = keep === cur.id ? habitFor(cur) : undefined;
     const text = answer(w, cur.id, a);
+    if (habit?.can.some((x) => x.v === a)) {
+      setHabit(w, habit.id, a);
+      toast(`${habit.name}: ${habit.can.find((x) => x.v === a)!.label.toLowerCase()}, from now on. Settings has the list.`, "good");
+      changed();
+      return;
+    }
     if (a.startsWith("ask:")) {
       // The matchmaker's reply is the offer now.
       const next = w.inbox.find((m) => m.ref === cur.ref && m.needs && !m.done && m.id !== cur.id);
@@ -157,7 +171,7 @@ export function Inbox({ id }: { id?: string }) {
     const v = voiceOf(w, m.from, m);
     return (
       <Link key={m.id} to={`/inbox/${m.id}`} className={`mi${cur?.id === m.id ? " on" : ""}${m.read ? "" : " unread"}${m.needs && !m.done ? " asks" : ""}`} aria-current={cur?.id === m.id ? "true" : undefined}>
-        <Oct initials={v.initials} color={v.color} size="sm" />
+        <TopicMark topic={topicOf(m)} size="sm" />
         <span className="mi-b">
           <b>{m.subject}</b>
           <small>{v.name}</small>
@@ -185,11 +199,14 @@ export function Inbox({ id }: { id?: string }) {
                 <Seg value={filter} onChange={choose} options={[{ v: "all", label: "All" }, { v: "unread", label: "Unread" }, ...(past ? [{ v: "past" as const, label: `Earlier careers (${past})` }] : [])]} />
                 {unread > 0 && <button className="btn sm ghost" onClick={markAll}>Mark all read</button>}
               </div>
+              <div className="msgs-t" role="group" aria-label="Only one topic">
+                {TOPICS.map((t) => <button key={t} aria-pressed={topic === t} className={topic === t ? "on" : undefined} style={topicVar(t)} title={topic === t ? "Every topic" : `Only ${TOPIC_NAMES[t].toLowerCase()}`} aria-label={TOPIC_NAMES[t]} onClick={() => { hold(undefined); setTopic(topic === t ? null : t); }}><TopicMark topic={t} size="sm" /></button>)}
+              </div>
             </header>
             {wait.length > 0 && <h2>Wants an answer <b>{wait.length}</b></h2>}
             {wait.map(row)}
             {wait.length > 0 && rest.length > 0 && <h2>To read</h2>}
-            {rest.length === 0 && !wait.length && <Empty title={filter === "unread" ? "Nothing unread" : "Nothing here"} />}
+            {rest.length === 0 && !wait.length && <Empty title={filter === "unread" ? "Nothing unread" : topic ? `Nothing on ${TOPIC_NAMES[topic].toLowerCase()}` : "Nothing here"} />}
             {rest.slice(0, shownTo).map(row)}
             {older > 0 && (
               <button className="btn sm msgs-more" onClick={() => setPages(Math.ceil(shownTo / LIST_PAGE) + 1)}>
@@ -199,9 +216,9 @@ export function Inbox({ id }: { id?: string }) {
           </nav>
         )}
         {(!narrow || cur) && (
-          <article className="mr" key={cur?.id ?? "none"}>
+          <article className="mr" key={cur?.id ?? "none"} style={cur ? topicVar(topicOf(cur)) : undefined}>
             {narrow && <Link to="/inbox" className="textlink mr-back">All messages</Link>}
-            {cur ? <Reading w={w} m={cur} open={open?.id === cur.id ? open.what : null} setOpen={(what) => setOpen(what ? { id: cur.id, what } : null)} act={act} pick={pick} nextUp={nextUp} /> : <Empty title="No messages">What people write to you is read here.</Empty>}
+            {cur ? <Reading w={w} m={cur} open={open?.id === cur.id ? open.what : null} setOpen={(what) => setOpen(what ? { id: cur.id, what } : null)} act={act} pick={pick} nextUp={nextUp} keep={keep === cur.id} setKeep={(on) => setKeep(on ? cur.id : null)} /> : <Empty title="No messages">What people write to you is read here.</Empty>}
           </article>
         )}
       </div>
@@ -212,16 +229,37 @@ export function Inbox({ id }: { id?: string }) {
 /** The answers to a decision, with the guide's ring when it's the step under way. */
 const Ringed = ({ at, children }: { at: ReturnType<typeof markOf>; children: ReactNode }) => (at ? <GuideMark at={at}>{children}</GuideMark> : <>{children}</>);
 
+/** A fight just signed: the days that come of it, and the first thing to do about it. */
+function Ahead({ w, id }: { w: World; id: string }) {
+  const f = w.fighters[id];
+  const b = w.bouts[f.booked!];
+  const days = agenda(w, w.day + 1, b.day - w.day).filter((x) => !x.small && ["fight", "camp", "press", "body"].includes(x.topic)).slice(0, 6);
+  const page = w.career.fighters.length > 1 ? `/fight/${id}` : "/fight";
+  return (
+    <section className="mr-ahead" aria-label="What comes of it">
+      <h3>From here to the night</h3>
+      <ol>
+        {days.map((x, i) => <li key={i}><TopicDot topic={x.topic} /><b>{fmtDate(x.day, { dow: true, year: false })}</b><span>{x.title}{x.line && !x.big ? `: ${x.line.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}` : ""}</span></li>)}
+      </ol>
+      <div className="row">
+        <Link to={`${page}?tab=camp`} className="btn primary">Set up the camp</Link>
+        <Link to={`${page}?tab=opponent`} className="btn">What we know of {w.fighters[b.a === id ? b.b : b.a]?.surname}</Link>
+      </div>
+    </section>
+  );
+}
+
 /** What an open offer's own sheet says already: said once is enough. */
 const ON_SHEET = new Set(["Weight", "Your rank there", "Purse", "Answer by", "The cut", "Rounds"]);
 
 /** One message: who and what on top, their words, the facts, and the answers. */
-function Reading({ w, m, open, setOpen, act, pick, nextUp }: { w: World; m: Message; open: "no" | "ask" | null; setOpen: (o: "no" | "ask" | null) => void; act: (a: string) => void; pick: (a: { id: string }) => void; nextUp: Message[] }) {
+function Reading({ w, m, open, setOpen, act, pick, nextUp, keep, setKeep }: { keep: boolean; setKeep: (on: boolean) => void; w: World; m: Message; open: "no" | "ask" | null; setOpen: (o: "no" | "ask" | null) => void; act: (a: string) => void; pick: (a: { id: string }) => void; nextUp: Message[] }) {
   // The guided first camp marks the message it's at (career/guide.ts).
   const mark = markOf(w, m);
   const v = voiceOf(w, m.from, m);
   const f = m.fighter ? w.fighters[m.fighter] : undefined;
   const wants = !!m.actions && !m.done;
+  const habit = wants ? habitFor(m) : undefined;
   const by = deadlineOf(w, m);
   const agency = w.career.mode === "manager";
   const offer = m.kind === "offer" && m.ref ? w.career.fightOffers.find((x) => x.id === m.ref) : undefined;
@@ -245,7 +283,6 @@ function Reading({ w, m, open, setOpen, act, pick, nextUp }: { w: World; m: Mess
         <div>
           <p className="mr-who">
             <b>{v.name}</b>
-            <span>{m.needs && !m.done ? "wants an answer" : MSG_KIND[m.kind]}</span>
             <span>{fmtDate(m.day, { dow: true })}</span>
             {f && <Link to={`/fighter/${f.id}`} className="link">{fullName(f)}</Link>}
             {m.past && <span className="badge">{m.past}</span>}
@@ -253,6 +290,7 @@ function Reading({ w, m, open, setOpen, act, pick, nextUp }: { w: World; m: Mess
           <h2>{m.subject}</h2>
           {by !== undefined && <p className={`mr-by${m.needs && by - w.day <= 1 ? " soon" : ""}`}>Answer {deadlineText(w, by)}{wants && m.actions!.length > 1 && <span className="mr-keys"> · keys 1 to {Math.min(9, m.actions!.length)} answer</span>}</p>}
         </div>
+        <span className="mr-topic"><TopicDot topic={topicOf(m)} />{m.needs && !m.done ? "Wants an answer" : MSG_KIND[m.kind]}</span>
       </header>
       <div className="mr-say">{paragraphs(m.body).map((p, i) => <p key={i}>{p}</p>)}</div>
       {!told && why}
@@ -281,6 +319,12 @@ function Reading({ w, m, open, setOpen, act, pick, nextUp }: { w: World; m: Mess
             </div>
           )}
           <TooDear w={w} m={m} />
+          {habit && (
+            <label className="mr-keep">
+              <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+              <span>The same answer from now on <i>{habit.id === "media" ? "Any but the questions one by one: those are yours each time." : "It won't be asked again. Settings has the list."}</i></span>
+            </label>
+          )}
         </Ringed>
       )}
       {told && why}
@@ -297,6 +341,13 @@ function Reading({ w, m, open, setOpen, act, pick, nextUp }: { w: World; m: Mess
         </div>
       )}
       {m.done && <p className="mr-done">{m.done}</p>}
+      {m.habit && (
+        <p className="mr-always">
+          Answered the way you always answer it.{" "}
+          {habitOf(w, m.habit as HabitId) && <button className="textlink" onClick={() => { setHabit(w, m.habit as HabitId, null); toast("You'll be asked next time.", "good"); changed(); }}>Ask me next time</button>}
+        </p>
+      )}
+      {m.done && offer?.status === "accepted" && f?.booked && w.bouts[f.booked]?.status === "booked" && <Ahead w={w} id={f.id} />}
       <div className="row mr-more">
         {m.data?.away && <Link to={`/away/${m.id}`} className="btn primary">See the summary</Link>}
         {m.kind === "camp" && m.ref && m.fighter && w.bouts[m.ref]?.status === "booked" && w.career.fighters.includes(m.fighter) && <Link to={`/fight/${m.fighter}?tab=camp`} className={`btn${m.stop ? " primary" : ""}`}>Open the fight camp</Link>}

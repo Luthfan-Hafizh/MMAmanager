@@ -160,7 +160,9 @@ export function guideNow(w: World): GuideNow | null {
     return { step: id, n: n + 1, of: GUIDE_STEPS.length, title: GUIDE_STEPS[n].title, say, ...where };
   };
   const letter = (m: Message, mark: GuideMark) => ({ to: `/inbox/${m.id}`, mark, msg: m.id });
-  const b = g.bout ? w.bouts[g.bout] : undefined;
+  // Somebody else in your place (hurt in camp, and the card went on without you) is no fight of yours: the next one is.
+  const made = g.bout ? w.bouts[g.bout] : undefined;
+  const b = made && (made.a === f.id || made.b === f.id) ? made : undefined;
 
   // The night itself, then what came of it.
   if (b?.status === "done") {

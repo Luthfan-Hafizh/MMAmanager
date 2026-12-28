@@ -234,7 +234,10 @@ export function pairCost(w: World, a: Fighter, b: Fighter, promo: PromoId, rng?:
   const expGap = Math.abs(Math.log1p(ea) - Math.log1p(eb));
   // A prospect being built meets journeymen: more fights but less ability, and that gap is the point.
   const local = tier === "local" || tier === "regional";
-  const journeyman = local && ((eb > ea && building(w, a) && ovrNow(b) <= ovrNow(a)) || (ea > eb && building(w, b) && ovrNow(a) <= ovrNow(b)));
+  // Yours are offered real journeymen: as many lost as won, near enough, and not twenty fights to your first.
+  const fights = (x: Fighter) => x.rec.w + x.rec.l + x.rec.d;
+  const worn = (old: Fighter, young: Fighter) => !young.ctrl || (old.rec.w <= (old.rec.l + 1) * 1.4 && fights(old) <= 6 + 4 * fights(young));
+  const journeyman = local && ((eb > ea && building(w, a) && ovrNow(b) <= ovrNow(a) && worn(b, a)) || (ea > eb && building(w, b) && ovrNow(a) <= ovrNow(b) && worn(a, b)));
   c += expGap * (tier === "local" || tier === "amateur" ? 7 : tier === "regional" ? 4 : 1.5) * (journeyman ? 0.3 : 1);
   if (a.streak >= 3 && b.streak <= -2) c += 3;
   if (b.streak >= 3 && a.streak <= -2) c += 3;

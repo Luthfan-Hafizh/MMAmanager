@@ -4,6 +4,7 @@
 import type { Ctx, Talk } from "../types";
 import { lowerStart, plural } from "../../core/util";
 import { fullName } from "../../world/core";
+import { isBeltFight } from "../../world/belts";
 import { coachRead, SURE_SAY } from "../../career/coachread";
 import { FOCUS_SAY, attrName, cap, easeOff, edges, fightDay, focusFor, koed, leak, made, nextDay, num, pron, r, setFocus, shine, times, weeksOut } from "../say";
 
@@ -167,7 +168,7 @@ export const COACH: Talk[] = [
         say: (c) =>
           c.last!.belt && c.champ
             ? c.one([["> There's a belt on the coach's desk, in a supermarket bag.", "You left this in the changing room."], ["So. Champion. Sit down before you break something."]])
-            : [c.one(["Not bad.", "Sit down. You're allowed to, today.", "I've watched it with the sound off. It's better that way."]), shine(c)],
+            : [c.one(["Not bad.", "Sit down. You're allowed to, today.", "I've watched it with the sound off. It's better that way.", "Two coffees, three times through. Come here.", "Somebody rang me to say well done. I told them to ring you, and they rang me again.", "The bag can wait. Ten minutes.", "You look like somebody who slept. Good.", "I wrote one word on the board. Go and read it. Then come back."]), shine(c)],
         replies: (c) =>
           c.last!.belt && c.champ
             ? [r("warm", "It's yours too.", "yours", (x) => { x.trust(5, "Shared the belt"); x.morale(3, "A belt, shared"); }), r("ask", "What changes now?", "changes"), r("joke", "Somebody had to test the lock.", "changes")]
@@ -230,7 +231,7 @@ export const COACH: Talk[] = [
       start: {
         say: (c) => {
           const again = c.fc.rivals?.[c.opp!.id];
-          return [c.one([`${cap(weeksOut(c))}. ${fullName(c.opp!)}.`, `${fullName(c.opp!)}. ${weeksOut(c)} from now.`]), again && again.heat >= 40 ? "And I know what's between you two. Leave it at the door, or bring it in. But tell me which." : c.bout!.kind !== "regular" && c.level >= 3 ? "There's a belt on this one. It's still the same three things: distance, position, breath." : "I've got a way I'd do this. But you're the one who has to live in it, so you first."];
+          return [c.one([`${cap(weeksOut(c))}. ${fullName(c.opp!)}.`, `${fullName(c.opp!)}. ${weeksOut(c)} from now.`, `So. ${fullName(c.opp!)}. I've watched what there is, twice. Once with popcorn.`, `${cap(weeksOut(c))}. That's all it is, and ${fullName(c.opp!)} has got exactly the same number.`, `I didn't sleep. I was fighting ${fullName(c.opp!)} on the ceiling.`]), again && again.heat >= 40 ? "And I know what's between you two. Leave it at the door, or bring it in. But tell me which." : isBeltFight(c.bout!) && c.level >= 3 ? "There's a belt on this one. It's still the same three things: distance, position, breath." : "I've got a way I'd do this. But you're the one who has to live in it, so you first."];
         },
         replies: [
           r("firm", "Hard. I want to be sick of this place by the last week.", "hard", undefined, { hint: "More sharpness, more fatigue" }),
@@ -287,7 +288,9 @@ export const COACH: Talk[] = [
       start: {
         say: (c) => {
           const m = c.mem("nerves");
-          return m ? ["Same chairs as last time.", "How is it tonight?"] : c.one(["You've read the same message four times. How is it?", "Tell me something true. How are you?"]);
+          return m
+            ? c.one([["Same chairs as last time.", "How is it tonight?"], ["You told me last time, and it helped. So.", "What is it this time?"], ["I was going to ask, and then I saw your hands.", "Same as before, or a new one?"], ["I've stopped asking if. I just ask what.", "What?"]])
+            : c.one(["You've read the same message four times. How is it?", "Tell me something true. How are you?", "You've folded that shirt twice. Sit down.", "Everybody tells me you're fine. I'm asking you.", "You've been to that window six times. What's out there?", "You left half of it. You never leave half. Talk to me.", "Your leg's going. So is mine. Which of us is worse?"]);
         },
         replies: [
           r("honest", "My hands won't stop.", "shake", (c) => c.trust(3, "Told the coach about the nerves")),
@@ -530,8 +533,12 @@ export const COACH: Talk[] = [
         say: (c) => {
           const e = edges(c);
           return [
-            e.up ? `Better. Your ${attrName(e.up.k)} has moved since the last fight, I'd say ${e.up.d >= 0.5 ? "a lot" : "enough to notice"}.` : "The same as last month. Which isn't an insult, but it isn't progress either.",
-            `Your ${attrName(e.best)} is what people pay for. Your ${attrName(e.worst)} is what they'd attack if they'd done their homework.`,
+            e.up
+              ? `Better. I can see it in your ${attrName(e.up.k)}: ${e.up.d >= 0.5 ? "that's not the fighter from the last fight" : "not much since the last fight, but enough to notice"}.`
+              : c.w.day - c.w.start < 45
+                ? "I've only had you for a few weeks. Ask me again when I've seen you tired."
+                : c.one(["The same as last month. Which isn't an insult, but it isn't progress either.", "Like somebody who does everything I say and nothing I mean.", "Steady. I like steady. Steady doesn't sell tickets, but it pays rent."]),
+            `What people pay for is your ${attrName(e.best)}. What they'd attack, if they'd done their homework, is your ${attrName(e.worst)}.`,
           ];
         },
         do: (c) => { const e = edges(c); c.fact("Strongest", attrName(e.best)); c.fact("Weakest", attrName(e.worst)); },

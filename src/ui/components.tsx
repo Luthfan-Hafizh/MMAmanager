@@ -171,6 +171,58 @@ export function Columns({ main, side, float, className }: { main: ReactNode; sid
 }
 
 /**
+ * Three columns of panels, and the panels that go under whichever column ends first, before anything is
+ * drawn: no column leaves a hole beside the others. With room for two or one (css/today.css) the columns
+ * stand under each other in the order they're written.
+ */
+export function Thirds({ cols, floats, className }: { cols: [ReactNode, ReactNode, ReactNode]; floats: { key: string; el: ReactNode }[]; className?: string }) {
+  const refs = useRef<(HTMLDivElement | null)[]>([]);
+  const [at, setAt] = useState<number[]>(() => floats.map((_, i) => i % 3));
+  const tries = useRef({ key: "", n: 0 });
+  useLayoutEffect(() => {
+    const cells = refs.current.filter((x): x is HTMLDivElement => !!x);
+    if (cells.length < 3) return;
+    const place = () => {
+      const tops = cells.map((c) => c.offsetTop);
+      // How many stand side by side: with fewer than three, only those are balanced.
+      const row = cells.filter((_, i) => tops[i] === tops[0]).length;
+      const tall = cells.map((c) => [...c.children].reduce((n, x) => n + (x.classList.contains("col-float") ? 0 : (x as HTMLElement).offsetHeight + 12), 0));
+      const size = floats.map((x) => cells.map((c) => c.querySelector<HTMLElement>(`:scope > .col-float[data-k="${x.key}"]`)).find((e) => e)?.offsetHeight ?? 0);
+      const next = floats.map((_, k) => {
+        let best = 0;
+        for (let i = 1; i < 3; i++) if (row === 3 ? tall[i] < tall[best] - 8 : false) best = i;
+        if (row < 3) best = 2;
+        tall[best] += size[k] + 12;
+        return best;
+      });
+      const key = `${cells[0].clientWidth}:${row}:${floats.map((x) => x.key).join()}`;
+      if (tries.current.key !== key) tries.current = { key, n: 0 };
+      // A panel's height changes with its column's width: a few goes at it, then it stays.
+      if (next.some((v, i) => v !== at[i]) && tries.current.n++ < 4) setAt(next);
+    };
+    place();
+    let width = cells[0].clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (cells[0].clientWidth === width) return;
+      width = cells[0].clientWidth;
+      requestAnimationFrame(place);
+    });
+    ro.observe(cells[0]);
+    return () => ro.disconnect();
+  });
+  return (
+    <div className={`wrap page-body thirds${className ? ` ${className}` : ""}`}>
+      {cols.map((c, i) => (
+        <div key={i} className="stack" ref={(e) => void (refs.current[i] = e)}>
+          {c}
+          {floats.map((x, k) => ((at[k] ?? 2) === i ? <div key={x.key} className="col-float" data-k={x.key}>{x.el}</div> : null))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
  * One row of a tale of the tape: A's value, the label, B's value. `d` is A minus B in the
  * row's own sense (positive: A is better); the better side is marked, with the gap if `gap`
  * says how to write it. Rows with no better side (stance, division) leave `d` out.

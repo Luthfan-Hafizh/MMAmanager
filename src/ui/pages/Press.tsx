@@ -12,8 +12,12 @@ import { roomWord } from "../../story/press";
 import type { SceneLine } from "../../story/types";
 import { changed, useWorld } from "../../state/store";
 import { Link } from "../router";
-import { confirmBox, Empty, Panel } from "../components";
-import { MoodBar, SceneStage, SoFar, Transcript, type Choice } from "../scene";
+import { confirmBox, Empty } from "../components";
+import { MoodBar, SceneStage, SideBox, SoFar, Transcript, type Choice } from "../scene";
+import type { Tone } from "../../story/types";
+
+/** The tones of a press room, in the colours of a talk's. */
+const TONE_AS: Record<AnswerTone, Tone> = { respect: "warm", confident: "honest", trash: "firm", funny: "joke", deflect: "quiet" };
 
 export const TONE_FX: Record<AnswerTone, string> = {
   respect: "Calm and classy: a little popularity, less heat, a focused week.",
@@ -58,7 +62,7 @@ export function PressRoom({ sid }: { sid: string }) {
     ...s.oppLines.map((l): SceneLine => ({ by: "other", who: opp.surname, text: l })),
     ...s.questions.slice(0, cur < 0 ? undefined : cur + 1).flatMap(linesOf),
   ];
-  const replies: Choice[] = q && !s.done ? q.answers.map((a, i) => ({ key: i, text: a.text, hint: TONE_NAME[a.tone] })) : [];
+  const replies: Choice[] = q && !s.done ? q.answers.map((a, i) => ({ key: i, text: a.text, tone: TONE_AS[a.tone], sound: TONE_NAME[a.tone], hint: TONE_FX[a.tone] })) : [];
   const facts: Fact[] = [];
   if (answered || s.done) {
     if (Math.abs(pop) >= 0.05) facts.push({ k: "Popularity", v: `${pop > 0 ? "+" : "−"}${Math.abs(pop).toFixed(1)}`, tone: pop > 0 ? "good" : "bad" });
@@ -111,15 +115,22 @@ export function PressRoom({ sid }: { sid: string }) {
       <SceneStage
         corners
         plain
+        light="press"
         who={
           <>
             <p className="tk-role">{before && ev ? `${ev.city}, ${fmtDate(b.day, { year: false, dow: true })}` : before ? "" : "After the fight"}</p>
             <h1 className="tk-vs">{f.surname} <span>vs</span> {opp.surname}</h1>
             {!s.skipped && <MoodBar label="The room" word={s.room === undefined ? "Listening" : roomWord(s.room)} v={s.room ?? 50} />}
             <MoodBar label={`Heat with ${opp.surname}`} word={String(s.done ? heatNow : heatAfter)} v={s.done ? heatNow : heatAfter} cool />
-            {before && <p className="tk-stand">Fight hype {hype}: {hypeLabel(hype).toLowerCase()}</p>}
-            {!s.done && trash > 0 && before && <p className="tk-stand warn">{trash > 1 ? "It's getting heated. The face-off could boil over." : "The trash talk has the room's attention."}</p>}
           </>
+        }
+        side={
+          before ? (
+            <SideBox title="The fight" hint={`Hype ${hype}`}>
+              <p className="tk-stand">{hypeLabel(hype)}.</p>
+              {!s.done && trash > 0 && <p className="tk-stand warn">{trash > 1 ? "It's getting heated. The face-off could boil over." : "The trash talk has the room's attention."}</p>}
+            </SideBox>
+          ) : undefined
         }
         far={<SoFar facts={facts} title={s.done ? "What it did" : "So far"} none={!answered && !s.done ? "Nothing yet. How you say it moves the hype, the heat and your week." : undefined} />}
       >
@@ -163,13 +174,6 @@ export function PressRoom({ sid }: { sid: string }) {
           />
         )}
       </SceneStage>
-      <div className="wrap page-body">
-        <Panel title="How you say it" hint="Keys 1 to 5 answer the question in front of you">
-          <ul className="tones-row">
-            {(Object.keys(TONE_FX) as AnswerTone[]).map((t) => <li key={t}><b>{TONE_NAME[t]}</b><span>{TONE_FX[t]}</span></li>)}
-          </ul>
-        </Panel>
-      </div>
     </>
   );
 }

@@ -11,6 +11,7 @@ import { Fig } from "../art";
 import { Flag, Panel } from "../components";
 import { Link } from "../router";
 import { NextUp, Stage } from "../stage";
+import { divWord } from "../world/divs";
 
 const pts = (f: Fighter) => Math.round(f.legacy ?? 0);
 
@@ -58,7 +59,7 @@ export function Hall({ w, tabs }: { w: World; tabs: React.ReactNode }) {
             </Panel>
           )}
           {waiting.length > 0 && <Panel title="Waiting for the call" hint="Retired, with the career for it"><Line list={waiting} note={(f) => `July ${hofEligibleYear(w, f)}`} /></Panel>}
-          {bound.length > 0 && <Panel title="Still fighting" hint="A Hall of Fame career already"><Line list={bound} note={(f) => DIVISIONS[f.div].name} /></Panel>}
+          {bound.length > 0 && <Panel title="Still fighting" hint="A Hall of Fame career already"><Line list={bound} note={(f) => divWord(f.div)} /></Panel>}
         </div>
         {years.map((y) => (
           <Panel key={y} title={`Class of ${y}`}>

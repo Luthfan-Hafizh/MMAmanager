@@ -18,6 +18,7 @@ import { InjuryCard } from "../advice";
 import { Fig } from "../art";
 import { Panel, Seg } from "../components";
 import { GuideMark } from "../guide";
+import { TeamLines } from "../homeparts";
 import { Link } from "../router";
 import type { StageText } from "../stage";
 import { voiceOf } from "../voice";
@@ -71,7 +72,7 @@ function Controls({ w, f, fc }: { w: World; f: Fighter; fc: FighterCareer }) {
       <label className="tc-r">
         <span>Job</span>
         <select className="input" value={job} onChange={(e) => { setJob(fc, e.target.value as JobId); changed(); }}>
-          {JOB_IDS.map((id) => <option key={id} value={id}>{JOBS[id].name}{JOBS[id].pay ? ` (${money(JOBS[id].pay)} a month, ${plural(JOBS[id].slots.length, "session")})` : ""}</option>)}
+          {JOB_IDS.map((id) => <option key={id} value={id}>{JOBS[id].name}{JOBS[id].pay ? `, ${money(JOBS[id].pay)} a month` : ""}</option>)}
         </select>
       </label>
       {job !== "none" && <p className="tc-n">{wordsFor(w, f)(`${JOBS[job].note} Those sessions are lost.`)}</p>}
@@ -264,6 +265,7 @@ export function WeekTab(p: Trained) {
         )}
       </Panel>
       <TenWeeks {...p} />
+      {fc.week?.ran && <Panel title="The team on last week" hint={fc.week.name}><TeamLines w={w} f={f} /></Panel>}
       <Sessions {...p} />
     </div>
   );

@@ -20,7 +20,7 @@ import { fullName, rankLabel, recordText, withRng } from "../../world/core";
 import { potentialText } from "../../world/development";
 import { Empty } from "../components";
 import { go, Link } from "../router";
-import { forPage, MoodBar, Oct, SceneName, SceneStage, Transcript, type Choice } from "../scene";
+import { forPage, MoodBar, Oct, SceneName, SceneStage, SideBox, Transcript, type Choice } from "../scene";
 
 const mood = (p: number) => (p >= 0.65 ? "Nearly there" : p >= 0.45 ? "Listening" : p >= 0.25 ? "Polite" : "Looking at the door");
 
@@ -61,34 +61,37 @@ export function Signing({ id }: { id: string }) {
   return (
     <SceneStage
       corners
+      light="office"
       who={
         <>
           <Oct initials={initialsOf(fullName(f))} color="var(--corner-blue)" size="lg" />
           <p className="tk-role">{rank ? `${rank === "C" ? "Champion" : rank === "IC" ? "Interim champion" : rank} · ` : ""}{DIVISIONS[f.div].name}{f.promo ? `, ${PROMOTIONS[f.promo].short}` : ", free agent"}</p>
           <SceneName name={f.surname} to={`/fighter/${f.id}`} />
           {!no && !done && <MoodBar label="How it's going" word={mood(p)} v={pc} />}
+        </>
+      }
+      side={
+        <SideBox title="What you know">
           <p className="tk-stand">{f.amateur ? `${f.am.w}-${f.am.l} as an amateur` : recordText(f)}, {ageYears(f.birth, w.day)} years old</p>
           <p className="tk-stand">{ovr(f.attrs)} overall. {potentialText(f, w.day, scoutAccuracy(w))}</p>
           <div className="tk-mem">
-            <div className="label">What you know</div>
             {medal && <p>{medalTitle(medal)}</p>}
             {!medal && am && <p>{am}</p>}
             <p>{f.ctrl ? `With you, at ${w.career.fc[f.id]?.share ?? w.career.agency.cut}% of the purses.` : held ? `Managed by ${held.name}.` : f.real ? "Who manages them now isn't known." : "Nobody manages them."}</p>
             {last && !now && !done && <p>{last.end === "no" ? "Said no the last time." : "You left it open the last time."}<span>{fmtDate(last.day)}</span></p>}
           </div>
-        </>
+        </SideBox>
       }
       far={
-        <div className="tk-facts">
-          <div className="label">{done ? "How it ended" : "The chance they sign"}</div>
-          <div className={`tk-fact${done ? (done.end === "yes" ? " good" : done.end === "no" ? " bad" : "") : pc >= 55 ? " good" : pc < 25 ? " bad" : ""}`}><b>{done ? (done.end === "yes" ? "Signed" : done.end === "no" ? "No" : "Open") : `${pc}%`}</b><span>{done?.end === "left" ? "They're thinking about it" : `At ${s.cut}% of the purses`}</span></div>
+        <SideBox title={done ? "How it ended" : "The chance they sign"} className="tk-facts">
+          <div className={`tk-fact${done ? (done.end === "yes" ? " good" : done.end === "no" ? " bad" : "") : pc >= 55 ? " good" : pc < 25 ? " bad" : ""}`}><span>{done?.end === "left" ? "They're thinking about it" : `At ${s.cut}% of the purses`}</span><b>{done ? (done.end === "yes" ? "Signed" : done.end === "no" ? "No" : "Open") : `${pc}%`}</b></div>
           {s.promise && <div className="tk-fact words"><span>Promised</span><b>{PROMISE[s.promise].label}</b></div>}
           {!done && (
             <ul className="tk-why">
               {why.slice(0, 5).map((x) => <li key={x.text} className={x.good ? "good" : "bad"}>{x.text}</li>)}
             </ul>
           )}
-        </div>
+        </SideBox>
       }
     >
       <Transcript

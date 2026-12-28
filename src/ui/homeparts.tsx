@@ -1,9 +1,9 @@
-// What Today is made of under its stage (ui/today.tsx): who waits for you, your week, the division,
-// the cards coming up and the stories. What waits is worked out in career/waiting.ts and the team's
+// What Today is made of under its stage (ui/today.tsx): who waits for you, what's new since the last
+// Continue, your week, the division, the cards coming up and the stories. What waits is worked out in career/waiting.ts and the team's
 // week in career/teamweek.ts; this is how they read.
 
 import { lowerStart } from "../core/util";
-import type { CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import type { Bout, Fighter, News, SessionId, World } from "../model/types";
 import { DOW, fmtDate, MONTHS, nextDow, ymd } from "../core/time";
 import { DIVISIONS } from "../data/divisions";
@@ -11,7 +11,7 @@ import { PROMOTIONS, brandOn } from "../data/promotions";
 import { TECHNIQUES } from "../data/techniques";
 import { invitations, type Need } from "../career/waiting";
 import { currentWeek } from "../career/coachweek";
-import { INTENSITY_NAMES, planName, SESSIONS, SLOT_NAMES } from "../career/training";
+import { INTENSITY_NAMES, planName, planPreview, riskLabel, SESSIONS, SLOT_NAMES } from "../career/training";
 import { JOBS, jobOf, lostSlots } from "../career/grind";
 import { wordsFor } from "../career/clientwords";
 import { teamWeek } from "../career/teamweek";
@@ -30,6 +30,8 @@ import { NeedBeat } from "./beat";
 import { TalkBeat } from "./pages/Talk";
 import { dayLine } from "./today";
 import { onSeries } from "../world/oneseries";
+import { sinceItems } from "../career/since";
+import { TopicDot } from "./topics";
 
 // ---------- who waits for you ----------
 
@@ -68,7 +70,7 @@ export function Waiting({ w, needs }: { w: World; needs: Need[] }) {
   const total = needs.length + talks.length + open.length;
   if (total === open.length)
     return (
-      <Panel title="Waiting for you" jump="Waiting for you" acts={post} keep className="needs-you clear">
+      <Panel title="For you" jump="For you" acts={post} keep className="needs-you clear">
         <div className="nobody">
           {guide && <p className="small dim">{w.career.guide?.kind === "agency" ? "Guided first weeks" : w.career.guide?.kind === "owner" ? "Guided first card" : "Guided first camp"} · {guide.n} of {guide.of}</p>}
           <h4>{guide ? guide.title : "Nobody needs you today"}</h4>
@@ -89,7 +91,7 @@ export function Waiting({ w, needs }: { w: World; needs: Need[] }) {
   const rest = talks.slice(0, Math.max(0, cut - shown.length));
   const last = open.slice(0, Math.max(0, cut - shown.length - rest.length));
   return (
-    <Panel title="Waiting for you" jump="Waiting for you" hint={dayLine(needs.length, talks.length, open.length)} acts={post} keep className="needs-you">
+    <Panel title="For you" jump="For you" hint={dayLine(needs.length, talks.length, open.length)} acts={post} keep className="needs-you">
       {shown.map((n, i) => <NeedBeat key={n.key} w={w} n={n} first={!i} />)}
       {rest.map((s, i) => <TalkBeat key={s.id} w={w} s={s} quiet={shown.length + i > 0} />)}
       {last.map((n) => <NeedBeat key={n.key} w={w} n={n} first={false} />)}
@@ -102,19 +104,22 @@ export function Waiting({ w, needs }: { w: World; needs: Need[] }) {
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 
+/** A session's name where there's room for one word. */
+const CELL: Partial<Record<SessionId, string>> = { sparring: "Spar", drilling: "Drills", conditioning: "Cardio", muaythai: "Muay Thai", kickboxing: "Kicks", film: "Film", strength: "Strength" };
+
 /** The ten sessions of a week, two a day, each with the colour it has on the training page. */
-export function WeekCells({ week, off }: { week: readonly SessionId[]; off?: readonly number[] }) {
+export function WeekCells({ week, off, today }: { week: readonly SessionId[]; off?: readonly number[]; /** The day of the week it is, 0 Monday. */ today?: number }) {
   return (
     <ol className="wk" aria-label="The week's sessions">
       {DAYS.map((d, i) => (
-        <li key={d}>
+        <li key={d} className={today === i ? "now" : undefined}>
           <b>{d}</b>
           {[i * 2, i * 2 + 1].map((k) => {
             const s = SESSIONS[week[k]] ?? SESSIONS.rest;
             const job = off?.includes(k);
             return (
               <span key={k} className={job || s.id === "rest" ? "rest" : undefined} style={{ "--c": job || s.id === "rest" ? "var(--line-2)" : s.color } as CSSProperties} title={`${SLOT_NAMES[k]}: ${job ? "the day job" : s.name}`}>
-                {job ? "Day job" : s.name}
+                {job ? "Job" : CELL[s.id] ?? s.name}
               </span>
             );
           })}
@@ -126,7 +131,25 @@ export function WeekCells({ week, off }: { week: readonly SessionId[]; off?: rea
 
 const how = (i: 0 | 1 | 2) => INTENSITY_NAMES[i].toLowerCase();
 
-/** The week in one card: what ran on Monday and what each of the team made of it; before the first, what will. */
+/** What each of the team made of the week that ran: Training has them all, Today the ones worth a look. */
+export function TeamLines({ w, f, max }: { w: World; f: Fighter; max?: number }) {
+  const say = wordsFor(w, f);
+  const all = teamWeek(w, f);
+  const list = max === undefined ? all : [...all].sort((a, b) => Number(!b.tone === false) - Number(!a.tone === false)).slice(0, max);
+  if (!list.length) return null;
+  return (
+    <ul className="tw" aria-label="What the team did">
+      {list.map((t) => (
+        <li key={t.role} className={t.tone ? `is-${t.tone}` : undefined}>
+          <div><b>{t.name}</b>{!t.name.toLowerCase().endsWith(t.job.toLowerCase()) && <span>{t.job}</span>}</div>
+          <p>{say(t.line)}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The week in one card: the ten sessions the coach has set, and what they leave in the body. */
 export function WeekCard({ w, f }: { w: World; f: Fighter }) {
   const fc = w.career.fc[f.id];
   if (!fc) return null;
@@ -137,41 +160,51 @@ export function WeekCard({ w, f }: { w: World; f: Fighter }) {
   const job = jobOf(fc);
   const ran = fc.week?.ran ? fc.week : undefined;
   const around = job !== "none" ? `, around the ${JOBS[job].short}` : "";
-  if (!ran)
-    return (
-      <Panel title="Your week" hint={`${planName(next)}, ${how(next.intensity)} intensity${around}`} acts={<Link to={path} className="textlink">Training</Link>}>
-        <WeekCells week={next.week} off={lost} />
-        <p className="wk-next">The first week runs on {fmtDate(monday, { dow: true, year: false })}. The coach builds it; the focus and the intensity are yours to set.</p>
-      </Panel>
-    );
-  const gain = Object.values(ran.growth).reduce((a, v) => a + (v ?? 0), 0);
-  const name = ran.name ?? planName(next);
-  const change = planName(next) !== name || (ran.i !== undefined && next.intensity !== ran.i);
-  const team = teamWeek(w, f);
-  const say = wordsFor(w, f);
+  const name = ran?.name ?? planName(next);
+  const change = !!ran && (planName(next) !== name || (ran.i !== undefined && next.intensity !== ran.i));
+  const p = planPreview(w, f, next);
+  const risk = riskLabel(p.risk);
   return (
-    <Panel
-      title="Your week"
-      hint={`${name}${ran.i !== undefined ? `, ${how(ran.i)} intensity` : ""}${around}`}
-      acts={<Link to={path} className="textlink">Training</Link>}
-    >
-      <WeekCells week={ran.ran!} off={lost.filter((k) => ran.ran![k] === "rest")} />
-      <div className="wk-sum">
-        <span><b className={gain >= 0.005 ? "good" : "dim"}>{gain >= 0.005 ? `+${gain.toFixed(2)}` : "No"}</b> attribute growth</span>
-        {fc.plan.drill && <span>Drilling the {lowerStart(TECHNIQUES[fc.plan.drill].name)}</span>}
-        {ran.injury && <span className="bad">Hurt in training: {lowerStart(ran.injury)}</span>}
-        {change && <span className="wk-chg">From {fmtDate(monday, { dow: true, year: false })}: <b>{planName(next).toLowerCase()}</b>, {how(next.intensity)} intensity</span>}
-      </div>
-      {team.length > 0 && (
-        <ul className="tw" aria-label="What the team did">
-          {team.map((t) => (
-            <li key={t.role} className={t.tone ? `is-${t.tone}` : undefined}>
-              <div><b>{t.name}</b>{!t.name.toLowerCase().endsWith(t.job.toLowerCase()) && <span>{t.job}</span>}</div>
-              <p>{say(t.line)}</p>
-            </li>
-          ))}
-        </ul>
-      )}
+    <Panel title="This week" hint={`${name}${ran ? (ran.i !== undefined ? `, ${how(ran.i)}` : "") : `, ${how(next.intensity)}`}${around}`} acts={<Link to={path} className="textlink">Change it</Link>}>
+      <WeekCells week={ran ? ran.ran! : next.week} off={ran ? lost.filter((k) => ran.ran![k] === "rest") : lost} today={ran ? ymd(w.day).dow : undefined} />
+      <p className="wk-sum">
+        <span>Fatigue {Math.round(f.fatigue)} now, <b>{Math.round(p.fatigue)}</b> after {fmtDate(monday, { dow: true, year: false })}</span>
+        <span className={risk.tone === "bad" ? "bad" : undefined}>Injury risk {(p.risk * 100).toFixed(1)}%</span>
+      </p>
+      {ran?.injury && <p className="wk-n bad">Hurt in training: {lowerStart(ran.injury)}</p>}
+      {fc.plan.drill && <p className="wk-n">Drilling the {lowerStart(TECHNIQUES[fc.plan.drill].name)}</p>}
+      {change && <p className="wk-n">From {fmtDate(monday, { dow: true, year: false })}: <b>{planName(next).toLowerCase()}</b>, {how(next.intensity)}</p>}
+      {!ran && <p className="wk-n">The first week runs on {fmtDate(monday, { dow: true, year: false })}. The coach builds it; the focus and the intensity are yours to set.</p>}
+      <TeamLines w={w} f={f} max={2} />
+    </Panel>
+  );
+}
+
+// ---------- while the days passed ----------
+
+/** What's new since the last Continue (career/since.ts); once it has been on the screen the next one starts afresh. */
+export function SincePanel({ w }: { w: World }) {
+  const got = sinceItems(w);
+  const since = w.career.since;
+  const read = useRef(since);
+  useEffect(() => {
+    read.current = since;
+    return () => {
+      if (read.current) read.current.seen = true;
+    };
+  }, [since]);
+  if (!got || !got.items.length) return null;
+  const shown = got.items.slice(0, 7);
+  const more = got.items.length - shown.length;
+  return (
+    <Panel title={`Since ${fmtDate(got.from, { dow: true, year: false })}`} jump="What's new" acts={<Link to="/inbox" className="textlink">Messages</Link>}>
+      <ul className="since">
+        {shown.map((x) => {
+          const row = <><TopicDot topic={x.topic} /><span><b className={x.tone}>{x.text}</b>{x.note && <small>{x.note}</small>}</span></>;
+          return <li key={x.key}>{x.to ? <Link to={x.to}>{row}</Link> : <div>{row}</div>}</li>;
+        })}
+      </ul>
+      {more > 0 && <p className="small dim since-m">And {more} more in the messages.</p>}
     </Panel>
   );
 }

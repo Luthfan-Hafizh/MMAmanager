@@ -1,8 +1,9 @@
-// The opening screen. With a career on this computer it opens on it: the name across the stage,
-// where things stand in a sentence, and one button to go on. Without one, the game's own name has
-// the stage and the three ways in stand under it. Then the careers, and the real world on day one.
+// The opening screen, one window high: the game's menu down the left, and beside it whose career goes
+// on, in letters as wide as there is room for (docs/plans/version-6.md). What the menu opens (the careers,
+// what's new, the real world on day one) stands in the poster's place; Settings and the guide are pages of
+// their own.
 
-import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 import { fmtDate, yearOf } from "../../core/time";
 import { compatible, importFile, listSaves, loadWorld, type SaveMeta } from "../../state/persist";
 import { install, useCanInstall } from "../../state/app";
@@ -11,7 +12,7 @@ import { desktop } from "../../state/desktop";
 import { databaseSize, readDatabase } from "../../state/database";
 import { forgetCareer, lastCareer, save, setWorld, toast } from "../../state/store";
 import { pushMusic } from "../../state/sound";
-import { Modal, Panel, chooseBox } from "../components";
+import { chooseBox } from "../components";
 import { Icons, Logo } from "../icons";
 import { go } from "../router";
 import { emOf } from "../screen";
@@ -24,13 +25,7 @@ import { WHATS_NEW } from "../start/news";
 const B = __BUILD__;
 const VERSION = B.version.replace(/\.0$/, "");
 
-const WAYS: { to: string; h: string; t: string }[] = [
-  { to: "/new", h: "Fighter", t: "Make a fighter or take over a real one. A sports hall first, a belt if you get there." },
-  { to: "/new?mode=manager", h: "Manager", t: "Run an agency: sign people, find them fights, live on your cut of the purses." },
-  { to: "/new?challenge=hardcore", h: "Challenge", t: "One life on Hardcore, every belt there is, or a garage and no money." },
-];
-
-/** The cage from above, in thin lines, turning very slowly behind the stage. */
+/** The cage from above, in thin lines, turning very slowly behind it all. */
 function Cage() {
   const at = (r: number, i: number) => [50 + r * Math.cos((Math.PI / 8) * (2 * i + 1)), 50 + r * Math.sin((Math.PI / 8) * (2 * i + 1))];
   const ring = (r: number) => Array.from({ length: 8 }, (_, i) => at(r, i).map((x) => x.toFixed(2)).join(",")).join(" ");
@@ -45,15 +40,18 @@ function Cage() {
   );
 }
 
-/** A name as wide as the stage: on one line, or a word a line on a phone. */
+/** A name as wide as the poster: on one line, or a word a line. */
 function Across({ first, name }: { first?: string; name: string }) {
-  const words = Math.max(...name.split(/\s+/).map(emOf));
+  const lines = name.length > 12 && name.includes(" ") ? name.split(/\s+/) : [name];
+  const em = Math.max(...lines.map(emOf));
   return (
     <div className="ts-name">
-      <h1 style={{ "--em": (emOf(name) * 1.02).toFixed(2), "--word": (words * 1.03).toFixed(2) } as CSSProperties}>{first && <span className="first">{first}</span>}{name}</h1>
+      <h1 style={{ "--em": (em * 1.02).toFixed(2) } as CSSProperties}>{first && <span className="first">{first}</span>}{lines.map((l, i) => <span key={i} className="ln">{l}</span>)}</h1>
     </div>
   );
 }
+
+type View = "careers" | "news" | "world" | null;
 
 export function Title() {
   // The title screen's music (it starts with the first click: browsers wait for one).
@@ -64,7 +62,7 @@ export function Title() {
   const canInstall = useCanInstall();
   const full = useFull();
   const [drag, setDrag] = useState(false);
-  const [news, setNews] = useState(false);
+  const [view, setView] = useState<View>(null);
   const [seen, setSeen] = useState(() => {
     try {
       return localStorage.getItem("mmam:seen") === B.version;
@@ -72,8 +70,9 @@ export function Title() {
       return true;
     }
   });
+  const show = (v: View) => setView(view === v ? null : v);
   const openNews = () => {
-    setNews(true);
+    show("news");
     setSeen(true);
     try {
       localStorage.setItem("mmam:seen", B.version);
@@ -83,9 +82,9 @@ export function Title() {
   };
   const own = (() => {
     const d = readDatabase();
-    if (!d.edits.length) return "Change real fighters and gyms for new careers";
+    if (!d.edits.length) return undefined;
     const n = databaseSize(d);
-    return `Yours: ${n.fighters} fighter${n.fighters === 1 ? "" : "s"} and ${n.gyms} gym${n.gyms === 1 ? "" : "s"} changed`;
+    return `${n.fighters + n.gyms} changed`;
   })();
 
   const load = (id: string, to: string | null = "/home") => during("Loading the career…", async () => {
@@ -107,7 +106,7 @@ export function Title() {
     // belongs to up again, on that page; the bare address and #/ still open this screen.
     const at = window.location.hash.replace(/^#/, "");
     const last = lastCareer();
-    if (last && at && at !== "/" && !at.startsWith("/new") && !at.startsWith("/help") && !at.startsWith("/editor")) void load(last, null);
+    if (last && at && at !== "/" && !at.startsWith("/new") && !at.startsWith("/help") && !at.startsWith("/editor") && !at.startsWith("/settings")) void load(last, null);
   }, []);
 
   const last = saves?.find((s) => compatible(s)) ?? null;
@@ -156,59 +155,52 @@ export function Title() {
     if (f) void onImport(f);
   };
 
-  const pick = <button className="textlink" onClick={() => file.current?.click()}>Open a save file</button>;
-  const stage = (s: SaveMeta) => {
+  // Escape closes what the menu opened.
+  useEffect(() => {
+    if (!view) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector('[aria-modal="true"]')) setView(null);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [view]);
+
+  const facts = (s: SaveMeta): { n: string; k: string }[] => {
     const p = promoOf(s);
-    const n = namesOf(s);
-    return (
-      <>
-        <p className="eyebrow">Carry on<span>Last played {ago(s.savedAt)}</span>{levelOf(s) && <span>{levelOf(s)}</span>}</p>
-        <Across first={n.first} name={n.last} />
-        <div className="ts-foot">
-          <p className="st-say">{s.line ?? "The career waits where you left it."}</p>
-          <ul className="figs">
-            {/* (A save from before 4.1 says nothing of its fighter: nothing is said for it.) */}
-            {s.mode === "manager" ? s.clients !== undefined && <li><b>{s.clients}</b><span>{s.clients === 1 ? "Client" : "Clients"}</span></li> : s.rec && <li><b>{s.rec}</b><span>Record</span></li>}
-            {s.mode !== "manager" && s.rec && <li><b>{placeOf(s) ?? (p ? "Unranked" : "Free")}</b><span>{[p?.short ?? "No promotion", divOf(s)?.name.toLowerCase()].filter(Boolean).join(", ")}</span></li>}
-            <li><b>{fmtDate(s.day, { year: false })}</b><span>{yearOf(s.day)}, in the game</span></li>
-          </ul>
-          <div className="ts-go">
-            <button className="go" onClick={() => void load(s.id)}>Continue {Icons.arrow()}</button>
-            <kbd>Enter</kbd>
-            <div><button className="btn" onClick={() => go("/new")}>New career</button><button className="btn" onClick={() => go("/new?quick=1")}>Quick start</button>{pick}</div>
-          </div>
-        </div>
-      </>
-    );
+    return [
+      // (A save from before 4.1 says nothing of its fighter: nothing is said for it.)
+      ...(s.mode === "manager" ? (s.clients !== undefined ? [{ n: String(s.clients), k: s.clients === 1 ? "Client" : "Clients" }] : []) : s.rec ? [{ n: s.rec, k: "Record" }, { n: placeOf(s) ?? (p ? "Unranked" : "Free"), k: [p?.short ?? "No promotion", divOf(s)?.name.toLowerCase()].filter(Boolean).join(", ") }] : []),
+      { n: fmtDate(s.day, { year: false }), k: `${yearOf(s.day)}, in the game` },
+      ...(levelOf(s) ? [{ n: levelOf(s)!, k: "Difficulty" }] : []),
+    ];
   };
-  const opening = (
-    <>
-      <p className="eyebrow">A career in mixed martial arts, a day at a time</p>
+  const poster = last ? (
+    <section className="ts-poster" key="last" aria-label="Your last career">
+      <p className="ts-eye">Last played {ago(last.savedAt)}</p>
+      <Across first={namesOf(last).first} name={namesOf(last).last} />
+      <p className="ts-line">{last.line ?? "The career waits where you left it."}</p>
+      <ul className="ts-edge">{facts(last).map((x) => <li key={x.k}><b>{x.n}</b><span>{x.k}</span></li>)}</ul>
+    </section>
+  ) : (
+    <section className="ts-poster" key="first" aria-label="MMA Manager">
+      <p className="ts-eye">A career in mixed martial arts, a day at a time</p>
       <Across name="MMA Manager" />
-      <div className="ts-foot">
-        <p className="st-say">It starts in a sports hall with forty chairs. Where it ends depends on who you train with, what you sign, and what you say when somebody holds a microphone under your nose.</p>
-        <ul className="figs ts-facts">{FACTS.map((x) => <li key={x.k}><b>{x.n}</b><span>{x.k}</span></li>)}</ul>
-        <div className="ts-go">
-          <button className="go" onClick={() => go("/new")}>New career {Icons.arrow()}</button>
-          <div><button className="btn" onClick={() => go("/new?quick=1")}>Quick start</button>{pick}</div>
-        </div>
-      </div>
-    </>
+      <p className="ts-line">It starts in a sports hall with forty chairs. Where it ends depends on who you train with, what you sign, and what you say when somebody holds a microphone under your nose.</p>
+      <ul className="ts-edge">{FACTS.map((x) => <li key={x.k}><b>{x.n}</b><span>{x.k}</span></li>)}</ul>
+    </section>
   );
-  const ways = (
-    <ul className="ts-ways">
-      {WAYS.map((x) => (
-        <li key={x.to}><button onClick={() => go(x.to)}><b>{x.h}</b><span>{x.t}</span>{Icons.arrow()}</button></li>
-      ))}
-    </ul>
+  const box = (title: string, hint: ReactNode, body: ReactNode) => (
+    <section className="ts-view" key={title} aria-label={title}>
+      <header><h2 className="cap">{title}</h2><span>{hint}</span><button className="btn sm" onClick={() => setView(null)}>Close</button></header>
+      <div data-keep="title">{body}</div>
+    </section>
   );
-  const links = (
-    <ul className="ts-links">
-      <li><a href="#/help"><b>How to play</b><span>The essentials in two minutes, before your first fight</span></a></li>
-      <li><a href="#/editor"><b>Editor</b><span>{own}</span></a></li>
-      <li><button onClick={openNews}><b>What's new in {VERSION}</b><span>A manager's desk in three colours, heavyweights at their own weight, ONE's five series</span></button></li>
-    </ul>
-  );
+  const item = (label: string, act: (() => void) | string, more?: { note?: ReactNode; on?: boolean; fresh?: boolean }) => {
+    const body = <><span>{label}</span>{more?.note !== undefined && <small>{more.note}</small>}{more?.fresh && <i aria-label="New" />}</>;
+    const cls = more?.on ? "on" : undefined;
+    return <li key={label}>{typeof act === "string" ? <a href={act} className={cls}>{body}</a> : <button onClick={act} className={cls} aria-expanded={more?.on}>{body}</button>}</li>;
+  };
+  const file_ = <button className="btn sm" onClick={() => file.current?.click()}>Open a save file</button>;
 
   return (
     <div
@@ -223,55 +215,42 @@ export function Title() {
       }}
       onDrop={onDrop}
     >
-      <header className="bar-top ts-bar">
-        <span className="bar-logo"><Logo size={36} /></span>
-        <span className="ts-brand">MMA Manager</span>
-        <VersionLine />
-        <nav className="sub-own">
-          <button className={`ts-nb${seen ? "" : " fresh"}`} onClick={openNews}>What's new</button>
-          <a href="#/help">How to play</a>
-          <a href="#/editor">Editor</a>
-          <SoundToggle />
+      <Cage />
+      <aside className="ts-side">
+        <header><Logo size={36} /><b className="ts-brand">MMA Manager</b><VersionLine /></header>
+        <nav aria-label="Main menu">
+          {last ? (
+            <button className="go ts-play" onClick={() => void load(last.id)}><span><b>Continue</b><small>{namesOf(last).last}, {fmtDate(last.day)}</small></span>{Icons.arrow()}</button>
+          ) : (
+            <button className="go ts-play" onClick={() => go("/new")}><span><b>New career</b><small>A fighter, an agency or a challenge</small></span>{Icons.arrow()}</button>
+          )}
+          <ul className="ts-menu">
+            {last && item("New career", () => go("/new"))}
+            {item("Quick start", () => go("/new?quick=1"))}
+            {item(saves && saves.length > 1 ? "Load a career" : "Careers and saves", () => show("careers"), { note: saves && saves.length > 1 ? saves.length : undefined, on: view === "careers" })}
+            {item("Settings", "#/settings")}
+            {item("Guide", "#/help")}
+            {item("Editor", "#/editor", { note: own })}
+            {item("The world on day one", () => show("world"), { on: view === "world" })}
+            {item("What's new", openNews, { note: VERSION, on: view === "news", fresh: !seen })}
+            {desktop() && item("Quit", () => desktop()?.quit())}
+          </ul>
+        </nav>
+        <footer>
+          <SoundToggle settingsHref="#/settings" />
           {canFull() && (
             <button className="ts-full" onClick={() => void toggleFull()} aria-label={full ? "Leave full screen" : "Full screen"} title={`${full ? "Leave full screen" : "Full screen"} (Alt+Enter)`}>
               {full ? Icons.unfull() : Icons.full()}
             </button>
           )}
-          {desktop() && <button onClick={() => desktop()?.quit()}>Quit</button>}
-        </nav>
-        {canInstall && (
-          <button className="btn sm ts-install" onClick={() => void install()} title="Put the game in your Start menu: it opens in its own window and plays offline"><b>Install<span> the game</span></b></button>
-        )}
-      </header>
-
-      <main id="main">
-        <section className="band ts-stage">
-          <div className="wrap"><Cage />{saves === null ? <p className="eyebrow">Looking for your careers…</p> : last ? stage(last) : opening}</div>
-        </section>
-        <input ref={file} type="file" accept=".json,.gz,application/json" hidden onChange={(e) => e.target.files?.[0] && void onImport(e.target.files[0])} />
-        <div className="wrap page-body">
-          {saves && saves.length > 0 && (
-            <Panel title={saves.length === 1 ? "Your career" : "Your careers"} hint={<>Saved {desktop() ? "on this computer" : "in this browser"} as you play<span className="sm-hide">. Drop a save file anywhere to add one</span></>}>
-              <Careers list={saves} load={(id) => void load(id)} refresh={refresh} />
-            </Panel>
-          )}
-          {saves && (
-            <section className={`ts-in${saves.length ? " more" : ""}`}>
-              <div className="sec-h"><h2>{saves.length ? "Start another" : "Three ways in"}</h2>{!saves.length && <span className="hint">The career saves itself {desktop() ? "on this computer" : "in this browser"} as you play; a file of it can be exported at any time</span>}</div>
-              {ways}
-              {links}
-            </section>
-          )}
-          <DayOne />
-          <p className="ts-legal">An unofficial fan game, not affiliated with or endorsed by the UFC, the PFL, MVP, ONE or any promotion named. Real names are used for identification only. Rosters as they stood on {new Date(`${B.rosterDate}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}.</p>
-        </div>
+          {canInstall && <button className="btn sm ts-install" onClick={() => void install()} title="Put the game in your Start menu: it opens in its own window and plays offline">Install the game</button>}
+        </footer>
+      </aside>
+      <main id="main" className="ts-main">
+        {saves === null ? <p className="ts-eye">Looking for your careers…</p> : view === "careers" ? box("Careers", <>Saved {desktop() ? "on this computer" : "in this browser"} as you play</>, <>{saves.length ? <Careers list={saves} load={(id) => void load(id)} refresh={refresh} /> : <p className="ts-none">No careers yet. A new one saves itself as you play; a file of one can be opened here or dropped anywhere on this page.</p>}<p className="ts-file">{file_}</p></>) : view === "news" ? box(`New in ${VERSION}`, "Since the last version", <ul className="ts-news">{WHATS_NEW.map((x) => <li key={x.h}><b>{x.h}</b>{x.t}</li>)}</ul>) : view === "world" ? box("The real world on day one", "Monday 30 November 2026", <DayOne />) : poster}
+        <p className="ts-legal">An unofficial fan game, not affiliated with or endorsed by the UFC, the PFL, MVP, ONE or any promotion named. Real names are used for identification only. Rosters as they stood on {new Date(`${B.rosterDate}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}.</p>
       </main>
-
-      {news && (
-        <Modal title={`New in ${VERSION}`} onClose={() => setNews(false)} wide>
-          <ul className="ts-news">{WHATS_NEW.map((x) => <li key={x.h}><b>{x.h}</b>{x.t}</li>)}</ul>
-        </Modal>
-      )}
+      <input ref={file} type="file" accept=".json,.gz,application/json" hidden onChange={(e) => e.target.files?.[0] && void onImport(e.target.files[0])} />
       {drag && <div className="ts-drop" aria-hidden="true"><b>Drop the save file to open it</b></div>}
     </div>
   );

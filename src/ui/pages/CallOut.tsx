@@ -19,7 +19,7 @@ import { fullName, withRng } from "../../world/core";
 import { cardStanding } from "../../world/amateur";
 import { Empty } from "../components";
 import { go, Link } from "../router";
-import { forPage, MoodBar, Oct, SceneName, SceneStage, SoFar, Transcript, type Choice } from "../scene";
+import { forPage, MoodBar, Oct, SceneName, SceneStage, SideBox, SoFar, Transcript, type Choice } from "../scene";
 
 const EVENINGS = [
   "A quiet evening. Your phone is on the table, and everybody who follows you is on the other end of it.",
@@ -78,21 +78,25 @@ export function CallOut({ tid, fid }: { tid: string; fid?: string }) {
   return (
     <SceneStage
       corners
+      light="press"
       who={
         <>
           <Oct initials={initialsOf(fullName(t))} color="var(--corner-blue)" size="lg" />
           <p className="tk-role">{place.rank !== "Unranked" ? `${place.rank === "C" ? "Champion" : place.rank === "IC" ? "Interim champion" : place.rank} · ` : ""}{DIVISIONS[t.div].name}{t.promo && !(place.am && place.rank !== "Unranked") ? `, ${PROMOTIONS[t.promo].short}` : ""}</p>
           <SceneName name={t.surname} to={`/fighter/${t.id}`} />
           <MoodBar label={w.career.mode === "manager" ? "Between them" : "Between you"} word={`${heatWord(heat)}${heat ? `, ${heat}` : ""}`} v={heat} cool />
+        </>
+      }
+      side={
+        <SideBox title={over ? "On the record" : `How ${t.surname} takes it`}>
           {met.fights.length > 0 && <p className="tk-stand">{met.w}–{met.l}{met.d ? `–${met.d}` : ""} in the cage, from {f.surname}'s side</p>}
           {pays > 0 && ck.bookable && <p className="tk-stand">A fight between the two pays about {Math.round(pays * 100)}% more</p>}
           <div className="tk-mem">
             {/* Once it's been answered, the odds of an answer are yesterday's news. */}
-            <div className="label">{over ? "On the record" : `How ${t.surname} takes it`}</div>
             {!over && <p>{open ? `${t.surname} hasn't put the phone down all evening.` : howTheyAre(w, f, t)}</p>}
             {last && <p>{last.text}<span>{fmtDate(last.day)}</span></p>}
           </div>
-        </>
+        </SideBox>
       }
       far={<SoFar facts={facts} title={over ? "What it did" : "So far"} none={starts ? "Nothing said yet. What you pick is what goes out, word for word." : undefined} />}
     >

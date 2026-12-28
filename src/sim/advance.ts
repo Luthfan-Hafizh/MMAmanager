@@ -80,6 +80,7 @@ import { specialCardsMonthly } from "../world/specialcards";
 import { circleMonthly } from "../career/circle";
 import { reignDaily } from "../career/reign";
 import { ordersDaily } from "../career/orders";
+import { runHabits } from "../career/routine";
 import { cwaDaily, taxReturns } from "../career/accountant";
 import { syncAgeing } from "../career/difficulty";
 import { grindFatigue, grindMonthly, lostSlots, ticketsDaily } from "../career/grind";
@@ -382,6 +383,8 @@ export function resolvePlayerBout(w: World, b: Bout, out: FightOutcome): boolean
   });
   // A farewell fought: the fighter retires once the card is over (career/farewell.ts).
   if (ev) guard(w, "the farewell", () => farewellAfterNight(w, ev));
+  // The microphone and the press, if they're always answered the same way: not asked on the result's page either.
+  guard(w, "what you always answer", () => runHabits(w));
   touch(w);
   return true;
 }
@@ -454,6 +457,8 @@ export function* advanceDaySteps(w: World): Steps<Stop[]> {
   } finally {
     w.rng = rng.s;
   }
+  // What came in that's always answered the same way (career/habits.ts).
+  guard(w, "what you always answer", () => runHabits(w));
   touch(w);
   return stops;
 }

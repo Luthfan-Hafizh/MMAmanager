@@ -1,15 +1,16 @@
-// The six places of a career and the pages in each (docs/plans/version-5-ui.md): the bar on top, the
-// row under it, the phone's menu and the search all read this. Every place says in a few words how
-// it stands, so most of the time the bar itself is the answer.
+// Where everything is (docs/plans/version-6.md): the three pages of every day (Today, Messages, the
+// calendar), and five places with their pages: the fight, the fighter, the people, the business, the
+// sport. The menu, the phone's menu and the search all read this. Every place says in a few words how
+// it stands, and so does a page where it can, so most of the time the menu itself is the answer.
 
 import type { ReactNode } from "react";
 import type { Bout, Fighter, World } from "../model/types";
 import { guard } from "../core/faults";
-import { DOW, ymd } from "../core/time";
+import { DOW, fmtDate, ymd } from "../core/time";
 import { money } from "../core/util";
 import { PROMOTIONS } from "../data/promotions";
 import { fightNight } from "../sim/advance";
-import { doneTonight, needsYou } from "../career/waiting";
+import { campOf, doneTonight, needsYou } from "../career/waiting";
 import { unread } from "../career/inbox";
 import { guideNow } from "../career/guide";
 import { amRecordText, fOvr, rankLabel, recordText } from "../world/core";
@@ -32,6 +33,8 @@ export interface PlacePage {
   count?: number;
   /** The count is only for your information: nobody waits for an answer. */
   quiet?: boolean;
+  /** How it stands, in a word or two: "Week 2 of 6". */
+  note?: string;
   /** For a page that is one part of an address (the fight's four steps): whether it's the one open. */
   tab?: string;
 }
@@ -74,7 +77,8 @@ function fightLine(w: World): { line: string; hot?: boolean } {
     const days = next.b.day - w.day;
     const opp = w.fighters[next.b.a === next.f.id ? next.b.b : next.b.a];
     const who = w.career.fighters.length > 1 ? next.f.surname : opp?.surname ?? "booked";
-    return { line: `${days <= 0 ? "Tonight" : days === 1 ? "Tomorrow" : `${days} days`} · ${who}`, hot: days <= 7 };
+    const when = days <= 0 ? "Tonight" : days === 1 ? "Tomorrow" : `${days} days`;
+    return { line: who.length + when.length > 15 ? when : `${when} · ${who}`, hot: days <= 7 };
   }
   if (w.career.fightOffers.some((o) => o.status === "open")) return { line: "Offer waiting", hot: true };
   const f = w.career.fighters.length === 1 ? w.fighters[w.career.fighters[0]] : undefined;
@@ -83,7 +87,7 @@ function fightLine(w: World): { line: string; hot?: boolean } {
   return { line: "None booked" };
 }
 
-/** The next big card anywhere: "UFC 336 · Sat". */
+/** The next big card anywhere: "UFC Sat". */
 function worldLine(w: World): string {
   const own = w.career.fighters.map((id) => w.fighters[id]?.promo).filter((p): p is NonNullable<typeof p> => !!p);
   const ev = [...new Set(["ufc" as const, ...own])].flatMap((p) => upcomingOf(w, p, 1)).sort((a, b) => a.day - b.day)[0];
@@ -91,7 +95,7 @@ function worldLine(w: World): string {
   const t = ymd(ev.day);
   const name = PROMOTIONS[ev.promo].short;
   const days = ev.day - w.day;
-  return `${name} · ${days <= 0 ? "today" : days < 7 ? DOW[t.dow] : `${days} days`}`;
+  return `${name} ${days <= 0 ? "today" : days < 7 ? DOW[t.dow] : fmtDate(ev.day, { year: false })}`;
 }
 
 /** The fight's four steps in the menu. */
@@ -124,8 +128,14 @@ function build(w: World): Place[] {
   const night = fightNight(w);
   // The fight's four steps are the pages of its place; with no fight there is one page.
   const base = one || !ahead.length ? "/fight" : `/fight/${ahead[0].f.id}`;
-  const steps: PlacePage[] = ahead.length && !night ? FIGHT_TABS.map((t) => ({ to: `${base}?tab=${t.id}`, label: t.label, icon: STEP_ICON[t.id], tab: t.id, keys: t.keys })) : [{ to: "/fight", label: "Next fight", icon: Icons.glove, keys: "next fight plan opponent camp scout weight cut scale" }];
-  const training: PlacePage = { to: "/training", label: "Training", icon: Icons.training, keys: "gym camp week drill technique rehab injury" };
+  const first = ahead[0];
+  const weeks = told(w, "the camp", () => (first ? campOf(w, first.f)?.line.weeks : undefined), undefined);
+  const wk = weeks?.find((c) => c.state === "now");
+  const stepNote: Partial<Record<FightTab, string>> = first ? { camp: wk && weeks ? `Week ${wk.n} of ${weeks.length}` : undefined, week: first.b.day - w.day > 7 ? fmtDate(first.b.day - 7, { year: false }) : "Now" } : {};
+  const steps: PlacePage[] = ahead.length && !night ? FIGHT_TABS.map((t) => ({ to: `${base}?tab=${t.id}`, label: t.label, icon: STEP_ICON[t.id], tab: t.id, keys: t.keys, note: one ? stepNote[t.id] : undefined })) : [{ to: "/fight", label: "Next fight", icon: Icons.glove, keys: "next fight plan opponent camp scout weight cut scale" }];
+  // (An amateur has no deal to count the fights of.)
+  const deal = me?.contract && !me.amateur && me.contract.left !== undefined ? me.contract.left : undefined;
+  const training: PlacePage = { to: "/training", label: "Training", icon: Icons.training, note: me && one ? `Fatigue ${Math.round(me.fatigue)}` : undefined, keys: "gym camp week drill technique rehab injury" };
   const team: PlacePage = { to: "/team", label: "Team", icon: Icons.users, keys: "coach staff nutritionist hire people scout trust corner" };
   // The gloves are off and nothing else picked yet: no camp, no team, nobody to talk to.
   const over = fighter && !me;
@@ -141,6 +151,7 @@ function build(w: World): Place[] {
       pages: [
         { to: "/home", label: "Today", icon: Icons.home, keys: "home dashboard overview", also: ["away"] },
         { to: "/inbox", label: "Messages", icon: Icons.inbox, count: mail || undefined, quiet: true, keys: "inbox messages decisions mail" },
+        { to: "/calendar", label: "Calendar", icon: Icons.calendar, keys: "calendar agenda dates diary schedule week month deadline" },
       ],
     },
     {
@@ -175,14 +186,14 @@ function build(w: World): Place[] {
         },
     {
       id: "talk",
-      label: "Talk",
+      label: "People",
       to: "/talk",
-      icon: Icons.mic,
-      line: words ? `${words} ${words === 1 ? "wants" : "want"} a word` : "Nobody waiting",
+      icon: Icons.chat,
+      line: words ? `${words} ${words === 1 ? "wants" : "want"} a word` : "All quiet",
       hot: words > 0,
       count: words || undefined,
       pages: [
-        { to: "/talk", label: "People", icon: Icons.chat, keys: "talk conversation coach manager matchmaker partner family", count: words || undefined },
+        { to: "/talk", label: "Talk", icon: Icons.chat, keys: "talk people conversation coach manager matchmaker partner family", count: words || undefined },
         { to: "/media", label: "Press and rivals", icon: Icons.mic, keys: "media press hype interview callout rivals social" },
       ],
     },
@@ -191,22 +202,22 @@ function build(w: World): Place[] {
       label: "Business",
       to: offers ? "/contracts" : "/finances",
       icon: Icons.briefcase,
-      line: offers ? `${offers} contract ${offers === 1 ? "offer" : "offers"}` : money(w.career.money),
+      line: offers ? `${offers} ${offers === 1 ? "offer" : "offers"}` : money(w.career.money),
       hot: offers > 0 || w.career.money < 0,
       pages: [
-        ...(over ? [] : [{ to: "/contracts", label: "Contracts", icon: Icons.contract, keys: "business deal offer sign manager standing orders", count: offers || undefined }]),
+        ...(over ? [] : [{ to: "/contracts", label: "Contracts", icon: Icons.contract, keys: "business deal offer sign manager standing orders", count: offers || undefined, note: deal !== undefined && one ? (deal ? `${deal} ${deal === 1 ? "fight" : "fights"} left` : "Done") : undefined }]),
         { to: "/finances", label: "Money", icon: Icons.bank, keys: "business finances bank purse sponsor tax cash loan budget jobs" },
         { to: "/promoter", label: w.career.promoter ? "Your promotion" : "Own a promotion", icon: Icons.briefcase, keys: "promoter own promotion tickets buy owner" },
       ],
     },
     {
       id: "world",
-      label: "World",
+      label: "The sport",
       to: "/events",
-      icon: Icons.calendar,
+      icon: Icons.trophy,
       line: told(w, "the next card", () => worldLine(w), "The sport"),
       pages: [
-        { to: "/events", label: "Events", icon: Icons.calendar, keys: "schedule cards results", also: ["event"] },
+        { to: "/events", label: "Events", icon: Icons.cage, keys: "schedule cards results", also: ["event"] },
         { to: "/rankings", label: "Rankings", icon: Icons.ranks, keys: "top 15 champions divisions p4p" },
         { to: "/news", label: "News", icon: Icons.news, keys: "headlines results" },
         { to: "/fighters", label: "Athletes", icon: Icons.users, keys: "fighters search roster" },

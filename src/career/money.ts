@@ -13,7 +13,7 @@ import { fullName, signedFight, stageFights } from "../world/core";
 import { backerMul, ufcBonus } from "../world/shifts";
 import { heldRate, taxHome, yearBooks, yearTax } from "./tax";
 import { levers } from "./difficulty";
-import { JOBS, jobOf, livingCost, repayAdvance, SCHOLAR_CUT, scholarOf, settleTickets } from "./grind";
+import { JOBS, jobOf, livingCost, nearHome, repayAdvance, SCHOLAR_CUT, scholarOf, settleTickets } from "./grind";
 import { cutOf } from "./share";
 
 export const UFC_BONUS = 100000;
@@ -164,7 +164,9 @@ function purseMath(w: World, f: Fighter, b: Bout, { won, bonusCount, finishBonus
   const headCut = hc ? Math.round((show + winMoney + bonus + finish + headline) * (share.head / 100)) : 0;
   const manager = fc?.manager ? Math.round((show + winMoney + bonus + finish + headline) * (share.manager / 100)) : 0;
   const fees = p.tier === "amateur" ? 150 : p.tier === "local" ? 450 : p.tier === "regional" ? 900 : 1800;
-  const travel = b.travelPaid === f.id ? 0 : p.tier === "amateur" ? 400 : p.tier === "local" ? 600 : p.tier === "regional" ? 700 : 0;
+  // The show flies the fighter in; what's left to pay is the corner's trip, and at home a car and a room.
+  const near = nearHome(w, f, w.events[b.ev]?.country);
+  const travel = b.travelPaid === f.id ? 0 : p.tier === "amateur" ? (near ? 150 : 400) : p.tier === "local" ? (near ? 150 : 350) : p.tier === "regional" ? (near ? 200 : 450) : 0;
   // A fighter from abroad on a US card: the promotion holds back US tax (career/tax.ts).
   const hr = p.tier === "amateur" ? 0 : heldRate(w, f, b);
   const held = Math.round(Math.max(0, gross) * hr);

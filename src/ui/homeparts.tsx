@@ -2,7 +2,7 @@
 // Continue, your week, the division, the cards coming up and the stories. What waits is worked out in career/waiting.ts and the team's
 // week in career/teamweek.ts; this is how they read.
 
-import { lowerStart } from "../core/util";
+import { lowerStart, whole } from "../core/util";
 import { useEffect, useRef, type CSSProperties } from "react";
 import type { Bout, Fighter, News, SessionId, World } from "../model/types";
 import { DOW, fmtDate, MONTHS, nextDow, ymd } from "../core/time";
@@ -322,7 +322,7 @@ const storyKind = (n: News) => `${n.promo ? brandOn(n.promo, n.day).short : "MMA
 
 /** The day's stories as a front page: the first one large, the rest under it. `narrow`: beside the page, in one column. */
 export function TopStories({ w, items, title = "The talk of the sport", narrow }: { w: World; items: News[]; title?: string; narrow?: boolean }) {
-  const text = (n: News) => (n.ev && w.events[n.ev] ? <Link to={`/event/${n.ev}`}>{n.text}</Link> : n.text);
+  const text = (n: News) => (n.ev && w.events[n.ev] ? <Link to={`/event/${n.ev}`}>{whole(n.text)}</Link> : whole(n.text));
   const [lead, ...rest] = items;
   return (
     <Panel title={title} jump="Stories" acts={<Link to="/news" className="textlink">All news</Link>}>

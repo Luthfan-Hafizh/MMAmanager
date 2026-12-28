@@ -1,6 +1,7 @@
 // The sport's history: the era on the stage with the rules in force and how the leagues stand, then
 // the timeline of everything that mattered since the world began, and the classes of prospects.
 
+import { whole } from "../core/util";
 import { fmtDate, MONTHS, ymd, yearOf } from "../core/time";
 import { PROMOTIONS, type PromoId } from "../data/promotions";
 import type { World } from "../model/types";
@@ -73,7 +74,7 @@ export function History({ w, tabs }: { w: World; tabs: React.ReactNode }) {
                     {shown.filter((x) => yearOf(x.day) === y).map((x, i) => {
                       const t = ymd(x.day);
                       const belt = /^NEW CHAMPION: /.test(x.text);
-                      return <li key={i}><span>{t.d} {MONTHS[t.m]}</span><p>{belt && <span className="mini-tag gold">New champion</span>}{x.text.replace(/^NEW CHAMPION: /, "")}</p></li>;
+                      return <li key={i}><span>{t.d} {MONTHS[t.m]}</span><p>{belt && <span className="mini-tag gold">New champion</span>}{whole(x.text.replace(/^NEW CHAMPION: /, ""))}</p></li>;
                     })}
                   </ol>
                 </section>

@@ -335,6 +335,34 @@ function audit() {
       i = j;
     }
   }
+  // A record, a score or a span of numbers reads as one: never "0-" and a "0" on the next line.
+  const told = new Set();
+  for (const p of document.querySelectorAll("#root *")) {
+    if (![...p.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) continue;
+    const parts = [];
+    const tree = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    // (What stands in a box of its own isn't the end of the record before it: "11-0" and, under it, "22".)
+    let all = "";
+    for (let n = tree.nextNode(); n; n = tree.nextNode()) {
+      if (n.parentElement !== p && cs(n.parentElement).display !== "inline") all += "\n";
+      parts.push({ n, at: all.length });
+      all += n.data;
+      if (n.parentElement !== p && cs(n.parentElement).display !== "inline") all += "\n";
+    }
+    const point = (o) => { const x = parts.filter((q) => q.at <= o && o < q.at + q.n.data.length)[0]; return [x.n, o - x.at]; };
+    for (const m of all.matchAll(/(?<![\d\-–.])\d{1,3}[-–]\d{1,3}(?:[-–]\d{1,3})?(?![\d%])/g)) {
+      const r = document.createRange();
+      const [last, at] = point(m.index + m[0].length - 1);
+      r.setStart(...point(m.index));
+      r.setEnd(last, at + 1);
+      const on = [...r.getClientRects()].filter((x) => x.width > 0.5 && x.height > 1);
+      if (on.length < 2 || on[on.length - 1].top < on[0].top + on[0].height * 0.6 || getComputedStyle(p).visibility === "hidden") continue;
+      const key = `${m[0]}@${Math.round(on[0].left)}:${Math.round(on[0].top)}`;
+      if (told.has(key)) continue;
+      told.add(key);
+      say("split", p, m[0]);
+    }
+  }
   const seen = new Set();
   return out.filter((x) => { const k = `${x.kind}|${x.at}|${x.kind === "wide" ? "" : x.text.replace(/\d+/g, "#").slice(0, 20)}`; return !seen.has(k) && seen.add(k); });
 }
@@ -457,7 +485,7 @@ function compare(was, now) {
 
 // ---------- the walk ----------
 
-const LABEL = { undone: "a small-screen rule undone", menu: "the menu doesn't fit its bar", wide: "wider than the screen", table: "a table wider than its panel", cut: "cut off", off: "off the screen", short: "button cut short", squeezed: "squeezed", faint: "too faint", over: "over other text", line: "beside each other, not on one line", half: "half the row empty", error: "error", band: "Today's first answer needs scrolling" };
+const LABEL = { undone: "a small-screen rule undone", menu: "the menu doesn't fit its bar", wide: "wider than the screen", table: "a table wider than its panel", cut: "cut off", off: "off the screen", short: "button cut short", squeezed: "squeezed", split: "a record split over two lines", faint: "too faint", over: "over other text", line: "beside each other, not on one line", half: "half the row empty", error: "error", band: "Today's first answer needs scrolling" };
 const server = await createServer({ root, configFile: join(root, "vite.config.ts"), logLevel: "error", server: { port: 5639, strictPort: false, hmr: false, watch: null, host: "127.0.0.1" } });
 await server.listen();
 const url = `http://127.0.0.1:${server.httpServer.address().port}/`;

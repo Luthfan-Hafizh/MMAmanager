@@ -78,7 +78,8 @@ function fightLine(w: World): { line: string; hot?: boolean } {
     const opp = w.fighters[next.b.a === next.f.id ? next.b.b : next.b.a];
     const who = w.career.fighters.length > 1 ? next.f.surname : opp?.surname ?? "booked";
     const when = days <= 0 ? "Tonight" : days === 1 ? "Tomorrow" : `${days} days`;
-    return { line: who.length + when.length > 15 ? when : `${when} · ${who}`, hot: days <= 7 };
+    // (A name the menu would have to cut stays off it: Today has it, large.)
+    return { line: who.length + when.length > 13 ? when : `${when} · ${who}`, hot: days <= 7 };
   }
   if (w.career.fightOffers.some((o) => o.status === "open")) return { line: "Offer waiting", hot: true };
   const f = w.career.fighters.length === 1 ? w.fighters[w.career.fighters[0]] : undefined;

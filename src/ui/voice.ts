@@ -2,6 +2,7 @@
 // them. Today and Messages use it, so the head coach looks the same there as in a conversation
 // (story/people.ts). The words themselves stay as the game wrote them.
 
+import { whole } from "../core/util";
 import type { Fighter, Message, World } from "../model/types";
 import { brandOn, PROMO_IDS, type PromoId } from "../data/promotions";
 import { headCoachOf } from "../career/staff";
@@ -107,8 +108,8 @@ const closed = (s: string) => (s.match(/\u201c/g)?.length ?? 0) <= (s.match(/\u2
  */
 export function paragraphs(body: string): string[] {
   const out: string[] = [];
-  // ("Round" and its number stay on one line.)
-  for (const block of body.replace(/\b(round|rounds|part|UFC) (\d)/gi, "$1\u00a0$2").split(/\n{2,}/).map((x) => x.trim()).filter(Boolean)) {
+  // ("Round" and its number stay on one line, and so does a record.)
+  for (const block of whole(body).replace(/\b(round|rounds|part|UFC) (\d)/gi, "$1\u00a0$2").split(/\n{2,}/).map((x) => x.trim()).filter(Boolean)) {
     if (block.length <= 260 || block.includes("\n")) {
       out.push(block);
       continue;

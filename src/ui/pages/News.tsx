@@ -3,7 +3,7 @@
 
 import type { ReactNode } from "react";
 import { DOW, fmtDate, MONTHS, ymd } from "../../core/time";
-import { plural } from "../../core/util";
+import { plural, whole } from "../../core/util";
 import { brandOn, PROMOTIONS } from "../../data/promotions";
 import type { News as NewsItem, NewsKind, World } from "../../model/types";
 import { aboutFollowed } from "../../career/follow";
@@ -51,7 +51,7 @@ function parts(text: string): [string, string] {
 
 /** A story, or a part of it, with the fighters in it as links. */
 function told(w: World, n: NewsItem, text = n.text): ReactNode[] {
-  let rest = text;
+  let rest = whole(text);
   const out: ReactNode[] = [];
   const names = (n.fighters ?? [])
     .map((id) => w.fighters[id])

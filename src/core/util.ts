@@ -60,6 +60,14 @@ export function pct(v: number, digits = 0): string {
 const SMALL_START = /(^["“]?|(?<!\b(?:vs|v|Jr|Sr|St))[.!?]["”]? ["“]?)((?:de|van|von|da|das|dos|do|di|der|den|del|della|la|le|el|al|du|ten|ter|bin) (?:\p{Ll}+ )?\p{Lu})/gu;
 
 /**
+ * A record or a score kept in one piece where a sentence wraps ("29-15", never "29-" and "15" under it):
+ * a word joiner, which nobody sees, on each side of its hyphens. For what's drawn, not for what's kept.
+ */
+export function whole(s: string): string {
+  return s.replace(/(?<![\d.])\d{1,3}(?:[-–]\d{1,3}){1,2}(?![\d%])/g, (x) => x.replace(/[-–]/g, "\u2060$&\u2060"));
+}
+
+/**
  * Words put together from names and parts: a name that ends in a full stop (Raul Rosas Jr.) at the
  * end of a sentence doesn't end it twice, one that begins small takes a capital at the start of
  * one, a part left empty leaves no gap, and a sentence starts with a word: "Seven weeks to get ready."

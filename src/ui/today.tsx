@@ -107,7 +107,8 @@ export function FightStage({ w, f, b, note }: { w: World; f: Fighter; b: Bout; n
   const hurt = hurtFor(w, f, b);
   const road = roadOf(w, f, b);
   const stake = stakeFor(w, b, f.id) ?? (b.farewell === f.id ? "Farewell fight" : b.order === 0 ? "Main event" : b.order === 1 ? "Co-main event" : null);
-  const line = (x: typeof me) => `${x.rank ? `${x.rank} · ` : ""}${x.rec}${x.am ? " amateur" : ""}`;
+  // On a phone the line under a name folds between its parts, never inside a record or before a flag.
+  const line = (x: typeof me, flag?: ReactNode) => <>{x.rank && `${x.rank} · `}<span className="nowrap">{x.rec}{x.am ? " amateur" : ""}{flag && <> {flag}</>}</span></>;
   // What the bookmakers' line makes of it, as a chance to win.
   const win = b.odds === undefined ? null : Math.round((b.a === f.id ? b.odds : 1 - b.odds) * 100);
   return (
@@ -117,8 +118,8 @@ export function FightStage({ w, f, b, note }: { w: World; f: Fighter; b: Bout; n
         {days <= 0 ? <Count n="Tonight" unit={ev?.city} long /> : <Count n={days} unit={days === 1 ? "day to go" : "days to go"} />}
         <div className="td-fight">
           <Bill
-            a={{ first: nameLines(f).first, last: nameLines(f).last, line: <><Flag code={f.country} /> {line(me)}{win !== null && <> · <b>{win}% to win</b></>}</> }}
-            b={{ first: nameLines(opp).first, last: nameLines(opp).last, line: <>{line(them)} <Flag code={opp.country} /></> }}
+            a={{ first: nameLines(f).first, last: nameLines(f).last, line: <><Flag code={f.country} /> {line(me)}{win !== null && <> · <b className="nowrap">{win}% to win</b></>}</> }}
+            b={{ first: nameLines(opp).first, last: nameLines(opp).last, line: line(them, <Flag code={opp.country} />) }}
             mid={<><span className={isBeltFight(b) ? "gold" : ""}>{stake ?? "vs"}</span><small>{b.rounds} rounds · {DIVISIONS[b.div].name.toLowerCase()}</small></>}
             wrap={(s, name) => <Link to={`/fighter/${s === "a" ? f.id : opp.id}`}>{name}</Link>}
             max={64}
